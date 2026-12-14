@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
@@ -72,6 +73,8 @@ class _ContactsPageState extends State<ContactsPage> {
     }
     _rebuild();
     NetworkReach.changed.addListener(_onReach);
+    SteamFriends.changed.addListener(_onReach);
+    unawaited(SteamFriends.refresh(_client));
     _syncSub = _client.onSync.stream
         .where(
           (s) =>
@@ -110,6 +113,7 @@ class _ContactsPageState extends State<ContactsPage> {
   void dispose() {
     _syncSub?.cancel();
     NetworkReach.changed.removeListener(_onReach);
+    SteamFriends.changed.removeListener(_onReach);
     _sheetTick.dispose();
     super.dispose();
   }
@@ -117,6 +121,17 @@ class _ContactsPageState extends State<ContactsPage> {
   void _rebuild() {
     _index = buildContactIndex(_client, _book, ContactMerges.of(_client));
     unawaited(NetworkReach.scan(_client, _index.people));
+  }
+
+  Future<void> _startSteamChat(SteamFriend friend) async {
+    final router = GoRouter.of(context);
+    final result = await showFutureLoadingDialog<String>(
+      context: context,
+      future: () => SteamFriends.startChat(_client, friend),
+    );
+    final roomId = result.result;
+    if (roomId == null) return;
+    router.go('/rooms/$roomId');
   }
 
   void _onReach() {
@@ -177,6 +192,7 @@ class _ContactsPageState extends State<ContactsPage> {
         _writeAll();
       case _MenuAction.reload:
         _loadBook(force: true);
+        unawaited(SteamFriends.refresh(_client, force: true));
     }
   }
 
@@ -186,14 +202,26 @@ class _ContactsPageState extends State<ContactsPage> {
     final matching = _index.people
         .where((p) => p.matches(_query.trim()))
         .toList();
+    final q = _query.trim().toLowerCase();
+    final steamFriends = SteamFriends.withoutChat(
+      _client,
+    ).where((f) => q.isEmpty || f.name.toLowerCase().contains(q)).toList();
     final filters = [
       for (final f in _ContactFilter.values)
-        if (f == _filter || matching.any(f.matches)) f,
+        if (f == _filter ||
+            matching.any(f.matches) ||
+            (f == _ContactFilter.steam && steamFriends.isNotEmpty))
+          f,
     ];
     final filter = _filter;
     final people = filter == null
         ? matching
         : matching.where(filter.matches).toList();
+    final showSteam =
+        steamFriends.isNotEmpty &&
+        (filter == null || filter == _ContactFilter.steam);
+    final steamStart = people.length;
+    final itemCount = people.length + (showSteam ? steamFriends.length + 1 : 0);
     final hint = _bookHint;
     final suggestions = _index.suggestions.length;
     return Scaffold(
@@ -314,7 +342,7 @@ class _ContactsPageState extends State<ContactsPage> {
             ),
           if (_loadingBook) const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: people.isEmpty && !_loadingBook
+            child: itemCount == 0 && !_loadingBook
                 ? Center(
                     child: Text(
                       _query.isEmpty
@@ -323,11 +351,49 @@ class _ContactsPageState extends State<ContactsPage> {
                     ),
                   )
                 : ListView.builder(
-                    itemCount: people.length,
-                    itemBuilder: (context, i) => _PersonTile(
-                      people[i],
-                      onTap: () => _openPerson(people[i]),
-                    ),
+                    itemCount: itemCount,
+                    itemBuilder: (context, i) {
+                      if (i < steamStart) {
+                        return _PersonTile(
+                          people[i],
+                          onTap: () => _openPerson(people[i]),
+                        );
+                      }
+                      if (i == steamStart) {
+                        return ListTile(
+                          dense: true,
+                          title: Text(
+                            'Steam-Freunde ohne Chat',
+                            style: TextStyle(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        );
+                      }
+                      final friend = steamFriends[i - steamStart - 1];
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor:
+                              theme.colorScheme.surfaceContainerHigh,
+                          child: Opacity(
+                            opacity: 0.6,
+                            child: Image.asset(
+                              ChatNetwork.steam.logoAsset!,
+                              width: 24,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          friend.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: const Text('Steam · Chat beginnen'),
+                        trailing: const Icon(Icons.chat_outlined),
+                        onTap: () => _startSteamChat(friend),
+                      );
+                    },
                   ),
           ),
         ],

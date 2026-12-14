@@ -220,6 +220,7 @@ String? _botLocalpart(ChatNetwork network) => switch (network) {
   ChatNetwork.whatsapp => 'whatsappbot',
   ChatNetwork.signal => 'signalbot',
   ChatNetwork.telegram => 'telegrambot',
+  ChatNetwork.steam => 'steambot',
   _ => null,
 };
 
@@ -284,20 +285,38 @@ Future<String> startNetworkChat(
   ChatNetwork network,
   String digits,
 ) async {
+  final String roomId;
+  try {
+    roomId = await startBridgeChat(client, network, '+$digits');
+  } on _NotThere {
+    NetworkReach._set(network, digits, false);
+    unawaited(NetworkReach._save());
+    NetworkReach.changed.value++;
+    throw NotOnNetworkException(network, digits);
+  }
+  NetworkReach._set(network, digits, true);
+  unawaited(NetworkReach._save());
+  return roomId;
+}
+
+class _NotThere implements Exception {}
+
+/// `start-chat <identifier>` beim Bot von [network]: legt den Chat an, tritt
+/// ihm bei und gibt die Raum-ID zurück. Gab es den Chat schon, kommt dessen ID.
+Future<String> startBridgeChat(
+  Client client,
+  ChatNetwork network,
+  String identifier,
+) async {
   final reply = await _botCommand(
     client,
     network,
-    'start-chat +$digits',
+    'start-chat $identifier',
     timeout: const Duration(seconds: 60),
   );
   final roomId = roomIdFromStartChatReply(reply);
   if (roomId == null) {
-    if (_isNotThere(reply)) {
-      NetworkReach._set(network, digits, false);
-      unawaited(NetworkReach._save());
-      NetworkReach.changed.value++;
-      throw NotOnNetworkException(network, digits);
-    }
+    if (_isNotThere(reply)) throw _NotThere();
     throw Exception(reply.split('\n').first);
   }
   // Die Bridge lädt einen in den neuen Chat ein (oder tritt per
@@ -312,7 +331,5 @@ Future<String> startNetworkChat(
   if (room != null && room.membership == Membership.invite) {
     await room.join();
   }
-  NetworkReach._set(network, digits, true);
-  unawaited(NetworkReach._save());
   return roomId;
 }
