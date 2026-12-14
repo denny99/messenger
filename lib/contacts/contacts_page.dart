@@ -36,6 +36,10 @@ class _ContactsPageState extends State<ContactsPage> {
   List<ContactBookEntry> _book = const [];
   ContactIndex _index = const ContactIndex([], []);
   bool _loadingBook = true;
+
+  /// Zählt hoch, wenn sich Index oder Ladezustand ändern, damit ein offenes
+  /// Kontakt-Fenster nachzieht (etwa „Im Adressbuch anlegen“ nach dem Lesen).
+  final _sheetTick = ValueNotifier<int>(0);
   String? _bookHint;
   String _query = '';
   late final Client _client;
@@ -61,13 +65,17 @@ class _ContactsPageState extends State<ContactsPage> {
                   false),
         )
         .rateLimit(const Duration(seconds: 2))
-        .listen((_) => setState(_rebuild));
+        .listen((_) {
+          setState(_rebuild);
+          _sheetTick.value++;
+        });
     _loadBook(force: true);
   }
 
   @override
   void dispose() {
     _syncSub?.cancel();
+    _sheetTick.dispose();
     super.dispose();
   }
 
@@ -75,7 +83,10 @@ class _ContactsPageState extends State<ContactsPage> {
       _index = buildContactIndex(_client, _book, ContactMerges.of(_client));
 
   Future<void> _loadBook({bool force = false}) async {
-    if (force && !_loadingBook) setState(() => _loadingBook = true);
+    if (force && !_loadingBook) {
+      setState(() => _loadingBook = true);
+      _sheetTick.value++;
+    }
     final load = await ContactBook.load(force: force);
     if (!mounted) return;
     setState(() {
@@ -84,6 +95,19 @@ class _ContactsPageState extends State<ContactsPage> {
       _loadingBook = false;
       _rebuild();
     });
+    _sheetTick.value++;
+  }
+
+  /// Dieselbe Person im neu gebauten Index: gleicher Adressbuch-Eintrag oder
+  /// ein gemeinsamer Chat. Sonst die alte.
+  ContactPerson _freshPerson(ContactPerson person) {
+    final entryId = person.entry?.id;
+    final chatIds = {for (final c in person.chats) c.userId};
+    for (final p in _index.people) {
+      if (entryId != null && p.entry?.id == entryId) return p;
+      if (p.chats.any((c) => chatIds.contains(c.userId))) return p;
+    }
+    return person;
   }
 
   /// Ob das Adressbuch beschreibbar ist (Zugriff da, Apple-Gerät).
@@ -234,8 +258,15 @@ class _ContactsPageState extends State<ContactsPage> {
   Future<void> _openPerson(ContactPerson person) async {
     final changed = await showAdaptiveBottomSheet<_SheetResult>(
       context: context,
-      builder: (context) =>
-          _PersonSheet(person, people: _index.people, canWrite: _canWrite),
+      builder: (context) => ValueListenableBuilder<int>(
+        valueListenable: _sheetTick,
+        builder: (context, _, _) => _PersonSheet(
+          _freshPerson(person),
+          people: _index.people,
+          canWrite: _canWrite,
+          loadingBook: _loadingBook,
+        ),
+      ),
     );
     switch (changed) {
       case _SheetResult.book:
@@ -288,11 +319,13 @@ class _PersonSheet extends StatelessWidget {
   final ContactPerson person;
   final List<ContactPerson> people;
   final bool canWrite;
+  final bool loadingBook;
 
   const _PersonSheet(
     this.person, {
     required this.people,
     required this.canWrite,
+    this.loadingBook = false,
   });
 
   Future<void> _writeBack(BuildContext context) async {
@@ -460,6 +493,19 @@ class _PersonSheet extends StatelessWidget {
               ),
             ),
           _sectionTitle(context, 'Adressbuch'),
+          if (!canWrite && loadingBook && person.chats.isNotEmpty)
+            const ListTile(
+              enabled: false,
+              leading: SizedBox.square(
+                dimension: 32,
+                child: Padding(
+                  padding: EdgeInsets.all(6),
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              title: Text('Adressbuch wird gelesen …'),
+              subtitle: Text('Danach lässt sich der Kontakt anlegen'),
+            ),
           if (canWrite && person.chats.isNotEmpty)
             ListTile(
               leading: _roundIcon(context, Icons.person_add_alt_outlined),
