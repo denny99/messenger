@@ -4,7 +4,6 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
-import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,7 +15,7 @@ import 'contact_book.dart';
 import 'contact_index.dart';
 import 'contact_merges.dart';
 import 'contact_widgets.dart';
-import 'email_compose.dart';
+import 'write_email.dart';
 
 /// Kontakte: Adressbuch und Chat-Partner aus allen Netzen in einer Liste, mit
 /// Knöpfen zum Anrufen, für SMS und zum Öffnen des Chats. Damit ersetzt die
@@ -395,48 +394,12 @@ class _PersonSheet extends StatelessWidget {
     }
   }
 
-  /// Neue Mail an [address] über die Mail-Bridge: Raum anlegen und öffnen.
-  /// Mit mehreren Postfächern das eigene (passend zum Matrix-Konto), sonst
-  /// fragen.
+  /// Neue Mail an [address] über die Mail-Bridge: Raum anlegen und öffnen
+  /// (siehe [createEmailChat]).
   Future<void> _writeEmail(BuildContext context, String address) async {
-    final client = Matrix.of(context).client;
     final navigator = Navigator.of(context);
     final router = GoRouter.of(context);
-    final logins = await showFutureLoadingDialog(
-      context: context,
-      future: () => emailLogins(client),
-    );
-    final list = logins.result;
-    if (list == null || !context.mounted) return;
-    if (list.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('In der Mail-Bridge ist kein Postfach angemeldet.'),
-        ),
-      );
-      return;
-    }
-    final login =
-        preferredEmailLogin(list, client.userID!) ??
-        await showDialog<String>(
-          context: context,
-          builder: (context) => SimpleDialog(
-            title: const Text('Senden von'),
-            children: [
-              for (final l in list)
-                SimpleDialogOption(
-                  onPressed: () => Navigator.of(context).pop(l),
-                  child: Text(l.substring('email:'.length)),
-                ),
-            ],
-          ),
-        );
-    if (login == null || !context.mounted) return;
-    final room = await showFutureLoadingDialog(
-      context: context,
-      future: () => startEmailChat(client, login, address),
-    );
-    final roomId = room.result;
+    final roomId = await createEmailChat(context, address);
     if (roomId == null) return;
     navigator.pop();
     router.go('/rooms/$roomId');

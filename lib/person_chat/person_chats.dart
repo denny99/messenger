@@ -21,6 +21,17 @@ String personChatKey(Iterable<String> userIds) {
   return base64Url.encode(utf8.encode(smallest)).replaceAll('=', '');
 }
 
+/// Die Matrix-ID, aus der [personChatKey] den Schlüssel gemacht hat, sonst
+/// null.
+String? userIdOfPersonChatKey(String key) {
+  try {
+    final id = utf8.decode(base64Url.decode(base64Url.normalize(key)));
+    return id.startsWith('@') ? id : null;
+  } on FormatException {
+    return null;
+  }
+}
+
 /// Wert für `activeChat` der Chatliste, solange ein Personen-Chat offen ist;
 /// kann mit keiner Raum-ID kollidieren.
 String? personChatActiveId(String? personKey) =>
@@ -116,6 +127,19 @@ class PersonChatIndex {
   const PersonChatIndex(this.byKey, this.byRoomId, {this.ready = false});
 
   static const empty = PersonChatIndex({}, {});
+
+  /// Die Person zu [key], auch wenn ein neuer Chat mit kleinerer Matrix-ID
+  /// (etwa ein Mail-Chat `@email_…`) ihren Schlüssel inzwischen verschoben
+  /// hat: dann über den Chat, aus dem der alte Schlüssel stammt.
+  PersonChat? find(String key) {
+    final chat = byKey[key];
+    if (chat != null) return chat;
+    final userId = userIdOfPersonChatKey(key);
+    if (userId == null) return null;
+    return byKey.values.firstWhereOrNull(
+      (c) => c.chats.any((x) => x.userId == userId),
+    );
+  }
 
   /// Personen mit Chats in zwei oder mehr Räumen. Nur beigetretene
   /// Einzelchats zählen; Einladungen, verlassene Räume und Spaces nicht

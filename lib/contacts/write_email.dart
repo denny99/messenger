@@ -1,0 +1,48 @@
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/matrix.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'email_compose.dart';
+
+/// Messenger: legt über die Mail-Bridge den Chat für eine neue Mail an
+/// [address] an und gibt die Raum-ID zurück, null bei Abbruch oder Fehler.
+/// Mit mehreren Postfächern das eigene (passend zum Matrix-Konto), sonst
+/// fragen. Für die Seite Kontakte und das Kanal-Menü im Personen-Chat.
+Future<String?> createEmailChat(BuildContext context, String address) async {
+  final client = Matrix.of(context).client;
+  final logins = await showFutureLoadingDialog(
+    context: context,
+    future: () => emailLogins(client),
+  );
+  final list = logins.result;
+  if (list == null || !context.mounted) return null;
+  if (list.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('In der Mail-Bridge ist kein Postfach angemeldet.'),
+      ),
+    );
+    return null;
+  }
+  final login =
+      preferredEmailLogin(list, client.userID!) ??
+      await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Senden von'),
+          children: [
+            for (final l in list)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(l),
+                child: Text(l.substring('email:'.length)),
+              ),
+          ],
+        ),
+      );
+  if (login == null || !context.mounted) return null;
+  final room = await showFutureLoadingDialog(
+    context: context,
+    future: () => startEmailChat(client, login, address),
+  );
+  return room.result;
+}

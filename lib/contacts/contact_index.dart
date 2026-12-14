@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fluffychat/networks/room_display_name.dart';
@@ -84,6 +85,67 @@ String _sortKey(String name) => name
     .replaceAll('ö', 'o')
     .replaceAll('ü', 'u')
     .replaceAll('ß', 'ss');
+
+/// Kehrt mautrix' `id.EncodeUserLocalpart` um: `_x` ist ein Großbuchstabe,
+/// `__` ein Unterstrich, `=hh` ein Byte in Hex, alles andere steht für sich.
+/// Null, wenn [encoded] so nicht entstanden sein kann.
+String? decodeUserLocalpart(String encoded) {
+  final bytes = <int>[];
+  for (var i = 0; i < encoded.length; i++) {
+    final c = encoded.codeUnitAt(i);
+    if (c == 0x5f) {
+      if (i + 1 >= encoded.length) return null;
+      final next = encoded.codeUnitAt(++i);
+      if (next == 0x5f) {
+        bytes.add(0x5f);
+      } else if (next >= 0x61 && next <= 0x7a) {
+        bytes.add(next - 0x20);
+      } else {
+        return null;
+      }
+    } else if (c == 0x3d) {
+      if (i + 2 >= encoded.length) return null;
+      final value = int.tryParse(encoded.substring(i + 1, i + 3), radix: 16);
+      if (value == null) return null;
+      bytes.add(value);
+      i += 2;
+    } else if (c > 0x7f) {
+      return null;
+    } else {
+      bytes.add(c);
+    }
+  }
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Die Adresse hinter einem Ghost der Mail-Bridge, klein geschrieben, sonst
+/// null. matrimail nennt den Ghost einer Adresse `email:<Adresse>` und legt
+/// ihn nach der Vorlage `email_{{.}}` an, kodiert wie [decodeUserLocalpart]
+/// (`@email_email=3aanna=40x.de:server` ist anna@x.de).
+String? emailOfGhost(String userId) {
+  final localpart = userId.localpart;
+  if (localpart == null || !localpart.startsWith('email_')) return null;
+  final id = decodeUserLocalpart(localpart.substring('email_'.length));
+  if (id == null || !id.startsWith('email:')) return null;
+  final address = id.substring('email:'.length).trim().toLowerCase();
+  return address.contains('@') ? address : null;
+}
+
+/// Die Adressen aus dem Adressbuch, klein und ohne Doppelte, zu denen es noch
+/// keinen Mail-Chat gibt (für „E-Mail an …“ im Kanal-Menü).
+List<String> addressesWithoutEmailChat(
+  Iterable<String> entryEmails,
+  Iterable<String> chatUserIds,
+) {
+  final chatted = {for (final id in chatUserIds) ?emailOfGhost(id)};
+  return {
+    for (final email in entryEmails) email.trim().toLowerCase(),
+  }.where((e) => e.contains('@') && !chatted.contains(e)).toList();
+}
 
 /// Das Gegenüber eines Einzelchats, ohne Bridge-Bot. Bridges markieren ihre
 /// Einzelchats nicht immer als m.direct, daher zählt auch ein Raum mit genau
@@ -193,6 +255,12 @@ class ContactPerson {
       ContactPerson._(chat.name, null, []);
 
   Uint8List? get thumbnail => entry?.thumbnail;
+
+  /// Adressen aus dem Adressbuch ohne Mail-Chat, siehe [addressesWithoutEmailChat].
+  List<String> get emailsWithoutChat => addressesWithoutEmailChat(
+    entry?.emails ?? const <String>[],
+    chats.map((c) => c.userId),
+  );
 
   /// Das Profilbild aus einem der Chats, wenn das Adressbuch keins hat.
   Uri? get avatarUrl => chats
@@ -354,6 +422,7 @@ ContactIndex buildContactIndex(
   final byUserId = <String, int>{};
   final byLocalpart = <String, int>{};
   final byAbKey = <String, int>{};
+  final byEmail = <String, int>{};
 
   for (final entry in book) {
     final node = groups.add(entry);
@@ -367,6 +436,10 @@ ContactIndex buildContactIndex(
     }
     for (final localpart in links.localparts) {
       byLocalpart.putIfAbsent(localpart, () => node);
+    }
+    for (final email in entry.emails) {
+      final address = email.trim().toLowerCase();
+      if (address.contains('@')) byEmail.putIfAbsent(address, () => node);
     }
     final key = contactNameKey(entry.displayName);
     if (key.isNotEmpty) byAbKey.putIfAbsent('ab:$key', () => node);
@@ -385,9 +458,12 @@ ContactIndex buildContactIndex(
     (chatsOf[node] ??= []).add(chat);
   }
 
-  // 1. Verweise aus dem Adressbuch.
+  // 1. Verweise aus dem Adressbuch, auch die Mail-Adresse eines Mail-Chats.
   chatNodes.forEach((userId, node) {
-    final target = byUserId[userId] ?? byLocalpart[userId.localpart];
+    final target =
+        byUserId[userId] ??
+        byLocalpart[userId.localpart] ??
+        byEmail[emailOfGhost(userId)];
     if (target != null) groups.union(target, node);
   });
   // 2. Telefonnummern, auch zwischen Chats (WhatsApp und Signal mit derselben

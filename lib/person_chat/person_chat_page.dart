@@ -10,6 +10,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
@@ -93,6 +94,11 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   String? _channelRoomId;
   bool _channelPicked = false;
+
+  /// Der eben angelegte Mail-Chat, bis der Index ihn der Person zuordnet;
+  /// dann wird er der Kanal. Solange geht nichts raus.
+  String? _pendingEmailRoomId;
+  Timer? _pendingEmailTimer;
   Event? _replyTo;
   Event? _selected;
 
@@ -125,6 +131,7 @@ class _PersonChatPageState extends State<PersonChatPage>
       timeline.cancelSubscriptions();
     }
     _timelines.clear();
+    _pendingEmailTimer?.cancel();
     _input.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -143,7 +150,7 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Übernimmt die Person aus dem Index und hält die Zeitleisten passend zu
   /// ihren Räumen; der Index wird bei jedem Sync neu gebaut.
   void _applyIndex() {
-    final chat = _personChats.index.value.byKey[widget.personKey];
+    final chat = _personChats.index.value.find(widget.personKey);
     if (chat == null) return;
     _chat = chat;
     final roomIds = chat.chats.map((c) => c.room.id).toSet();
@@ -316,6 +323,15 @@ class _PersonChatPageState extends State<PersonChatPage>
   void _pickDefaultChannel() {
     final chat = _chat;
     if (chat == null) return;
+    final pending = _pendingEmailRoomId;
+    if (pending != null) {
+      if (chat.chatOf(pending) == null) return;
+      _pendingEmailRoomId = null;
+      _pendingEmailTimer?.cancel();
+      _channelRoomId = pending;
+      _channelPicked = true;
+      return;
+    }
     if (_channel != null &&
         (_channelPicked || _input.text.isNotEmpty || _attachments.isNotEmpty)) {
       return;
@@ -347,6 +363,40 @@ class _PersonChatPageState extends State<PersonChatPage>
     _focus.requestFocus();
   }
 
+  static const _emailChoice = 'email:';
+
+  /// Auswahl im Kanal-Menü: ein Raum der Person oder `email:<Adresse>` für
+  /// eine Adresse aus dem Adressbuch, zu der es noch keinen Mail-Chat gibt.
+  void _onChannelChoice(String value) {
+    if (value.startsWith(_emailChoice)) {
+      _startEmail(value.substring(_emailChoice.length));
+    } else {
+      _selectChannel(value);
+    }
+  }
+
+  /// Legt über die Mail-Bridge den Mail-Chat an [address] an und schaltet auf
+  /// ihn um, sobald er im Index bei der Person steht. Ordnet ihn der Index
+  /// nicht zu, öffnet sich nach 20 Sekunden der Raum selbst.
+  Future<void> _startEmail(String address) async {
+    final roomId = await createEmailChat(context, address);
+    if (roomId == null || !mounted) return;
+    setState(() {
+      _pendingEmailRoomId = roomId;
+      _replyTo = null;
+      _pickDefaultChannel();
+    });
+    _pendingEmailTimer?.cancel();
+    if (_pendingEmailRoomId != null) {
+      _pendingEmailTimer = Timer(const Duration(seconds: 20), () {
+        if (!mounted || _pendingEmailRoomId != roomId) return;
+        setState(() => _pendingEmailRoomId = null);
+        context.go('/rooms/$roomId');
+      });
+    }
+    _focus.requestFocus();
+  }
+
   /// Antworten geht nur im Raum der Nachricht: der Kanal wechselt dorthin.
   void _reply(Event event) {
     setState(() {
@@ -359,6 +409,7 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   Future<void> _send() async {
+    if (_pendingEmailRoomId != null) return;
     final text = _input.text.trim();
     final room = _channel?.room;
     final files = List<XFile>.of(_attachments);
@@ -720,7 +771,10 @@ class _PersonChatPageState extends State<PersonChatPage>
     final theme = Theme.of(context);
     final channel = _channel ?? chat.newestChat;
     final replyTo = _replyTo;
-    final canSend = _input.text.trim().isNotEmpty || _attachments.isNotEmpty;
+    final pendingEmail = _pendingEmailRoomId != null;
+    final canSend =
+        !pendingEmail &&
+        (_input.text.trim().isNotEmpty || _attachments.isNotEmpty);
     return SafeArea(
       top: false,
       child: Padding(
@@ -749,7 +803,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                     children: [
                       PopupMenuButton<String>(
                         tooltip: 'Kanal wählen',
-                        onSelected: _selectChannel,
+                        onSelected: _onChannelChoice,
                         itemBuilder: (context) => [
                           for (final c in chat.chats)
                             PopupMenuItem(
@@ -757,6 +811,23 @@ class _PersonChatPageState extends State<PersonChatPage>
                               child: PersonRoomTile(
                                 c,
                                 selected: c.room.id == channel.room.id,
+                              ),
+                            ),
+                          for (final address in chat.person.emailsWithoutChat)
+                            PopupMenuItem(
+                              value: '$_emailChoice$address',
+                              child: ListTile(
+                                leading: NetworkLogo(
+                                  ChatNetwork.email,
+                                  size: 28,
+                                ),
+                                title: Text(ChatNetwork.email.label),
+                                subtitle: Text(
+                                  address,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: const Icon(Icons.add),
                               ),
                             ),
                         ],
@@ -767,7 +838,15 @@ class _PersonChatPageState extends State<PersonChatPage>
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                NetworkLogo(channel.network, size: 24),
+                                if (pendingEmail)
+                                  const SizedBox.square(
+                                    dimension: 24,
+                                    child: CircularProgressIndicator.adaptive(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                else
+                                  NetworkLogo(channel.network, size: 24),
                                 const Icon(Icons.arrow_drop_down, size: 18),
                               ],
                             ),
@@ -827,8 +906,13 @@ class _PersonChatPageState extends State<PersonChatPage>
                                   top: 3.0,
                                 ),
                                 counter: const SizedBox.shrink(),
-                                hintText:
-                                    'Nachricht über ${channel.network.label}',
+                                // Im Mail-Chat wird jede Nachricht eine neue
+                                // Mail (vgl. ChatInputRow).
+                                hintText: pendingEmail
+                                    ? 'Mail-Chat wird angelegt …'
+                                    : channel.network == ChatNetwork.email
+                                    ? 'Neue Mail: erste Zeile ist der Betreff'
+                                    : 'Nachricht über ${channel.network.label}',
                                 hintMaxLines: 1,
                                 border: InputBorder.none,
                                 enabledBorder: InputBorder.none,
