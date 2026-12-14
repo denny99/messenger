@@ -429,12 +429,16 @@ class _ContactsPageState extends State<ContactsPage> {
 enum _SheetResult { book, merged }
 
 /// Die Pills über der Kontaktliste: nach Netz (Chat da oder von der Bridge
-/// bestätigt) oder ob die Person eine Handynummer hat.
+/// bestätigt, bei E-Mail auch eine Adresse im Adressbuch) oder ob die Person
+/// eine Handynummer hat.
 enum _ContactFilter {
   whatsapp('WhatsApp', ChatNetwork.whatsapp),
   signal('Signal', ChatNetwork.signal),
   telegram('Telegram', ChatNetwork.telegram),
   steam('Steam', ChatNetwork.steam),
+  discord('Discord', ChatNetwork.discord),
+  googleChat('Google Chat', ChatNetwork.googleChat),
+  email('E-Mail', ChatNetwork.email),
   mobile('Mobil', null);
 
   final String label;
@@ -462,6 +466,10 @@ enum _ContactFilter {
       );
     }
     if (person.networks.contains(network)) return true;
+    if (network == ChatNetwork.email) {
+      return person.entry?.emails.any((e) => e.contains('@')) ?? false;
+    }
+    if (!NetworkReach.phoneNetworks.contains(network)) return false;
     return NetworkReach.phoneDigits(
       person,
     ).any((d) => NetworkReach.reach(network, d) == true);
