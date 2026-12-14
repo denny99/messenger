@@ -45,8 +45,11 @@ class NotificationService: UNNotificationServiceExtension {
             comment: "Default notification body"
         )
 
-        var unread: Int?
-        if let countsJson = bestAttemptContent.userInfo["counts"] as? String,
+        // Messenger: der eigene Sygnal schickt `unread_count` als Zahl und
+        // `client_name` aus dem default_payload des Pushers; push.fluffychat.im
+        // schickte `counts` und `devices` als JSON-Strings.
+        var unread = bestAttemptContent.userInfo["unread_count"] as? Int
+        if unread == nil, let countsJson = bestAttemptContent.userInfo["counts"] as? String,
             let counts = try? JSONDecoder().decode(
                 NotificationCounts.self,
                 from: countsJson.data(using: .utf8)!
@@ -65,14 +68,17 @@ class NotificationService: UNNotificationServiceExtension {
         }
 
         // Fetch the client_name:
-        guard
+        var clientName = bestAttemptContent.userInfo["client_name"] as? String
+        if clientName == nil,
             let devicesJson = bestAttemptContent.userInfo["devices"] as? String,
             let devices = try? JSONDecoder().decode(
                 [NotificationDevice].self,
                 from: devicesJson.data(using: .utf8)!
-            ),
-            let clientName = devices.first?.data.client_name
-        else {
+            )
+        {
+            clientName = devices.first?.data.client_name
+        }
+        guard let clientName = clientName else {
             bestAttemptContent.userInfo["error"] = "No client_name found in Push Notification!"
             contentHandler(bestAttemptContent)
             return

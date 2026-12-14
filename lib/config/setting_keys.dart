@@ -27,9 +27,12 @@ enum AppSettings<T> {
   showNoGoogle<bool>('chat.fluffy.show_no_google', false),
   unifiedPushRegistered<bool>('chat.fluffy.unifiedpush.registered', false),
   unifiedPushEndpoint<String>('chat.fluffy.unifiedpush.endpoint', ''),
+  // Messenger: der eigene Sygnal auf dem Pi. Die URL ruft nur Synapse auf,
+  // nie das Gerät, daher reicht die Adresse im Docker-Netz (Freigabe in
+  // ip_range_whitelist der homeserver.yaml).
   pushNotificationsGatewayUrl<String>(
     'pushNotificationsGatewayUrl',
-    'https://push.fluffychat.im/_matrix/push/v1/notify',
+    'http://172.20.0.19:5000/_matrix/push/v1/notify',
   ),
   pushNotificationsPusherFormat<String>(
     'pushNotificationsPusherFormat',
