@@ -1,0 +1,564 @@
+import 'dart:math';
+
+import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/contacts/contact_book.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/contact_merges.dart';
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:flutter/widgets.dart';
+import 'package:matrix/matrix.dart';
+
+import 'mcp_protocol.dart';
+
+/// Die Werkzeuge für Claude, auf dem laufenden Matrix-Client der App. So
+/// liest Claude entschlüsselte Nachrichten und sieht die zusammengeführten
+/// Kontakte, ohne eigene Schlüssel oder ein eigenes Login.
+///
+/// Der Client wird bei jedem Aufruf neu geholt: es zählt das gerade aktive
+/// Konto, und nach dem Abmelden gibt es keins.
+class MessengerTools implements McpToolBackend {
+  final Client? Function() client;
+
+  MessengerTools(this.client);
+
+  MatrixLocalizations? _i18n;
+
+  /// Deutsche Raumnamen und Platzhalter wie in der App, unabhängig von einem
+  /// BuildContext.
+  Future<MatrixLocalizations> _locals() async {
+    final cached = _i18n;
+    if (cached != null) return cached;
+    try {
+      return _i18n = MatrixLocals(await lookupL10n(const Locale('de')));
+    } catch (_) {
+      return _i18n = const MatrixDefaultLocalizations();
+    }
+  }
+
+  static const _readOnly = {
+    'readOnlyHint': true,
+    'destructiveHint': false,
+    'openWorldHint': false,
+  };
+
+  @override
+  final List<McpTool> tools = const [
+    McpTool(
+      name: 'list_chats',
+      description:
+          'List the user\'s chats in the Messenger app (Matrix, bridged to '
+          'WhatsApp, Signal, Discord, Google Chat and e-mail), most recent '
+          'activity first. Returns room_id, name, network, is_direct, unread '
+          '(number of unread notifications) and the last message (sender, '
+          'local ISO time, preview). Use the room_id with read_messages, '
+          'send_message or mark_read. To find a person across networks, '
+          'prefer find_contact.',
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          'limit': {
+            'type': 'integer',
+            'description': 'Maximum number of chats (1-200, default 30).',
+            'minimum': 1,
+            'maximum': 200,
+          },
+          'query': {
+            'type': 'string',
+            'description':
+                'Optional case-insensitive filter on the chat name or the '
+                'Matrix ID of the direct chat partner.',
+          },
+        },
+      },
+      annotations: _readOnly,
+    ),
+    McpTool(
+      name: 'read_messages',
+      description:
+          'Read the newest messages of one chat, returned oldest first. '
+          'Each message has event_id, sender (display name), own (true if '
+          'the user sent it), time (local ISO), text (decrypted plain text; '
+          'media as "[Bild] filename", "[Video] …", "[Datei] …", '
+          '"[Sprachnachricht] …") and reply_to (event_id) for replies. Older '
+          'history is loaded from the server if needed. Does not mark the chat '
+          'as read.',
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          'room_id': {
+            'type': 'string',
+            'description': 'Room ID from list_chats or find_contact (!…).',
+          },
+          'limit': {
+            'type': 'integer',
+            'description': 'Number of messages (1-100, default 20).',
+            'minimum': 1,
+            'maximum': 100,
+          },
+        },
+        'required': ['room_id'],
+      },
+      annotations: _readOnly,
+    ),
+    McpTool(
+      name: 'find_contact',
+      description:
+          'Search the user\'s contacts by name or phone number. Uses the '
+          'macOS address book (if access was granted) merged with all chat '
+          'partners across networks, so one person can have chats on several '
+          'networks. Returns persons with name, phone numbers, e-mails and '
+          'their direct chats (room_id, network, room name). Use the room_id '
+          'with read_messages or send_message.',
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          'query': {
+            'type': 'string',
+            'description':
+                'Name (or part of it) or at least 3 digits of a phone number.',
+          },
+        },
+        'required': ['query'],
+      },
+      annotations: _readOnly,
+    ),
+    McpTool(
+      name: 'send_message',
+      description:
+          'Send a plain-text message to an existing chat the user has joined, '
+          'as the user, end-to-end encrypted like any message from the app. '
+          'The recipient sees it immediately and it cannot be unsent here, so '
+          'ALWAYS show the exact text and the chat to the user and get their '
+          'confirmation first. Cannot start new chats or invite anyone. '
+          'Returns the event_id.',
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          'room_id': {
+            'type': 'string',
+            'description': 'Room ID of a joined chat (!…).',
+          },
+          'text': {
+            'type': 'string',
+            'description':
+                'Message text, sent as-is (no Markdown, no commands).',
+          },
+          'reply_to_event_id': {
+            'type': 'string',
+            'description':
+                'Optional event_id (from read_messages) to reply to that message.',
+          },
+        },
+        'required': ['room_id', 'text'],
+      },
+      annotations: {
+        'readOnlyHint': false,
+        'destructiveHint': false,
+        'idempotentHint': false,
+        'openWorldHint': true,
+      },
+    ),
+    McpTool(
+      name: 'mark_read',
+      description:
+          'Mark a chat as read up to its latest message (sets the read marker '
+          'and read receipt like opening the chat in the app).',
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          'room_id': {'type': 'string', 'description': 'Room ID (!…).'},
+        },
+        'required': ['room_id'],
+      },
+      annotations: {
+        'readOnlyHint': false,
+        'destructiveHint': false,
+        'idempotentHint': true,
+        'openWorldHint': false,
+      },
+    ),
+  ];
+
+  @override
+  Future<McpToolResult> callTool(
+    String name,
+    Map<String, Object?> arguments,
+  ) async {
+    final client = this.client();
+    if (client == null || !client.isLogged()) {
+      throw const McpToolException(
+        'The Messenger app is not logged in. Ask the user to log in.',
+      );
+    }
+    await client.roomsLoading;
+    final i18n = await _locals();
+    return switch (name) {
+      'list_chats' => _listChats(client, i18n, arguments),
+      'read_messages' => await _readMessages(client, i18n, arguments),
+      'find_contact' => await _findContact(client, i18n, arguments),
+      'send_message' => await _sendMessage(client, arguments),
+      'mark_read' => await _markRead(client, arguments),
+      _ => throw McpToolException('Unknown tool: $name'),
+    };
+  }
+
+  McpToolResult _listChats(
+    Client client,
+    MatrixLocalizations i18n,
+    Map<String, Object?> args,
+  ) {
+    final limit = _int(args, 'limit', 30, max: 200);
+    final query = _optionalString(args, 'query')?.toLowerCase();
+    final rooms =
+        client.rooms
+            .where((r) => r.membership == Membership.join && !r.isSpace)
+            .toList()
+          ..sort(
+            (a, b) =>
+                b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime),
+          );
+    final chats = <Map<String, Object?>>[];
+    for (final room in rooms) {
+      final name = room.getDisplayNameWithoutBots(i18n);
+      final partner = directChatPartner(room);
+      if (query != null &&
+          query.isNotEmpty &&
+          !name.toLowerCase().contains(query) &&
+          !(partner?.toLowerCase().contains(query) ?? false)) {
+        continue;
+      }
+      final last = room.lastEvent;
+      chats.add({
+        'room_id': room.id,
+        'name': name,
+        'network': _network(room, partner).label,
+        'is_direct': partner != null,
+        'unread': room.notificationCount,
+        if (room.markedUnread) 'marked_unread': true,
+        if (last != null)
+          'last_message': {
+            'sender': last.senderFromMemoryOrFallback.calcDisplayname(
+              i18n: i18n,
+            ),
+            'own': last.senderId == client.userID,
+            'time': isoLocal(last.originServerTs),
+            'preview': _shorten(messageText(last, i18n), 200),
+          },
+      });
+      if (chats.length >= limit) break;
+    }
+    return McpToolResult.json({'chats': chats});
+  }
+
+  Future<McpToolResult> _readMessages(
+    Client client,
+    MatrixLocalizations i18n,
+    Map<String, Object?> args,
+  ) async {
+    final room = _room(client, args);
+    final limit = _int(args, 'limit', 20, max: 100);
+    final timeline = await room.getTimeline(
+      limit: max(limit * 2, Room.defaultHistoryCount),
+    );
+    try {
+      bool visible(Event e) =>
+          _isMessage(e) && e.relationshipType != RelationshipTypes.edit;
+      var tries = 0;
+      while (timeline.events.where(visible).length < limit &&
+          timeline.canRequestHistory &&
+          tries < 10) {
+        tries++;
+        await timeline.requestHistory(historyCount: 50);
+      }
+      final events = timeline.events.where(visible).take(limit).toList();
+      final messages = [
+        for (final event in events.reversed)
+          _message(client, i18n, event, event.getDisplayEvent(timeline)),
+      ];
+      return McpToolResult.json({
+        'room_id': room.id,
+        'name': room.getDisplayNameWithoutBots(i18n),
+        'messages': messages,
+      });
+    } finally {
+      timeline.cancelSubscriptions();
+    }
+  }
+
+  Map<String, Object?> _message(
+    Client client,
+    MatrixLocalizations i18n,
+    Event event,
+    Event display,
+  ) {
+    final relates = event.content['m.relates_to'];
+    final inReplyTo = relates is Map ? relates['m.in_reply_to'] : null;
+    final replyTo = inReplyTo is Map ? inReplyTo['event_id'] : null;
+    return {
+      'event_id': event.eventId,
+      'sender': event.senderFromMemoryOrFallback.calcDisplayname(i18n: i18n),
+      'own': event.senderId == client.userID,
+      'time': isoLocal(event.originServerTs),
+      'text': messageText(display, i18n),
+      if (replyTo is String) 'reply_to': replyTo,
+      if (display.eventId != event.eventId) 'edited': true,
+    };
+  }
+
+  Future<McpToolResult> _findContact(
+    Client client,
+    MatrixLocalizations i18n,
+    Map<String, Object?> args,
+  ) async {
+    final query = _string(args, 'query').trim();
+    final lower = query.toLowerCase();
+    final book = await _addressBook();
+    final index = buildContactIndex(
+      client,
+      book.entries,
+      ContactMerges.of(client),
+    );
+    final matches =
+        index.people
+            .where(
+              (p) =>
+                  p.matches(query) ||
+                  p.chats.any(
+                    (c) =>
+                        c.name.toLowerCase().contains(lower) ||
+                        c.userId.toLowerCase().contains(lower),
+                  ),
+            )
+            .toList()
+          ..sort((a, b) {
+            final aStarts = a.name.toLowerCase().startsWith(lower) ? 0 : 1;
+            final bStarts = b.name.toLowerCase().startsWith(lower) ? 0 : 1;
+            return aStarts.compareTo(bStarts);
+          });
+    return McpToolResult.json({
+      if (book.hint != null) 'address_book': book.hint,
+      'total': matches.length,
+      'persons': [
+        for (final person in matches.take(20))
+          {
+            'name': person.name,
+            'in_address_book': person.entry != null,
+            'phones': [
+              for (final phone in person.phones)
+                {'label': phone.label, 'number': phone.value},
+            ],
+            if (person.entry?.emails.isNotEmpty ?? false)
+              'emails': person.entry!.emails,
+            'chats': [
+              for (final chat in person.chats)
+                {
+                  'room_id': chat.room.id,
+                  'network': chat.network.label,
+                  'room_name': chat.room.getDisplayNameWithoutBots(i18n),
+                  'user_id': chat.userId,
+                },
+            ],
+          },
+      ],
+    });
+  }
+
+  /// Das Adressbuch, ohne je die Systemabfrage auszulösen: Claude soll im
+  /// Hintergrund keinen Dialog aufpoppen lassen.
+  static Future<ContactBookLoad> _addressBook() async {
+    final cached = ContactBook.cached;
+    if (cached != null) return cached;
+    try {
+      final status = await ContactBook.status();
+      if (status == ContactBookStatus.authorized ||
+          status == ContactBookStatus.limited) {
+        return await ContactBook.load();
+      }
+      return const ContactBookLoad(
+        [],
+        'No address book access; only chat partners are searched.',
+      );
+    } catch (_) {
+      return const ContactBookLoad(
+        [],
+        'No address book on this device; only chat partners are searched.',
+      );
+    }
+  }
+
+  Future<McpToolResult> _sendMessage(
+    Client client,
+    Map<String, Object?> args,
+  ) async {
+    final room = _room(client, args);
+    final text = _string(args, 'text');
+    if (text.trim().isEmpty) {
+      throw const McpToolException('text must not be empty.');
+    }
+    if (room.membership != Membership.join) {
+      throw const McpToolException(
+        'The user has not joined this room; messages can only be sent to '
+        'joined chats.',
+      );
+    }
+    if (!room.canSendDefaultMessages) {
+      throw const McpToolException(
+        'The user is not allowed to send messages in this room.',
+      );
+    }
+    final replyId = _optionalString(args, 'reply_to_event_id');
+    Event? replyTo;
+    if (replyId != null && replyId.isNotEmpty) {
+      replyTo = await room.getEventById(replyId);
+      if (replyTo == null) {
+        throw McpToolException('Event $replyId not found in this room.');
+      }
+    }
+    final eventId = await room.sendTextEvent(
+      text,
+      inReplyTo: replyTo,
+      parseMarkdown: false,
+      parseCommands: false,
+    );
+    if (eventId == null) {
+      throw const McpToolException('Sending failed.');
+    }
+    return McpToolResult.json({
+      'sent': true,
+      'room_id': room.id,
+      'event_id': eventId,
+    });
+  }
+
+  Future<McpToolResult> _markRead(
+    Client client,
+    Map<String, Object?> args,
+  ) async {
+    final room = _room(client, args);
+    final last = room.lastEvent;
+    if (last == null) {
+      throw const McpToolException('This room has no messages yet.');
+    }
+    await room.setReadMarker(
+      last.eventId,
+      mRead: last.eventId,
+      public: AppSettings.sendPublicReadReceipts.value,
+    );
+    if (room.markedUnread) await room.markUnread(false);
+    return McpToolResult.json({
+      'marked_read': true,
+      'room_id': room.id,
+      'event_id': last.eventId,
+    });
+  }
+
+  static Room _room(Client client, Map<String, Object?> args) {
+    final roomId = _string(args, 'room_id');
+    final room = client.getRoomById(roomId);
+    if (room == null) {
+      throw McpToolException(
+        'Unknown room_id $roomId. Use list_chats or find_contact to get one.',
+      );
+    }
+    return room;
+  }
+
+  /// Das Netz eines Chats: beim Einzelchat aus der Ghost-ID des Gegenübers,
+  /// bei Gruppen aus dem ersten Mitglied, das kein Bot ist.
+  static ChatNetwork _network(Room room, String? partner) {
+    if (partner != null) return ChatNetwork.ofUserId(partner);
+    final heroes = room.summary.mHeroes ?? const <String>[];
+    for (final id in heroes) {
+      if (id.isEmpty || id == room.client.userID || isBridgeBot(id)) continue;
+      return ChatNetwork.ofUserId(id);
+    }
+    return ChatNetwork.matrix;
+  }
+
+  static bool _isMessage(Event event) =>
+      event.type == EventTypes.Message ||
+      event.type == EventTypes.Sticker ||
+      event.type == EventTypes.Encrypted ||
+      event.type.endsWith('poll.start');
+
+  static String _string(Map<String, Object?> args, String key) {
+    final value = args[key];
+    if (value is! String || value.isEmpty) {
+      throw McpToolException('Missing required string argument "$key".');
+    }
+    return value;
+  }
+
+  static String? _optionalString(Map<String, Object?> args, String key) {
+    final value = args[key];
+    if (value == null) return null;
+    if (value is! String) {
+      throw McpToolException('Argument "$key" must be a string.');
+    }
+    return value;
+  }
+
+  static int _int(
+    Map<String, Object?> args,
+    String key,
+    int fallback, {
+    required int max,
+  }) {
+    final value = args[key];
+    if (value == null) return fallback;
+    if (value is! num) {
+      throw McpToolException('Argument "$key" must be an integer.');
+    }
+    return value.toInt().clamp(1, max);
+  }
+
+  static String _shorten(String text, int maxLength) {
+    final oneLine = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (oneLine.length <= maxLength) return oneLine;
+    return '${oneLine.substring(0, maxLength - 1)}…';
+  }
+}
+
+/// Lokale Zeit als ISO 8601 mit Zeitzone („2026-12-14T09:30:00+01:00“),
+/// damit Claude „heute früh“ richtig einordnet.
+String isoLocal(DateTime time) {
+  final local = time.toLocal();
+  final offset = local.timeZoneOffset;
+  final sign = offset.isNegative ? '-' : '+';
+  final hours = offset.inHours.abs().toString().padLeft(2, '0');
+  final minutes = (offset.inMinutes.abs() % 60).toString().padLeft(2, '0');
+  final base = local.toIso8601String().split('.').first;
+  return '$base$sign$hours:$minutes';
+}
+
+/// Der Text einer Nachricht für Claude: entschlüsselter Klartext ohne
+/// Antwort-Zitat, Medien als „[Bild] Dateiname“.
+String messageText(Event event, MatrixLocalizations i18n) {
+  if (event.redacted) return '[Gelöscht]';
+  if (event.type == EventTypes.Encrypted) return '[Nicht entschlüsselt]';
+  if (event.type == EventTypes.Sticker) return '[Sticker] ${event.body}';
+  if (event.type == EventTypes.Message) {
+    final label = switch (event.messageType) {
+      MessageTypes.Image => 'Bild',
+      MessageTypes.Video => 'Video',
+      MessageTypes.Audio =>
+        event.content.containsKey('org.matrix.msc3245.voice')
+            ? 'Sprachnachricht'
+            : 'Audio',
+      MessageTypes.File => 'Datei',
+      MessageTypes.Location => 'Standort',
+      _ => null,
+    };
+    if (label != null) {
+      final filename = event.content['filename'];
+      // Mit eigenem Dateinamen ist body die Bildunterschrift.
+      if (filename is String && filename.isNotEmpty && filename != event.body) {
+        return '[$label] $filename: ${event.body}';
+      }
+      return '[$label] ${event.body}';
+    }
+  }
+  return event.calcLocalizedBody(i18n, hideReply: true, plaintextBody: true);
+}
