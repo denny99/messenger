@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
@@ -174,6 +175,20 @@ Future<void> _sendToBot(
 ) async {
   final client = Matrix.of(context).client;
   final router = GoRouter.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final botId = '@$botLocalpart:${client.userID!.domain}';
+  if (!await bridgeBotExists(client, botId)) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          '${ChatNetwork.ofUserId('@${botLocalpart.replaceFirst(RegExp(r'bot$'), '')}_:').label} '
+          'ist auf dem Server noch nicht eingerichtet.',
+        ),
+      ),
+    );
+    return;
+  }
+  if (!context.mounted) return;
   final result = await showFutureLoadingDialog(
     context: context,
     future: () => sendBridgeCommands(client, botLocalpart, commands),
@@ -263,19 +278,34 @@ Future<Event?> _decryptedBotEvent(Client client, Event event) async {
 
 final _botExists = <String, bool>{};
 
-/// Ob es den Bot einer Bridge auf dem Server gibt (sein Profil), je Sitzung
-/// einmal gefragt. Bei Netzfehlern true: Dann scheitert erst der Befehl.
+/// Ob es den Bot einer Bridge auf dem Server gibt, je Sitzung einmal
+/// gefragt: Sitzt er in einem Raum, sonst sein Profil (höchstens fünf
+/// Sekunden). Ohne Antwort false, aber nicht gemerkt.
 Future<bool> bridgeBotExists(Client client, String botId) async {
   final known = _botExists[botId];
   if (known != null) return known;
+  final inRoom = client.rooms.any(
+    (r) =>
+        r.membership == Membership.join &&
+        ((r.summary.mHeroes?.contains(botId) ?? false) ||
+            r.getParticipants([Membership.join]).any((u) => u.id == botId)),
+  );
+  if (inRoom) return _botExists[botId] = true;
   try {
-    await client.getUserProfile(botId);
+    await client
+        .request(
+          RequestType.GET,
+          '/client/v3/profile/${Uri.encodeComponent(botId)}',
+        )
+        .timeout(const Duration(seconds: 5));
     return _botExists[botId] = true;
   } on MatrixException catch (e) {
+    Logs().i('Bot $botId: ${e.errcode}');
     if (e.error == MatrixError.M_NOT_FOUND) return _botExists[botId] = false;
-    return true;
-  } catch (_) {
-    return true;
+    return false;
+  } catch (e) {
+    Logs().w('Bot $botId nicht geprüft', e);
+    return false;
   }
 }
 
