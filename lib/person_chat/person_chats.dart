@@ -205,8 +205,21 @@ class PersonChats {
         )
         .rateLimit(const Duration(seconds: 2))
         .listen((_) => rebuild());
+    // Ein neuer Raum (etwa ein eben angelegter Mail-Chat) kommt sofort in den
+    // Index: Sonst stünde er bis zum nächsten Neubau als eigener Eintrag in
+    // der Chatliste und spränge dann in die Person.
+    client.onSync.stream
+        .where((s) => _ready && _hasNewRoom(s))
+        .listen((_) => rebuild());
     _init();
   }
+
+  Set<String> _knownRoomIds = const {};
+
+  bool _hasNewRoom(SyncUpdate sync) => [
+    ...?sync.rooms?.join?.keys,
+    ...?sync.rooms?.invite?.keys,
+  ].any((id) => !_knownRoomIds.contains(id));
 
   /// Die Raum-Updates der Chatliste plus jeder neue Index, damit die Liste
   /// auch neu zeichnet, wenn sich nur eine Zusammenführung geändert hat.
@@ -234,6 +247,7 @@ class PersonChats {
   }
 
   void rebuild() {
+    _knownRoomIds = {for (final room in client.rooms) room.id};
     final book = ContactBook.cached?.entries ?? const <ContactBookEntry>[];
     index.value = PersonChatIndex.of(
       buildContactIndex(client, book, ContactMerges.of(client)),

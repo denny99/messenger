@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -183,6 +184,15 @@ Future<String> bridgeCommandReply(
       .timeout(timeout);
   await room.sendTextEvent(command, parseMarkdown: false, parseCommands: false);
   final event = await reply;
+  // Messenger: Die Antwort auf einen Befehl der App ist gelesen; sonst taucht
+  // der Bot-Chat in der Chatliste auf (siehe isBridgeBotChat).
+  unawaited(
+    room
+        .setReadMarker(event.eventId, mRead: event.eventId)
+        .catchError(
+          (Object e) => Logs().w('Lesemarke im Bot-Chat nicht gesetzt', e),
+        ),
+  );
   return '${event.body}\n${event.formattedText}';
 }
 

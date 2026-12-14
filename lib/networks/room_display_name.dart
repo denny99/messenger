@@ -10,6 +10,22 @@ final _bridgeBot = RegExp(
 
 bool isBridgeBot(String userId) => _bridgeBot.hasMatch(userId);
 
+/// Der Steuer-Chat mit dem Bot einer Bridge: außer einem selbst nur Bots,
+/// keine Ghosts. Die Chatliste zeigt ihn nur, wenn darin etwas ungelesen ist.
+bool isBridgeBotChat(Room room) {
+  if (room.isSpace) return false;
+  final direct = room.directChatMatrixID;
+  if (direct != null) return isBridgeBot(direct);
+  final me = room.client.userID;
+  final others = (room.summary.mHeroes ?? const <String>[])
+      .where((id) => id.isNotEmpty && id != me)
+      .toList();
+  final joined = room.summary.mJoinedMemberCount ?? 0;
+  return others.isNotEmpty &&
+      others.every(isBridgeBot) &&
+      joined <= others.length + 1;
+}
+
 extension RoomDisplayNameWithoutBots on Room {
   /// Wie [Room.getLocalizedDisplayname], lässt aber die Bots der Bridges weg,
   /// wenn der Raum keinen eigenen Namen hat und der Name aus den Mitgliedern
