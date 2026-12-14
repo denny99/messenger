@@ -1,0 +1,46 @@
+import 'package:flutter/services.dart';
+
+import '../config/app_config.dart';
+
+/// Messenger: Push auf iOS ohne Firebase. Der APNs-Gerätetoken kommt über
+/// den Kanal `com.deltastone.chat/apns` (ios/Runner/AppDelegate.swift) und
+/// wird als Pusher bei Synapse angemeldet; Synapse schickt an den eigenen
+/// Sygnal (Gateway-URL in den Einstellungen), der an Apple.
+abstract final class ApnsPush {
+  static const _channel = MethodChannel('com.deltastone.chat/apns');
+
+  /// Der Gerätetoken als Hex, wie Sygnal ihn als pushkey erwartet.
+  static Future<String?> token() => _channel
+      .invokeMethod<String>('getToken')
+      .timeout(const Duration(seconds: 30));
+
+  /// Ob der Token für die Sandbox gilt (Installation aus Xcode mit
+  /// Entwicklungsprofil) statt für Produktion (App Store, TestFlight).
+  static Future<bool> isSandbox() async =>
+      await _channel.invokeMethod<String>('environment') == 'development';
+}
+
+/// Die App-ID des Pushers. Sygnal wählt an ihr Zertifikat und Umgebung:
+/// `com.deltastone.chat-dev.*` für Produktion,
+/// `com.deltastone.chat-dev-sandbox.*` für die Sandbox. Höchstens 64 Zeichen
+/// (Spec).
+String pusherAppId(String? deviceId, {bool sandbox = false}) {
+  final base = sandbox
+      ? '${AppConfig.pushNotificationsAppId}-sandbox'
+      : AppConfig.pushNotificationsAppId;
+  final id = '$base.$deviceId';
+  return id.length > 64 ? id.substring(0, 64) : id;
+}
+
+/// Was Sygnal unverändert an Apple gibt, ergänzt um `room_id`, `event_id`
+/// und `unread_count`. Ohne `aps.alert` zeigt iOS nichts; den Text setzt die
+/// Notification Service Extension (`mutable-content`), die über
+/// `client_name` die Datenbank des Kontos findet.
+Map<String, Object> apnsDefaultPayload(String clientName) => {
+  'aps': {
+    'mutable-content': 1,
+    'sound': 'default',
+    'alert': {'title': 'Messenger', 'body': 'Neue Nachricht'},
+  },
+  'client_name': clientName,
+};

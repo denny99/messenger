@@ -14,6 +14,7 @@ import 'dart:ui';
 //<GOOGLE_SERVICES>import 'package:fcm_shared_isolate/fcm_shared_isolate.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/main.dart';
+import 'package:fluffychat/utils/apns_push.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
@@ -40,6 +41,9 @@ class BackgroundPush {
 
   MatrixState? matrix;
   String? _fcmToken;
+
+  /// Messenger: ob der APNs-Token für die Sandbox gilt (siehe [ApnsPush]).
+  bool _apnsSandbox = false;
 
   String? get fcmToken => _fcmToken;
   void Function(String errorMsg, {Uri? link})? onFcmError;
@@ -181,12 +185,17 @@ class BackgroundPush {
         [];
 
     // we need the deviceAppId to remove potential legacy pusher
-    var deviceAppId = '${AppConfig.pushNotificationsAppId}.${client.deviceID}';
-    // appId may only be up to 64 chars as per spec
-    if (deviceAppId.length > 64) {
-      deviceAppId = deviceAppId.substring(0, 64);
-    }
-    final thisAppId = deviceAppId;
+    // Messenger: auf iOS je APNs-Umgebung eine eigene App-ID für Sygnal.
+    final apns = PlatformInfos.isIOS;
+    final thisAppId = pusherAppId(
+      client.deviceID,
+      sandbox: apns && _apnsSandbox,
+    );
+    final otherAppId = pusherAppId(
+      client.deviceID,
+      sandbox: !(apns && _apnsSandbox),
+    );
+    final defaultPayload = apns ? apnsDefaultPayload(client.clientName) : null;
     if (gatewayUrl == null || token == null) {
       Logs().w('[Push] Missing required push credentials');
       return;
@@ -206,7 +215,11 @@ class BackgroundPush {
           currentPusher.data.format ==
               AppSettings.pushNotificationsPusherFormat.value &&
           currentPusher.data.additionalProperties['data_message'] ==
-              pusherDataMessageFormat,
+              pusherDataMessageFormat &&
+          jsonEncode(
+                currentPusher.data.additionalProperties['default_payload'],
+              ) ==
+              jsonEncode(defaultPayload),
     )) {
       Logs().i('[Push] Pusher already set for ${client.deviceID}');
       return;
@@ -216,7 +229,8 @@ class BackgroundPush {
 
     final legacyPushers = pushers.where(
       (pusher) =>
-          pusher.appId == thisAppId || // To migrate older app-id format:
+          pusher.appId == thisAppId ||
+          pusher.appId == otherAppId || // To migrate older app-id format:
           ((pusher.appId == 'chat.fluffy.fluffychat.data_message' ||
                   pusher.appId == 'chat.fluffy.fluffychat') &&
               pusher.pushkey == token),
@@ -248,6 +262,7 @@ class BackgroundPush {
             additionalProperties: {
               'client_name': client.clientName,
               'data_message': pusherDataMessageFormat,
+              'default_payload': ?defaultPayload,
             },
           ),
           kind: 'http',
@@ -339,6 +354,10 @@ class BackgroundPush {
 
   Future<void> setupFirebase(Client client) async {
     Logs().v('Setup firebase');
+    if (PlatformInfos.isIOS && !firebaseEnabled) {
+      await _setupApns(client);
+      return;
+    }
     if (!firebaseEnabled) {
       await _noFcmWarning();
       return;
@@ -370,6 +389,34 @@ class BackgroundPush {
       client: client,
       gatewayUrl: AppSettings.pushNotificationsGatewayUrl.value,
       token: _fcmToken,
+    );
+  }
+
+  /// Messenger: iOS ohne Firebase. Fragt nach der Erlaubnis für
+  /// Mitteilungen, holt den APNs-Token und meldet ihn beim eigenen Sygnal an.
+  Future<void> _setupApns(Client client) async {
+    final permitted = await _flutterLocalNotificationsPlugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >()
+        ?.requestPermissions(alert: true, badge: true, sound: true);
+    if (permitted != true) {
+      Logs().w('[Push] Mitteilungen nicht erlaubt');
+      return;
+    }
+    final String? token;
+    try {
+      token = await ApnsPush.token();
+      _apnsSandbox = await ApnsPush.isSandbox();
+    } catch (e, s) {
+      Logs().w('[Push] Kein APNs-Token', e, s);
+      await _noFcmWarning();
+      return;
+    }
+    await setupPusher(
+      client: client,
+      gatewayUrl: AppSettings.pushNotificationsGatewayUrl.value,
+      token: token,
     );
   }
 

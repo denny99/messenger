@@ -20,9 +20,89 @@ import WebKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Contacts") {
       registerContactsChannel(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ApnsPush") {
+      ApnsPushPlugin.register(with: registrar)
+    }
     
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate  }
+}
+
+/// Kanal für Push (lib/utils/apns_push.dart): holt den APNs-Gerätetoken, den
+/// die App als Pusher bei Synapse anmeldet; Synapse schickt die Pushes an den
+/// eigenen Sygnal, der sie an Apple gibt. Ohne Firebase.
+///
+/// `environment` sagt, ob der Token für die Sandbox oder für Produktion gilt
+/// (aus dem Profil im Bundle; ohne Profil, also aus dem App Store oder
+/// TestFlight, Produktion). Sygnal braucht dafür je ein Zertifikat.
+class ApnsPushPlugin: NSObject, FlutterPlugin {
+  private var token: String?
+  private var waiting: [FlutterResult] = []
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let instance = ApnsPushPlugin()
+    let channel = FlutterMethodChannel(
+      name: "com.deltastone.chat/apns", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(instance, channel: channel)
+    registrar.addApplicationDelegate(instance)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "getToken":
+      if let token = token {
+        result(token)
+        return
+      }
+      waiting.append(result)
+      DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
+    case "environment":
+      result(apnsEnvironment())
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
+    token = hex
+    let results = waiting
+    waiting = []
+    results.forEach { $0(hex) }
+  }
+
+  func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    let results = waiting
+    waiting = []
+    results.forEach {
+      $0(FlutterError(code: "apns", message: error.localizedDescription, details: nil))
+    }
+  }
+}
+
+/// `development` oder `production`: aps-environment aus embedded.mobileprovision.
+func apnsEnvironment() -> String {
+  guard
+    let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+    let data = try? Data(contentsOf: url),
+    let text = String(data: data, encoding: .isoLatin1),
+    let start = text.range(of: "<?xml"),
+    let end = text.range(of: "</plist>"),
+    let plist = try? PropertyListSerialization.propertyList(
+      from: Data(text[start.lowerBound..<end.upperBound].utf8), format: nil)
+      as? [String: Any],
+    let entitlements = plist["Entitlements"] as? [String: Any],
+    let environment = entitlements["aps-environment"] as? String
+  else {
+    return "production"
+  }
+  return environment
 }
 
 /// Kanal für den Netz-Login (lib/networks/web_cookies.dart): liest und löscht
