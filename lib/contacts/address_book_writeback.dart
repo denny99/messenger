@@ -25,75 +25,130 @@ Future<bool> writePersonToAddressBook(
     );
     return false;
   }
-  var account = entry?.containerName ?? '';
-  var type = entry?.containerType ?? '';
+  var containers = const <ContactContainer>[];
+  ContactContainer? target;
   if (entry == null) {
     try {
-      (name: account, type: type) = await ContactBook.defaultContainer();
+      containers = await ContactBook.containers();
+      target = await ContactBook.preferredContainer(containers);
     } catch (e, s) {
-      Logs().w('Standardkonto unbekannt', e, s);
+      Logs().w('Konten des Adressbuchs unbekannt', e, s);
     }
   }
   if (!context.mounted) return false;
   final create = entry == null;
-  final ok = await showAdaptiveDialog<bool>(
+  final name = '${addition.givenName} ${addition.familyName}'.trim();
+  final ok = await showDialog<bool>(
     context: context,
-    builder: (context) {
-      final theme = Theme.of(context);
-      return AlertDialog.adaptive(
-        title: Text(
-          create ? 'Im Adressbuch anlegen' : 'Im Adressbuch ergänzen',
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (create)
-                Text(
-                  'Neuer Kontakt „${'${addition.givenName} '
-                      '${addition.familyName}'.trim()}“',
-                ),
-              Text(
-                account.isEmpty
-                    ? (create ? 'Im Standardkonto' : 'Konto unbekannt')
-                    : 'Konto: $account',
-                style: theme.textTheme.bodySmall,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        final theme = Theme.of(context);
+        final chosen = target;
+        final accountName = create
+            ? chosen?.label ?? 'Standardkonto'
+            : (entry.containerName.isEmpty
+                  ? 'Adressbuch'
+                  : entry.containerName);
+        final company = create
+            ? chosen?.isCompany ?? false
+            : isCompanyContainer(entry.containerName, entry.containerType);
+        return AlertDialog(
+          title: Text(
+            create ? 'Im Adressbuch anlegen' : 'Im Adressbuch ergänzen',
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    create
+                        ? (name.isEmpty
+                              ? 'Neuer Kontakt ohne Namen, das Adressbuch zeigt '
+                                    'die Nummer.'
+                              : 'Neuer Kontakt „$name“')
+                        : 'Zum Kontakt „${person.name}“ kommt hinzu:',
+                  ),
+                  const SizedBox(height: 16),
+                  if (create && containers.length > 1)
+                    DropdownButtonFormField<String>(
+                      initialValue: chosen?.id,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Konto',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final c in containers)
+                          DropdownMenuItem(
+                            value: c.id,
+                            child: Text(
+                              c.isDefault ? '${c.label} (Standard)' : c.label,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (id) => setState(
+                        () => target = containers.firstWhere((c) => c.id == id),
+                      ),
+                    )
+                  else
+                    Text(
+                      'Konto: $accountName',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  if (company) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      '„$accountName“ sieht nach einem Firmenkonto aus. Private '
+                      'Chat-Daten landen dann dort.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  for (final phone in addition.phones)
+                    _AdditionLine(Icons.phone_outlined, 'Telefon $phone'),
+                  for (final email in addition.emails)
+                    _AdditionLine(Icons.mail_outline, 'E-Mail $email'),
+                  for (final profile in addition.socialProfiles)
+                    _AdditionLine(
+                      Icons.person_outline,
+                      '${profile.service}-Profil ${profile.username}',
+                    ),
+                  for (final url in addition.urls)
+                    _AdditionLine(
+                      Icons.link_outlined,
+                      url.description ?? 'Link „${url.label}“',
+                    ),
+                ],
               ),
-              if (isCompanyContainer(account, type)) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Liegt im Konto $account; private Chat-Daten dort wirklich '
-                  '${create ? 'anlegen' : 'ergänzen'}?',
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ],
-              const SizedBox(height: 12),
-              for (final line in addition.describe())
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text('• $line'),
-                ),
-            ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(create ? 'Anlegen' : 'Ergänzen'),
-          ),
-        ],
-      );
-    },
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(create ? 'Anlegen' : 'Ergänzen'),
+            ),
+          ],
+        );
+      },
+    ),
   );
   if (ok != true) return false;
   try {
     if (entry == null) {
-      await ContactBook.createContact(addition);
+      final chosen = target;
+      await ContactBook.createContact(addition, containerId: chosen?.id);
+      if (chosen != null) await ContactBook.rememberContainer(chosen);
     } else {
       await ContactBook.addToContact(entry.id, addition);
     }
@@ -111,6 +166,30 @@ Future<bool> writePersonToAddressBook(
       const SnackBar(content: Text('Das Adressbuch ließ sich nicht ändern.')),
     );
     return false;
+  }
+}
+
+/// Eine Zeile der Vorschau: Symbol und was eingetragen wird.
+class _AdditionLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _AdditionLine(this.icon, this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
   }
 }
 
@@ -133,6 +212,7 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
   late final List<(ContactPerson, ContactAddition)> _new;
   final Set<ContactPerson> _selected = {};
   int? _done;
+  ContactContainer? _newContainer;
 
   @override
   void initState() {
@@ -143,6 +223,14 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
     ].where((item) => !item.$2.isEmpty);
     _existing = items.where((i) => i.$1.entry != null).toList();
     _new = items.where((i) => i.$1.entry == null).toList();
+    ContactBook.containers()
+        .then(ContactBook.preferredContainer)
+        .then((c) {
+          if (mounted) setState(() => _newContainer = c);
+        })
+        .catchError((Object e, StackTrace s) {
+          Logs().w('Konten des Adressbuchs unbekannt', e, s);
+        });
     _selected.addAll(
       _existing
           .where(
@@ -164,11 +252,12 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
     ].where((i) => _selected.contains(i.$1)).toList();
     var added = 0, created = 0, failed = 0;
     setState(() => _done = 0);
+    final containerId = _newContainer?.id;
     for (final (person, addition) in todo) {
       try {
         final entry = person.entry;
         if (entry == null) {
-          await ContactBook.createContact(addition);
+          await ContactBook.createContact(addition, containerId: containerId);
           created++;
         } else {
           await ContactBook.addToContact(entry.id, addition);
@@ -243,7 +332,9 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
 
   String _accountLabel(ContactPerson person) {
     final entry = person.entry;
-    if (entry == null) return 'neu im Standardkonto';
+    if (entry == null) {
+      return 'neu in ${_newContainer?.label ?? 'Standardkonto'}';
+    }
     final name = entry.containerName.isEmpty
         ? 'Adressbuch'
         : entry.containerName;

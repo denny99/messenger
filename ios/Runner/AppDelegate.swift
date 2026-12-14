@@ -83,6 +83,8 @@ func registerContactsChannel(messenger: FlutterBinaryMessenger) {
       replyInBackground(result) { try createContact(store: store, payload: payload) }
     case "defaultContainer":
       replyInBackground(result) { try defaultContainer(store: store) }
+    case "containers":
+      replyInBackground(result) { try listContainers(store: store) }
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -281,9 +283,24 @@ private func createContact(store: CNContactStore, payload: [String: Any]) throws
   contact.familyName = payload["familyName"] as? String ?? ""
   _ = applyContactPayload(contact, payload)
   let request = CNSaveRequest()
-  request.add(contact, toContainerWithIdentifier: nil)
+  let containerId = (payload["containerId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+  request.add(contact, toContainerWithIdentifier: containerId)
   try store.execute(request)
   return contact.identifier
+}
+
+/// Alle Konten des Adressbuchs (iCloud, Google, Exchange, „Auf meinem Mac“),
+/// damit die App fragen kann, wohin ein neuer Kontakt kommt.
+private func listContainers(store: CNContactStore) throws -> [[String: Any]] {
+  let defaultId = store.defaultContainerIdentifier()
+  return try store.containers(matching: nil).map { container in
+    [
+      "id": container.identifier,
+      "name": container.name,
+      "type": containerTypeName(container.type),
+      "isDefault": container.identifier == defaultId,
+    ]
+  }
 }
 
 private func defaultContainer(store: CNContactStore) throws -> [String: String] {

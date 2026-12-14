@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
@@ -39,7 +41,15 @@ class ContactUrl {
   final String label;
   final String value;
 
-  const ContactUrl({required this.label, required this.value});
+  /// Lesbare Beschreibung für die Vorschau („Link zum WhatsApp-Chat in
+  /// Messenger“); wird nicht ins Adressbuch geschrieben.
+  final String? description;
+
+  const ContactUrl({
+    required this.label,
+    required this.value,
+    this.description,
+  });
 
   Map<String, String> toMap() => {'label': label, 'value': value};
 }
@@ -107,14 +117,13 @@ class ContactAddition {
     for (final phone in phones) 'Telefon: $phone',
     for (final email in emails) 'E-Mail: $email',
     for (final profile in socialProfiles)
-      [
-        '${profile.service}: ${profile.username}',
-        if (profile.url.isNotEmpty) '(${profile.url})',
-      ].join(' '),
-    for (final url in urls) 'Link „${url.label}“: ${url.value}',
+      '${profile.service}-Profil: ${profile.username}',
+    for (final url in urls)
+      url.description ?? 'Link „${url.label}“: ${url.value}',
   ];
 
-  Map<String, Object> toMap() => {
+  Map<String, Object> toMap({String? containerId}) => {
+    'containerId': ?containerId,
     'givenName': givenName,
     'familyName': familyName,
     'phones': phones,
@@ -244,9 +253,54 @@ abstract final class ContactBook {
       }) ??
       0;
 
-  /// Legt einen neuen Kontakt im Standardkonto an, liefert seine Kennung.
-  static Future<String?> createContact(ContactAddition addition) =>
-      _channel.invokeMethod<String>('createContact', addition.toMap());
+  /// Legt einen neuen Kontakt an, im Konto [containerId] oder sonst im
+  /// Standardkonto, und liefert seine Kennung.
+  static Future<String?> createContact(
+    ContactAddition addition, {
+    String? containerId,
+  }) => _channel.invokeMethod<String>(
+    'createContact',
+    addition.toMap(containerId: containerId),
+  );
+
+  /// Alle Konten des Adressbuchs (iCloud, Google, „Auf meinem Mac“ …).
+  static Future<List<ContactContainer>> containers() async {
+    final list = await _channel.invokeListMethod<Object?>('containers') ?? [];
+    return [
+      for (final item in list.whereType<Map>())
+        ContactContainer(
+          id: item['id'] as String? ?? '',
+          name: item['name'] as String? ?? '',
+          type: item['type'] as String? ?? '',
+          isDefault: item['isDefault'] as bool? ?? false,
+        ),
+    ].where((c) => c.id.isNotEmpty).toList();
+  }
+
+  static const _containerKey = 'com.deltastone.contacts.container';
+
+  /// Konto für neue Kontakte: das zuletzt gewählte, sonst iCloud, sonst ein
+  /// privates Konto, erst zuletzt das Standardkonto des Systems (das ist oft
+  /// ein Google- oder Firmenkonto). Null, wenn die Konten nicht lesbar sind.
+  static Future<ContactContainer?> preferredContainer(
+    List<ContactContainer> containers,
+  ) async {
+    if (containers.isEmpty) return null;
+    final saved = AppSettings.store.getString(_containerKey);
+    return containers.firstWhereOrNull((c) => c.id == saved) ??
+        containers.firstWhereOrNull(
+          (c) => c.name.toLowerCase().contains('icloud'),
+        ) ??
+        containers.firstWhereOrNull(
+          (c) => c.type == 'cardDAV' && !isCompanyContainer(c.name, c.type),
+        ) ??
+        containers.firstWhereOrNull((c) => c.isDefault) ??
+        containers.first;
+  }
+
+  /// Merkt sich das Konto, das beim nächsten Anlegen vorgewählt ist.
+  static Future<void> rememberContainer(ContactContainer container) =>
+      AppSettings.store.setString(_containerKey, container.id);
 
   /// Name und Typ des Standardkontos, in dem neue Kontakte landen.
   static Future<({String name, String type})> defaultContainer() async {
@@ -258,6 +312,29 @@ abstract final class ContactBook {
       type: map?['type'] as String? ?? '',
     );
   }
+}
+
+/// Ein Konto des Adressbuchs.
+class ContactContainer {
+  final String id;
+  final String name;
+  final String type;
+  final bool isDefault;
+
+  const ContactContainer({
+    required this.id,
+    required this.name,
+    required this.type,
+    this.isDefault = false,
+  });
+
+  String get label => name.isNotEmpty
+      ? name
+      : type == 'local'
+      ? 'Auf diesem Gerät'
+      : 'Adressbuch';
+
+  bool get isCompany => isCompanyContainer(name, type);
 }
 
 /// Ob ein Konto nach Firma aussieht (Exchange, Google): dorthin schreibt die

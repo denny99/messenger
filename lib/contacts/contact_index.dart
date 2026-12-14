@@ -466,6 +466,8 @@ List<List<ContactPerson>> _suggestions(
 
 /// Was die App über die Chats einer Person ins Adressbuch schreiben würde,
 /// ohne das, was der Eintrag schon hat. Ohne Eintrag alles, samt Name.
+final _phoneLikeName = RegExp(r'^\+?[\d\s\-/().]{6,}$');
+
 ContactAddition addressBookAddition(ContactPerson person) {
   final entry = person.entry;
   final phones = <String>[];
@@ -515,15 +517,49 @@ ContactAddition addressBookAddition(ContactPerson person) {
     final link = 'matrix:u/${chat.userId.substring(1)}?action=chat';
     if (!(entry?.urls.any((u) => _userIdOfLink(u.value) == chat.userId) ??
         false)) {
-      urls.add(ContactUrl(label: 'Messenger', value: link));
+      urls.add(
+        ContactUrl(
+          label: 'Messenger',
+          value: link,
+          description: 'Link zum ${chat.network.label}-Chat in Messenger',
+        ),
+      );
+    }
+  }
+  // Heißt die Person nur wie ihre Nummer (WhatsApp ohne Namen, Chats über
+  // die anonyme LID ohne Nummer im Konto), wird die Nummer zur Telefonnummer
+  // und der Kontakt bleibt ohne Namen; das Adressbuch zeigt dann die Nummer.
+  final nameDigits = _phoneLikeName.hasMatch(person.name.trim())
+      ? normalizePhone(person.name)
+      : null;
+  if (nameDigits != null) {
+    if (!phones.contains('+$nameDigits') &&
+        !(entry?.phones.any((p) => normalizePhone(p.value) == nameDigits) ??
+            false)) {
+      phones.add('+$nameDigits');
+    }
+    if (person.chats.any((c) => c.network == ChatNetwork.whatsapp)) {
+      final profile = ContactSocialProfile(
+        service: 'WhatsApp',
+        username: '+$nameDigits',
+        url: 'https://wa.me/$nameDigits',
+      );
+      if (!profiles.any((p) => p.service == 'WhatsApp') &&
+          !_hasProfile(entry, profile)) {
+        profiles.add(profile);
+      }
     }
   }
   final parts = person.name.trim().split(RegExp(r'\s+'));
   return ContactAddition(
-    givenName: entry != null || parts.length < 2
+    givenName: nameDigits != null && entry == null
+        ? ''
+        : entry != null || parts.length < 2
         ? person.name
         : parts.sublist(0, parts.length - 1).join(' '),
-    familyName: entry != null || parts.length < 2 ? '' : parts.last,
+    familyName: nameDigits != null || entry != null || parts.length < 2
+        ? ''
+        : parts.last,
     phones: phones,
     socialProfiles: profiles,
     urls: urls,
