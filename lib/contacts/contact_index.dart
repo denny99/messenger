@@ -243,11 +243,24 @@ class ContactChat {
 /// Eine Person: ein Eintrag aus dem Adressbuch mit den Chats, die zu ihr
 /// passen, oder ein Chat-Gegenüber ohne Adressbuch-Eintrag (Discord- und
 /// Google-Chat-Freunde haben meist keinen).
+/// Jemand in einem Netz, mit dem es noch keinen Chat gibt (ein Steam-Freund).
+/// Er ist eine Person wie die mit Chat und lässt sich zusammenführen; der
+/// Schlüssel ist die Matrix-ID, die sein Ghost bekommt, also dieselbe wie
+/// später die des Chats.
+class PendingContact {
+  final String userId;
+  final String name;
+  final ChatNetwork network;
+
+  const PendingContact(this.userId, this.name, this.network);
+}
+
 class ContactPerson {
   final String name;
   final ContactBookEntry? entry;
   final List<ContactPhone> phones;
   final List<ContactChat> chats = [];
+  final List<PendingContact> pending = [];
   final String sortKey;
 
   ContactPerson._(this.name, this.entry, this.phones)
@@ -266,6 +279,9 @@ class ContactPerson {
 
   factory ContactPerson.fromChat(ContactChat chat) =>
       ContactPerson._(chat.name, null, []);
+
+  factory ContactPerson.fromPending(PendingContact contact) =>
+      ContactPerson._(contact.name, null, []);
 
   Uint8List? get thumbnail => entry?.thumbnail;
 
@@ -290,12 +306,14 @@ class ContactPerson {
   Set<String> get keys => {
     if (entry != null) 'ab:${contactNameKey(entry!.displayName)}',
     for (final chat in chats) chat.userId,
+    for (final contact in pending) contact.userId,
   };
 
   /// Die Namen, unter denen die Person vorkommt, für die Vorschläge.
   Set<String> get nameKeys => {
     if (entry != null) contactNameKey(entry!.displayName),
     for (final chat in chats) contactNameKey(chat.name),
+    for (final contact in pending) contactNameKey(contact.name),
   }..remove('');
 
   void _addChat(ContactChat chat) {
@@ -428,6 +446,7 @@ ContactIndex buildContactIndex(
   Client client,
   List<ContactBookEntry> book, [
   ContactMerges merges = ContactMerges.empty,
+  List<PendingContact> pending = const [],
 ]) {
   final groups = _Groups();
   final entryNodes = <int>[];
@@ -471,6 +490,20 @@ ContactIndex buildContactIndex(
     (chatsOf[node] ??= []).add(chat);
   }
 
+  // Kontakte ohne Chat (Steam-Freunde): eigene Knoten, wenn es den Chat
+  // nicht doch schon gibt.
+  final pendingNodes = <String, int>{};
+  final pendingOf = <int, PendingContact>{};
+  for (final contact in pending) {
+    if (chatNodes.containsKey(contact.userId) ||
+        pendingNodes.containsKey(contact.userId)) {
+      continue;
+    }
+    final node = groups.add(null);
+    pendingNodes[contact.userId] = node;
+    pendingOf[node] = contact;
+  }
+
   // 1. Verweise aus dem Adressbuch, auch die Mail-Adresse eines Mail-Chats.
   chatNodes.forEach((userId, node) {
     final target =
@@ -490,7 +523,11 @@ ContactIndex buildContactIndex(
   // 3. Von Hand bestätigte Gruppen.
   for (final group in merges.groups) {
     final nodes = group
-        .map((key) => key.startsWith('ab:') ? byAbKey[key] : chatNodes[key])
+        .map(
+          (key) => key.startsWith('ab:')
+              ? byAbKey[key]
+              : chatNodes[key] ?? pendingNodes[key],
+        )
         .nonNulls
         .toList();
     for (final node in nodes.skip(1)) {
@@ -507,6 +544,12 @@ ContactIndex buildContactIndex(
       list.first,
     );
     list.forEach(person._addChat);
+  });
+  pendingOf.forEach((node, contact) {
+    final person = persons[groups.find(node)] ??= ContactPerson.fromPending(
+      contact,
+    );
+    person.pending.add(contact);
   });
 
   final people = persons.values.toList()

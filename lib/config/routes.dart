@@ -212,6 +212,7 @@ abstract class AppRoutes {
                 ContactsPage(
                   openRoomId: state.uri.queryParameters['room'],
                   openEntryId: state.uri.queryParameters['entry'],
+                  openUserId: state.uri.queryParameters['user'],
                 ),
               ),
               routes: [

@@ -3,6 +3,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/contacts/network_reach.dart';
+import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,11 +34,21 @@ class ContactSearchResults extends StatelessWidget {
     return ValueListenableBuilder<int>(
       valueListenable: NetworkReach.changed,
       builder: (context, _, _) {
-        final people = buildContactIndex(client, book, ContactMerges.of(client))
-            .people
-            .where((p) => p.entry != null && p.chats.isEmpty && p.matches(q))
-            .take(_max)
-            .toList();
+        final people =
+            buildContactIndex(
+                  client,
+                  book,
+                  ContactMerges.of(client),
+                  SteamFriends.pendingContacts(client),
+                ).people
+                .where(
+                  (p) =>
+                      (p.entry != null || p.pending.isNotEmpty) &&
+                      p.chats.isEmpty &&
+                      p.matches(q),
+                )
+                .take(_max)
+                .toList();
         if (people.isEmpty) return const SizedBox.shrink();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -56,12 +67,16 @@ class ContactSearchResults extends StatelessWidget {
                 ),
                 subtitle: Row(
                   children: [
-                    if (NetworkReach.whatsAppWithoutChat(person) != null)
+                    for (final network in {
+                      if (NetworkReach.whatsAppWithoutChat(person) != null)
+                        ChatNetwork.whatsapp,
+                      for (final c in person.pending) c.network,
+                    })
                       Padding(
                         padding: const EdgeInsets.only(right: 4, top: 2),
                         child: Opacity(
                           opacity: 0.45,
-                          child: NetworkLogo(ChatNetwork.whatsapp, size: 18),
+                          child: NetworkLogo(network, size: 18),
                         ),
                       ),
                     if (person.phones.isNotEmpty)
@@ -77,7 +92,9 @@ class ContactSearchResults extends StatelessWidget {
                 onTap: () => context.push(
                   Uri(
                     path: '/rooms/contacts',
-                    queryParameters: {'entry': person.entry!.id},
+                    queryParameters: person.entry != null
+                        ? {'entry': person.entry!.id}
+                        : {'user': person.pending.first.userId},
                   ).toString(),
                 ),
               ),

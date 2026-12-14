@@ -55,6 +55,12 @@ class SteamFriends {
     return _friends.where((f) => !inRooms.contains(f.userId(client))).toList();
   }
 
+  /// Die Freunde ohne Chat als Personen für die Kontaktliste.
+  static List<PendingContact> pendingContacts(Client client) => [
+    for (final f in withoutChat(client))
+      PendingContact(f.userId(client), f.name, ChatNetwork.steam),
+  ];
+
   /// Lädt die Liste, wenn sie fehlt oder alt ist ([force]: immer).
   static Future<void> refresh(Client client, {bool force = false}) {
     return _running ??= _refresh(

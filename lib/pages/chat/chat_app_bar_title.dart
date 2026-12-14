@@ -38,6 +38,16 @@ class ChatAppBarTitle extends StatelessWidget {
       highlightColor: Colors.transparent,
       onTap: controller.room.membership != .join
           ? null
+          // Messenger: Bei einem Einzelchat mit einer Person immer ihre
+          // Kontaktkarte, wie in den Personen-Chats; die Chatdetails nur für
+          // Gruppen und Bot-Chats.
+          : room.isDirectChat && !isBridgeBot(room.directChatMatrixID!)
+          ? () => context.push(
+              Uri(
+                path: '/rooms/contacts',
+                queryParameters: {'room': room.id},
+              ).toString(),
+            )
           : () => FluffyThemes.isThreeColumnMode(context)
                 ? controller.toggleDisplayChatDetailsColumn()
                 : context.go('/rooms/${room.id}/details'),

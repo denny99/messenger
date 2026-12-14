@@ -38,7 +38,15 @@ class ContactsPage extends StatefulWidget {
   /// etwa aus der Suche der Chatliste (/rooms/contacts?entry=…).
   final String? openEntryId;
 
-  const ContactsPage({super.key, this.openRoomId, this.openEntryId});
+  /// Eine Person ohne Chat (Steam-Freund) über die Matrix-ID ihres Ghosts.
+  final String? openUserId;
+
+  const ContactsPage({
+    super.key,
+    this.openRoomId,
+    this.openEntryId,
+    this.openUserId,
+  });
 
   @override
   State<ContactsPage> createState() => _ContactsPageState();
@@ -73,7 +81,7 @@ class _ContactsPageState extends State<ContactsPage> {
     }
     _rebuild();
     NetworkReach.changed.addListener(_onReach);
-    SteamFriends.changed.addListener(_onReach);
+    SteamFriends.changed.addListener(_onSteam);
     unawaited(SteamFriends.refresh(_client));
     _syncSub = _client.onSync.stream
         .where(
@@ -96,13 +104,17 @@ class _ContactsPageState extends State<ContactsPage> {
   void _openInitialPerson() {
     final roomId = widget.openRoomId;
     final entryId = widget.openEntryId;
-    if ((roomId == null && entryId == null) || _openedInitial || !mounted) {
+    final userId = widget.openUserId;
+    if ((roomId == null && entryId == null && userId == null) ||
+        _openedInitial ||
+        !mounted) {
       return;
     }
     final person = _index.people.firstWhereOrNull(
       (p) =>
           (roomId != null && p.chats.any((c) => c.room.id == roomId)) ||
-          (entryId != null && p.entry?.id == entryId),
+          (entryId != null && p.entry?.id == entryId) ||
+          (userId != null && p.pending.any((c) => c.userId == userId)),
     );
     if (person == null) return;
     _openedInitial = true;
@@ -113,25 +125,26 @@ class _ContactsPageState extends State<ContactsPage> {
   void dispose() {
     _syncSub?.cancel();
     NetworkReach.changed.removeListener(_onReach);
-    SteamFriends.changed.removeListener(_onReach);
+    SteamFriends.changed.removeListener(_onSteam);
     _sheetTick.dispose();
     super.dispose();
   }
 
   void _rebuild() {
-    _index = buildContactIndex(_client, _book, ContactMerges.of(_client));
+    _index = buildContactIndex(
+      _client,
+      _book,
+      ContactMerges.of(_client),
+      SteamFriends.pendingContacts(_client),
+    );
     unawaited(NetworkReach.scan(_client, _index.people));
   }
 
-  Future<void> _startSteamChat(SteamFriend friend) async {
-    final router = GoRouter.of(context);
-    final result = await showFutureLoadingDialog<String>(
-      context: context,
-      future: () => SteamFriends.startChat(_client, friend),
-    );
-    final roomId = result.result;
-    if (roomId == null) return;
-    router.go('/rooms/$roomId');
+  void _onSteam() {
+    if (!mounted) return;
+    setState(_rebuild);
+    _sheetTick.value++;
+    _openInitialPerson();
   }
 
   void _onReach() {
@@ -202,26 +215,14 @@ class _ContactsPageState extends State<ContactsPage> {
     final matching = _index.people
         .where((p) => p.matches(_query.trim()))
         .toList();
-    final q = _query.trim().toLowerCase();
-    final steamFriends = SteamFriends.withoutChat(
-      _client,
-    ).where((f) => q.isEmpty || f.name.toLowerCase().contains(q)).toList();
     final filters = [
       for (final f in _ContactFilter.values)
-        if (f == _filter ||
-            matching.any(f.matches) ||
-            (f == _ContactFilter.steam && steamFriends.isNotEmpty))
-          f,
+        if (f == _filter || matching.any(f.matches)) f,
     ];
     final filter = _filter;
     final people = filter == null
         ? matching
         : matching.where(filter.matches).toList();
-    final showSteam =
-        steamFriends.isNotEmpty &&
-        (filter == null || filter == _ContactFilter.steam);
-    final steamStart = people.length;
-    final itemCount = people.length + (showSteam ? steamFriends.length + 1 : 0);
     final hint = _bookHint;
     final suggestions = _index.suggestions.length;
     return Scaffold(
@@ -342,7 +343,7 @@ class _ContactsPageState extends State<ContactsPage> {
             ),
           if (_loadingBook) const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: itemCount == 0 && !_loadingBook
+            child: people.isEmpty && !_loadingBook
                 ? Center(
                     child: Text(
                       _query.isEmpty
@@ -351,49 +352,11 @@ class _ContactsPageState extends State<ContactsPage> {
                     ),
                   )
                 : ListView.builder(
-                    itemCount: itemCount,
-                    itemBuilder: (context, i) {
-                      if (i < steamStart) {
-                        return _PersonTile(
-                          people[i],
-                          onTap: () => _openPerson(people[i]),
-                        );
-                      }
-                      if (i == steamStart) {
-                        return ListTile(
-                          dense: true,
-                          title: Text(
-                            'Steam-Freunde ohne Chat',
-                            style: TextStyle(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        );
-                      }
-                      final friend = steamFriends[i - steamStart - 1];
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor:
-                              theme.colorScheme.surfaceContainerHigh,
-                          child: Opacity(
-                            opacity: 0.6,
-                            child: Image.asset(
-                              ChatNetwork.steam.logoAsset!,
-                              width: 24,
-                            ),
-                          ),
-                        ),
-                        title: Text(
-                          friend.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: const Text('Steam · Chat beginnen'),
-                        trailing: const Icon(Icons.chat_outlined),
-                        onTap: () => _startSteamChat(friend),
-                      );
-                    },
+                    itemCount: people.length,
+                    itemBuilder: (context, i) => _PersonTile(
+                      people[i],
+                      onTap: () => _openPerson(people[i]),
+                    ),
                   ),
           ),
         ],
@@ -465,7 +428,10 @@ enum _ContactFilter {
             RegExp(r'^491[567]').hasMatch(normalizePhone(phone.value) ?? ''),
       );
     }
-    if (person.networks.contains(network)) return true;
+    if (person.networks.contains(network) ||
+        person.pending.any((c) => c.network == network)) {
+      return true;
+    }
     if (network == ChatNetwork.email) {
       return person.entry?.emails.any((e) => e.contains('@')) ?? false;
     }
@@ -487,10 +453,16 @@ class _PersonTile extends StatelessWidget {
     final networks = person.networks;
     // Bei WhatsApp, aber noch ohne Chat: blasses Logo.
     final whatsAppOnly = NetworkReach.whatsAppWithoutChat(person) != null;
+    // Netze ohne Chat (Steam-Freunde): ebenfalls blass.
+    final pendingNetworks = {
+      for (final c in person.pending)
+        if (!networks.contains(c.network)) c.network,
+    };
     return ListTile(
       leading: PersonAvatar(person),
       title: Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: networks.isNotEmpty || whatsAppOnly
+      subtitle:
+          networks.isNotEmpty || whatsAppOnly || pendingNetworks.isNotEmpty
           ? Row(
               children: [
                 for (final network in networks)
@@ -498,12 +470,15 @@ class _PersonTile extends StatelessWidget {
                     padding: const EdgeInsets.only(right: 4, top: 2),
                     child: NetworkLogo(network, size: 18),
                   ),
-                if (whatsAppOnly)
+                for (final network in {
+                  if (whatsAppOnly) ChatNetwork.whatsapp,
+                  ...pendingNetworks,
+                })
                   Padding(
                     padding: const EdgeInsets.only(right: 4, top: 2),
                     child: Opacity(
                       opacity: 0.45,
-                      child: NetworkLogo(ChatNetwork.whatsapp, size: 18),
+                      child: NetworkLogo(network, size: 18),
                     ),
                   ),
               ],
@@ -647,6 +622,29 @@ class _PersonSheet extends StatelessWidget {
     router.go('/rooms/$roomId');
   }
 
+  /// Chat mit jemandem ohne Chat (Steam-Freund) über die Bridge anlegen und
+  /// öffnen.
+  Future<void> _startPendingChat(
+    BuildContext context,
+    PendingContact contact,
+  ) async {
+    final navigator = Navigator.of(context);
+    final router = GoRouter.of(context);
+    final client = Matrix.of(context).client;
+    final result = await showFutureLoadingDialog<String>(
+      context: context,
+      future: () => startBridgeChat(
+        client,
+        contact.network,
+        contact.userId.localpart!.replaceFirst('${contact.network.name}_', ''),
+      ),
+    );
+    final roomId = result.result;
+    if (roomId == null) return;
+    navigator.pop();
+    router.go('/rooms/$roomId');
+  }
+
   /// Neue Mail an [address] über die Mail-Bridge: Raum anlegen und öffnen
   /// (siehe [createEmailChat]).
   Future<void> _writeEmail(BuildContext context, String address) async {
@@ -678,6 +676,9 @@ class _PersonSheet extends StatelessWidget {
           'bei ${network.label}',
     };
     final startOptions = _startOptions();
+    for (final c in person.pending) {
+      networks.add('bei ${c.network.label}');
+    }
     final emails = {
       for (final email in entry?.emails ?? const <String>[])
         email.trim().toLowerCase(),
@@ -793,8 +794,16 @@ class _PersonSheet extends StatelessWidget {
                 onTap: () => _openChat(context, chat),
               ),
           ],
-          if (startOptions.isNotEmpty) ...[
+          if (startOptions.isNotEmpty || person.pending.isNotEmpty) ...[
             _sectionTitle(context, 'Chat beginnen'),
+            for (final contact in person.pending)
+              ListTile(
+                leading: NetworkLogo(contact.network, size: 32),
+                title: Text(contact.network.label),
+                subtitle: Text(contact.name),
+                trailing: const Icon(Icons.edit_outlined),
+                onTap: () => _startPendingChat(context, contact),
+              ),
             for (final option in startOptions)
               ListTile(
                 leading: NetworkLogo(option.network, size: 32),
