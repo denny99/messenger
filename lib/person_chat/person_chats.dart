@@ -93,6 +93,21 @@ class PersonChat {
         : a,
   );
 
+  /// Der Chat für die Vorschau in der Liste: der mit der neuesten Nachricht.
+  /// [newestChat] zählt auch Zustandsereignisse (ein von der Bridge eben
+  /// angelegter, leerer Raum stünde sonst mit „Noch keine Nachrichten“ da).
+  ContactChat get previewChat {
+    ContactChat? best;
+    for (final c in chats) {
+      final time = c.room.lastEvent?.originServerTs;
+      if (time == null) continue;
+      if (best == null || time.isAfter(best.room.lastEvent!.originServerTs)) {
+        best = c;
+      }
+    }
+    return best ?? newestChat;
+  }
+
   int get notificationCount =>
       chats.fold(0, (sum, c) => sum + c.room.notificationCount);
 
@@ -246,8 +261,31 @@ class PersonChats {
     }
   }
 
+  final _previewRequested = <String>{};
+
+  /// Räume ohne Vorschau (nach einer frischen Anmeldung kam im ersten Sync
+  /// oft keine Nachricht mit) holen ihre letzte Nachricht einmal vom Server;
+  /// das SDK speichert sie und meldet ein Raum-Update.
+  void _requestMissingPreviews() {
+    for (final room in client.rooms) {
+      if (room.membership != Membership.join ||
+          room.isSpace ||
+          room.lastEvent != null ||
+          !_previewRequested.add(room.id)) {
+        continue;
+      }
+      unawaited(
+        room.refreshLastEvent().catchError((Object e) {
+          Logs().v('Vorschau für ${room.id} nicht geholt', e);
+          return null;
+        }),
+      );
+    }
+  }
+
   void rebuild() {
     _knownRoomIds = {for (final room in client.rooms) room.id};
+    if (_ready) _requestMissingPreviews();
     final book = ContactBook.cached?.entries ?? const <ContactBookEntry>[];
     index.value = PersonChatIndex.of(
       buildContactIndex(client, book, ContactMerges.of(client)),

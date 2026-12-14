@@ -40,7 +40,7 @@ class PersonChatListItem extends StatelessWidget {
     }
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
-    final newest = chat.newestChat;
+    final newest = chat.previewChat;
     final room = newest.room;
     final lastEvent = room.lastEvent;
     final notifications = chat.notificationCount;
