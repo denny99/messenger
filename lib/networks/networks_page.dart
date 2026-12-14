@@ -43,6 +43,14 @@ class NetworksPage extends StatelessWidget {
             onTap: () => _sendToBot(context, 'signalbot', ['login']),
           ),
           _NetworkTile(
+            asset: 'email',
+            title: 'E-Mail',
+            subtitle:
+                'Anmelden im Chat mit dem Bot: Adresse, Passwort (die Bridge '
+                'löscht die Nachricht gleich), dann Ordner wählen',
+            onTap: () => _sendToBot(context, 'emailbot', ['login']),
+          ),
+          _NetworkTile(
             asset: 'googlechat',
             title: 'Google Chat',
             subtitle:
