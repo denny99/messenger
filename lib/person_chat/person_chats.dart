@@ -246,14 +246,14 @@ class PersonChats {
     await client.accountDataLoading;
     _ready = true;
     rebuild();
+    ContactBook.loaded.addListener(rebuild);
     try {
+      // Auch beim ersten Start fragen (notDetermined): Ohne Adressbuch
+      // landen Mail-Chats nicht bei der Person, deren Eintrag die Adresse
+      // hat. ContactBook.load fragt dann einmal nach dem Zugriff.
       if (ContactBook.cached == null &&
-          {
-            ContactBookStatus.authorized,
-            ContactBookStatus.limited,
-          }.contains(await ContactBook.status())) {
+          await ContactBook.status() != ContactBookStatus.denied) {
         await ContactBook.load();
-        rebuild();
       }
     } catch (e) {
       // Kein Adressbuch auf dieser Plattform: dann eben ohne.

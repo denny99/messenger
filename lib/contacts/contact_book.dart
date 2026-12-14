@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
@@ -169,6 +170,10 @@ abstract final class ContactBook {
 
   static ContactBookLoad? get cached => _cache;
 
+  /// Zählt hoch, sobald ein Adressbuch gelesen wurde (etwa auf der Seite
+  /// Kontakte): Der Personen-Index baut sich dann neu.
+  static final loaded = ValueNotifier<int>(0);
+
   static Future<ContactBookStatus> status() async {
     final status = await _channel.invokeMethod<String>('status');
     return ContactBookStatus.values.firstWhere(
@@ -213,7 +218,9 @@ abstract final class ContactBook {
       Logs().w('Adressbuch nicht lesbar', e, s);
       return const ContactBookLoad([], 'Das Adressbuch ließ sich nicht lesen.');
     }
-    return _cache = load;
+    _cache = load;
+    loaded.value++;
+    return load;
   }
 
   static Future<List<ContactBookEntry>> getAll() async {
