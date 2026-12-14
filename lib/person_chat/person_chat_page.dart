@@ -12,6 +12,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/confirm_delete.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
@@ -24,7 +25,6 @@ import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -456,17 +456,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// (die Bridges löschen sie im Netz für alle, soweit es das erlaubt),
   /// ungesendete verworfen.
   Future<void> _delete(Event event) async {
-    final l10n = L10n.of(context);
     if (event.status.isSent) {
-      final confirmed = await showOkCancelAlertDialog(
-        context: context,
-        title: l10n.redactMessage,
-        message: l10n.redactMessageDescription,
-        okLabel: l10n.remove,
-        cancelLabel: l10n.cancel,
-        isDestructive: true,
-      );
-      if (confirmed != OkCancelResult.ok || !mounted) return;
+      if (!await confirmDeleteMessages(context, event.room) || !mounted) {
+        return;
+      }
       await showFutureLoadingDialog(
         context: context,
         future: () => event.redactEvent(),

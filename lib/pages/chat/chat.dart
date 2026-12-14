@@ -12,6 +12,7 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/confirm_delete.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/pages/chat/attachments/send_attachments.dart';
@@ -1059,22 +1060,15 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   Future<void> redactEventsAction() async {
-    final reasonInput = selectedEvents.any((event) => event.status.isSent)
-        ? await showTextInputDialog(
-            context: context,
-            title: L10n.of(context).redactMessage,
-            message: L10n.of(context).redactMessageDescription,
-            isDestructive: true,
-            hintText: L10n.of(context).optionalRedactReason,
-            maxLength: 255,
-            maxLines: 3,
-            minLines: 1,
-            okLabel: L10n.of(context).remove,
-            cancelLabel: L10n.of(context).cancel,
-          )
-        : null;
-    if (reasonInput == null) return;
-    final reason = reasonInput.isEmpty ? null : reasonInput;
+    if (selectedEvents.any((event) => event.status.isSent) &&
+        !await confirmDeleteMessages(
+          context,
+          room,
+          count: selectedEvents.length,
+        )) {
+      return;
+    }
+    const String? reason = null;
     if (!mounted) return;
     await showFutureLoadingDialog(
       context: context,
