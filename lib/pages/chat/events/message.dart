@@ -595,6 +595,29 @@ class Message extends StatelessWidget {
                                       shadows: wallpaperTextShadow,
                                     ),
                                   ),
+                                // Messenger: Häkchen an eigenen Nachrichten,
+                                // eins für gesendet, zwei (farbig) für gelesen.
+                                if (ownMessage &&
+                                    event.status.isSent &&
+                                    (displayTime ||
+                                        !previousEventSameSender ||
+                                        selected)) ...[
+                                  const SizedBox(width: 3),
+                                  if (isReadByOthers(event))
+                                    Icon(
+                                      Icons.done_all,
+                                      size: 14,
+                                      color: theme.colorScheme.primary,
+                                      semanticLabel: 'Gelesen',
+                                    )
+                                  else
+                                    Icon(
+                                      Icons.done,
+                                      size: 14,
+                                      color: eventStateTextColor,
+                                      semanticLabel: 'Gesendet',
+                                    ),
+                                ],
                                 if (isEdited) ...[
                                   Text(' ', style: TextStyle(fontSize: 11)),
                                   Text(

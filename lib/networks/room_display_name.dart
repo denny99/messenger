@@ -93,3 +93,22 @@ extension UserDisplayNameWithoutNetwork on User {
   /// [User.calcDisplayname] ohne Netz-Endung.
   String calcCleanDisplayname() => withoutNetworkSuffix(calcDisplayname());
 }
+
+/// Ob jemand anderes als man selbst (und kein Bot einer Bridge) [event]
+/// gelesen hat: eine Lesebestätigung, die nach der Nachricht kam. Die
+/// Bridges setzen sie für das Gegenüber, wenn es im Netz gelesen hat.
+bool isReadByOthers(Event event) {
+  final room = event.room;
+  final me = room.client.userID;
+  final sent = event.originServerTs.millisecondsSinceEpoch;
+  final receipts = room.receiptState;
+  for (final timeline in [receipts.global, ?receipts.mainThread]) {
+    for (final entry in timeline.otherUsers.entries) {
+      if (entry.key == me || isBridgeBot(entry.key)) continue;
+      if (entry.value.eventId == event.eventId || entry.value.ts >= sent) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
