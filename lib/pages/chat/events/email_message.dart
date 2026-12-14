@@ -63,7 +63,7 @@ String decodeQuotedPrintableIfNeeded(String text) {
 /// zusammengezogen, höchstens [max] Zeichen (an einer Wortgrenze gekürzt).
 /// Steht der Betreff [subject] am Anfang, fällt er weg, er steht schon darüber.
 @visibleForTesting
-String emailPreviewText(String html, {String? subject, int max = 100}) {
+String emailPreviewText(String html, {String? subject, int max = 350}) {
   final doc = html_parser.parse(decodeQuotedPrintableIfNeeded(html));
   for (final el in doc.querySelectorAll('head, style, script, title')) {
     el.remove();
@@ -153,7 +153,7 @@ class EmailMessageCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               preview,
-              maxLines: 3,
+              maxLines: 6,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: textColor.withValues(alpha: isFile ? 0.8 : 1),

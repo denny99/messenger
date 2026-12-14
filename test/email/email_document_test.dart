@@ -34,10 +34,10 @@ void main() {
     );
   });
 
-  test('Vorschau: höchstens 100 Zeichen, an einer Wortgrenze', () {
-    final text = List.filled(40, 'Wort').join(' ');
+  test('Vorschau: höchstens 350 Zeichen, an einer Wortgrenze', () {
+    final text = List.filled(100, 'Wort').join(' ');
     final preview = emailPreviewText('<p>$text</p>');
-    expect(preview.length, lessThanOrEqualTo(101));
+    expect(preview.length, lessThanOrEqualTo(351));
     expect(preview, endsWith('Wort…'));
   });
 
