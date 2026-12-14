@@ -43,7 +43,7 @@ import '../../config/setting_keys.dart';
 import '../../utils/url_launcher.dart';
 import '../../widgets/matrix.dart';
 
-enum ActiveFilter { allChats, unread, groups, messages, tag }
+enum ActiveFilter { allChats, unread, groups, messages, emails, tag }
 
 extension LocalizedActiveFilter on ActiveFilter {
   String toLocalizedString(BuildContext context) {
@@ -56,6 +56,8 @@ extension LocalizedActiveFilter on ActiveFilter {
         return L10n.of(context).unread;
       case ActiveFilter.groups:
         return L10n.of(context).groups;
+      case ActiveFilter.emails:
+        return 'E-Mails';
       case ActiveFilter.tag:
         throw 'Tags should not directly be displayed!';
     }
@@ -162,6 +164,8 @@ class ChatListController extends State<ChatList>
         return (room) => !room.isSpace && !room.isDirectChat;
       case ActiveFilter.unread:
         return (room) => room.isUnreadOrInvited;
+      case ActiveFilter.emails:
+        return (room) => !room.isSpace && isEmailRoom(room);
       case ActiveFilter.tag:
         return (room) => room.tags.keys.contains(activeTag);
     }

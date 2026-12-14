@@ -40,3 +40,14 @@ extension RoomDisplayNameWithoutBots on Room {
     return i18n.groupWith(names);
   }
 }
+
+/// Ob ein Raum zur Mail-Bridge gehört: ein Mail-Verlauf (Ghosts `@email_…`)
+/// oder der Raum mit dem Bot `@emailbot`. Für den Filter „E-Mails“.
+bool isEmailRoom(Room room) {
+  bool isMail(String id) =>
+      id.startsWith('@email_') || id.startsWith('@emailbot:');
+  final partner = room.directChatMatrixID;
+  if (partner != null && isMail(partner)) return true;
+  if ((room.summary.mHeroes ?? const []).any(isMail)) return true;
+  return room.getParticipants().any((u) => isMail(u.id));
+}
