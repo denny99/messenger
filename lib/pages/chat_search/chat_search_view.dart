@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_search/chat_search_files_tab.dart';
 import 'package:fluffychat/pages/chat_search/chat_search_images_tab.dart';
 import 'package:fluffychat/pages/chat_search/chat_search_message_tab.dart';
@@ -41,7 +42,7 @@ class ChatSearchView extends StatelessWidget {
         titleSpacing: 0,
         title: Text(
           L10n.of(context).searchIn(
-            room.getLocalizedDisplayname(MatrixLocals(L10n.of(context))),
+            room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
           ),
         ),
       ),

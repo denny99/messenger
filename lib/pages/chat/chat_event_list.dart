@@ -8,6 +8,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/encryption_info.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
@@ -62,7 +63,7 @@ class ChatEventList extends StatelessWidget {
             children: [
               Avatar(
                 mxContent: roomAvatar,
-                name: room.getLocalizedDisplayname(),
+                name: room.getDisplayNameWithoutBots(),
                 size: Avatar.defaultSize * 2.5,
                 onTap: roomAvatar != null
                     ? () => showDialog(

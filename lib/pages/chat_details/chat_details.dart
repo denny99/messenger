@@ -6,6 +6,7 @@
 import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_details/chat_details_view.dart';
 import 'package:fluffychat/pages/settings/settings.dart';
 import 'package:fluffychat/utils/file_selector.dart';
@@ -48,7 +49,7 @@ class ChatDetailsController extends State<ChatDetails> {
       title: l10n.changeTheNameOfTheGroup,
       okLabel: l10n.ok,
       cancelLabel: l10n.cancel,
-      initialText: room.getLocalizedDisplayname(MatrixLocals(l10n)),
+      initialText: room.getDisplayNameWithoutBots(MatrixLocals(l10n)),
     );
     if (input == null) return;
     if (!mounted) return;

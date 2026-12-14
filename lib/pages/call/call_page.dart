@@ -9,6 +9,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/call/call_tile.dart';
 import 'package:fluffychat/pages/call/call_view_model.dart';
 import 'package:fluffychat/pages/call/start_time.dart';
@@ -133,7 +134,7 @@ class CallPage extends StatelessWidget {
                   mainAxisSize: .min,
                   children: [
                     Text(
-                      room.getLocalizedDisplayname(),
+                      room.getDisplayNameWithoutBots(),
                       maxLines: 1,
                       overflow: .ellipsis,
                       style: mini

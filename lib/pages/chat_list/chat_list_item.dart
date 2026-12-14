@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/active_call_indicator.dart';
 import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
@@ -53,7 +54,7 @@ class ChatListItem extends StatelessWidget {
     final backgroundColor = activeChat
         ? theme.colorScheme.secondaryContainer
         : null;
-    final displayname = room.getLocalizedDisplayname(
+    final displayname = room.getDisplayNameWithoutBots(
       MatrixLocals(L10n.of(context)),
     );
     final filter = this.filter;
@@ -110,7 +111,7 @@ class ChatListItem extends StatelessWidget {
                               ),
                               mxContent: space.avatar,
                               size: Avatar.defaultSize * 0.75,
-                              name: space.getLocalizedDisplayname(),
+                              name: space.getDisplayNameWithoutBots(),
                               onTap: () => onLongPress?.call(context),
                             ),
                           ),

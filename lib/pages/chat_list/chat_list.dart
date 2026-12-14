@@ -12,6 +12,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_view.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
@@ -549,11 +550,11 @@ class ChatListController extends State<ChatList>
                 Avatar(
                   mxContent: space.avatar,
                   size: Avatar.defaultSize / 2,
-                  name: space.getLocalizedDisplayname(),
+                  name: space.getDisplayNameWithoutBots(),
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  L10n.of(context).goToSpace(space.getLocalizedDisplayname()),
+                  L10n.of(context).goToSpace(space.getDisplayNameWithoutBots()),
                 ),
               ],
             ),
@@ -796,7 +797,7 @@ class ChatListController extends State<ChatList>
               .map(
                 (space) => AdaptiveModalAction(
                   value: space,
-                  label: space.getLocalizedDisplayname(
+                  label: space.getDisplayNameWithoutBots(
                     MatrixLocals(L10n.of(context)),
                   ),
                 ),

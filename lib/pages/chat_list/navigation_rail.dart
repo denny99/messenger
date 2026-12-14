@@ -6,6 +6,7 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -88,7 +89,7 @@ class SpacesNavigationRail extends StatelessWidget {
                         }
                         final space = allSpaces[i];
                         final displayname = allSpaces[i]
-                            .getLocalizedDisplayname(
+                            .getDisplayNameWithoutBots(
                               MatrixLocals(L10n.of(context)),
                             );
                         final spaceChildrenIds = space.spaceChildren

@@ -1,0 +1,42 @@
+import 'package:matrix/matrix.dart';
+
+/// Die Bots der Bridges (mautrix u. a.). Sie sitzen in verschlüsselten Räumen
+/// mit drin und tauchten sonst in zusammengesetzten Raumnamen auf
+/// („Gruppe mit Google Chat bridge bot, …“).
+final _bridgeBot = RegExp(
+  r'^@(whatsapp|signal|discord|googlechat|telegram|meta|instagram|'
+  r'facebook|slack|gmessages|gvoice|linkedin|twitter|bluesky)bot:',
+);
+
+bool isBridgeBot(String userId) => _bridgeBot.hasMatch(userId);
+
+extension RoomDisplayNameWithoutBots on Room {
+  /// Wie [Room.getLocalizedDisplayname], lässt aber die Bots der Bridges weg,
+  /// wenn der Raum keinen eigenen Namen hat und der Name aus den Mitgliedern
+  /// zusammengesetzt wird.
+  String getDisplayNameWithoutBots([
+    MatrixLocalizations i18n = const MatrixDefaultLocalizations(),
+  ]) {
+    final heroes = summary.mHeroes;
+    if (name.isNotEmpty ||
+        canonicalAlias.isNotEmpty ||
+        heroes == null ||
+        !heroes.any(isBridgeBot)) {
+      return getLocalizedDisplayname(i18n);
+    }
+    final others = heroes
+        .where((id) => id.isNotEmpty && id != client.userID && !isBridgeBot(id))
+        .toList();
+    if (others.isEmpty) return getLocalizedDisplayname(i18n);
+    final names = others
+        .map(
+          (id) =>
+              unsafeGetUserFromMemoryOrFallback(id).calcDisplayname(i18n: i18n),
+        )
+        .join(', ');
+    if (isAbandonedDMRoom) return i18n.wasDirectChatDisplayName(names);
+    // Ein Gegenüber plus Bot ist in der Sache ein Einzelchat.
+    if (isDirectChat || others.length == 1) return names;
+    return i18n.groupWith(names);
+  }
+}
