@@ -59,8 +59,7 @@ class NetworksPage extends StatelessWidget {
                 'Bot die Adresse senden, den Link öffnen und zulassen, dann '
                 'die Adresse der nicht ladenden Seite mit '
                 '„!matrimail oauth paste-code …“ zurückschicken',
-            onTap: () =>
-                _sendToBot(context, 'emailbot', ['login email-oauth-gmail']),
+            onTap: () => _sendToBot(context, 'emailbot', ['login gmail']),
           ),
           _NetworkTile(
             asset: 'zuhause',
