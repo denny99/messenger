@@ -97,3 +97,61 @@ class PersonSummary extends StatelessWidget {
     );
   }
 }
+
+/// Kleiner Kreis mit dem Logo eines Netzes, unten links an einem Avatar
+/// (Netz der letzten Nachricht). Der Rand in [borderColor] trennt ihn vom
+/// Bild.
+class NetworkBadge extends StatelessWidget {
+  final ChatNetwork network;
+  final Color? borderColor;
+  final double size;
+
+  const NetworkBadge(
+    this.network, {
+    this.borderColor,
+    this.size = 18,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(1.5),
+    decoration: BoxDecoration(
+      color: borderColor ?? Theme.of(context).colorScheme.surface,
+      shape: BoxShape.circle,
+    ),
+    child: NetworkLogo(network, size: size),
+  );
+}
+
+/// [child] (ein Avatar) mit [NetworkBadge] unten links; ohne Netz nur
+/// [child].
+class WithNetworkBadge extends StatelessWidget {
+  final Widget child;
+  final ChatNetwork? network;
+  final Color? borderColor;
+
+  const WithNetworkBadge({
+    required this.child,
+    required this.network,
+    this.borderColor,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final network = this.network;
+    if (network == null || network == ChatNetwork.matrix) return child;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          left: -3,
+          bottom: -3,
+          child: NetworkBadge(network, borderColor: borderColor),
+        ),
+      ],
+    );
+  }
+}

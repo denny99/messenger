@@ -37,6 +37,17 @@ enum ChatNetwork {
   }
 }
 
+/// Das Netz eines Raums: das des Gegenübers, sonst das des ersten Ghosts
+/// unter den Mitgliedern; null für reine Matrix-Räume.
+ChatNetwork? roomNetwork(Room room) {
+  final ids = [?room.directChatMatrixID, ...?room.summary.mHeroes];
+  for (final id in ids) {
+    final network = ChatNetwork.ofUserId(id);
+    if (network != ChatNetwork.matrix) return network;
+  }
+  return null;
+}
+
 final _whatsappPhone = RegExp(r'^@whatsapp_(\d+):');
 final _phoneInText = RegExp(r'\+?\d[\d \-/().]{5,}\d');
 final _networkSuffix = RegExp(

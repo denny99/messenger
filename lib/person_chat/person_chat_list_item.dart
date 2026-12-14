@@ -73,7 +73,11 @@ class PersonChatListItem extends StatelessWidget {
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             onTap: onTap,
             onLongPress: () => showPersonRoomsSheet(context, chat),
-            leading: PersonAvatar(chat.person),
+            leading: WithNetworkBadge(
+              network: lastEvent == null ? null : newest.network,
+              borderColor: backgroundColor,
+              child: PersonAvatar(chat.person),
+            ),
             title: Row(
               children: [
                 Flexible(
@@ -124,10 +128,6 @@ class PersonChatListItem extends StatelessWidget {
             ),
             subtitle: Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: NetworkLogo(newest.network, size: 14),
-                ),
                 Expanded(
                   child: Text(
                     body ?? l10n.noMessagesYet,

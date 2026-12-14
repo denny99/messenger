@@ -4,6 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/active_call_indicator.dart';
@@ -89,6 +91,7 @@ class ChatListItem extends StatelessWidget {
                     width: Avatar.defaultSize,
                     height: Avatar.defaultSize,
                     child: Stack(
+                      clipBehavior: Clip.none,
                       children: [
                         if (space != null)
                           Positioned(
@@ -157,6 +160,17 @@ class ChatListItem extends StatelessWidget {
                             onTap: () => onLongPress?.call(context),
                           ),
                         ),
+                        // Messenger: Netz der letzten Nachricht unten links.
+                        if (space == null && room.lastEvent != null)
+                          if (roomNetwork(room) case final network?)
+                            Positioned(
+                              left: -3,
+                              bottom: -3,
+                              child: NetworkBadge(
+                                network,
+                                borderColor: backgroundColor,
+                              ),
+                            ),
                         Positioned(
                           top: 0,
                           right: 0,
