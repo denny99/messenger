@@ -11,9 +11,12 @@ import 'package:fluffychat/pages/chat_list/chat_list_item.dart';
 import 'package:fluffychat/pages/chat_list/dummy_chat_list_item.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
 import 'package:fluffychat/pages/chat_list/space_view.dart';
+import 'package:fluffychat/person_chat/person_chat_list_item.dart';
+import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/public_room_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -63,9 +66,11 @@ class ChatListViewBody extends StatelessWidget {
     final filter = controller.searchController.text.toLowerCase();
     return StreamBuilder(
       key: ValueKey(client.userID.toString()),
-      stream: client.onSync.stream
-          .where((s) => s.hasRoomUpdate)
-          .rateLimit(const Duration(seconds: 1)),
+      stream: PersonChats.of(client).withChanges(
+        client.onSync.stream
+            .where((s) => s.hasRoomUpdate)
+            .rateLimit(const Duration(seconds: 1)),
+      ),
       builder: (context, _) {
         final rooms = controller.filteredRooms
             .where(
@@ -74,6 +79,8 @@ class ChatListViewBody extends StatelessWidget {
                   spaceDelegateCandidates[room.id] == null,
             )
             .toList();
+        // Zusammengeführte Personen stehen nur einmal in der Liste.
+        final entries = PersonChats.of(client).index.value.collapse(rooms);
 
         return CustomScrollView(
           controller: controller.scrollController,
@@ -236,9 +243,22 @@ class ChatListViewBody extends StatelessWidget {
               SliverSafeArea(
                 top: false,
                 sliver: SliverList.builder(
-                  itemCount: rooms.length,
+                  itemCount: entries.length,
                   itemBuilder: (BuildContext context, int i) {
-                    final room = rooms[i];
+                    final entry = entries[i];
+                    if (entry is PersonChat) {
+                      return PersonChatListItem(
+                        entry,
+                        key: Key('person_chat_item_${entry.key}'),
+                        filter: filter,
+                        onTap: () => context.go(entry.route),
+                        activeChat:
+                            controller.activeChat ==
+                                personChatActiveId(entry.key) ||
+                            entry.chatOf(controller.activeChat ?? '') != null,
+                      );
+                    }
+                    final room = entry as Room;
                     final space = spaceDelegateCandidates[room.id];
                     return ChatListItem(
                       room,

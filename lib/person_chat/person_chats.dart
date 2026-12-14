@@ -1,0 +1,220 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:async/async.dart' show StreamGroup;
+import 'package:collection/collection.dart';
+import 'package:fluffychat/contacts/contact_book.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/contact_merges.dart';
+import 'package:fluffychat/utils/stream_extension.dart';
+import 'package:flutter/foundation.dart';
+import 'package:matrix/matrix.dart';
+
+/// Schlüssel einer Person für die Route `/rooms/person/<key>`: die
+/// alphabetisch kleinste Matrix-ID ihrer Chats, base64url ohne `=`.
+///
+/// Zusammenführungen haben keine eigene Kennung (sie sind nur Mengen von
+/// Schlüsseln in den Account-Daten), die kleinste ID bleibt aber gleich,
+/// solange kein Chat mit noch kleinerer ID dazukommt.
+String personChatKey(Iterable<String> userIds) {
+  final smallest = userIds.reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+  return base64Url.encode(utf8.encode(smallest)).replaceAll('=', '');
+}
+
+/// Wert für `activeChat` der Chatliste, solange ein Personen-Chat offen ist;
+/// kann mit keiner Raum-ID kollidieren.
+String? personChatActiveId(String? personKey) =>
+    personKey == null ? null : 'person/$personKey';
+
+/// Fasst die Räume einer sortierten Chatliste je Person zusammen.
+///
+/// Der erste Raum einer Person in der Liste wird zu ihrem Eintrag, ihre
+/// übrigen Räume fallen weg. Weil der Client angeheftete Räume nach oben und
+/// sonst nach neuester Aktivität sortiert, steht die Person damit dort, wo ihr
+/// „bester“ Raum stünde. Räume ohne Person bleiben unverändert.
+List<Object> collapseByPerson<R extends Object, P extends Object>(
+  Iterable<R> rooms,
+  P? Function(R room) personOf,
+) {
+  final seen = <P>{};
+  final result = <Object>[];
+  for (final room in rooms) {
+    final person = personOf(room);
+    if (person == null) {
+      result.add(room);
+    } else if (seen.add(person)) {
+      result.add(person);
+    }
+  }
+  return result;
+}
+
+/// Eine zusammengeführte Person mit Einzelchats in mindestens zwei Räumen.
+/// Die Chatliste zeigt sie einmal, die Seite PersonChatPage zeigt alle ihre
+/// Räume in einem Verlauf.
+class PersonChat {
+  final String key;
+  final ContactPerson person;
+
+  /// Nur die Chats in beigetretenen Einzelräumen, je Raum einer.
+  final List<ContactChat> chats;
+
+  PersonChat(this.key, this.person, this.chats);
+
+  String get name => person.name;
+
+  String get route => '/rooms/person/$key';
+
+  Iterable<Room> get rooms => chats.map((c) => c.room);
+
+  List<ChatNetwork> get networks => ChatNetwork.values
+      .where((n) => chats.any((c) => c.network == n))
+      .toList();
+
+  ContactChat? chatOf(String roomId) =>
+      chats.firstWhereOrNull((c) => c.room.id == roomId);
+
+  /// Der Chat mit der neuesten Aktivität, für die Vorschau in der Liste.
+  ContactChat get newestChat => chats.reduce(
+    (a, b) =>
+        b.room.latestEventReceivedTime.isAfter(a.room.latestEventReceivedTime)
+        ? b
+        : a,
+  );
+
+  int get notificationCount =>
+      chats.fold(0, (sum, c) => sum + c.room.notificationCount);
+
+  int get highlightCount =>
+      chats.fold(0, (sum, c) => sum + c.room.highlightCount);
+
+  bool get hasNewMessages => chats.any((c) => c.room.hasNewMessages);
+
+  bool get markedUnread => chats.any((c) => c.room.markedUnread);
+
+  bool get isFavourite => chats.any((c) => c.room.isFavourite);
+
+  /// Stumm erst, wenn alle Räume stumm sind; sonst klingelt ja einer.
+  bool get isMuted =>
+      chats.every((c) => c.room.pushRuleState != PushRuleState.notify);
+
+  /// Für die Suche in der Chatliste: Name der Person oder eines Raums.
+  bool matches(String lowerCaseFilter) =>
+      name.toLowerCase().contains(lowerCaseFilter) ||
+      chats.any((c) => c.name.toLowerCase().contains(lowerCaseFilter));
+}
+
+/// Alle zusammengeführten Personen mit Nachschlagen nach Schlüssel und Raum.
+class PersonChatIndex {
+  final Map<String, PersonChat> byKey;
+  final Map<String, PersonChat> byRoomId;
+
+  /// Ob die Räume schon geladen waren; vorher heißt „nicht gefunden“ nur
+  /// „noch nicht da“.
+  final bool ready;
+
+  const PersonChatIndex(this.byKey, this.byRoomId, {this.ready = false});
+
+  static const empty = PersonChatIndex({}, {});
+
+  /// Personen mit Chats in zwei oder mehr Räumen. Nur beigetretene
+  /// Einzelchats zählen; Einladungen, verlassene Räume und Spaces nicht
+  /// (buildContactIndex nimmt sie ohnehin nicht auf, hier zur Sicherheit).
+  factory PersonChatIndex.of(ContactIndex index, {bool ready = true}) {
+    final byKey = <String, PersonChat>{};
+    final byRoomId = <String, PersonChat>{};
+    for (final person in index.people) {
+      final chats = <ContactChat>[];
+      for (final chat in person.chats) {
+        final room = chat.room;
+        if (room.membership != Membership.join || room.isSpace) continue;
+        if (chats.any((c) => c.room.id == room.id)) continue;
+        chats.add(chat);
+      }
+      if (chats.length < 2) continue;
+      final chat = PersonChat(
+        personChatKey(chats.map((c) => c.userId)),
+        person,
+        chats,
+      );
+      byKey[chat.key] = chat;
+      for (final c in chats) {
+        byRoomId[c.room.id] = chat;
+      }
+    }
+    return PersonChatIndex(byKey, byRoomId, ready: ready);
+  }
+
+  /// Die Chatliste mit einem Eintrag je Person: [Room] oder [PersonChat].
+  List<Object> collapse(Iterable<Room> rooms) =>
+      collapseByPerson<Room, PersonChat>(rooms, (r) => byRoomId[r.id]);
+}
+
+/// Hält den Index je Client aktuell, für Chatliste und Personen-Chat.
+///
+/// Baut ihn wie die Seite Kontakte bei Raum-Updates und geänderten
+/// Zusammenführungen neu, höchstens alle zwei Sekunden. Das Adressbuch kommt
+/// aus dem Cache oder wird nur gelesen, wenn der Zugriff schon erlaubt ist:
+/// nach dem Zugriff fragt allein die Seite Kontakte, nie die Chatliste. Ohne
+/// Adressbuch führen nur die Gruppen aus den Account-Daten und gleiche
+/// Telefonnummern zusammen.
+class PersonChats {
+  static final _instances = Expando<PersonChats>();
+
+  static PersonChats of(Client client) =>
+      _instances[client] ??= PersonChats._(client);
+
+  final Client client;
+  final ValueNotifier<PersonChatIndex> index = ValueNotifier(
+    PersonChatIndex.empty,
+  );
+  final _changes = StreamController<bool>.broadcast();
+  bool _ready = false;
+
+  PersonChats._(this.client) {
+    client.onSync.stream
+        .where(
+          (s) =>
+              s.hasRoomUpdate ||
+              (s.accountData?.any((e) => e.type == contactsAccountDataType) ??
+                  false),
+        )
+        .rateLimit(const Duration(seconds: 2))
+        .listen((_) => rebuild());
+    _init();
+  }
+
+  /// Die Raum-Updates der Chatliste plus jeder neue Index, damit die Liste
+  /// auch neu zeichnet, wenn sich nur eine Zusammenführung geändert hat.
+  Stream<bool> withChanges(Stream<bool> roomUpdates) =>
+      StreamGroup.merge([roomUpdates, _changes.stream]);
+
+  Future<void> _init() async {
+    await client.roomsLoading;
+    await client.accountDataLoading;
+    _ready = true;
+    rebuild();
+    try {
+      if (ContactBook.cached == null &&
+          {
+            ContactBookStatus.authorized,
+            ContactBookStatus.limited,
+          }.contains(await ContactBook.status())) {
+        await ContactBook.load();
+        rebuild();
+      }
+    } catch (e) {
+      // Kein Adressbuch auf dieser Plattform: dann eben ohne.
+      Logs().v('Personen-Chats ohne Adressbuch', e);
+    }
+  }
+
+  void rebuild() {
+    final book = ContactBook.cached?.entries ?? const <ContactBookEntry>[];
+    index.value = PersonChatIndex.of(
+      buildContactIndex(client, book, ContactMerges.of(client)),
+      ready: _ready,
+    );
+    _changes.add(true);
+  }
+}

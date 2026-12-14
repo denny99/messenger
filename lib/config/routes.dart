@@ -36,6 +36,8 @@ import 'package:fluffychat/pages/settings_password/settings_password.dart';
 import 'package:fluffychat/pages/settings_security/settings_security.dart';
 import 'package:fluffychat/pages/settings_style/settings_style.dart';
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
+import 'package:fluffychat/person_chat/person_chat_page.dart';
+import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/widgets/config_viewer.dart';
 import 'package:fluffychat/widgets/layouts/empty_page.dart';
 import 'package:fluffychat/widgets/layouts/two_column_layout.dart';
@@ -130,7 +132,9 @@ abstract class AppRoutes {
                 state.fullPath?.startsWith('/rooms/settings') == false
             ? TwoColumnLayout(
                 mainView: ChatList(
-                  activeChat: state.pathParameters['roomid'],
+                  activeChat:
+                      state.pathParameters['roomid'] ??
+                      personChatActiveId(state.pathParameters['personKey']),
                   activeSpace: state.uri.queryParameters['spaceId'],
                   displayNavigationRail:
                       state.path?.startsWith('/rooms/settings') != true,
@@ -404,6 +408,19 @@ abstract class AppRoutes {
                   redirect: loggedOutRedirect,
                 ),
               ],
+            ),
+            // Vor ':roomid', damit „person“ nicht als Raum-ID gilt.
+            GoRoute(
+              path: 'person/:personKey',
+              redirect: loggedOutRedirect,
+              pageBuilder: (context, state) => defaultPageBuilder(
+                context,
+                state,
+                PersonChatPage(
+                  key: ValueKey(state.uri),
+                  personKey: state.pathParameters['personKey']!,
+                ),
+              ),
             ),
             GoRoute(
               path: ':roomid',

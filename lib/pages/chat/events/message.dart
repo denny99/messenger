@@ -55,6 +55,10 @@ class Message extends StatelessWidget {
   final bool isCollapsed;
   final Set<String> bigEmojis;
 
+  /// Logo des Netzes neben der Uhrzeit, nur im Personen-Chat gesetzt, wo
+  /// Nachrichten aus mehreren Räumen in einem Verlauf stehen.
+  final Widget? networkBadge;
+
   const Message(
     this.event, {
     this.nextEvent,
@@ -79,6 +83,7 @@ class Message extends StatelessWidget {
     this.onExpand,
     required this.enterThread,
     this.isCollapsed = false,
+    this.networkBadge,
     super.key,
   });
 
@@ -568,6 +573,14 @@ class Message extends StatelessWidget {
                               mainAxisAlignment: ownMessage ? .end : .start,
                               children: [
                                 const SizedBox(width: 8),
+                                if (networkBadge != null &&
+                                    (displayTime ||
+                                        !previousEventSameSender ||
+                                        selected))
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: networkBadge,
+                                  ),
                                 if (event.status.isSent &&
                                     (displayTime ||
                                         !previousEventSameSender ||
