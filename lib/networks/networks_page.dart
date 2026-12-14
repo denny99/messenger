@@ -96,6 +96,14 @@ class NetworksPage extends StatelessWidget {
                 'Discord den Token nicht mehr annimmt',
             onTap: () => connectDiscord(context),
           ),
+          _NetworkTile(
+            asset: 'steam',
+            title: 'Steam',
+            subtitle:
+                'QR-Code im Chat mit dem Bot, dann in der Steam-App unter '
+                'Steam Guard → QR-Code scannen',
+            onTap: () => _sendToBot(context, 'steambot', ['login qr']),
+          ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(

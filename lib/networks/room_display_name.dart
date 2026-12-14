@@ -4,7 +4,7 @@ import 'package:matrix/matrix.dart';
 /// mit drin und tauchten sonst in zusammengesetzten Raumnamen auf
 /// („Gruppe mit Google Chat bridge bot, …“).
 final _bridgeBot = RegExp(
-  r'^@(whatsapp|signal|discord|googlechat|telegram|meta|instagram|'
+  r'^@(whatsapp|signal|discord|googlechat|telegram|steam|meta|instagram|'
   r'facebook|slack|gmessages|gvoice|linkedin|twitter|bluesky|email|zuhause)bot:',
 );
 

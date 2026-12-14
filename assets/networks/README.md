@@ -13,6 +13,7 @@ zusammengeführten Chatansicht.
 | signal.png | #3B45FD |
 | telegram.png | #26A5E4 |
 | discord.png | #5865F2 |
+| steam.png | #1B2838 |
 | googlechat.png | #00AC47 |
 | claude.png | #D97757 |
 | email.png | #4F6BED |

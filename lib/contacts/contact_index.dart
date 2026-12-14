@@ -16,6 +16,7 @@ enum ChatNetwork {
   signal('Signal', 'signal'),
   telegram('Telegram', 'telegram'),
   discord('Discord', 'discord'),
+  steam('Steam', 'steam'),
   googleChat('Google Chat', 'googlechat'),
   email('E-Mail', 'email'),
   zuhause('Zuhause', 'zuhause'),
@@ -583,6 +584,10 @@ ContactAddition addressBookAddition(ContactPerson person) {
         username: chat.name,
         url:
             'https://discord.com/users/${localpart.replaceFirst('discord_', '')}',
+      ),
+      ChatNetwork.steam => ContactSocialProfile(
+        service: 'Steam',
+        username: chat.name,
       ),
       ChatNetwork.googleChat => ContactSocialProfile(
         service: 'Google Chat',
