@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
+import 'package:cross_file/cross_file.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
@@ -9,15 +10,18 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/send_file_dialog.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:pasteboard/pasteboard.dart';
 
 import 'person_chat_list_item.dart';
 import 'person_chats.dart';
@@ -466,11 +470,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         onSelected: _openRoom,
         itemBuilder: (context) => [
           for (final c in chat.chats)
-            PopupMenuItem(
-              value: c.room.id,
-              padding: EdgeInsets.zero,
-              child: PersonRoomTile(c),
-            ),
+            PopupMenuItem(value: c.room.id, child: PersonRoomTile(c)),
         ],
       ),
     ],
@@ -603,6 +603,51 @@ class _PersonChatPageState extends State<PersonChatPage>
     );
   }
 
+  /// Höhe der Knöpfe neben dem Eingabefeld, damit Kanal-Logo, ⊕ und Senden
+  /// auf einer Linie sitzen.
+  static const double _controlHeight = 48;
+
+  /// Einfügen wie im normalen Chat: Dateien oder ein Bild aus der
+  /// Zwischenablage gehen über den Datei-Dialog in den gewählten Kanal, sonst
+  /// wird Text eingefügt.
+  Future<void> _pasteFromClipboard(Room room) async {
+    final files = await Pasteboard.files();
+    if (files.isNotEmpty) {
+      await _sendFiles(room, files.map(XFile.new).toList());
+      return;
+    }
+    final image = await Pasteboard.image;
+    if (image != null) {
+      await _sendFiles(room, [XFile.fromData(image)]);
+      return;
+    }
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (text == null || text.isEmpty) return;
+    final value = _input.value;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    _input.value = TextEditingValue(
+      text: value.text.replaceRange(selection.start, selection.end, text),
+      selection: TextSelection.collapsed(offset: selection.start + text.length),
+    );
+    setState(() {});
+  }
+
+  Future<void> _sendFiles(Room room, List<XFile> files) async {
+    if (!mounted || files.isEmpty) return;
+    await showAdaptiveDialog(
+      context: context,
+      builder: (c) => SendFileDialog(
+        files: files,
+        room: room,
+        outerContext: context,
+        threadRootEventId: null,
+        threadLastEventId: null,
+      ),
+    );
+  }
+
   Widget _composer(BuildContext context, PersonChat chat) {
     final theme = Theme.of(context);
     final channel = _channel ?? chat.newestChat;
@@ -634,67 +679,106 @@ class _PersonChatPageState extends State<PersonChatPage>
                           for (final c in chat.chats)
                             PopupMenuItem(
                               value: c.room.id,
-                              padding: EdgeInsets.zero,
                               child: PersonRoomTile(
                                 c,
                                 selected: c.room.id == channel.room.id,
                               ),
                             ),
                         ],
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              NetworkLogo(channel.network, size: 24),
-                              const Icon(Icons.arrow_drop_down, size: 18),
-                            ],
+                        child: SizedBox(
+                          height: _controlHeight,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 12, right: 4),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                NetworkLogo(channel.network, size: 24),
+                                const Icon(Icons.arrow_drop_down, size: 18),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.add_circle_outline),
-                        tooltip:
-                            'Im Einzelchat öffnen (Dateien, Sprachnachricht …)',
-                        onPressed: () => _openRoom(channel.room.id),
+                      SizedBox(
+                        height: _controlHeight,
+                        child: Center(
+                          child: IconButton(
+                            icon: const Icon(Icons.add_circle_outline),
+                            tooltip:
+                                'Im Einzelchat öffnen (Dateien, Sprachnachricht …)',
+                            onPressed: () => _openRoom(channel.room.id),
+                          ),
+                        ),
                       ),
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: TextField(
-                            controller: _input,
-                            focusNode: _focus,
-                            autofocus: !PlatformInfos.isMobile,
-                            minLines: 1,
-                            maxLines: 8,
-                            keyboardType: TextInputType.multiline,
-                            textInputAction:
-                                AppSettings.sendOnEnter.value &&
-                                    PlatformInfos.isMobile
-                                ? TextInputAction.send
-                                : null,
-                            onSubmitted: (_) => _send(),
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText:
-                                  'Nachricht über ${channel.network.label}',
-                              hintMaxLines: 1,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              filled: false,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 8,
+                          child: Actions(
+                            actions: kIsWeb
+                                ? {}
+                                : <Type, Action<Intent>>{
+                                    PasteTextIntent:
+                                        CallbackAction<PasteTextIntent>(
+                                          onInvoke: (_) =>
+                                              _pasteFromClipboard(channel.room),
+                                        ),
+                                  },
+                            child: TextField(
+                              contentInsertionConfiguration:
+                                  ContentInsertionConfiguration(
+                                    onContentInserted: (content) {
+                                      final data = content.data;
+                                      if (data == null) return;
+                                      _sendFiles(channel.room, [
+                                        XFile.fromData(
+                                          data,
+                                          mimeType: content.mimeType,
+                                          name: content.uri.split('/').last,
+                                        ),
+                                      ]);
+                                    },
+                                  ),
+                              controller: _input,
+                              focusNode: _focus,
+                              autofocus: !PlatformInfos.isMobile,
+                              minLines: 1,
+                              maxLines: 8,
+                              keyboardType: TextInputType.multiline,
+                              textInputAction:
+                                  AppSettings.sendOnEnter.value &&
+                                      PlatformInfos.isMobile
+                                  ? TextInputAction.send
+                                  : null,
+                              onSubmitted: (_) => _send(),
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText:
+                                    'Nachricht über ${channel.network.label}',
+                                hintMaxLines: 1,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                filled: false,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 8,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.send_outlined),
-                        tooltip: 'Senden',
-                        onPressed: _input.text.trim().isEmpty ? null : _send,
+                      SizedBox(
+                        height: _controlHeight,
+                        child: Center(
+                          child: IconButton(
+                            icon: const Icon(Icons.send_outlined),
+                            tooltip: 'Senden',
+                            onPressed: _input.text.trim().isEmpty
+                                ? null
+                                : _send,
+                          ),
+                        ),
                       ),
                     ],
                   ),
