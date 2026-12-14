@@ -53,7 +53,11 @@ class ChatDetailsView extends StatelessWidget {
         (update) => update.roomId == room.id,
       ),
       builder: (context, snapshot) {
-        var members = room.getParticipants().toList()
+        // Messenger: Die Bots der Bridges sitzen in jedem Raum, zeigen wir
+        // nicht (auch nicht in der Zahl).
+        final allMembers = room.getParticipants();
+        final botCount = allMembers.where((u) => isBridgeBot(u.id)).length;
+        var members = allMembers.where((u) => !isBridgeBot(u.id)).toList()
           ..sort((b, a) => a.powerLevel.level.compareTo(b.powerLevel.level));
         members = members.take(10).toList();
         final avatarActions = [
@@ -71,7 +75,8 @@ class ChatDetailsView extends StatelessWidget {
         );
         final actualMembersCount =
             (room.summary.mInvitedMemberCount ?? 0) +
-            (room.summary.mJoinedMemberCount ?? 0);
+            (room.summary.mJoinedMemberCount ?? 0) -
+            botCount;
         final canRequestMoreMembers = members.length < actualMembersCount;
         final iconColor = theme.textTheme.bodyLarge!.color;
         final displayname = room.getDisplayNameWithoutBots(

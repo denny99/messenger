@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -75,7 +76,8 @@ class ChatMembersController extends State<ChatMembersPage> {
       if (!mounted) return;
 
       setState(() {
-        members = participants;
+        // Messenger: ohne die Bots der Bridges.
+        members = participants?.where((u) => !isBridgeBot(u.id)).toList();
       });
       setFilter();
     } catch (e, s) {
