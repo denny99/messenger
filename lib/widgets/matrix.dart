@@ -296,16 +296,34 @@ class MatrixState extends State<Matrix> {
         );
       });
     }
-    onReceipts[name] ??= c.onSync.stream.listen(
-      (syncUpdate) => cancelNotificationsOnSync(
+    onReceipts[name] ??= c.onSync.stream.listen((syncUpdate) {
+      cancelNotificationsOnSync(
         syncUpdate,
         c.clientName,
         c.userID!,
         // ignore: use_build_context_synchronously
         L10n.of(context),
         flutterLocalNotificationsPlugin,
-      ),
+      );
+      _updateDockBadge();
+    });
+  }
+
+  int? _dockBadge;
+
+  /// Messenger: Auf dem Mac setzt nur eine neue Mitteilung die Zahl am
+  /// Dock-Symbol, gelöscht wurde sie nie. Deshalb nach jedem Sync die Zahl
+  /// der ungelesenen Chats setzen, auch 0.
+  void _updateDockBadge() {
+    if (!PlatformInfos.isMacOS) return;
+    final unread = widget.clients.fold<int>(
+      0,
+      (sum, client) =>
+          sum + client.rooms.where((r) => r.isUnreadOrInvited).length,
     );
+    if (unread == _dockBadge) return;
+    _dockBadge = unread;
+    updateAppBadge(unread);
   }
 
   void _cancelSubs(String name) {
