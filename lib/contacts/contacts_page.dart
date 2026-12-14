@@ -368,55 +368,76 @@ class _PersonSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final entry = person.entry;
+    final networks = {for (final chat in person.chats) chat.network.label};
+    final summary = [
+      ...networks,
+      entry == null
+          ? 'nicht im Adressbuch'
+          : entry.containerName.isEmpty
+          ? 'im Adressbuch'
+          : 'im Adressbuch (${entry.containerName})',
+    ].join(' · ');
+
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const Center(child: CloseButton()),
-        title: Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const SizedBox(height: 8),
           Center(child: PersonAvatar(person, size: 88)),
-          const SizedBox(height: 16),
-          for (final phone in person.phones) ...[
-            ListTile(
-              leading: const Icon(Icons.phone_outlined),
-              title: Text(phone.value),
-              subtitle: phone.label.isEmpty ? null : Text(phone.label),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              person.name,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.headlineSmall,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.call_outlined),
-                    label: const Text('Anrufen'),
-                    onPressed: () => _launch(context, 'tel', phone.value),
-                  ),
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.sms_outlined),
-                    label: const Text('SMS'),
-                    onPressed: () => _launch(context, 'sms', phone.value),
-                  ),
-                ],
+          ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              summary,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-          ],
-          if (person.chats.isNotEmpty) ...[
-            if (person.phones.isNotEmpty) const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Text(
-                'Chats',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
+          ),
+          const SizedBox(height: 16),
+          if (person.phones.isNotEmpty) ...[
+            _sectionTitle(context, 'Telefon'),
+            for (final phone in person.phones)
+              ListTile(
+                leading: _roundIcon(context, Icons.phone_outlined),
+                title: Text(phone.value),
+                subtitle: phone.label.isEmpty ? null : Text(phone.label),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.call_outlined),
+                      tooltip: 'Anrufen',
+                      onPressed: () => _launch(context, 'tel', phone.value),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.sms_outlined),
+                      tooltip: 'SMS',
+                      onPressed: () => _launch(context, 'sms', phone.value),
+                    ),
+                  ],
                 ),
               ),
-            ),
+          ],
+          if (person.chats.isNotEmpty) ...[
+            _sectionTitle(context, 'Chats'),
             for (final chat in person.chats)
               ListTile(
                 leading: NetworkLogo(chat.network, size: 32),
@@ -438,41 +459,56 @@ class _PersonSheet extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
             ),
-          const Divider(),
-          if (person.entry case final entry?)
+          _sectionTitle(context, 'Adressbuch'),
+          if (canWrite && person.chats.isNotEmpty)
             ListTile(
-              leading: const Icon(Icons.contact_page_outlined),
-              title: const Text('Im Adressbuch'),
-              subtitle: entry.containerName.isEmpty
-                  ? null
-                  : Text('Konto: ${entry.containerName}'),
+              leading: _roundIcon(context, Icons.person_add_alt_outlined),
+              title: Text(
+                entry == null
+                    ? 'Im Adressbuch anlegen'
+                    : 'Im Adressbuch ergänzen',
+              ),
+              subtitle: Text(
+                entry == null
+                    ? 'Neuer Kontakt mit den Chats als Links'
+                    : 'Fehlende Chats im Kontakt eintragen',
+              ),
+              trailing: const Icon(Icons.chevron_right_outlined),
+              onTap: () => _writeBack(context),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (canWrite && person.chats.isNotEmpty)
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.person_add_alt_outlined),
-                    label: Text(
-                      person.entry == null
-                          ? 'Im Adressbuch anlegen'
-                          : 'Im Adressbuch ergänzen',
-                    ),
-                    onPressed: () => _writeBack(context),
-                  ),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.call_merge_outlined),
-                  label: const Text('Mit … zusammenführen'),
-                  onPressed: () => _merge(context),
-                ),
-              ],
-            ),
+          ListTile(
+            leading: _roundIcon(context, Icons.call_merge_outlined),
+            title: const Text('Mit anderem Kontakt zusammenführen'),
+            subtitle: const Text('Chats derselben Person bündeln'),
+            trailing: const Icon(Icons.chevron_right_outlined),
+            onTap: () => _merge(context),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _sectionTitle(BuildContext context, String title) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Text(
+        title,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+
+  /// Rundes Symbol in der Größe der Netz-Logos, damit alle Zeilen fluchten.
+  Widget _roundIcon(BuildContext context, IconData icon) {
+    final theme = Theme.of(context);
+    return CircleAvatar(
+      radius: 16,
+      backgroundColor: theme.colorScheme.secondaryContainer,
+      foregroundColor: theme.colorScheme.onSecondaryContainer,
+      child: Icon(icon, size: 18),
     );
   }
 }
