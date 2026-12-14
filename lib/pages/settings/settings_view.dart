@@ -234,6 +234,15 @@ class SettingsView extends StatelessWidget {
                   ? theme.colorScheme.surfaceContainerHigh
                   : null,
             ),
+            if (PlatformInfos.isDesktop)
+              ListTile(
+                leading: const Icon(Icons.smart_toy_outlined),
+                title: const Text('Claude (MCP)'),
+                onTap: () => context.go('/rooms/settings/mcp'),
+                tileColor: activeRoute.startsWith('/rooms/settings/mcp')
+                    ? theme.colorScheme.surfaceContainerHigh
+                    : null,
+              ),
             ListTile(
               leading: const Icon(Icons.shield_outlined),
               title: Text(L10n.of(context).security),

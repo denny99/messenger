@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_suggestions_page.dart';
 import 'package:fluffychat/contacts/contacts_page.dart';
+import 'package:fluffychat/mcp/mcp_settings_page.dart';
 import 'package:fluffychat/networks/networks_page.dart';
 import 'package:fluffychat/pages/archive/archive.dart';
 import 'package:fluffychat/pages/bootstrap/bootstrap_page.dart';
@@ -358,6 +359,15 @@ abstract class AppRoutes {
                         context,
                         state,
                         const NetworksPage(),
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'mcp',
+                      redirect: loggedOutRedirect,
+                      pageBuilder: (context, state) => defaultPageBuilder(
+                        context,
+                        state,
+                        const McpSettingsPage(),
                       ),
                     ),
                     GoRoute(

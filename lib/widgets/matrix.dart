@@ -30,6 +30,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../config/setting_keys.dart';
+import '../mcp/mcp_controller.dart';
 import '../pages/key_verification/key_verification_dialog.dart';
 import '../utils/account_bundles.dart';
 import '../utils/background_push.dart';
@@ -207,6 +208,7 @@ class MatrixState extends State<Matrix> {
     super.initState();
     _listener = AppLifecycleListener(onStateChange: didChangeAppLifecycleState);
     initMatrix();
+    if (PlatformInfos.isDesktop) McpController.instance.attach(() => client);
   }
 
   AppLifecycleListener? _listener;
@@ -396,6 +398,7 @@ class MatrixState extends State<Matrix> {
   @override
   void dispose() {
     _listener?.dispose();
+    McpController.instance.detach();
 
     for (final sub in onRoomKeyRequestSub.values) {
       sub.cancel();
