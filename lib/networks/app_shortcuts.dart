@@ -1,3 +1,4 @@
+import 'package:fluffychat/networks/phone_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -39,21 +40,26 @@ Future<void> openClaudeApp() async {
   }
 }
 
-/// Ob es Telefon und Nachrichten als Abkürzung gibt: nur auf dem Mac. Auf dem
-/// iPhone öffnet keine Adresse die beiden Apps ohne Nummer: tel: zeigt nur
-/// die Rückfrage „Anruf“, sms: legt eine neue Nachricht an, mobilephone://
-/// und messages:// nimmt iOS von anderen Apps nicht an (getestet auf iOS 27).
+/// Ob es Telefon und Nachrichten als Abkürzung gibt: auf dem Mac und dem
+/// iPhone.
 bool get hasPhoneShortcuts =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    !kIsWeb &&
+    {TargetPlatform.macOS, TargetPlatform.iOS}.contains(defaultTargetPlatform);
 
-/// Öffnet die Telefon-App (macOS: phoneapp://, registriert Phone.app).
-Future<void> openPhoneApp(BuildContext context) =>
-    _openFirst(context, 'Telefon', ['phoneapp://']);
+bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
-/// Öffnet die Nachrichten-App bei der Liste der Gespräche (macOS:
-/// messages://); sms: nur als Rückfall, es legt eine neue Nachricht an.
-Future<void> openMessagesApp(BuildContext context) =>
-    _openFirst(context, 'Nachrichten', ['messages://', 'sms:']);
+/// Telefon. macOS: die App (phoneapp://). iPhone: erst die Person wählen,
+/// dann anrufen (siehe [showPhonePicker]); ohne Nummer öffnet iOS die App
+/// für andere Apps nicht.
+Future<void> openPhoneApp(BuildContext context) => _isIOS
+    ? showPhonePicker(context, PhoneAction.call)
+    : _openFirst(context, 'Telefon', ['phoneapp://']);
+
+/// Nachrichten. macOS: die App bei der Liste der Gespräche (messages://).
+/// iPhone: erst die Person wählen, dann öffnet sms:+… das Gespräch mit ihr.
+Future<void> openMessagesApp(BuildContext context) => _isIOS
+    ? showPhonePicker(context, PhoneAction.sms)
+    : _openFirst(context, 'Nachrichten', ['messages://', 'sms:']);
 
 Future<void> _openFirst(
   BuildContext context,
