@@ -3,16 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-final _claudeWeb = Uri.parse('https://claude.ai/new');
+final _claudeWeb = Uri.parse('https://claude.ai/');
 
-/// Öffnet die Claude-App, als Abkürzung neben den Chats.
+/// Öffnet die Claude-App, als Abkürzung neben den Chats, ohne einen neuen
+/// Chat anzulegen.
 ///
-/// macOS: das URL-Schema claude://, das die Desktop-App registriert.
-/// iOS und alles andere: der Universal Link auf claude.ai, der die App öffnet,
-/// wenn sie installiert ist, sonst den Browser. canLaunchUrl für claude:// auf
-/// iOS bräuchte LSApplicationQueriesSchemes, daher nicht.
+/// Zuerst das URL-Schema claude://, das die App auf dem Mac und dem iPhone
+/// registriert (öffnen geht ohne LSApplicationQueriesSchemes, nur canLaunch
+/// bräuchte es). Sonst claude.ai: der Universal Link öffnet die App, wenn
+/// sie installiert ist, sonst den Browser.
 Future<void> openClaudeApp() async {
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) {
+  if (!kIsWeb &&
+      {
+        TargetPlatform.macOS,
+        TargetPlatform.iOS,
+      }.contains(defaultTargetPlatform)) {
     try {
       if (await launchUrl(Uri.parse('claude://'))) return;
     } catch (e, s) {
@@ -40,24 +45,24 @@ bool get hasPhoneShortcuts =>
     !kIsWeb &&
     {TargetPlatform.macOS, TargetPlatform.iOS}.contains(defaultTargetPlatform);
 
-/// Öffnet die Telefon-App. macOS: phoneapp:// (registriert Phone.app);
-/// iOS: mobilephone://, Rückfall tel: ohne Nummer.
+/// Öffnet die Telefon-App. macOS: phoneapp:// (registriert Phone.app).
+/// iOS: die Schemata der Telefon-App, nie tel: ohne Nummer, das nur die
+/// Rückfrage „Anruf“ zeigt statt die App zu öffnen.
 Future<void> openPhoneApp(BuildContext context) =>
     _openFirst(context, 'Telefon', [
       if (defaultTargetPlatform == TargetPlatform.macOS) 'phoneapp://',
       if (defaultTargetPlatform == TargetPlatform.iOS) ...[
         'mobilephone://',
-        'tel:',
+        'mobilephone-recents://',
+        'vmshow://',
       ],
     ]);
 
-/// Öffnet die Nachrichten-App. macOS: messages://, Rückfall sms:;
-/// iOS: sms: (öffnet die App ohne Empfänger).
-Future<void> openMessagesApp(BuildContext context) => _openFirst(
-  context,
-  'Nachrichten',
-  [if (defaultTargetPlatform == TargetPlatform.macOS) 'messages://', 'sms:'],
-);
+/// Öffnet die Nachrichten-App bei der Liste der Gespräche: messages:// gibt
+/// es auf dem Mac und dem iPhone (MobileSMS registriert „Messages“). sms:
+/// nur als Rückfall, es legt eine neue Nachricht an.
+Future<void> openMessagesApp(BuildContext context) =>
+    _openFirst(context, 'Nachrichten', ['messages://', 'sms:']);
 
 Future<void> _openFirst(
   BuildContext context,
@@ -67,7 +72,10 @@ Future<void> _openFirst(
   final messenger = ScaffoldMessenger.of(context);
   for (final url in urls) {
     try {
-      if (await launchUrl(Uri.parse(url))) return;
+      if (await launchUrl(Uri.parse(url))) {
+        Logs().i('App-Abkürzung über $url geöffnet');
+        return;
+      }
     } catch (e, s) {
       Logs().w('$url ließ sich nicht öffnen', e, s);
     }
