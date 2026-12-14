@@ -55,6 +55,7 @@ class _ContactsPageState extends State<ContactsPage> {
   final _sheetTick = ValueNotifier<int>(0);
   String? _bookHint;
   String _query = '';
+  _ContactFilter? _filter;
   late final Client _client;
   StreamSubscription? _syncSub;
 
@@ -182,9 +183,17 @@ class _ContactsPageState extends State<ContactsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final people = _index.people
+    final matching = _index.people
         .where((p) => p.matches(_query.trim()))
         .toList();
+    final filters = [
+      for (final f in _ContactFilter.values)
+        if (f == _filter || matching.any(f.matches)) f,
+    ];
+    final filter = _filter;
+    final people = filter == null
+        ? matching
+        : matching.where(filter.matches).toList();
     final hint = _bookHint;
     final suggestions = _index.suggestions.length;
     return Scaffold(
@@ -260,6 +269,30 @@ class _ContactsPageState extends State<ContactsPage> {
               ),
             ),
           ),
+          if (filters.isNotEmpty)
+            SizedBox(
+              height: 40,
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final f in filters)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Center(
+                        child: FilterChip(
+                          selected: f == _filter,
+                          showCheckmark: false,
+                          avatar: f.avatar,
+                          label: Text(f.label),
+                          onSelected: (_) =>
+                              setState(() => _filter = f == _filter ? null : f),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (hint != null)
             ListTile(
               leading: const Icon(Icons.info_outlined),
@@ -328,6 +361,46 @@ class _ContactsPageState extends State<ContactsPage> {
 
 /// Was im Blatt einer Person geändert wurde, damit die Liste neu baut.
 enum _SheetResult { book, merged }
+
+/// Die Pills über der Kontaktliste: nach Netz (Chat da oder von der Bridge
+/// bestätigt) oder ob die Person eine Handynummer hat.
+enum _ContactFilter {
+  whatsapp('WhatsApp', ChatNetwork.whatsapp),
+  signal('Signal', ChatNetwork.signal),
+  telegram('Telegram', ChatNetwork.telegram),
+  steam('Steam', ChatNetwork.steam),
+  mobile('Mobil', null);
+
+  final String label;
+  final ChatNetwork? network;
+
+  const _ContactFilter(this.label, this.network);
+
+  Widget get avatar {
+    final logo = network?.logoAsset;
+    return logo == null
+        ? const Icon(Icons.smartphone_outlined, size: 18)
+        : CircleAvatar(backgroundImage: AssetImage(logo));
+  }
+
+  bool matches(ContactPerson person) {
+    final network = this.network;
+    if (network == null) {
+      return person.phones.any(
+        (phone) =>
+            RegExp(
+              r'mobil|handy|mobile|cell|iphone',
+              caseSensitive: false,
+            ).hasMatch(phone.label) ||
+            RegExp(r'^491[567]').hasMatch(normalizePhone(phone.value) ?? ''),
+      );
+    }
+    if (person.networks.contains(network)) return true;
+    return NetworkReach.phoneDigits(
+      person,
+    ).any((d) => NetworkReach.reach(network, d) == true);
+  }
+}
 
 class _PersonTile extends StatelessWidget {
   final ContactPerson person;
