@@ -33,6 +33,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:pasteboard/pasteboard.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'person_chat_list_item.dart';
 import 'person_chats.dart';
@@ -638,6 +639,32 @@ class _PersonChatPageState extends State<PersonChatPage>
     );
   }
 
+  /// Die Nummern der Person: aus dem Adressbuch (mit Etikett), dann die der
+  /// Telefon-Chats (WhatsApp, Signal), ohne doppelte.
+  List<(String, String)> _phoneNumbers(PersonChat chat) {
+    final seen = <String>{};
+    final numbers = <(String, String)>[];
+    void add(String label, String raw) {
+      final number = raw.replaceAll(RegExp(r'[^\d+*#]'), '');
+      final digits = number.replaceAll(RegExp(r'\D'), '');
+      if (digits.isEmpty) return;
+      // +49 171 … und 0171 … sind dieselbe Nummer.
+      final key = digits.length > 9
+          ? digits.substring(digits.length - 9)
+          : digits;
+      if (seen.add(key)) numbers.add((label, number));
+    }
+
+    for (final phone in chat.person.phones) {
+      add(phone.label, phone.value);
+    }
+    for (final c in chat.chats) {
+      final digits = directChatPhoneDigits(c.room);
+      if (digits != null) add('', '+$digits');
+    }
+    return numbers;
+  }
+
   PreferredSizeWidget _appBar(BuildContext context, PersonChat chat) => AppBar(
     automaticallyImplyLeading: false,
     leading: FluffyThemes.isColumnMode(context)
@@ -680,6 +707,33 @@ class _PersonChatPageState extends State<PersonChatPage>
       ),
     ),
     actions: [
+      if (_phoneNumbers(chat) case final numbers when numbers.isNotEmpty)
+        // Anruf und SMS über das Telefon, wie im Kopf des Einzelchats.
+        PopupMenuButton<Uri>(
+          icon: const Icon(Icons.phone_forwarded_outlined),
+          tooltip: 'Über Telefon anrufen',
+          onSelected: launchUrl,
+          itemBuilder: (_) => [
+            for (final (label, number) in numbers) ...[
+              PopupMenuItem(
+                value: Uri(scheme: 'tel', path: number),
+                child: ListTile(
+                  leading: const Icon(Icons.call_outlined),
+                  title: const Text('Anrufen'),
+                  subtitle: Text(label.isEmpty ? number : '$label · $number'),
+                ),
+              ),
+              PopupMenuItem(
+                value: Uri(scheme: 'sms', path: number),
+                child: ListTile(
+                  leading: const Icon(Icons.sms_outlined),
+                  title: const Text('SMS'),
+                  subtitle: Text(label.isEmpty ? number : '$label · $number'),
+                ),
+              ),
+            ],
+          ],
+        ),
       PopupMenuButton<String>(
         icon: const Icon(Icons.open_in_new_outlined),
         tooltip: 'Einzelchat öffnen',
