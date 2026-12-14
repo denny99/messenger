@@ -1,3 +1,4 @@
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -38,6 +39,8 @@ Future<bool> writePersonToAddressBook(
   if (!context.mounted) return false;
   final create = entry == null;
   final name = '${addition.givenName} ${addition.familyName}'.trim();
+  final givenName = TextEditingController(text: addition.givenName);
+  final familyName = TextEditingController(text: addition.familyName);
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -63,14 +66,36 @@ Future<bool> writePersonToAddressBook(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    create
-                        ? (name.isEmpty
-                              ? 'Neuer Kontakt ohne Namen, das Adressbuch zeigt '
-                                    'die Nummer.'
-                              : 'Neuer Kontakt „$name“')
-                        : 'Zum Kontakt „${person.name}“ kommt hinzu:',
-                  ),
+                  if (create) ...[
+                    TextField(
+                      controller: givenName,
+                      autofocus: name.isEmpty,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Vorname',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: familyName,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Nachname oder Firma',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    if (name.isEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Ohne Namen zeigt das Adressbuch die Nummer.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ] else
+                    Text('Zum Kontakt „${person.name}“ kommt hinzu:'),
                   const SizedBox(height: 16),
                   if (create && containers.length > 1)
                     DropdownButtonFormField<String>(
@@ -143,20 +168,37 @@ Future<bool> writePersonToAddressBook(
       },
     ),
   );
+  final newGiven = givenName.text.trim();
+  final newFamily = familyName.text.trim();
+  givenName.dispose();
+  familyName.dispose();
   if (ok != true) return false;
   try {
+    String? contactId;
+    var label = person.name;
     if (entry == null) {
       final chosen = target;
-      await ContactBook.createContact(addition, containerId: chosen?.id);
+      contactId = await ContactBook.createContact(
+        addition.withName(newGiven, newFamily),
+        containerId: chosen?.id,
+      );
       if (chosen != null) await ContactBook.rememberContainer(chosen);
+      final typed = '$newGiven $newFamily'.trim();
+      if (typed.isNotEmpty) label = typed;
     } else {
       await ContactBook.addToContact(entry.id, addition);
+      contactId = entry.id;
     }
+    final openId = contactId;
     messenger.showSnackBar(
       SnackBar(
-        content: Text(
-          create ? '${person.name} angelegt' : '${person.name} ergänzt',
-        ),
+        content: Text(create ? '$label angelegt' : '$label ergänzt'),
+        action: PlatformInfos.isMacOS && openId != null
+            ? SnackBarAction(
+                label: 'In Kontakte öffnen',
+                onPressed: () => ContactBook.openContact(openId),
+              )
+            : null,
       ),
     );
     return true;

@@ -103,6 +103,18 @@ class ContactAddition {
     this.urls = const [],
   });
 
+  /// Dieselben Felder mit anderem Namen (der Nutzer hat ihn im Dialog
+  /// geändert).
+  ContactAddition withName(String givenName, String familyName) =>
+      ContactAddition(
+        givenName: givenName,
+        familyName: familyName,
+        phones: phones,
+        emails: emails,
+        socialProfiles: socialProfiles,
+        urls: urls,
+      );
+
   bool get isEmpty =>
       phones.isEmpty &&
       emails.isEmpty &&
@@ -262,6 +274,11 @@ abstract final class ContactBook {
     'createContact',
     addition.toMap(containerId: containerId),
   );
+
+  /// Zeigt den Kontakt in der Kontakte-App, zum Bearbeiten von Name, Foto
+  /// und allem anderen (nur macOS).
+  static Future<bool> openContact(String id) async =>
+      await _channel.invokeMethod<bool>('openContact', id) ?? false;
 
   /// Alle Konten des Adressbuchs (iCloud, Google, „Auf meinem Mac“ …).
   static Future<List<ContactContainer>> containers() async {

@@ -118,6 +118,14 @@ func registerContactsChannel(messenger: FlutterBinaryMessenger) {
       replyInBackground(result) { try defaultContainer(store: store) }
     case "containers":
       replyInBackground(result) { try listContainers(store: store) }
+    case "openContact":
+      // Kontakte-App öffnen, beim Kontakt mit dieser Kennung.
+      let id = call.arguments as? String ?? ""
+      guard !id.isEmpty, let url = URL(string: "addressbook://\(id)") else {
+        result(false)
+        return
+      }
+      result(NSWorkspace.shared.open(url))
     default:
       result(FlutterMethodNotImplemented)
     }

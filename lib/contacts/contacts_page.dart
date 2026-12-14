@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
@@ -506,7 +507,17 @@ class _PersonSheet extends StatelessWidget {
               title: Text('Adressbuch wird gelesen …'),
               subtitle: Text('Danach lässt sich der Kontakt anlegen'),
             ),
-          if (canWrite && person.chats.isNotEmpty)
+          if (entry != null && PlatformInfos.isMacOS)
+            ListTile(
+              leading: _roundIcon(context, Icons.contact_page_outlined),
+              title: const Text('In Kontakte öffnen'),
+              subtitle: const Text('Name, Foto und mehr bearbeiten'),
+              trailing: const Icon(Icons.open_in_new_outlined),
+              onTap: () => ContactBook.openContact(entry.id),
+            ),
+          if (canWrite &&
+              person.chats.isNotEmpty &&
+              (entry == null || !addressBookAddition(person).isEmpty))
             ListTile(
               leading: _roundIcon(context, Icons.person_add_alt_outlined),
               title: Text(
