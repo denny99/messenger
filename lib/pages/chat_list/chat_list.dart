@@ -171,15 +171,16 @@ class ChatListController extends State<ChatList>
     }
   }
 
-  // Messenger: Bot-Chats der Bridges nur, wenn darin etwas ungelesen ist
-  // oder sie gerade offen sind; erreichbar bleiben sie über „Netze“.
+  // Messenger: Bot-Chats der Bridges nur, wenn darin etwas ungelesen ist,
+  // sie gerade offen sind oder man sucht (etwa „Mail bridge bot“).
   List<Room> get filteredRooms => Matrix.of(context).client.rooms
       .where(getRoomFilterByActiveFilter(activeFilter))
       .where(
         (room) =>
             !isBridgeBotChat(room) ||
             room.isUnreadOrInvited ||
-            room.id == activeChat,
+            room.id == activeChat ||
+            searchController.text.isNotEmpty,
       )
       .toList();
 
