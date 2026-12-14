@@ -4,6 +4,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +16,7 @@ import 'contact_book.dart';
 import 'contact_index.dart';
 import 'contact_merges.dart';
 import 'contact_widgets.dart';
+import 'email_compose.dart';
 
 /// Kontakte: Adressbuch und Chat-Partner aus allen Netzen in einer Liste, mit
 /// Knöpfen zum Anrufen, für SMS und zum Öffnen des Chats. Damit ersetzt die
@@ -393,6 +395,53 @@ class _PersonSheet extends StatelessWidget {
     }
   }
 
+  /// Neue Mail an [address] über die Mail-Bridge: Raum anlegen und öffnen.
+  /// Mit mehreren Postfächern das eigene (passend zum Matrix-Konto), sonst
+  /// fragen.
+  Future<void> _writeEmail(BuildContext context, String address) async {
+    final client = Matrix.of(context).client;
+    final navigator = Navigator.of(context);
+    final router = GoRouter.of(context);
+    final logins = await showFutureLoadingDialog(
+      context: context,
+      future: () => emailLogins(client),
+    );
+    final list = logins.result;
+    if (list == null || !context.mounted) return;
+    if (list.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('In der Mail-Bridge ist kein Postfach angemeldet.'),
+        ),
+      );
+      return;
+    }
+    final login =
+        preferredEmailLogin(list, client.userID!) ??
+        await showDialog<String>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: const Text('Senden von'),
+            children: [
+              for (final l in list)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.of(context).pop(l),
+                  child: Text(l.substring('email:'.length)),
+                ),
+            ],
+          ),
+        );
+    if (login == null || !context.mounted) return;
+    final room = await showFutureLoadingDialog(
+      context: context,
+      future: () => startEmailChat(client, login, address),
+    );
+    final roomId = room.result;
+    if (roomId == null) return;
+    navigator.pop();
+    router.go('/rooms/$roomId');
+  }
+
   void _openChat(BuildContext context, ContactChat chat) {
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
@@ -404,6 +453,10 @@ class _PersonSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final entry = person.entry;
     final networks = {for (final chat in person.chats) chat.network.label};
+    final emails = {
+      for (final email in entry?.emails ?? const <String>[])
+        email.trim().toLowerCase(),
+    }.where((e) => e.contains('@')).toList();
     final summary = [
       ...networks,
       entry == null
@@ -470,6 +523,36 @@ class _PersonSheet extends StatelessWidget {
                 ),
               ),
           ],
+          if (emails.isNotEmpty) ...[
+            _sectionTitle(context, 'E-Mail'),
+            for (final email in emails)
+              ListTile(
+                leading: _roundIcon(context, Icons.mail_outline),
+                title: Text(
+                  email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.edit_outlined),
+                      tooltip: 'Im Messenger schreiben',
+                      onPressed: () => _writeEmail(context, email),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.open_in_new_outlined),
+                      tooltip: 'In der Mail-App',
+                      onPressed: () =>
+                          launchUrl(Uri(scheme: 'mailto', path: email)),
+                    ),
+                  ],
+                ),
+                onTap: () => _writeEmail(context, email),
+              ),
+          ],
           if (person.chats.isNotEmpty) ...[
             _sectionTitle(context, 'Chats'),
             for (final chat in person.chats)
@@ -485,7 +568,7 @@ class _PersonSheet extends StatelessWidget {
                 onTap: () => _openChat(context, chat),
               ),
           ],
-          if (person.phones.isEmpty && person.chats.isEmpty)
+          if (person.phones.isEmpty && person.chats.isEmpty && emails.isEmpty)
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text(

@@ -163,6 +163,44 @@ Future<void> _sendToBot(
   router.go('/rooms/$roomId');
 }
 
+/// Schickt [command] in den Direktchat mit dem Bot einer Bridge und gibt
+/// seine Antwort zurück: Text und HTML, durch einen Zeilenumbruch getrennt.
+Future<String> bridgeCommandReply(
+  Client client,
+  String botLocalpart,
+  String command, {
+  Duration timeout = const Duration(seconds: 30),
+}) async {
+  final botId = '@$botLocalpart:${client.userID!.domain}';
+  final room = await _botDirectChat(client, botId);
+  final reply = client.onTimelineEvent.stream
+      .firstWhere(
+        (e) =>
+            e.roomId == room.id &&
+            e.senderId == botId &&
+            e.type == EventTypes.Message,
+      )
+      .timeout(timeout);
+  await room.sendTextEvent(command, parseMarkdown: false, parseCommands: false);
+  final event = await reply;
+  return '${event.body}\n${event.formattedText}';
+}
+
+/// Der Direktchat mit dem Bot, sobald der Bot drin ist: Sonst bekäme er den
+/// Schlüssel der verschlüsselten Nachricht nicht.
+Future<Room> _botDirectChat(Client client, String botId) async {
+  final roomId = await client.startDirectChat(botId);
+  final room = client.getRoomById(roomId)!;
+  bool botJoined() =>
+      room.getParticipants([Membership.join]).any((u) => u.id == botId);
+  if (!botJoined()) {
+    await client.onSync.stream
+        .firstWhere((_) => botJoined())
+        .timeout(const Duration(seconds: 30));
+  }
+  return room;
+}
+
 /// Schickt [commands] nacheinander in den Direktchat mit dem Bot einer Bridge
 /// und gibt die Raum-ID zurück. Legt den Chat an, falls es ihn noch nicht
 /// gibt, und wartet, bis der Bot beigetreten ist: Sonst bekäme er den
@@ -174,15 +212,8 @@ Future<String> sendBridgeCommands(
   List<String> commands,
 ) async {
   final botId = '@$botLocalpart:${client.userID!.domain}';
-  final roomId = await client.startDirectChat(botId);
-  final room = client.getRoomById(roomId)!;
-  bool botJoined() =>
-      room.getParticipants([Membership.join]).any((u) => u.id == botId);
-  if (!botJoined()) {
-    await client.onSync.stream
-        .firstWhere((_) => botJoined())
-        .timeout(const Duration(seconds: 30));
-  }
+  final room = await _botDirectChat(client, botId);
+  final roomId = room.id;
   for (var i = 0; i < commands.length; i++) {
     final isLast = i == commands.length - 1;
     final reply = isLast
