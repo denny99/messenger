@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/chat_app_bar_list_tile.dart';
@@ -22,6 +23,7 @@ import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/pulsating_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../utils/stream_extension.dart';
 import 'chat_emoji_picker.dart';
@@ -251,6 +253,14 @@ class ChatView extends StatelessWidget {
                       IconButton(
                         icon: Icon(Icons.call_outlined),
                         onPressed: controller.startOrJoinVideoCall,
+                      ),
+                    if (directChatPhoneDigits(controller.room)
+                        case final phone?)
+                      IconButton(
+                        icon: const Icon(Icons.call_outlined),
+                        tooltip: 'Anrufen',
+                        onPressed: () =>
+                            launchUrl(Uri(scheme: 'tel', path: '+$phone')),
                       ),
                     ChatSettingsPopupMenu(controller.room, true),
                   ],

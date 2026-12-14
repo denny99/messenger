@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/contacts/contacts_page.dart';
 import 'package:fluffychat/networks/networks_page.dart';
 import 'package:fluffychat/pages/archive/archive.dart';
 import 'package:fluffychat/pages/bootstrap/bootstrap_page.dart';
@@ -195,6 +196,12 @@ abstract class AppRoutes {
                 NewGroup(spaceId: state.uri.queryParameters['space_id']),
               ),
               redirect: loggedOutRedirect,
+            ),
+            GoRoute(
+              path: 'contacts',
+              redirect: loggedOutRedirect,
+              pageBuilder: (context, state) =>
+                  defaultPageBuilder(context, state, const ContactsPage()),
             ),
             GoRoute(
               path: 'newspace',

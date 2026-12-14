@@ -63,7 +63,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Open the camera and take a picture to share them with your contacts on FluffyChat.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Share contacts with your contacts in FluffyChat.</string>
+	<string>Messenger zeigt deine Kontakte zusammen mit deinen Chats und startet Anrufe und SMS.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>FluffyChat uses an app lock for an additional security level</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

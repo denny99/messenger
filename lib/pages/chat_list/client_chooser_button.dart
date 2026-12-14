@@ -5,6 +5,7 @@
 
 import 'package:async/async.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/claude_app.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
@@ -31,6 +32,32 @@ class ClientChooserButton extends StatelessWidget {
             : 1,
       );
     return <PopupMenuEntry<Object>>[
+      PopupMenuItem(
+        value: SettingsAction.contacts,
+        child: Row(
+          children: [
+            const Icon(Icons.contacts_outlined),
+            const SizedBox(width: 18),
+            const Text('Kontakte'),
+          ],
+        ),
+      ),
+      PopupMenuItem(
+        value: SettingsAction.claude,
+        child: Row(
+          children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/networks/claude.png',
+                width: 24,
+                height: 24,
+              ),
+            ),
+            const SizedBox(width: 18),
+            const Text('Claude'),
+          ],
+        ),
+      ),
       PopupMenuItem(
         value: SettingsAction.newGroup,
         child: Row(
@@ -225,6 +252,12 @@ class ClientChooserButton extends StatelessWidget {
         case SettingsAction.setStatus:
           controller.setStatus();
           break;
+        case SettingsAction.contacts:
+          context.go('/rooms/contacts');
+          break;
+        case SettingsAction.claude:
+          openClaudeApp();
+          break;
       }
     }
   }
@@ -238,4 +271,6 @@ enum SettingsAction {
   support,
   settings,
   archive,
+  contacts,
+  claude,
 }

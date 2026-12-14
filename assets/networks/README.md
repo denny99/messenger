@@ -14,3 +14,4 @@ zusammengeführten Chatansicht.
 | telegram.png | #26A5E4 |
 | discord.png | #5865F2 |
 | googlechat.png | #00AC47 |
+| claude.png | #D97757 |

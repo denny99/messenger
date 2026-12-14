@@ -6,6 +6,7 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/claude_app.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
@@ -34,6 +35,8 @@ class SpacesNavigationRail extends StatelessWidget {
     final client = Matrix.of(context).client;
     final coloredMode = !FluffyThemes.isColumnMode(context);
     final theme = Theme.of(context);
+    final contactsActive =
+        GoRouter.of(context).state.uri.path == '/rooms/contacts';
     return Material(
       color: coloredMode ? theme.colorScheme.surfaceContainer : null,
       child: SafeArea(
@@ -57,12 +60,16 @@ class SpacesNavigationRail extends StatelessWidget {
                     child: ListView.builder(
                       padding: EdgeInsets.symmetric(vertical: 4),
                       scrollDirection: Axis.vertical,
-                      itemCount: allSpaces.length + 2,
+                      itemCount: allSpaces.length + 3,
                       itemBuilder: (context, i) {
                         if (i == 0) {
                           return NaviRailItem(
-                            isSelected: activeSpaceId == null,
-                            onTap: onGoToChats,
+                            isSelected:
+                                activeSpaceId == null && !contactsActive,
+                            onTap: () {
+                              if (contactsActive) context.go('/rooms');
+                              onGoToChats();
+                            },
                             icon: const Padding(
                               padding: EdgeInsets.all(12.0),
                               child: Icon(Icons.forum_outlined),
@@ -75,7 +82,22 @@ class SpacesNavigationRail extends StatelessWidget {
                             unreadBadgeFilter: (room) => true,
                           );
                         }
-                        i--;
+                        if (i == 1) {
+                          return NaviRailItem(
+                            isSelected: contactsActive,
+                            onTap: () => context.go('/rooms/contacts'),
+                            icon: const Padding(
+                              padding: EdgeInsets.all(12.0),
+                              child: Icon(Icons.contacts_outlined),
+                            ),
+                            selectedIcon: const Padding(
+                              padding: EdgeInsets.all(12.0),
+                              child: Icon(Icons.contacts),
+                            ),
+                            toolTip: 'Kontakte',
+                          );
+                        }
+                        i -= 2;
                         if (i == allSpaces.length) {
                           return NaviRailItem(
                             isSelected: false,
@@ -121,6 +143,21 @@ class SpacesNavigationRail extends StatelessWidget {
                         );
                       },
                     ),
+                  ),
+                  NaviRailItem(
+                    isSelected: false,
+                    onTap: openClaudeApp,
+                    icon: Padding(
+                      padding: const EdgeInsets.all(8.0),
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/networks/claude.png',
+                          width: 32,
+                          height: 32,
+                        ),
+                      ),
+                    ),
+                    toolTip: 'Claude',
                   ),
                   if (FluffyThemes.isColumnMode(context))
                     Padding(
