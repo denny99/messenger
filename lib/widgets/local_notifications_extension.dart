@@ -96,7 +96,11 @@ extension LocalNotificationsExtension on MatrixState {
         ? '${client.clientName}_${roomId}_${event.eventId}'.hashCode
         : '${client.clientName}_$roomId'.hashCode;
 
-    final unreadRooms = client.rooms.where((r) => r.isUnreadOrInvited).length;
+    // Messenger: Spaces (etwa der WhatsApp-Space einer Bridge) nicht zählen,
+    // sie stehen nicht als Chat in der Liste.
+    final unreadRooms = client.rooms
+        .where((r) => !r.isSpace && r.isUnreadOrInvited)
+        .length;
 
     if (kIsWeb && AppSettings.webNotificationSound.value) _audioPlayer.play();
 

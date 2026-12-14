@@ -22,6 +22,7 @@ import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_new_badger/flutter_new_badger.dart';
@@ -378,7 +379,17 @@ Future<void> _tryPushHelper(
 }
 
 void updateAppBadge(int unreadCount) {
-  if (PlatformInfos.isAndroid || PlatformInfos.isMacOS || PlatformInfos.isIOS) {
+  if (PlatformInfos.isMacOS) {
+    // Messenger: eigener Kanal, der auch die Zahl aus Mitteilungen löscht
+    // (macos/Runner/MainFlutterWindow.swift, registerBadgeChannel).
+    const MethodChannel(
+      'com.deltastone.chat/badge',
+    ).invokeMethod<void>('set', unreadCount).catchError((Object e) {
+      Logs().w('Dock-Zahl nicht setzbar', e);
+    });
+    return;
+  }
+  if (PlatformInfos.isAndroid || PlatformInfos.isIOS) {
     if (unreadCount == 0) {
       FlutterNewBadger.removeBadge();
     } else {

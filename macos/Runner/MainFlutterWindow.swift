@@ -1,6 +1,7 @@
 import Cocoa
 import Contacts
 import FlutterMacOS
+import UserNotifications
 import WebKit
 
 class MainFlutterWindow: NSWindow {
@@ -12,10 +13,30 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     registerWebCookiesChannel(messenger: flutterViewController.engine.binaryMessenger)
+    registerBadgeChannel(messenger: flutterViewController.engine.binaryMessenger)
     registerContactsChannel(messenger: flutterViewController.engine.binaryMessenger)
     MessengerLinks.shared.register(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+  }
+}
+
+/// Zahl am Dock-Symbol (lib/utils/push_helper.dart). Eine Mitteilung mit
+/// badgeNumber setzt sie über das Mitteilungssystem; dockTile.badgeLabel allein
+/// räumt die dann nicht immer weg. Deshalb beides setzen.
+func registerBadgeChannel(messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(
+    name: "com.deltastone.chat/badge", binaryMessenger: messenger)
+  channel.setMethodCallHandler { call, result in
+    guard call.method == "set", let count = call.arguments as? Int else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+    if #available(macOS 13.0, *) {
+      UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
+    }
+    result(nil)
   }
 }
 
