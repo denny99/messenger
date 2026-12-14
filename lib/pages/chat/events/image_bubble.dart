@@ -88,7 +88,13 @@ class ImageBubble extends StatelessWidget {
                   tag: event.eventId,
                   child: AppSettings.showThumbnailsInTimeline.value
                       ? MxcImage(
-                          cacheKey: event.transactionId ?? event.eventId,
+                          // Bearbeitete Bilder (z. B. der QR-Code einer Bridge,
+                          // der alle 45 s erneuert wird) behalten die Event-ID.
+                          // Mit der Bild-Adresse im Schlüssel lädt die App das
+                          // neue Bild, statt das erste aus dem Cache zu zeigen.
+                          key: ValueKey(event.attachmentMxcUrl),
+                          cacheKey:
+                              '${event.transactionId ?? event.eventId}|${event.attachmentMxcUrl}',
                           cacheName: event.room.id,
                           event: event,
                           width: width,
