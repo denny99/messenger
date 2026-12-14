@@ -209,7 +209,10 @@ abstract class AppRoutes {
               pageBuilder: (context, state) => defaultPageBuilder(
                 context,
                 state,
-                ContactsPage(openRoomId: state.uri.queryParameters['room']),
+                ContactsPage(
+                  openRoomId: state.uri.queryParameters['room'],
+                  openEntryId: state.uri.queryParameters['entry'],
+                ),
               ),
               routes: [
                 GoRoute(

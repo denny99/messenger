@@ -9,6 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_item.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
+import 'package:fluffychat/pages/chat_list/contact_search_results.dart';
 import 'package:fluffychat/pages/chat_list/dummy_chat_list_item.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
 import 'package:fluffychat/pages/chat_list/space_view.dart';
@@ -92,6 +93,10 @@ class ChatListViewBody extends StatelessWidget {
               SliverList(
                 delegate: SliverChildListDelegate([
                   if (controller.isSearchMode) ...[
+                    ContactSearchResults(
+                      client: client,
+                      query: controller.searchController.text,
+                    ),
                     SearchTitle(
                       title: L10n.of(context).publicRooms,
                       icon: const Icon(Icons.explore_outlined),

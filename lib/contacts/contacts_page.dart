@@ -33,7 +33,11 @@ class ContactsPage extends StatefulWidget {
   /// des Personen-Chats aus (/rooms/contacts?room=…).
   final String? openRoomId;
 
-  const ContactsPage({super.key, this.openRoomId});
+  /// Öffnet gleich das Fenster der Person mit diesem Adressbuch-Eintrag,
+  /// etwa aus der Suche der Chatliste (/rooms/contacts?entry=…).
+  final String? openEntryId;
+
+  const ContactsPage({super.key, this.openRoomId, this.openEntryId});
 
   @override
   State<ContactsPage> createState() => _ContactsPageState();
@@ -87,9 +91,14 @@ class _ContactsPageState extends State<ContactsPage> {
 
   void _openInitialPerson() {
     final roomId = widget.openRoomId;
-    if (roomId == null || _openedInitial || !mounted) return;
+    final entryId = widget.openEntryId;
+    if ((roomId == null && entryId == null) || _openedInitial || !mounted) {
+      return;
+    }
     final person = _index.people.firstWhereOrNull(
-      (p) => p.chats.any((c) => c.room.id == roomId),
+      (p) =>
+          (roomId != null && p.chats.any((c) => c.room.id == roomId)) ||
+          (entryId != null && p.entry?.id == entryId),
     );
     if (person == null) return;
     _openedInitial = true;

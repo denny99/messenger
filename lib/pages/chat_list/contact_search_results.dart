@@ -1,0 +1,89 @@
+import 'package:fluffychat/contacts/contact_book.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/contact_merges.dart';
+import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/contacts/network_reach.dart';
+import 'package:fluffychat/pages/chat_list/search_title.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+/// Kontakte aus dem Adressbuch ohne Chat, die zur Suche passen. Personen mit
+/// Chat stehen schon als Chats in der Liste. Ein Tipp öffnet die
+/// Kontaktkarte, dort lässt sich ein WhatsApp- oder Signal-Chat beginnen.
+class ContactSearchResults extends StatelessWidget {
+  final Client client;
+  final String query;
+
+  const ContactSearchResults({
+    super.key,
+    required this.client,
+    required this.query,
+  });
+
+  static const _max = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final q = query.trim();
+    final book = ContactBook.cached?.entries;
+    if (q.isEmpty || book == null || book.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: NetworkReach.changed,
+      builder: (context, _, _) {
+        final people = buildContactIndex(client, book, ContactMerges.of(client))
+            .people
+            .where((p) => p.entry != null && p.chats.isEmpty && p.matches(q))
+            .take(_max)
+            .toList();
+        if (people.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SearchTitle(
+              title: 'Kontakte ohne Chat',
+              icon: Icon(Icons.contacts_outlined),
+            ),
+            for (final person in people)
+              ListTile(
+                leading: PersonAvatar(person),
+                title: Text(
+                  person.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Row(
+                  children: [
+                    if (NetworkReach.whatsAppWithoutChat(person) != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4, top: 2),
+                        child: Opacity(
+                          opacity: 0.45,
+                          child: NetworkLogo(ChatNetwork.whatsapp, size: 18),
+                        ),
+                      ),
+                    if (person.phones.isNotEmpty)
+                      Flexible(
+                        child: Text(
+                          person.phones.first.value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ),
+                onTap: () => context.push(
+                  Uri(
+                    path: '/rooms/contacts',
+                    queryParameters: {'entry': person.entry!.id},
+                  ).toString(),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
