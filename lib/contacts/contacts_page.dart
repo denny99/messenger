@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -26,7 +27,11 @@ import 'write_email.dart';
 /// Das Menü oben führt zu den Vorschlägen (gleiche Namen) und schreibt die
 /// Chats ins Adressbuch zurück, damit Zuordnungen auf allen Geräten halten.
 class ContactsPage extends StatefulWidget {
-  const ContactsPage({super.key});
+  /// Öffnet gleich das Fenster der Person mit diesem Raum, etwa vom Kopf
+  /// des Personen-Chats aus (/rooms/contacts?room=…).
+  final String? openRoomId;
+
+  const ContactsPage({super.key, this.openRoomId});
 
   @override
   State<ContactsPage> createState() => _ContactsPageState();
@@ -71,7 +76,21 @@ class _ContactsPageState extends State<ContactsPage> {
           setState(_rebuild);
           _sheetTick.value++;
         });
-    _loadBook(force: true);
+    _loadBook(force: true).then((_) => _openInitialPerson());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openInitialPerson());
+  }
+
+  bool _openedInitial = false;
+
+  void _openInitialPerson() {
+    final roomId = widget.openRoomId;
+    if (roomId == null || _openedInitial || !mounted) return;
+    final person = _index.people.firstWhereOrNull(
+      (p) => p.chats.any((c) => c.room.id == roomId),
+    );
+    if (person == null) return;
+    _openedInitial = true;
+    _openPerson(person);
   }
 
   @override
@@ -152,7 +171,12 @@ class _ContactsPageState extends State<ContactsPage> {
         automaticallyImplyLeading: false,
         leading: FluffyThemes.isColumnMode(context)
             ? null
-            : Center(child: BackButton(onPressed: () => context.go('/rooms'))),
+            : Center(
+                child: BackButton(
+                  onPressed: () =>
+                      context.canPop() ? context.pop() : context.go('/rooms'),
+                ),
+              ),
         title: const Text('Kontakte'),
         actions: [
           PopupMenuButton<_MenuAction>(

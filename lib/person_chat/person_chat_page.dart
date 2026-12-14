@@ -644,30 +644,40 @@ class _PersonChatPageState extends State<PersonChatPage>
         ? null
         : BackButton(onPressed: () => context.go('/rooms')),
     titleSpacing: FluffyThemes.isColumnMode(context) ? 24 : 0,
-    title: Row(
-      children: [
-        PersonAvatar(chat.person, size: 36),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(chat.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  for (final network in chat.networks)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 3),
-                      child: NetworkLogo(network, size: 14),
-                    ),
-                ],
-              ),
-            ],
+    // Tipp auf Bild oder Namen: die Kontaktkarte der Person.
+    title: InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => context.push(
+        Uri(
+          path: '/rooms/contacts',
+          queryParameters: {'room': chat.chats.first.room.id},
+        ).toString(),
+      ),
+      child: Row(
+        children: [
+          PersonAvatar(chat.person, size: 36),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(chat.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    for (final network in chat.networks)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 3),
+                        child: NetworkLogo(network, size: 14),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
     actions: [
       PopupMenuButton<String>(

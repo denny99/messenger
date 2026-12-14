@@ -206,8 +206,11 @@ abstract class AppRoutes {
             GoRoute(
               path: 'contacts',
               redirect: loggedOutRedirect,
-              pageBuilder: (context, state) =>
-                  defaultPageBuilder(context, state, const ContactsPage()),
+              pageBuilder: (context, state) => defaultPageBuilder(
+                context,
+                state,
+                ContactsPage(openRoomId: state.uri.queryParameters['room']),
+              ),
               routes: [
                 GoRoute(
                   path: 'suggestions',
