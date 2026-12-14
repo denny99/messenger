@@ -13,6 +13,7 @@ import 'contact_merges.dart';
 enum ChatNetwork {
   whatsapp('WhatsApp', 'whatsapp'),
   signal('Signal', 'signal'),
+  telegram('Telegram', 'telegram'),
   discord('Discord', 'discord'),
   googleChat('Google Chat', 'googlechat'),
   email('E-Mail', 'email'),

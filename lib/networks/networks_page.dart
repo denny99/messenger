@@ -43,6 +43,14 @@ class NetworksPage extends StatelessWidget {
             onTap: () => _sendToBot(context, 'signalbot', ['login']),
           ),
           _NetworkTile(
+            asset: 'telegram',
+            title: 'Telegram',
+            subtitle:
+                'QR-Code im Chat mit dem Bot, dann in Telegram unter '
+                'Geräte › Desktop-Gerät verbinden scannen',
+            onTap: () => _sendToBot(context, 'telegrambot', ['login qr']),
+          ),
+          _NetworkTile(
             asset: 'email',
             title: 'E-Mail',
             subtitle:

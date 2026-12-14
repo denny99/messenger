@@ -208,7 +208,8 @@ class McpEndpoint {
             'serverInfo': {'name': 'messenger', 'version': serverVersion},
             'instructions':
                 'Access to the user\'s Messenger app (Matrix with bridges to '
-                'WhatsApp, Signal, Discord, Google Chat and e-mail). Use '
+                'WhatsApp, Signal, Telegram, Discord, Google Chat and e-mail). '
+                'Use '
                 'list_chats or find_contact to get a room_id, read_messages to '
                 'read, and always ask the user before send_message.',
           });
