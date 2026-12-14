@@ -16,3 +16,4 @@ zusammengeführten Chatansicht.
 | googlechat.png | #00AC47 |
 | claude.png | #D97757 |
 | email.png | #4F6BED |
+| zuhause.png | #18BCF2 (eigenes Haus-Zeichen, kein Markenlogo) |

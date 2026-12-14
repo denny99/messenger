@@ -51,6 +51,15 @@ class NetworksPage extends StatelessWidget {
             onTap: () => _sendToBot(context, 'emailbot', ['login']),
           ),
           _NetworkTile(
+            asset: 'zuhause',
+            title: 'Zuhause',
+            subtitle:
+                'Home Assistant und Hermes: im Chat mit dem Bot einen '
+                'langlebigen Zugangstoken aus dem HA-Profil senden (die '
+                'Bridge löscht die Nachricht gleich)',
+            onTap: () => _sendToBot(context, 'zuhausebot', ['login']),
+          ),
+          _NetworkTile(
             asset: 'googlechat',
             title: 'Google Chat',
             subtitle:

@@ -16,6 +16,7 @@ enum ChatNetwork {
   discord('Discord', 'discord'),
   googleChat('Google Chat', 'googlechat'),
   email('E-Mail', 'email'),
+  zuhause('Zuhause', 'zuhause'),
   matrix('Matrix', null);
 
   final String label;
