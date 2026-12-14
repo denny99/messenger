@@ -19,6 +19,7 @@ import '../../../utils/platform_infos.dart';
 import '../../../utils/url_launcher.dart';
 import 'audio_player.dart';
 import 'cute_events.dart';
+import 'email_message.dart';
 import 'html_message.dart';
 import 'image_bubble.dart';
 import 'map_bubble.dart';
@@ -126,6 +127,9 @@ class MessageContent extends StatelessWidget {
               timeline: timeline,
             );
           case MessageTypes.File:
+            if (isEmailHtmlFile(event)) {
+              return EmailMessageCard(event: event, textColor: textColor);
+            }
             return MessageDownloadContent(
               event,
               textColor: textColor,
@@ -167,6 +171,10 @@ class MessageContent extends StatelessWidget {
                 onInfoTab: onInfoTab,
                 fontSize: fontSize,
               );
+            }
+            if (event.messageType == MessageTypes.Text &&
+                isEmailHtmlMessage(event)) {
+              return EmailMessageCard(event: event, textColor: textColor);
             }
             var html = AppSettings.renderHtml.value && event.isRichMessage
                 ? event.formattedText
