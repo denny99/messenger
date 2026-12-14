@@ -10,6 +10,7 @@ import 'dart:ui';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
+import 'package:fluffychat/utils/messenger_keepalive.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
@@ -118,6 +119,8 @@ Future<void> notificationTap(
     'Notification action handler started',
     notificationResponse.notificationResponseType.name,
   );
+  // Messenger: Erinnerung, WhatsApp oder Signal zu öffnen.
+  if (await MessengerKeepalive.handleTap(notificationResponse.payload)) return;
   final payload = FluffyChatPushPayload.fromString(
     notificationResponse.payload ?? '',
   );
