@@ -52,6 +52,17 @@ class NetworksPage extends StatelessWidget {
             onTap: () => _sendToBot(context, 'emailbot', ['login']),
           ),
           _NetworkTile(
+            asset: 'email',
+            title: 'Gmail',
+            subtitle:
+                'Google-Anmeldung (auch Google Workspace): im Chat mit dem '
+                'Bot die Adresse senden, den Link öffnen und zulassen, dann '
+                'die Adresse der nicht ladenden Seite mit '
+                '„oauth paste-code …“ zurückschicken',
+            onTap: () =>
+                _sendToBot(context, 'emailbot', ['login email-oauth-gmail']),
+          ),
+          _NetworkTile(
             asset: 'zuhause',
             title: 'Zuhause',
             subtitle:
