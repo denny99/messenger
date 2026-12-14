@@ -13,6 +13,7 @@ import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/room_status_extension.dart';
+import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/typing_animation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -343,7 +344,9 @@ class ChatListItem extends StatelessWidget {
                                 plaintextBody: true,
                                 removeMarkdown: true,
                               );
-                              if (lastEvent != null &&
+                              if (StaleLastEvents.isPlaceholder(lastEvent)) {
+                                body = '…';
+                              } else if (lastEvent != null &&
                                   body != null &&
                                   (!isDirectChat ||
                                       directChatMatrixId !=

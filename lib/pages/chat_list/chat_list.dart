@@ -22,6 +22,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/utils/show_update_snackbar.dart';
+import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
@@ -942,6 +943,8 @@ class ChatListController extends State<ChatList>
     final router = GoRouter.of(context);
     final client = Matrix.of(context).client;
     await client.roomsLoading;
+    // Messenger: stehen gebliebene „Lade …“-Vorschauen nachladen.
+    StaleLastEvents.watch(client);
     await client.accountDataLoading;
     await client.userDeviceKeysLoading;
     if (client.prevBatch == null) {

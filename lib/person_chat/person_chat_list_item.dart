@@ -6,6 +6,7 @@ import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,7 +57,9 @@ class PersonChatListItem extends StatelessWidget {
       plaintextBody: true,
       removeMarkdown: true,
     );
-    if (body != null && lastEvent?.senderId == room.client.userID) {
+    if (StaleLastEvents.isPlaceholder(lastEvent)) {
+      body = '…';
+    } else if (body != null && lastEvent?.senderId == room.client.userID) {
       body = l10n.senderMessage(l10n.you, body);
     }
     if (body != null) body = withoutNetworkSuffix(body);
