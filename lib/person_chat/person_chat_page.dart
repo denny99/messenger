@@ -10,6 +10,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/contacts/network_reach.dart';
 import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/confirm_delete.dart';
@@ -397,15 +398,57 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   static const _emailChoice = 'email:';
+  static const _startChoice = 'start:';
+
+  /// Netze, in denen es mit der Person noch keinen Chat gibt, er sich aber
+  /// über die Bridge anlegen lässt: Steam-Freunde (zusammengeführt) und
+  /// Nummern, die WhatsApp/Signal/Telegram bestätigt haben.
+  List<({ChatNetwork network, String identifier, String label})> _startChoices(
+    ContactPerson person,
+  ) => [
+    for (final c in person.pending)
+      if (!person.networks.contains(c.network))
+        (
+          network: c.network,
+          identifier: c.userId.localpart!.replaceFirst(
+            '${c.network.name}_',
+            '',
+          ),
+          label: c.name,
+        ),
+    for (final network in NetworkReach.phoneNetworks)
+      if (!person.networks.contains(network))
+        for (final digits in NetworkReach.phoneDigits(
+          person,
+        ).where((d) => NetworkReach.reach(network, d) == true).take(1))
+          (network: network, identifier: '+$digits', label: '+$digits'),
+  ];
 
   /// Auswahl im Kanal-Menü: ein Raum der Person oder `email:<Adresse>` für
   /// eine Adresse aus dem Adressbuch, zu der es noch keinen Mail-Chat gibt.
   void _onChannelChoice(String value) {
     if (value.startsWith(_emailChoice)) {
       _startEmail(value.substring(_emailChoice.length));
+    } else if (value.startsWith(_startChoice)) {
+      final rest = value.substring(_startChoice.length);
+      final colon = rest.indexOf(':');
+      final network = ChatNetwork.values.byName(rest.substring(0, colon));
+      _startNetwork(network, rest.substring(colon + 1));
     } else {
       _selectChannel(value);
     }
+  }
+
+  /// Legt über die Bridge von [network] den Chat mit [identifier] an
+  /// (`start-chat`) und schaltet wie bei einer neuen Mail auf ihn um.
+  Future<void> _startNetwork(ChatNetwork network, String identifier) async {
+    final result = await showFutureLoadingDialog<String>(
+      context: context,
+      future: () => startBridgeChat(_client, network, identifier),
+    );
+    final roomId = result.result;
+    if (roomId == null || !mounted) return;
+    _switchToNewRoom(roomId);
   }
 
   /// Legt über die Mail-Bridge den Mail-Chat an [address] an und schaltet auf
@@ -414,6 +457,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   Future<void> _startEmail(String address) async {
     final roomId = await createEmailChat(context, address);
     if (roomId == null || !mounted) return;
+    _switchToNewRoom(roomId);
+  }
+
+  void _switchToNewRoom(String roomId) {
     setState(() {
       _pendingEmailRoomId = roomId;
       _replyTo = null;
@@ -698,6 +745,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                       Padding(
                         padding: const EdgeInsets.only(right: 3),
                         child: NetworkLogo(network, size: 14),
+                      ),
+                    for (final network in chat.pendingNetworks)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 3),
+                        child: Opacity(
+                          opacity: 0.45,
+                          child: NetworkLogo(network, size: 14),
+                        ),
                       ),
                   ],
                 ),
@@ -993,6 +1048,21 @@ class _PersonChatPageState extends State<PersonChatPage>
                               child: PersonRoomTile(
                                 c,
                                 selected: c.room.id == channel.room.id,
+                              ),
+                            ),
+                          for (final start in _startChoices(chat.person))
+                            PopupMenuItem(
+                              value:
+                                  '$_startChoice${start.network.name}:${start.identifier}',
+                              child: ListTile(
+                                leading: NetworkLogo(start.network, size: 28),
+                                title: Text(start.network.label),
+                                subtitle: Text(
+                                  start.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: const Icon(Icons.add),
                               ),
                             ),
                           for (final address in chat.person.emailsWithoutChat)

@@ -98,6 +98,14 @@ class PersonChatListItem extends StatelessWidget {
                     padding: const EdgeInsets.only(right: 3),
                     child: NetworkLogo(network, size: 16),
                   ),
+                for (final network in chat.pendingNetworks)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 3),
+                    child: Opacity(
+                      opacity: 0.45,
+                      child: NetworkLogo(network, size: 16),
+                    ),
+                  ),
                 const Spacer(),
                 if (chat.isMuted)
                   const Padding(

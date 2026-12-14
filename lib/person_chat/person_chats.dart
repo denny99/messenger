@@ -6,6 +6,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/contacts/contact_book.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
+import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -80,6 +81,16 @@ class PersonChat {
 
   List<ChatNetwork> get networks => ChatNetwork.values
       .where((n) => chats.any((c) => c.network == n))
+      .toList();
+
+  /// Netze, in denen die Person bekannt ist, es aber noch keinen Chat gibt
+  /// (ein zugeordneter Steam-Freund); die Logos sind blass.
+  List<ChatNetwork> get pendingNetworks => ChatNetwork.values
+      .where(
+        (n) =>
+            !chats.any((c) => c.network == n) &&
+            person.pending.any((c) => c.network == n),
+      )
       .toList();
 
   ContactChat? chatOf(String roomId) =>
@@ -247,6 +258,8 @@ class PersonChats {
     _ready = true;
     rebuild();
     ContactBook.loaded.addListener(rebuild);
+    SteamFriends.changed.addListener(rebuild);
+    unawaited(SteamFriends.refresh(client));
     try {
       // Auch beim ersten Start fragen (notDetermined): Ohne Adressbuch
       // landen Mail-Chats nicht bei der Person, deren Eintrag die Adresse
@@ -288,7 +301,12 @@ class PersonChats {
     if (_ready) _requestMissingPreviews();
     final book = ContactBook.cached?.entries ?? const <ContactBookEntry>[];
     index.value = PersonChatIndex.of(
-      buildContactIndex(client, book, ContactMerges.of(client)),
+      buildContactIndex(
+        client,
+        book,
+        ContactMerges.of(client),
+        SteamFriends.pendingContacts(client),
+      ),
       ready: _ready,
     );
     _changes.add(true);
