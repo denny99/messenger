@@ -176,6 +176,11 @@ Future<void> _sendToBot(
 
 /// Schickt [command] in den Direktchat mit dem Bot einer Bridge und gibt
 /// seine Antwort zurück: Text und HTML, durch einen Zeilenumbruch getrennt.
+///
+/// Als Antwort zählt nur eine Nachricht des Bots, die der Server nach dem
+/// Befehl einsortiert hat: Ein neuer Bot-Chat beginnt mit einer Begrüßung,
+/// die sonst als Antwort durchginge. Verschlüsselte Antworten werden
+/// entschlüsselt, auch wenn ihr Schlüssel erst etwas später kommt.
 Future<String> bridgeCommandReply(
   Client client,
   String botLocalpart,
@@ -184,41 +189,110 @@ Future<String> bridgeCommandReply(
 }) async {
   final botId = '@$botLocalpart:${client.userID!.domain}';
   final room = await _botDirectChat(client, botId);
-  final reply = client.onTimelineEvent.stream
-      .firstWhere(
+  final candidates = <Event>[];
+  final completer = Completer<Event>();
+  DateTime? commandAt;
+  void consider(Event e) {
+    final at = commandAt;
+    if (at == null || completer.isCompleted) return;
+    if (!e.originServerTs.isBefore(at)) completer.complete(e);
+  }
+
+  final sub = client.onTimelineEvent.stream
+      .where(
         (e) =>
             e.roomId == room.id &&
             e.senderId == botId &&
-            e.type == EventTypes.Message,
+            (e.type == EventTypes.Message || e.type == EventTypes.Encrypted),
       )
-      .timeout(timeout);
-  await room.sendTextEvent(command, parseMarkdown: false, parseCommands: false);
-  final event = await reply;
-  // Messenger: Die Antwort auf einen Befehl der App ist gelesen; sonst taucht
-  // der Bot-Chat in der Chatliste auf (siehe isBridgeBotChat).
-  unawaited(
-    room
-        .setReadMarker(event.eventId, mRead: event.eventId)
-        .catchError(
-          (Object e) => Logs().w('Lesemarke im Bot-Chat nicht gesetzt', e),
-        ),
-  );
-  return '${event.body}\n${event.formattedText}';
+      .listen((e) async {
+        final event = await _decryptedBotEvent(client, e);
+        if (event == null) return;
+        candidates.add(event);
+        consider(event);
+      });
+  try {
+    final eventId = await room.sendTextEvent(
+      command,
+      parseMarkdown: false,
+      parseCommands: false,
+    );
+    if (eventId == null) throw Exception('Befehl an $botId nicht gesendet');
+    final own = await client.getOneRoomEvent(room.id, eventId);
+    commandAt = own.originServerTs;
+    candidates.forEach(consider);
+    final event = await completer.future.timeout(timeout);
+    // Messenger: Die Antwort auf einen Befehl der App ist gelesen; sonst
+    // taucht der Bot-Chat in der Chatliste auf (siehe isBridgeBotChat).
+    unawaited(
+      room
+          .setReadMarker(event.eventId, mRead: event.eventId)
+          .catchError(
+            (Object e) => Logs().w('Lesemarke im Bot-Chat nicht gesetzt', e),
+          ),
+    );
+    return '${event.body}\n${event.formattedText}';
+  } finally {
+    await sub.cancel();
+  }
+}
+
+/// [event] entschlüsselt, wenn nötig; wartet bis zu zehn Sekunden auf den
+/// Schlüssel. Null, wenn es keine Textnachricht ist oder offen bleibt.
+Future<Event?> _decryptedBotEvent(Client client, Event event) async {
+  var e = event;
+  for (var i = 0; e.type == EventTypes.Encrypted && i < 10; i++) {
+    if (i > 0) await Future.delayed(const Duration(seconds: 1));
+    final encryption = client.encryption;
+    if (encryption == null) return null;
+    try {
+      e = await encryption.decryptRoomEvent(event);
+    } catch (_) {}
+  }
+  return e.type == EventTypes.Message ? e : null;
 }
 
 /// Der Direktchat mit dem Bot, sobald der Bot drin ist: Sonst bekäme er den
-/// Schlüssel der verschlüsselten Nachricht nicht.
+/// Schlüssel der verschlüsselten Nachricht nicht. Nimmt einen vorhandenen
+/// Chat nur mit dem Bot, auch wenn er nicht als m.direct markiert ist (etwa
+/// der aus der Anmeldung per QR); sonst legte jeder Befehl einen neuen an.
 Future<Room> _botDirectChat(Client client, String botId) async {
-  final roomId = await client.startDirectChat(botId);
-  final room = client.getRoomById(roomId)!;
+  final directId = client.getDirectChatFromUserId(botId);
+  var room = directId == null ? null : client.getRoomById(directId);
+  if (room == null) {
+    final candidates =
+        client.rooms
+            .where(
+              (r) =>
+                  r.membership == Membership.join &&
+                  !r.isSpace &&
+                  (r.summary.mJoinedMemberCount ?? 0) <= 2 &&
+                  ((r.summary.mHeroes?.contains(botId) ?? false) ||
+                      r
+                          .getParticipants([Membership.join])
+                          .any((u) => u.id == botId)),
+            )
+            .toList()
+          ..sort(
+            (a, b) => (b.lastEvent?.originServerTs ?? DateTime(0)).compareTo(
+              a.lastEvent?.originServerTs ?? DateTime(0),
+            ),
+          );
+    room = candidates.firstOrNull;
+  }
+  if (room == null) {
+    final roomId = await client.startDirectChat(botId);
+    room = client.getRoomById(roomId)!;
+  }
+  final r = room;
   bool botJoined() =>
-      room.getParticipants([Membership.join]).any((u) => u.id == botId);
+      r.getParticipants([Membership.join]).any((u) => u.id == botId);
   if (!botJoined()) {
     await client.onSync.stream
         .firstWhere((_) => botJoined())
         .timeout(const Duration(seconds: 30));
   }
-  return room;
+  return r;
 }
 
 /// Schickt [commands] nacheinander in den Direktchat mit dem Bot einer Bridge

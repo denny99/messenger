@@ -8,32 +8,59 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Wer aus dem Adressbuch bei WhatsApp ist, ohne dass es schon einen Chat
-/// gibt, und das Anlegen eines neuen WhatsApp- oder Signal-Chats.
+/// Ob eine Nummer aus dem Adressbuch bei WhatsApp oder Signal ist, und das
+/// Anlegen eines neuen Chats mit ihr.
 ///
-/// Die WhatsApp-Bridge legt für jeden Kontakt, den WhatsApp ihr meldet, einen
-/// Nutzer `@whatsapp_<Nummer>` mit Profil an. Gibt es dieses Profil, ist die
-/// Nummer bei WhatsApp. Für Signal verrät die Bridge das nicht (die Nutzer
-/// heißen nach ihrer UUID), dort bleibt nur der Versuch.
+/// WhatsApp: Die Bridge legt für jeden Kontakt, den WhatsApp ihr meldet,
+/// einen Nutzer `@whatsapp_<Nummer>` mit Profil an. Gibt es dieses Profil,
+/// ist die Nummer bei WhatsApp; das prüft die App für das ganze Adressbuch.
+/// Sonst, und für Signal (dessen Nutzer heißen nach ihrer UUID), fragt sie
+/// die Bridge mit `resolve-identifier`, aber nur für die Person, deren Karte
+/// offen ist.
 class NetworkReach {
   NetworkReach._();
 
-  static const _prefsKey = 'com.deltastone.chat.network_reach.whatsapp';
+  static const _prefsKey = 'com.deltastone.chat.network_reach';
 
-  /// Wie lange ein „nicht bei WhatsApp“ gilt, bevor die App neu fragt.
+  /// Wie lange ein „nicht dabei“ gilt, bevor die App neu fragt.
   static const _negativeTtl = Duration(days: 7);
 
   /// Zählt hoch, wenn sich etwas geändert hat; Listen bauen dann neu.
   static final changed = ValueNotifier<int>(0);
 
-  /// Nummer (nur Ziffern) → bei WhatsApp. Fehlt eine Nummer, ist sie noch
-  /// nicht geprüft.
-  static final Map<String, bool> _whatsapp = {};
+  /// `<netz>:<Ziffern>` → dabei. Fehlt ein Schlüssel, ist er nicht geprüft.
+  static final Map<String, bool> _known = {};
   static final Map<String, DateTime> _checkedAt = {};
-  static bool _loaded = false;
-  static bool _running = false;
 
-  static bool isOnWhatsApp(String digits) => _whatsapp[digits] ?? false;
+  /// Was gerade bei einer Bridge nachgefragt wird.
+  static final Set<String> _asking = {};
+  static bool _loaded = false;
+  static bool _scanning = false;
+
+  static String _key(ChatNetwork network, String digits) =>
+      '${network.name}:$digits';
+
+  /// Ob [digits] bei [network] ist: true, false oder null (unbekannt).
+  static bool? reach(ChatNetwork network, String digits) =>
+      _known[_key(network, digits)];
+
+  /// Ob gerade nachgefragt wird.
+  static bool isAsking(ChatNetwork network, String digits) =>
+      _asking.contains(_key(network, digits));
+
+  static bool _fresh(String key) {
+    final known = _known[key];
+    if (known == null) return false;
+    if (known) return true;
+    final at = _checkedAt[key];
+    return at != null && DateTime.now().difference(at) < _negativeTtl;
+  }
+
+  static void _set(ChatNetwork network, String digits, bool value) {
+    final key = _key(network, digits);
+    _known[key] = value;
+    _checkedAt[key] = DateTime.now();
+  }
 
   /// Die Nummern einer Person, gekürzt auf Ziffern, ohne Doppelte; Handys
   /// (deutsche 015x/016x/017x) zuerst.
@@ -50,7 +77,9 @@ class NetworkReach {
   /// WhatsApp-Chat mit ihr gibt.
   static String? whatsAppWithoutChat(ContactPerson person) {
     if (person.networks.contains(ChatNetwork.whatsapp)) return null;
-    return phoneDigits(person).firstWhereOrNull(isOnWhatsApp);
+    return phoneDigits(
+      person,
+    ).firstWhereOrNull((d) => reach(ChatNetwork.whatsapp, d) == true);
   }
 
   static Future<void> _load() async {
@@ -61,15 +90,13 @@ class NetworkReach {
       final raw = prefs.getString(_prefsKey);
       if (raw == null) return;
       final map = jsonDecode(raw) as Map<String, dynamic>;
-      map.forEach((digits, value) {
+      map.forEach((key, value) {
         final entry = value as List<dynamic>;
-        _whatsapp[digits] = entry[0] as bool;
-        _checkedAt[digits] = DateTime.fromMillisecondsSinceEpoch(
-          entry[1] as int,
-        );
+        _known[key] = entry[0] as bool;
+        _checkedAt[key] = DateTime.fromMillisecondsSinceEpoch(entry[1] as int);
       });
     } catch (e, s) {
-      Logs().w('WhatsApp-Kontakte nicht geladen', e, s);
+      Logs().w('Netze der Kontakte nicht geladen', e, s);
     }
   }
 
@@ -78,33 +105,31 @@ class NetworkReach {
     await prefs.setString(
       _prefsKey,
       jsonEncode({
-        for (final e in _whatsapp.entries)
+        for (final e in _known.entries)
           e.key: [e.value, _checkedAt[e.key]!.millisecondsSinceEpoch],
       }),
     );
   }
 
   /// Fragt für die Nummern der [people] ohne WhatsApp-Chat nach, ob es den
-  /// WhatsApp-Nutzer der Bridge gibt. Höchstens vier Anfragen gleichzeitig;
-  /// ein „nein“ gilt eine Woche.
-  static Future<void> check(Client client, List<ContactPerson> people) async {
+  /// WhatsApp-Nutzer der Bridge gibt. Höchstens vier Anfragen gleichzeitig.
+  /// Ein „nein“ heißt hier nur „unbekannt“: Die Bridge kennt nicht jeden.
+  static Future<void> scan(Client client, List<ContactPerson> people) async {
     await _load();
-    if (_running) return;
-    final now = DateTime.now();
+    if (_scanning) return;
     final todo = <String>{
       for (final person in people)
         if (!person.networks.contains(ChatNetwork.whatsapp))
           for (final digits in phoneDigits(person))
-            if (_whatsapp[digits] != true &&
-                (_checkedAt[digits] == null ||
-                    now.difference(_checkedAt[digits]!) > _negativeTtl))
+            if (reach(ChatNetwork.whatsapp, digits) != true &&
+                !_ghostChecked.contains(digits))
               digits,
     }.toList();
     if (todo.isEmpty) {
       changed.value++;
       return;
     }
-    _running = true;
+    _scanning = true;
     final domain = client.userID!.domain;
     var found = 0;
     try {
@@ -112,43 +137,109 @@ class NetworkReach {
       Future<void> worker() async {
         while (next < todo.length) {
           final digits = todo[next++];
-          bool? result;
           try {
             await client.getUserProfile(
               '@whatsapp_$digits:$domain',
               maxCacheAge: const Duration(days: 7),
             );
-            result = true;
+            _set(ChatNetwork.whatsapp, digits, true);
+            found++;
           } on MatrixException catch (e) {
-            if (e.error == MatrixError.M_NOT_FOUND) result = false;
+            if (e.error == MatrixError.M_NOT_FOUND) _ghostChecked.add(digits);
           } catch (_) {
             // Netzfehler: beim nächsten Mal wieder fragen.
           }
-          if (result == null) continue;
-          _whatsapp[digits] = result;
-          _checkedAt[digits] = DateTime.now();
-          if (result) found++;
         }
       }
 
       await Future.wait([for (var i = 0; i < 4; i++) worker()]);
       await _save();
     } finally {
-      _running = false;
+      _scanning = false;
     }
-    Logs().i(
-      'WhatsApp-Kontakte geprüft: ${todo.length} Nummern, $found bei WhatsApp',
-    );
+    Logs().i('WhatsApp-Kontakte: ${todo.length} Nummern, $found bei WhatsApp');
     changed.value++;
+  }
+
+  /// Nummern ohne WhatsApp-Nutzer der Bridge, in dieser Sitzung.
+  static final Set<String> _ghostChecked = {};
+
+  /// Fragt die Bridges für die Nummern von [person] nach, mit denen es noch
+  /// keinen Chat gibt (`resolve-identifier`), eine Frage nach der anderen.
+  static Future<void> resolvePerson(Client client, ContactPerson person) async {
+    await _load();
+    final digits = phoneDigits(person);
+    for (final network in const [ChatNetwork.whatsapp, ChatNetwork.signal]) {
+      if (person.networks.contains(network)) continue;
+      // Ist eine Nummer schon als dabei bekannt, reicht das.
+      if (digits.any((d) => reach(network, d) == true)) continue;
+      for (final d in digits) {
+        final key = _key(network, d);
+        if (_fresh(key) || _asking.contains(key)) continue;
+        _asking.add(key);
+        changed.value++;
+        try {
+          final reply = await _botCommand(
+            client,
+            network,
+            'resolve-identifier +$d',
+          );
+          final found = reply.trimLeft().startsWith('Found');
+          if (found || _isNotThere(reply)) {
+            _set(network, d, found);
+            await _save();
+          } else {
+            Logs().w('${network.label} +$d: ${reply.split('\n').first}');
+          }
+        } catch (e, s) {
+          Logs().w('${network.label} +$d nicht geprüft', e, s);
+        } finally {
+          _asking.remove(key);
+          changed.value++;
+        }
+        if (reach(network, d) == true) break;
+      }
+    }
   }
 }
 
-/// Der Bot der Bridge für [network], wenn sie neue Chats per Nummer anlegt.
+/// Der Bot der Bridge für [network], wenn sie Chats per Nummer anlegt.
 String? _botLocalpart(ChatNetwork network) => switch (network) {
   ChatNetwork.whatsapp => 'whatsappbot',
   ChatNetwork.signal => 'signalbot',
   _ => null,
 };
+
+/// Befehle an denselben Bot nacheinander: Sonst hielte jeder die erste
+/// Antwort für seine.
+final Map<String, Future<void>> _botQueue = {};
+
+Future<String> _botCommand(
+  Client client,
+  ChatNetwork network,
+  String command, {
+  Duration timeout = const Duration(seconds: 30),
+}) {
+  final bot = _botLocalpart(network);
+  if (bot == null) {
+    throw UnsupportedError('${network.label}: kein Chat per Nummer');
+  }
+  final previous = _botQueue[bot] ?? Future.value();
+  final result = previous.then(
+    (_) => bridgeCommandReply(client, bot, command, timeout: timeout),
+  );
+  _botQueue[bot] = result.then((_) {}, onError: (_) {});
+  return result;
+}
+
+/// Ob die Antwort der Bridge heißt, dass es die Nummer dort nicht gibt.
+bool _isNotThere(String reply) {
+  final r = reply.toLowerCase();
+  return r.contains('not found') ||
+      r.contains('not on whatsapp') ||
+      r.contains('not registered') ||
+      (r.contains('failed to resolve identifier') && r.contains(' not '));
+}
 
 /// Das Netz kennt die Nummer nicht.
 class NotOnNetworkException implements Exception {
@@ -180,26 +271,18 @@ Future<String> startNetworkChat(
   ChatNetwork network,
   String digits,
 ) async {
-  final bot = _botLocalpart(network);
-  if (bot == null) {
-    throw UnsupportedError('${network.label}: kein Chat per Nummer');
-  }
-  final reply = await bridgeCommandReply(
+  final reply = await _botCommand(
     client,
-    bot,
+    network,
     'start-chat +$digits',
     timeout: const Duration(seconds: 60),
   );
   final roomId = roomIdFromStartChatReply(reply);
   if (roomId == null) {
-    if (reply.toLowerCase().contains('not found') ||
-        reply.toLowerCase().contains('not on whatsapp') ||
-        reply.toLowerCase().contains('not registered')) {
-      if (network == ChatNetwork.whatsapp) {
-        NetworkReach._whatsapp[digits] = false;
-        NetworkReach._checkedAt[digits] = DateTime.now();
-        unawaited(NetworkReach._save());
-      }
+    if (_isNotThere(reply)) {
+      NetworkReach._set(network, digits, false);
+      unawaited(NetworkReach._save());
+      NetworkReach.changed.value++;
       throw NotOnNetworkException(network, digits);
     }
     throw Exception(reply.split('\n').first);
@@ -216,10 +299,7 @@ Future<String> startNetworkChat(
   if (room != null && room.membership == Membership.invite) {
     await room.join();
   }
-  if (network == ChatNetwork.whatsapp) {
-    NetworkReach._whatsapp[digits] = true;
-    NetworkReach._checkedAt[digits] = DateTime.now();
-    unawaited(NetworkReach._save());
-  }
+  NetworkReach._set(network, digits, true);
+  unawaited(NetworkReach._save());
   return roomId;
 }

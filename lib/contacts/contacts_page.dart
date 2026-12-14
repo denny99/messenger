@@ -106,7 +106,7 @@ class _ContactsPageState extends State<ContactsPage> {
 
   void _rebuild() {
     _index = buildContactIndex(_client, _book, ContactMerges.of(_client));
-    unawaited(NetworkReach.check(_client, _index.people));
+    unawaited(NetworkReach.scan(_client, _index.people));
   }
 
   void _onReach() {
@@ -294,6 +294,7 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   Future<void> _openPerson(ContactPerson person) async {
+    unawaited(NetworkReach.resolvePerson(_client, person));
     final changed = await showAdaptiveBottomSheet<_SheetResult>(
       context: context,
       builder: (context) => ValueListenableBuilder<int>(
@@ -440,20 +441,22 @@ class _PersonSheet extends StatelessWidget {
     }
   }
 
-  /// Netze und Nummern, über die sich ein neuer Chat beginnen lässt: WhatsApp
-  /// mit den Nummern, die bei WhatsApp sind (sind keine bekannt, mit allen),
-  /// Signal mit allen. Nur Netze, mit denen es noch keinen Chat gibt.
-  List<(ChatNetwork, String)> _startOptions() {
+  /// Netze und Nummern, über die sich ein neuer Chat beginnen lässt: nur
+  /// Netze ohne Chat und nur Nummern, die dort bestätigt sind. Solange die
+  /// Bridge noch gefragt wird, steht das Netz mit `asking` da.
+  List<({ChatNetwork network, String digits, bool asking})> _startOptions() {
     final digits = NetworkReach.phoneDigits(person);
-    if (digits.isEmpty) return const [];
-    final networks = person.networks;
-    final known = digits.where(NetworkReach.isOnWhatsApp).toList();
     return [
-      if (!networks.contains(ChatNetwork.whatsapp))
-        for (final d in known.isNotEmpty ? known : digits)
-          (ChatNetwork.whatsapp, d),
-      if (!networks.contains(ChatNetwork.signal))
-        for (final d in digits) (ChatNetwork.signal, d),
+      for (final network in const [ChatNetwork.whatsapp, ChatNetwork.signal])
+        if (!person.networks.contains(network)) ...[
+          for (final d in digits)
+            if (NetworkReach.reach(network, d) == true)
+              (network: network, digits: d, asking: false),
+          if (!digits.any((d) => NetworkReach.reach(network, d) == true))
+            for (final d in digits)
+              if (NetworkReach.isAsking(network, d))
+                (network: network, digits: d, asking: true),
+        ],
     ];
   }
 
@@ -511,7 +514,12 @@ class _PersonSheet extends StatelessWidget {
     final entry = person.entry;
     final networks = {
       for (final chat in person.chats) chat.network.label,
-      if (NetworkReach.whatsAppWithoutChat(person) != null) 'bei WhatsApp',
+      for (final network in const [ChatNetwork.whatsapp, ChatNetwork.signal])
+        if (!person.networks.contains(network) &&
+            NetworkReach.phoneDigits(
+              person,
+            ).any((d) => NetworkReach.reach(network, d) == true))
+          'bei ${network.label}',
     };
     final startOptions = _startOptions();
     final emails = {
@@ -631,18 +639,26 @@ class _PersonSheet extends StatelessWidget {
           ],
           if (startOptions.isNotEmpty) ...[
             _sectionTitle(context, 'Chat beginnen'),
-            for (final (network, digits) in startOptions)
+            for (final option in startOptions)
               ListTile(
-                leading: NetworkLogo(network, size: 32),
-                title: Text(network.label),
+                leading: NetworkLogo(option.network, size: 32),
+                title: Text(option.network.label),
                 subtitle: Text(
-                  network == ChatNetwork.whatsapp &&
-                          NetworkReach.isOnWhatsApp(digits)
-                      ? '+$digits · bei WhatsApp'
-                      : '+$digits',
+                  option.asking
+                      ? '+${option.digits} · wird geprüft …'
+                      : '+${option.digits}',
                 ),
-                trailing: const Icon(Icons.edit_outlined),
-                onTap: () => _startChat(context, network, digits),
+                trailing: option.asking
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Icon(Icons.edit_outlined),
+                onTap: option.asking
+                    ? null
+                    : () => _startChat(context, option.network, option.digits),
               ),
           ],
           if (person.phones.isEmpty && person.chats.isEmpty && emails.isEmpty)
