@@ -30,9 +30,12 @@ extension RoomDisplayNameWithoutBots on Room {
   /// Wie [Room.getLocalizedDisplayname], lässt aber die Bots der Bridges weg,
   /// wenn der Raum keinen eigenen Namen hat und der Name aus den Mitgliedern
   /// zusammengesetzt wird.
+  /// Ohne die Netz-Endungen der Bridges (siehe [withoutNetworkSuffix]).
   String getDisplayNameWithoutBots([
     MatrixLocalizations i18n = const MatrixDefaultLocalizations(),
-  ]) {
+  ]) => withoutNetworkSuffix(_displayNameWithoutBots(i18n));
+
+  String _displayNameWithoutBots(MatrixLocalizations i18n) {
     final heroes = summary.mHeroes;
     if (name.isNotEmpty ||
         canonicalAlias.isNotEmpty ||
@@ -72,4 +75,21 @@ bool isEmailRoom(Room room) {
 bool isEmailConversation(Room room) {
   if (room.directChatMatrixID?.startsWith('@emailbot:') ?? false) return false;
   return isEmailRoom(room);
+}
+
+/// Die Endungen, die die Bridges früher an Namen hängten („Laura (WA)“,
+/// „Paul (Signal)“, „… (Google Chat)“, „… (Discord)“). Die Vorlagen sind
+/// geändert, aber die Bridges schreiben einen Namen erst neu, wenn neue
+/// Profildaten kommen; bis dahin nimmt die App sie aus der Anzeige. Das Netz
+/// zeigt das Logo am Avatar.
+final _networkSuffix = RegExp(
+  r' \((?:WA|Signal|Discord|Google Chat)\)(?=$|[\s,:;.!?)])',
+);
+
+/// [text] (ein Name oder eine Vorschau mit Namen) ohne Netz-Endungen.
+String withoutNetworkSuffix(String text) => text.replaceAll(_networkSuffix, '');
+
+extension UserDisplayNameWithoutNetwork on User {
+  /// [User.calcDisplayname] ohne Netz-Endung.
+  String calcCleanDisplayname() => withoutNetworkSuffix(calcDisplayname());
 }

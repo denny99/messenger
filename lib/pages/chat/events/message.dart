@@ -10,6 +10,7 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/file_description.dart';
@@ -300,7 +301,7 @@ class Message extends StatelessWidget {
                             final user = snapshot.data ?? sender;
                             return Avatar(
                               mxContent: user.avatarUrl,
-                              name: user.calcDisplayname(),
+                              name: user.calcCleanDisplayname(),
                               onTap: () => showMemberActionsPopupMenu(
                                 context: context,
                                 user: user,
@@ -349,8 +350,9 @@ class Message extends StatelessWidget {
                                       future: event.fetchSenderUser(),
                                       builder: (context, snapshot) {
                                         final displayname =
-                                            snapshot.data?.calcDisplayname() ??
-                                            sender.calcDisplayname();
+                                            snapshot.data
+                                                ?.calcCleanDisplayname() ??
+                                            sender.calcCleanDisplayname();
                                         return ConstrainedBox(
                                           constraints: BoxConstraints(
                                             maxWidth: 200,

@@ -59,6 +59,7 @@ class PersonChatListItem extends StatelessWidget {
     if (body != null && lastEvent?.senderId == room.client.userID) {
       body = l10n.senderMessage(l10n.you, body);
     }
+    if (body != null) body = withoutNetworkSuffix(body);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),

@@ -351,11 +351,14 @@ class ChatListItem extends StatelessWidget {
                                 body = L10n.of(context).senderMessage(
                                   lastEvent.senderId == room.client.userID
                                       ? L10n.of(context).you
-                                      : snapshot.data?.calcDisplayname() ??
+                                      : snapshot.data?.calcCleanDisplayname() ??
                                             lastEvent.senderFromMemoryOrFallback
-                                                .calcDisplayname(),
+                                                .calcCleanDisplayname(),
                                   body,
                                 );
+                              }
+                              if (body != null) {
+                                body = withoutNetworkSuffix(body);
                               }
                               return Text(
                                 room.membership == Membership.invite

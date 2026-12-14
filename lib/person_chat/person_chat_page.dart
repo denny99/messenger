@@ -13,6 +13,7 @@ import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/confirm_delete.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
@@ -1150,7 +1151,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         );
     final sender = event.senderId == _client.userID
         ? L10n.of(context).you
-        : event.senderFromMemoryOrFallback.calcDisplayname();
+        : event.senderFromMemoryOrFallback.calcCleanDisplayname();
     return Container(
       padding: const EdgeInsets.only(left: 12),
       decoration: BoxDecoration(
