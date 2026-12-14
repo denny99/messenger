@@ -39,28 +39,19 @@ Future<void> openClaudeApp() async {
   }
 }
 
-/// Ob es Telefon und Nachrichten als Abkürzung gibt: nur auf den Apple-Geräten,
-/// wo die Apps über ein URL-Schema erreichbar sind.
+/// Ob es Telefon und Nachrichten als Abkürzung gibt: nur auf dem Mac. Auf dem
+/// iPhone öffnet keine Adresse die beiden Apps ohne Nummer: tel: zeigt nur
+/// die Rückfrage „Anruf“, sms: legt eine neue Nachricht an, mobilephone://
+/// und messages:// nimmt iOS von anderen Apps nicht an (getestet auf iOS 27).
 bool get hasPhoneShortcuts =>
-    !kIsWeb &&
-    {TargetPlatform.macOS, TargetPlatform.iOS}.contains(defaultTargetPlatform);
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
-/// Öffnet die Telefon-App. macOS: phoneapp:// (registriert Phone.app).
-/// iOS: die Schemata der Telefon-App, nie tel: ohne Nummer, das nur die
-/// Rückfrage „Anruf“ zeigt statt die App zu öffnen.
+/// Öffnet die Telefon-App (macOS: phoneapp://, registriert Phone.app).
 Future<void> openPhoneApp(BuildContext context) =>
-    _openFirst(context, 'Telefon', [
-      if (defaultTargetPlatform == TargetPlatform.macOS) 'phoneapp://',
-      if (defaultTargetPlatform == TargetPlatform.iOS) ...[
-        'mobilephone://',
-        'mobilephone-recents://',
-        'vmshow://',
-      ],
-    ]);
+    _openFirst(context, 'Telefon', ['phoneapp://']);
 
-/// Öffnet die Nachrichten-App bei der Liste der Gespräche: messages:// gibt
-/// es auf dem Mac und dem iPhone (MobileSMS registriert „Messages“). sms:
-/// nur als Rückfall, es legt eine neue Nachricht an.
+/// Öffnet die Nachrichten-App bei der Liste der Gespräche (macOS:
+/// messages://); sms: nur als Rückfall, es legt eine neue Nachricht an.
 Future<void> openMessagesApp(BuildContext context) =>
     _openFirst(context, 'Nachrichten', ['messages://', 'sms:']);
 
