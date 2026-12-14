@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import WebKit
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -9,7 +10,33 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    registerWebCookiesChannel(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+  }
+}
+
+/// Kanal für den Netz-Login (lib/networks/web_cookies.dart): liest und löscht
+/// die Cookies der eingebetteten Webansicht. Googles Anmelde-Cookies sind
+/// HttpOnly und per JavaScript nicht erreichbar.
+func registerWebCookiesChannel(messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(
+    name: "com.deltastone.chat/web_cookies", binaryMessenger: messenger)
+  channel.setMethodCallHandler { call, result in
+    let store = WKWebsiteDataStore.default()
+    switch call.method {
+    case "getAll":
+      store.httpCookieStore.getAllCookies { cookies in
+        result(cookies.map {
+          ["name": $0.name, "value": $0.value, "domain": $0.domain, "path": $0.path]
+        })
+      }
+    case "clear":
+      store.removeData(
+        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: Date.distantPast
+      ) { result(nil) }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
   }
 }

@@ -1,0 +1,189 @@
+import 'dart:convert';
+
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/matrix.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import 'discord_login_page.dart';
+import 'google_chat_login_page.dart';
+
+/// Netze verbinden: Logins für die Bridges auf dem eigenen Server, die sich
+/// nicht bequem per QR-Code im Chat mit dem Bot erledigen lassen.
+class NetworksPage extends StatelessWidget {
+  const NetworksPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        leading: Center(
+          child: BackButton(onPressed: () => context.go('/rooms/settings')),
+        ),
+        title: const Text('Netze verbinden'),
+      ),
+      body: ListView(
+        children: [
+          _NetworkTile(
+            asset: 'whatsapp',
+            title: 'WhatsApp',
+            subtitle:
+                'QR-Code im Chat mit dem Bot, dann in WhatsApp unter '
+                'Verknüpfte Geräte scannen',
+            onTap: () => _sendToBot(context, 'whatsappbot', ['login qr']),
+          ),
+          _NetworkTile(
+            asset: 'signal',
+            title: 'Signal',
+            subtitle:
+                'QR-Code im Chat mit dem Bot, dann in Signal unter '
+                'Verknüpfte Geräte scannen',
+            onTap: () => _sendToBot(context, 'signalbot', ['login']),
+          ),
+          _NetworkTile(
+            asset: 'googlechat',
+            title: 'Google Chat',
+            subtitle:
+                'Anmelden im App-Fenster, auch zum Neu-Anmelden, wenn '
+                'Google die Sitzung beendet hat',
+            onTap: () => connectGoogleChat(context),
+          ),
+          _NetworkTile(
+            asset: 'discord',
+            title: 'Discord',
+            subtitle:
+                'Anmelden im App-Fenster, auch zum Neu-Anmelden, wenn '
+                'Discord den Token nicht mehr annimmt',
+            onTap: () => connectDiscord(context),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              'Auch zum Neu-Verbinden, wenn ein Netz die Verbindung verloren '
+              'hat. Bestehende Chats bleiben erhalten.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NetworkTile extends StatelessWidget {
+  final String asset;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _NetworkTile({
+    required this.asset,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: CircleAvatar(
+      backgroundImage: AssetImage('assets/networks/$asset.png'),
+    ),
+    title: Text(title),
+    subtitle: Text(subtitle),
+    trailing: const Icon(Icons.chevron_right_outlined),
+    onTap: onTap,
+  );
+}
+
+/// Öffnet das Anmeldefenster und schickt die Cookies an @googlechatbot.
+/// `login-cookie` ersetzt eine alte Anmeldung, daher geht das auch zum
+/// Neu-Anmelden.
+Future<void> connectGoogleChat(BuildContext context) async {
+  final cookies = await Navigator.of(context).push<Map<String, String>>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => const GoogleChatLoginPage(),
+    ),
+  );
+  if (cookies == null || !context.mounted) return;
+  await _sendToBot(context, 'googlechatbot', [
+    'login-cookie ${jsonEncode(cookies)}',
+  ]);
+}
+
+/// Öffnet das Anmeldefenster und schickt den Token an @discordbot. Die Bridge
+/// lehnt `login-token` ab, solange sie noch einen alten Token hat, daher
+/// vorher `logout` (beendet nur die Verbindung der Bridge, die Räume bleiben).
+Future<void> connectDiscord(BuildContext context) async {
+  final token = await Navigator.of(context).push<String>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => const DiscordLoginPage(),
+    ),
+  );
+  if (token == null || !context.mounted) return;
+  await _sendToBot(context, 'discordbot', [
+    'logout',
+    'login-token user $token',
+  ]);
+}
+
+Future<void> _sendToBot(
+  BuildContext context,
+  String botLocalpart,
+  List<String> commands,
+) async {
+  final client = Matrix.of(context).client;
+  final router = GoRouter.of(context);
+  final result = await showFutureLoadingDialog(
+    context: context,
+    future: () => sendBridgeCommands(client, botLocalpart, commands),
+  );
+  final roomId = result.result;
+  if (roomId == null) return;
+  router.go('/rooms/$roomId');
+}
+
+/// Schickt [commands] nacheinander in den Direktchat mit dem Bot einer Bridge
+/// und gibt die Raum-ID zurück. Legt den Chat an, falls es ihn noch nicht
+/// gibt, und wartet, bis der Bot beigetreten ist: Sonst bekäme er den
+/// Schlüssel der verschlüsselten Nachricht nicht. Vor jedem weiteren Befehl
+/// wartet es auf die Antwort des Bots.
+Future<String> sendBridgeCommands(
+  Client client,
+  String botLocalpart,
+  List<String> commands,
+) async {
+  final botId = '@$botLocalpart:${client.userID!.domain}';
+  final roomId = await client.startDirectChat(botId);
+  final room = client.getRoomById(roomId)!;
+  bool botJoined() =>
+      room.getParticipants([Membership.join]).any((u) => u.id == botId);
+  if (!botJoined()) {
+    await client.onSync.stream
+        .firstWhere((_) => botJoined())
+        .timeout(const Duration(seconds: 30));
+  }
+  for (var i = 0; i < commands.length; i++) {
+    final isLast = i == commands.length - 1;
+    final reply = isLast
+        ? null
+        : client.onTimelineEvent.stream
+              .firstWhere(
+                (e) =>
+                    e.roomId == roomId &&
+                    e.senderId == botId &&
+                    {EventTypes.Message, EventTypes.Encrypted}.contains(e.type),
+              )
+              .timeout(const Duration(seconds: 20));
+    await room.sendTextEvent(
+      commands[i],
+      parseMarkdown: false,
+      parseCommands: false,
+    );
+    if (reply != null) await reply;
+  }
+  return roomId;
+}

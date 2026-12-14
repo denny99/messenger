@@ -1,0 +1,42 @@
+import 'package:flutter/services.dart';
+
+/// Ein Cookie aus dem Speicher der eingebetteten Webansicht.
+class WebCookie {
+  final String name;
+  final String value;
+  final String domain;
+  final String path;
+
+  const WebCookie({
+    required this.name,
+    required this.value,
+    required this.domain,
+    required this.path,
+  });
+}
+
+/// Zugriff auf die Cookies der Webansicht (WKWebsiteDataStore.default()).
+///
+/// Die Anmelde-Cookies von Google sind HttpOnly und per JavaScript nicht lesbar,
+/// daher ein eigener Kanal: macos/Runner/MainFlutterWindow.swift und
+/// ios/Runner/AppDelegate.swift. Auf anderen Plattformen wirft er
+/// [MissingPluginException].
+abstract final class WebCookies {
+  static const _channel = MethodChannel('com.deltastone.chat/web_cookies');
+
+  static Future<List<WebCookie>> all() async {
+    final list = await _channel.invokeListMethod<Map>('getAll') ?? const [];
+    return [
+      for (final map in list)
+        WebCookie(
+          name: map['name'] as String,
+          value: map['value'] as String,
+          domain: map['domain'] as String,
+          path: map['path'] as String,
+        ),
+    ];
+  }
+
+  /// Löscht alles, was die Webansicht gespeichert hat (Cookies, Speicher, Cache).
+  static Future<void> clear() => _channel.invokeMethod('clear');
+}
