@@ -6,7 +6,7 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/networks/claude_app.dart';
+import 'package:fluffychat/networks/app_shortcuts.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
@@ -144,6 +144,26 @@ class SpacesNavigationRail extends StatelessWidget {
                       },
                     ),
                   ),
+                  if (hasPhoneShortcuts) ...[
+                    NaviRailItem(
+                      isSelected: false,
+                      onTap: () => openPhoneApp(context),
+                      icon: const Padding(
+                        padding: EdgeInsets.all(12.0),
+                        child: Icon(Icons.phone_outlined),
+                      ),
+                      toolTip: 'Telefon',
+                    ),
+                    NaviRailItem(
+                      isSelected: false,
+                      onTap: () => openMessagesApp(context),
+                      icon: const Padding(
+                        padding: EdgeInsets.all(12.0),
+                        child: Icon(Icons.sms_outlined),
+                      ),
+                      toolTip: 'Nachrichten',
+                    ),
+                  ],
                   NaviRailItem(
                     isSelected: false,
                     onTap: openClaudeApp,

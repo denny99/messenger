@@ -4,6 +4,7 @@ import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:matrix/matrix.dart';
 
 import 'contact_book.dart';
+import 'contact_merges.dart';
 
 /// Die Netze, aus denen Chats kommen. Die Bridges auf dem eigenen Server
 /// legen für jede Person einen „Ghost“ an, dessen Matrix-ID mit dem Netz
@@ -59,10 +60,20 @@ String? normalizePhone(String number) {
 String stripNetworkSuffix(String name) =>
     name.replaceFirst(_networkSuffix, '').trim();
 
-/// Schlüssel für den Namensvergleich: ohne Netz-Zusatz, klein, Leerzeichen
-/// zusammengezogen.
-String _nameKey(String name) =>
-    stripNetworkSuffix(name).toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+/// Schlüssel für den Namensvergleich: ohne Netz-Zusatz, klein, Umlaute
+/// gefaltet („Müller“, „Mueller“ und „Muller“ werden „muller“), ohne
+/// Satzzeichen, Leerzeichen zusammengezogen. Steht als `ab:<Schlüssel>` auch
+/// in den Account-Daten, darf sich also nicht leichtfertig ändern.
+String contactNameKey(String name) {
+  var key = stripNetworkSuffix(name).toLowerCase();
+  const folds = {
+    'ä': 'a', 'ae': 'a', 'ö': 'o', 'oe': 'o', 'ü': 'u', 'ue': 'u', //
+    'ß': 'ss', 'é': 'e', 'è': 'e', 'ê': 'e', 'á': 'a', 'à': 'a', //
+    'ó': 'o', 'ò': 'o', 'í': 'i', 'ñ': 'n', 'ç': 'c',
+  };
+  folds.forEach((from, to) => key = key.replaceAll(from, to));
+  return key.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+}
 
 /// Sortierschlüssel, der Umlaute wie im Telefonbuch einordnet.
 String _sortKey(String name) => name
@@ -191,6 +202,19 @@ class ContactPerson {
       .where((n) => chats.any((c) => c.network == n))
       .toList();
 
+  /// Schlüssel für die Account-Daten: `ab:<Name>` für den Adressbuch-Eintrag
+  /// und die Matrix-IDs aller Chats (siehe ContactMerges).
+  Set<String> get keys => {
+    if (entry != null) 'ab:${contactNameKey(entry!.displayName)}',
+    for (final chat in chats) chat.userId,
+  };
+
+  /// Die Namen, unter denen die Person vorkommt, für die Vorschläge.
+  Set<String> get nameKeys => {
+    if (entry != null) contactNameKey(entry!.displayName),
+    for (final chat in chats) contactNameKey(chat.name),
+  }..remove('');
+
   void _addChat(ContactChat chat) {
     if (chats.any((c) => c.room.id == chat.room.id)) return;
     chats.add(chat);
@@ -215,46 +239,315 @@ class ContactPerson {
   }
 }
 
-/// Führt Adressbuch und Einzelchats aus allen Netzen zu einer Liste von
-/// Personen zusammen: erst über die Telefonnummer, dann über den Namen ohne
-/// Netz-Zusatz. Was zu keinem Eintrag passt, wird eine eigene Person.
-List<ContactPerson> buildContactIndex(
-  Client client,
-  List<ContactBookEntry> book,
-) {
-  final people = <ContactPerson>[];
-  final byPhone = <String, ContactPerson>{};
-  final byName = <String, ContactPerson>{};
+/// Die Liste der Personen und die Vorschläge, wer dieselbe Person sein
+/// könnte (gleicher Name, aber kein sicherer Beweis).
+class ContactIndex {
+  final List<ContactPerson> people;
+  final List<List<ContactPerson>> suggestions;
 
-  for (final entry in book) {
-    final person = ContactPerson.fromEntry(entry);
-    people.add(person);
-    for (final phone in entry.phones) {
-      final digits = normalizePhone(phone.value);
-      if (digits != null) byPhone.putIfAbsent(digits, () => person);
+  const ContactIndex(this.people, this.suggestions);
+}
+
+final _discordUser = RegExp(r'discord(?:app)?\.com/users/(\d+)');
+
+/// Was ein Adressbuch-Eintrag über Chats verrät: Matrix-IDs aus dem Link
+/// „Messenger“ (matrix:u/…) oder einem matrix.to-Link, Discord-Kennungen aus
+/// dem Profil, Nummern aus den WhatsApp- und Signal-Profilen. Genau das
+/// schreibt die App beim Ergänzen hinein, so halten Zusammenführungen über
+/// iCloud auf allen Geräten.
+({Set<String> userIds, Set<String> localparts, Set<String> phones}) _entryLinks(
+  ContactBookEntry entry,
+) {
+  final userIds = <String>{};
+  final localparts = <String>{};
+  final phones = <String>{
+    for (final phone in entry.phones) ?normalizePhone(phone.value),
+  };
+  for (final url in entry.urls) {
+    final userId = _userIdOfLink(url.value);
+    if (userId != null) userIds.add(userId);
+  }
+  for (final profile in entry.socialProfiles) {
+    switch (profile.service.toLowerCase()) {
+      case 'matrix':
+        if (profile.username.isValidMatrixIdStrict()) {
+          userIds.add(profile.username);
+        }
+        final userId = _userIdOfLink(profile.url);
+        if (userId != null) userIds.add(userId);
+      case 'whatsapp' || 'signal':
+        final digits =
+            normalizePhone(profile.username) ?? normalizePhone(profile.url);
+        if (digits != null) phones.add(digits);
+      case 'discord':
+        final id = _discordUser.firstMatch(profile.url)?.group(1);
+        if (id != null) localparts.add('discord_$id');
     }
-    final key = _nameKey(entry.displayName);
-    if (key.isNotEmpty) byName.putIfAbsent(key, () => person);
+  }
+  return (userIds: userIds, localparts: localparts, phones: phones);
+}
+
+String? _userIdOfLink(String link) {
+  String? id;
+  if (link.startsWith('matrix:u/')) {
+    id = '@${link.substring('matrix:u/'.length).split('?').first}';
+  } else if (link.startsWith('https://matrix.to/#/@')) {
+    id = link.substring('https://matrix.to/#/'.length).split('?').first;
+  }
+  if (id == null) return null;
+  id = Uri.decodeComponent(id);
+  return id.isValidMatrixIdStrict() ? id : null;
+}
+
+/// Union-Find über Adressbuch-Einträge und Chat-Gegenüber. Zwei Teile mit je
+/// einem eigenen Adressbuch-Eintrag werden nie verbunden: doppelte Einträge
+/// zusammenzulegen ist Sache der Kontakte-App.
+class _Groups {
+  final _parent = <int>[];
+  final _entry = <ContactBookEntry?>[];
+
+  int add(ContactBookEntry? entry) {
+    _parent.add(_parent.length);
+    _entry.add(entry);
+    return _parent.length - 1;
   }
 
+  int find(int x) {
+    while (_parent[x] != x) {
+      _parent[x] = _parent[_parent[x]];
+      x = _parent[x];
+    }
+    return x;
+  }
+
+  void union(int a, int b) {
+    a = find(a);
+    b = find(b);
+    if (a == b) return;
+    if (_entry[a] != null && _entry[b] != null) return;
+    if (_entry[b] != null) {
+      _parent[a] = b;
+    } else {
+      _parent[b] = a;
+    }
+  }
+}
+
+/// Führt Adressbuch und Einzelchats aus allen Netzen zu einer Liste von
+/// Personen zusammen.
+///
+/// Von selbst nur bei sicheren Beweisen: dieselbe Telefonnummer, oder der
+/// Adressbuch-Eintrag trägt schon einen Verweis auf den Matrix-Nutzer (siehe
+/// [_entryLinks]). Dazu kommen die von Hand bestätigten Gruppen aus
+/// [merges]. Gleiche Namen allein reichen nicht, „Anna“ gibt es oft; sie
+/// werden zu Vorschlägen, die man bestätigt oder ablehnt.
+ContactIndex buildContactIndex(
+  Client client,
+  List<ContactBookEntry> book, [
+  ContactMerges merges = ContactMerges.empty,
+]) {
+  final groups = _Groups();
+  final entryNodes = <int>[];
+  final byPhone = <String, int>{};
+  final byUserId = <String, int>{};
+  final byLocalpart = <String, int>{};
+  final byAbKey = <String, int>{};
+
+  for (final entry in book) {
+    final node = groups.add(entry);
+    entryNodes.add(node);
+    final links = _entryLinks(entry);
+    for (final digits in links.phones) {
+      byPhone.putIfAbsent(digits, () => node);
+    }
+    for (final userId in links.userIds) {
+      byUserId.putIfAbsent(userId, () => node);
+    }
+    for (final localpart in links.localparts) {
+      byLocalpart.putIfAbsent(localpart, () => node);
+    }
+    final key = contactNameKey(entry.displayName);
+    if (key.isNotEmpty) byAbKey.putIfAbsent('ab:$key', () => node);
+  }
+
+  // Ein Knoten je Gegenüber; mehrere Räume mit demselben Ghost sind eine
+  // Person.
+  final chatNodes = <String, int>{};
+  final chatsOf = <int, List<ContactChat>>{};
   final chats = client.rooms
       .where((room) => room.membership == Membership.join)
       .map(ContactChat.fromRoom)
       .whereType<ContactChat>();
   for (final chat in chats) {
-    final digits = chat.phoneDigits;
-    final key = _nameKey(chat.name);
-    var person = digits == null ? null : byPhone[digits];
-    person ??= byName[key];
-    if (person == null) {
-      person = ContactPerson.fromChat(chat);
-      people.add(person);
-      byName[key] = person;
-    }
-    if (digits != null) byPhone.putIfAbsent(digits, () => person!);
-    person._addChat(chat);
+    final node = chatNodes.putIfAbsent(chat.userId, () => groups.add(null));
+    (chatsOf[node] ??= []).add(chat);
   }
 
-  people.sort((a, b) => a.sortKey.compareTo(b.sortKey));
-  return people;
+  // 1. Verweise aus dem Adressbuch.
+  chatNodes.forEach((userId, node) {
+    final target = byUserId[userId] ?? byLocalpart[userId.localpart];
+    if (target != null) groups.union(target, node);
+  });
+  // 2. Telefonnummern, auch zwischen Chats (WhatsApp und Signal mit derselben
+  // Nummer).
+  chatsOf.forEach((node, list) {
+    for (final digits in list.map((c) => c.phoneDigits).nonNulls) {
+      final target = byPhone.putIfAbsent(digits, () => node);
+      groups.union(target, node);
+    }
+  });
+  // 3. Von Hand bestätigte Gruppen.
+  for (final group in merges.groups) {
+    final nodes = group
+        .map((key) => key.startsWith('ab:') ? byAbKey[key] : chatNodes[key])
+        .nonNulls
+        .toList();
+    for (final node in nodes.skip(1)) {
+      groups.union(nodes.first, node);
+    }
+  }
+
+  final persons = <int, ContactPerson>{};
+  for (var i = 0; i < book.length; i++) {
+    persons[groups.find(entryNodes[i])] = ContactPerson.fromEntry(book[i]);
+  }
+  chatsOf.forEach((node, list) {
+    final person = persons[groups.find(node)] ??= ContactPerson.fromChat(
+      list.first,
+    );
+    list.forEach(person._addChat);
+  });
+
+  final people = persons.values.toList()
+    ..sort((a, b) => a.sortKey.compareTo(b.sortKey));
+  return ContactIndex(people, _suggestions(people, merges));
+}
+
+/// Personen mit gleichem Namen als Vorschlag. Höchstens ein Adressbuch-Eintrag
+/// je Vorschlag, keine abgelehnten Paare, jede Person nur in einem Vorschlag.
+List<List<ContactPerson>> _suggestions(
+  List<ContactPerson> people,
+  ContactMerges merges,
+) {
+  final byName = <String, List<ContactPerson>>{};
+  for (final person in people) {
+    for (final key in person.nameKeys) {
+      (byName[key] ??= []).add(person);
+    }
+  }
+  final used = <ContactPerson>{};
+  final suggestions = <List<ContactPerson>>[];
+  for (final candidates in byName.values) {
+    if (candidates.length < 2) continue;
+    final clusters = <List<ContactPerson>>[];
+    for (final person in candidates) {
+      if (used.contains(person)) continue;
+      final cluster = clusters.firstWhere(
+        (c) =>
+            !(person.entry != null && c.any((p) => p.entry != null)) &&
+            !c.any((p) => merges.isRejected(p.keys, person.keys)),
+        orElse: () {
+          final c = <ContactPerson>[];
+          clusters.add(c);
+          return c;
+        },
+      );
+      cluster.add(person);
+    }
+    for (final cluster in clusters.where((c) => c.length > 1)) {
+      used.addAll(cluster);
+      suggestions.add(cluster);
+    }
+  }
+  suggestions.sort((a, b) => a.first.sortKey.compareTo(b.first.sortKey));
+  return suggestions;
+}
+
+/// Was die App über die Chats einer Person ins Adressbuch schreiben würde,
+/// ohne das, was der Eintrag schon hat. Ohne Eintrag alles, samt Name.
+ContactAddition addressBookAddition(ContactPerson person) {
+  final entry = person.entry;
+  final phones = <String>[];
+  final profiles = <ContactSocialProfile>[];
+  final urls = <ContactUrl>[];
+  final seen = <String>{};
+  for (final chat in person.chats) {
+    if (!seen.add(chat.userId)) continue;
+    final digits = chat.phoneDigits;
+    final localpart = chat.userId.localpart ?? '';
+    final profile = switch (chat.network) {
+      ChatNetwork.whatsapp when digits != null => ContactSocialProfile(
+        service: 'WhatsApp',
+        username: '+$digits',
+        url: 'https://wa.me/$digits',
+      ),
+      ChatNetwork.signal when digits != null => ContactSocialProfile(
+        service: 'Signal',
+        username: '+$digits',
+        url: 'https://signal.me/#p/+$digits',
+      ),
+      ChatNetwork.discord => ContactSocialProfile(
+        service: 'Discord',
+        username: chat.name,
+        url:
+            'https://discord.com/users/${localpart.replaceFirst('discord_', '')}',
+      ),
+      ChatNetwork.googleChat => ContactSocialProfile(
+        service: 'Google Chat',
+        username: chat.name,
+      ),
+      ChatNetwork.matrix => ContactSocialProfile(
+        service: 'Matrix',
+        username: chat.userId,
+        url: 'https://matrix.to/#/${chat.userId}',
+      ),
+      _ => null,
+    };
+    if (chat.network == ChatNetwork.whatsapp &&
+        digits != null &&
+        !phones.contains('+$digits') &&
+        !(entry?.phones.any((p) => normalizePhone(p.value) == digits) ??
+            false)) {
+      phones.add('+$digits');
+    }
+    if (profile != null && !_hasProfile(entry, profile)) profiles.add(profile);
+    final link = 'matrix:u/${chat.userId.substring(1)}?action=chat';
+    if (!(entry?.urls.any((u) => _userIdOfLink(u.value) == chat.userId) ??
+        false)) {
+      urls.add(ContactUrl(label: 'Messenger', value: link));
+    }
+  }
+  final parts = person.name.trim().split(RegExp(r'\s+'));
+  return ContactAddition(
+    givenName: entry != null || parts.length < 2
+        ? person.name
+        : parts.sublist(0, parts.length - 1).join(' '),
+    familyName: entry != null || parts.length < 2 ? '' : parts.last,
+    phones: phones,
+    socialProfiles: profiles,
+    urls: urls,
+  );
+}
+
+bool _hasProfile(ContactBookEntry? entry, ContactSocialProfile profile) =>
+    entry?.socialProfiles.any(
+      (p) =>
+          p.service.toLowerCase() == profile.service.toLowerCase() &&
+          ((profile.url.isNotEmpty && p.url == profile.url) ||
+              p.username.toLowerCase() == profile.username.toLowerCase()),
+    ) ??
+    false;
+
+/// Der Einzelchat mit einem Nutzer, auch wenn die Bridge ihn nicht als
+/// m.direct markiert hat. Für die Links „Messenger“ aus dem Adressbuch.
+Room? findDirectChat(Client client, String userId) {
+  final direct = client.getDirectChatFromUserId(userId);
+  if (direct != null) return client.getRoomById(direct);
+  for (final room in client.rooms) {
+    if (room.membership == Membership.join &&
+        directChatPartner(room) == userId) {
+      return room;
+    }
+  }
+  return null;
 }

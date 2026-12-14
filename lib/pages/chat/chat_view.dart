@@ -256,11 +256,30 @@ class ChatView extends StatelessWidget {
                       ),
                     if (directChatPhoneDigits(controller.room)
                         case final phone?)
-                      IconButton(
-                        icon: const Icon(Icons.call_outlined),
-                        tooltip: 'Anrufen',
-                        onPressed: () =>
-                            launchUrl(Uri(scheme: 'tel', path: '+$phone')),
+                      // Messenger: Anruf und SMS über das Telefon in einem
+                      // Menü, damit der Kopf auch schmal nicht überläuft und
+                      // nicht mit dem Matrix-Anruf verwechselt wird.
+                      PopupMenuButton<String>(
+                        icon: const Icon(Icons.phone_forwarded_outlined),
+                        tooltip: 'Über Telefon anrufen',
+                        onSelected: (scheme) =>
+                            launchUrl(Uri(scheme: scheme, path: '+$phone')),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'tel',
+                            child: ListTile(
+                              leading: Icon(Icons.call_outlined),
+                              title: Text('Anrufen'),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'sms',
+                            child: ListTile(
+                              leading: Icon(Icons.sms_outlined),
+                              title: Text('SMS'),
+                            ),
+                          ),
+                        ],
                       ),
                     ChatSettingsPopupMenu(controller.room, true),
                   ],

@@ -11,6 +11,7 @@ import 'package:collection/collection.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/contacts/messenger_links.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_view.dart';
@@ -412,6 +413,9 @@ class ChatListController extends State<ChatList>
   @override
   void initState() {
     _initReceiveSharingIntent();
+    MessengerLinks.listen((url) {
+      if (mounted) context.go(url);
+    });
 
     scrollController.addListener(_onScroll);
     _waitForFirstSync();

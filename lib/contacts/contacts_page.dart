@@ -3,16 +3,17 @@ import 'dart:async';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
-import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'address_book_writeback.dart';
 import 'contact_book.dart';
 import 'contact_index.dart';
+import 'contact_merges.dart';
+import 'contact_widgets.dart';
 
 /// Kontakte: Adressbuch und Chat-Partner aus allen Netzen in einer Liste, mit
 /// Knöpfen zum Anrufen, für SMS und zum Öffnen des Chats. Damit ersetzt die
@@ -20,6 +21,8 @@ import 'contact_index.dart';
 ///
 /// Nach dem Zugriff aufs Adressbuch fragt erst diese Seite, nie der App-Start.
 /// Ohne Adressbuch (verweigert, andere Plattform) zeigt sie nur die Chats.
+/// Das Menü oben führt zu den Vorschlägen (gleiche Namen) und schreibt die
+/// Chats ins Adressbuch zurück, damit Zuordnungen auf allen Geräten halten.
 class ContactsPage extends StatefulWidget {
   const ContactsPage({super.key});
 
@@ -27,9 +30,11 @@ class ContactsPage extends StatefulWidget {
   State<ContactsPage> createState() => _ContactsPageState();
 }
 
+enum _MenuAction { suggestions, writeAll, reload }
+
 class _ContactsPageState extends State<ContactsPage> {
   List<ContactBookEntry> _book = const [];
-  List<ContactPerson> _people = const [];
+  ContactIndex _index = const ContactIndex([], []);
   bool _loadingBook = true;
   String? _bookHint;
   String _query = '';
@@ -40,12 +45,24 @@ class _ContactsPageState extends State<ContactsPage> {
   void initState() {
     super.initState();
     _client = Matrix.of(context).client;
-    _people = buildContactIndex(_client, _book);
+    // Erst das zuletzt gelesene Adressbuch zeigen, dann frisch lesen: es kann
+    // sich in der Kontakte-App geändert haben.
+    final cached = ContactBook.cached;
+    if (cached != null) {
+      _book = cached.entries;
+      _bookHint = cached.hint;
+    }
+    _rebuild();
     _syncSub = _client.onSync.stream
-        .where((s) => s.hasRoomUpdate)
+        .where(
+          (s) =>
+              s.hasRoomUpdate ||
+              (s.accountData?.any((e) => e.type == contactsAccountDataType) ??
+                  false),
+        )
         .rateLimit(const Duration(seconds: 2))
         .listen((_) => setState(_rebuild));
-    _loadBook();
+    _loadBook(force: true);
   }
 
   @override
@@ -54,43 +71,56 @@ class _ContactsPageState extends State<ContactsPage> {
     super.dispose();
   }
 
-  void _rebuild() => _people = buildContactIndex(_client, _book);
+  void _rebuild() =>
+      _index = buildContactIndex(_client, _book, ContactMerges.of(_client));
 
-  Future<void> _loadBook() async {
-    try {
-      var status = await ContactBook.status();
-      if (status == ContactBookStatus.notDetermined) {
-        status = await ContactBook.requestAccess()
-            ? ContactBookStatus.authorized
-            : ContactBookStatus.denied;
-      }
-      if (status == ContactBookStatus.denied) {
-        _bookHint =
-            'Kein Zugriff auf das Adressbuch. In den Systemeinstellungen unter '
-            'Datenschutz › Kontakte erlauben, dann stehen hier alle Kontakte.';
-      } else {
-        _book = await ContactBook.getAll();
-      }
-    } on MissingPluginException {
-      _bookHint =
-          'Das Adressbuch gibt es auf diesem Gerät nicht, hier stehen nur die '
-          'Chats.';
-    } catch (e, s) {
-      Logs().w('Adressbuch nicht lesbar', e, s);
-      _bookHint = 'Das Adressbuch ließ sich nicht lesen.';
-    }
+  Future<void> _loadBook({bool force = false}) async {
+    if (force && !_loadingBook) setState(() => _loadingBook = true);
+    final load = await ContactBook.load(force: force);
     if (!mounted) return;
     setState(() {
+      _book = load.entries;
+      _bookHint = load.hint;
       _loadingBook = false;
       _rebuild();
     });
   }
 
+  /// Ob das Adressbuch beschreibbar ist (Zugriff da, Apple-Gerät).
+  bool get _canWrite => _bookHint == null && !_loadingBook;
+
+  Future<void> _openSuggestions() async {
+    await context.push('/rooms/contacts/suggestions');
+    if (mounted) setState(_rebuild);
+  }
+
+  Future<void> _writeAll() async {
+    final written = await showAdaptiveBottomSheet<bool>(
+      context: context,
+      builder: (context) => AddressBookBulkSheet(_index.people),
+    );
+    if (written == true) await _loadBook(force: true);
+  }
+
+  void _onMenu(_MenuAction action) {
+    switch (action) {
+      case _MenuAction.suggestions:
+        _openSuggestions();
+      case _MenuAction.writeAll:
+        _writeAll();
+      case _MenuAction.reload:
+        _loadBook(force: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final people = _people.where((p) => p.matches(_query.trim())).toList();
+    final people = _index.people
+        .where((p) => p.matches(_query.trim()))
+        .toList();
     final hint = _bookHint;
+    final suggestions = _index.suggestions.length;
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -98,6 +128,40 @@ class _ContactsPageState extends State<ContactsPage> {
             ? null
             : Center(child: BackButton(onPressed: () => context.go('/rooms'))),
         title: const Text('Kontakte'),
+        actions: [
+          PopupMenuButton<_MenuAction>(
+            icon: Badge(
+              isLabelVisible: suggestions > 0,
+              label: Text('$suggestions'),
+              child: const Icon(Icons.more_vert),
+            ),
+            onSelected: _onMenu,
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: _MenuAction.suggestions,
+                child: ListTile(
+                  leading: const Icon(Icons.call_merge_outlined),
+                  title: Text('Vorschläge zusammenführen ($suggestions)'),
+                ),
+              ),
+              PopupMenuItem(
+                value: _MenuAction.writeAll,
+                enabled: _canWrite,
+                child: const ListTile(
+                  leading: Icon(Icons.contact_page_outlined),
+                  title: Text('Alle ins Adressbuch übernehmen'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: _MenuAction.reload,
+                child: ListTile(
+                  leading: Icon(Icons.refresh_outlined),
+                  title: Text('Adressbuch neu laden'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -130,6 +194,20 @@ class _ContactsPageState extends State<ContactsPage> {
               leading: const Icon(Icons.info_outlined),
               title: Text(hint, style: theme.textTheme.bodySmall),
             ),
+          if (suggestions > 0 && _query.isEmpty)
+            ListTile(
+              leading: const Icon(Icons.call_merge_outlined),
+              title: Text(
+                suggestions == 1
+                    ? '1 Vorschlag zum Zusammenführen'
+                    : '$suggestions Vorschläge zum Zusammenführen',
+              ),
+              trailing: const Icon(Icons.chevron_right_outlined),
+              tileColor: theme.colorScheme.tertiaryContainer,
+              textColor: theme.colorScheme.onTertiaryContainer,
+              iconColor: theme.colorScheme.onTertiaryContainer,
+              onTap: _openSuggestions,
+            ),
           if (_loadingBook) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: people.isEmpty && !_loadingBook
@@ -142,19 +220,41 @@ class _ContactsPageState extends State<ContactsPage> {
                   )
                 : ListView.builder(
                     itemCount: people.length,
-                    itemBuilder: (context, i) => _PersonTile(people[i]),
+                    itemBuilder: (context, i) => _PersonTile(
+                      people[i],
+                      onTap: () => _openPerson(people[i]),
+                    ),
                   ),
           ),
         ],
       ),
     );
   }
+
+  Future<void> _openPerson(ContactPerson person) async {
+    final changed = await showAdaptiveBottomSheet<_SheetResult>(
+      context: context,
+      builder: (context) =>
+          _PersonSheet(person, people: _index.people, canWrite: _canWrite),
+    );
+    switch (changed) {
+      case _SheetResult.book:
+        await _loadBook(force: true);
+      case _SheetResult.merged:
+        if (mounted) setState(_rebuild);
+      case null:
+    }
+  }
 }
+
+/// Was im Blatt einer Person geändert wurde, damit die Liste neu baut.
+enum _SheetResult { book, merged }
 
 class _PersonTile extends StatelessWidget {
   final ContactPerson person;
+  final VoidCallback onTap;
 
-  const _PersonTile(this.person);
+  const _PersonTile(this.person, {required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -179,76 +279,62 @@ class _PersonTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             )
           : null,
-      onTap: () => showAdaptiveBottomSheet(
-        context: context,
-        builder: (context) => _PersonSheet(person),
-      ),
-    );
-  }
-}
-
-/// Bild aus dem Adressbuch, sonst das Profilbild aus einem Chat, sonst
-/// Initialen.
-class PersonAvatar extends StatelessWidget {
-  final ContactPerson person;
-  final double size;
-
-  const PersonAvatar(this.person, {this.size = Avatar.defaultSize, super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final thumbnail = person.thumbnail;
-    if (thumbnail != null) {
-      return ClipOval(
-        child: Image.memory(
-          thumbnail,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-        ),
-      );
-    }
-    return Avatar(mxContent: person.avatarUrl, name: person.name, size: size);
-  }
-}
-
-/// Rundes Logo eines Netzes, für Matrix ein Symbol.
-class NetworkLogo extends StatelessWidget {
-  final ChatNetwork network;
-  final double size;
-
-  const NetworkLogo(this.network, {this.size = 18, super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final asset = network.logoAsset;
-    if (asset != null) {
-      return ClipOval(
-        child: Image.asset(asset, width: size, height: size),
-      );
-    }
-    final theme = Theme.of(context);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
-        shape: BoxShape.circle,
-      ),
-      child: Icon(
-        Icons.forum_outlined,
-        size: size * 0.6,
-        color: theme.colorScheme.onPrimaryContainer,
-      ),
+      onTap: onTap,
     );
   }
 }
 
 class _PersonSheet extends StatelessWidget {
   final ContactPerson person;
+  final List<ContactPerson> people;
+  final bool canWrite;
 
-  const _PersonSheet(this.person);
+  const _PersonSheet(
+    this.person, {
+    required this.people,
+    required this.canWrite,
+  });
+
+  Future<void> _writeBack(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    if (await writePersonToAddressBook(context, person)) {
+      navigator.pop(_SheetResult.book);
+    }
+  }
+
+  /// Mit einer anderen Person zusammenführen: als Gruppe in den
+  /// Account-Daten, gilt also auf allen Geräten. Zwei Adressbuch-Einträge
+  /// stehen nicht zur Wahl, die legt man in der Kontakte-App zusammen.
+  Future<void> _merge(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final client = Matrix.of(context).client;
+    final other = await showAdaptiveBottomSheet<ContactPerson>(
+      context: context,
+      builder: (context) => _MergePicker(person, [
+        for (final p in people)
+          if (p != person && (person.entry == null || p.entry == null)) p,
+      ]),
+    );
+    if (other == null) return;
+    try {
+      await ContactMerges.of(
+        client,
+      ).withGroup({...person.keys, ...other.keys}).save(client);
+    } catch (e, s) {
+      Logs().w('Zusammenführung nicht gespeichert', e, s);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Ließ sich nicht speichern.')),
+      );
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('${person.name} und ${other.name} zusammengeführt'),
+      ),
+    );
+    navigator.pop(_SheetResult.merged);
+  }
 
   Future<void> _launch(
     BuildContext context,
@@ -352,6 +438,100 @@ class _PersonSheet extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
             ),
+          const Divider(),
+          if (person.entry case final entry?)
+            ListTile(
+              leading: const Icon(Icons.contact_page_outlined),
+              title: const Text('Im Adressbuch'),
+              subtitle: entry.containerName.isEmpty
+                  ? null
+                  : Text('Konto: ${entry.containerName}'),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (canWrite && person.chats.isNotEmpty)
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.person_add_alt_outlined),
+                    label: Text(
+                      person.entry == null
+                          ? 'Im Adressbuch anlegen'
+                          : 'Im Adressbuch ergänzen',
+                    ),
+                    onPressed: () => _writeBack(context),
+                  ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.call_merge_outlined),
+                  label: const Text('Mit … zusammenführen'),
+                  onPressed: () => _merge(context),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Durchsuchbare Liste, um die Person zu wählen, mit der zusammengeführt
+/// wird.
+class _MergePicker extends StatefulWidget {
+  final ContactPerson person;
+  final List<ContactPerson> candidates;
+
+  const _MergePicker(this.person, this.candidates);
+
+  @override
+  State<_MergePicker> createState() => _MergePickerState();
+}
+
+class _MergePickerState extends State<_MergePicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final list = widget.candidates
+        .where((p) => p.matches(_query.trim()))
+        .toList();
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const Center(child: CloseButton()),
+        title: Text(
+          'Mit ${widget.person.name} zusammenführen',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: TextField(
+              autofocus: true,
+              onChanged: (text) => setState(() => _query = text),
+              decoration: const InputDecoration(
+                hintText: 'Name oder Nummer suchen',
+                prefixIcon: Icon(Icons.search_outlined),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: list.length,
+              itemBuilder: (context, i) => InkWell(
+                onTap: () => Navigator.of(context).pop(list[i]),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: PersonSummary(list[i]),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

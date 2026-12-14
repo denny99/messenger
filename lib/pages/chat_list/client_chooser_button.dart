@@ -5,7 +5,7 @@
 
 import 'package:async/async.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/networks/claude_app.dart';
+import 'package:fluffychat/networks/app_shortcuts.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
@@ -58,6 +58,28 @@ class ClientChooserButton extends StatelessWidget {
           ],
         ),
       ),
+      if (hasPhoneShortcuts) ...[
+        const PopupMenuItem(
+          value: SettingsAction.phone,
+          child: Row(
+            children: [
+              Icon(Icons.phone_outlined),
+              SizedBox(width: 18),
+              Text('Telefon'),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
+          value: SettingsAction.messages,
+          child: Row(
+            children: [
+              Icon(Icons.sms_outlined),
+              SizedBox(width: 18),
+              Text('Nachrichten'),
+            ],
+          ),
+        ),
+      ],
       PopupMenuItem(
         value: SettingsAction.newGroup,
         child: Row(
@@ -258,6 +280,12 @@ class ClientChooserButton extends StatelessWidget {
         case SettingsAction.claude:
           openClaudeApp();
           break;
+        case SettingsAction.phone:
+          openPhoneApp(context);
+          break;
+        case SettingsAction.messages:
+          openMessagesApp(context);
+          break;
       }
     }
   }
@@ -273,4 +301,6 @@ enum SettingsAction {
   archive,
   contacts,
   claude,
+  phone,
+  messages,
 }

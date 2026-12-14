@@ -52,8 +52,11 @@ func registerWebCookiesChannel(messenger: FlutterBinaryMessenger) {
 
 /// Kanal für die Kontakte (lib/contacts/contact_book.dart): liest das
 /// Adressbuch, damit die App die Chats aus allen Netzen den Personen zuordnen
-/// und Anrufe und SMS starten kann. Gefragt wird erst, wenn die Seite Kontakte
-/// aufgeht, nie beim Start.
+/// und Anrufe und SMS starten kann, und ergänzt Kontakte um die Chats. Gefragt
+/// wird erst, wenn die Seite Kontakte aufgeht, nie beim Start.
+///
+/// Schreiben nur hinzufügend: addToContact und createContact legen Nummern,
+/// Profile und Links an, die noch fehlen, und löschen oder überschreiben nie.
 func registerContactsChannel(messenger: FlutterBinaryMessenger) {
   let channel = FlutterMethodChannel(
     name: "com.deltastone.chat/contacts", binaryMessenger: messenger)
@@ -67,20 +70,38 @@ func registerContactsChannel(messenger: FlutterBinaryMessenger) {
         DispatchQueue.main.async { result(granted) }
       }
     case "getAll":
-      DispatchQueue.global(qos: .userInitiated).async {
-        do {
-          let contacts = try fetchAllContacts(store: store)
-          DispatchQueue.main.async { result(contacts) }
-        } catch {
-          DispatchQueue.main.async {
-            result(
-              FlutterError(
-                code: "contacts", message: error.localizedDescription, details: nil))
-          }
-        }
+      replyInBackground(result) { try fetchAllContacts(store: store) }
+    case "addToContact":
+      let args = call.arguments as? [String: Any] ?? [:]
+      replyInBackground(result) {
+        try addToContact(
+          store: store, id: args["id"] as? String ?? "",
+          payload: args["payload"] as? [String: Any] ?? [:])
       }
+    case "createContact":
+      let payload = call.arguments as? [String: Any] ?? [:]
+      replyInBackground(result) { try createContact(store: store, payload: payload) }
+    case "defaultContainer":
+      replyInBackground(result) { try defaultContainer(store: store) }
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
+/// Arbeitet im Hintergrund (das Adressbuch kann groß sein) und antwortet auf
+/// dem Hauptthread; Fehler gehen als FlutterError "contacts" zurück.
+private func replyInBackground(
+  _ result: @escaping FlutterResult, _ work: @escaping () throws -> Any?
+) {
+  DispatchQueue.global(qos: .userInitiated).async {
+    do {
+      let value = try work()
+      DispatchQueue.main.async { result(value) }
+    } catch {
+      DispatchQueue.main.async {
+        result(FlutterError(code: "contacts", message: error.localizedDescription, details: nil))
+      }
     }
   }
 }
@@ -97,6 +118,33 @@ private func contactsAuthorizationStatus() -> String {
   }
 }
 
+private func containerTypeName(_ type: CNContainerType) -> String {
+  switch type {
+  case .local: return "local"
+  case .exchange: return "exchange"
+  case .cardDAV: return "cardDAV"
+  default: return "unassigned"
+  }
+}
+
+/// Konto je Kontakt, damit die App vor dem Schreiben sagen kann, wohin es
+/// geht (iCloud, Google …). Ein Abruf je Konto statt einer Abfrage je Kontakt.
+private func containersByContact(store: CNContactStore) -> [String: CNContainer] {
+  var map: [String: CNContainer] = [:]
+  let containers = (try? store.containers(matching: nil)) ?? []
+  for container in containers {
+    let predicate = CNContact.predicateForContactsInContainer(
+      withIdentifier: container.identifier)
+    let contacts =
+      (try? store.unifiedContacts(
+        matching: predicate, keysToFetch: [CNContactIdentifierKey as CNKeyDescriptor])) ?? []
+    for contact in contacts where map[contact.identifier] == nil {
+      map[contact.identifier] = container
+    }
+  }
+  return map
+}
+
 private func fetchAllContacts(store: CNContactStore) throws -> [[String: Any]] {
   let keys: [CNKeyDescriptor] = [
     CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
@@ -104,8 +152,11 @@ private func fetchAllContacts(store: CNContactStore) throws -> [[String: Any]] {
     CNContactOrganizationNameKey as CNKeyDescriptor,
     CNContactPhoneNumbersKey as CNKeyDescriptor,
     CNContactEmailAddressesKey as CNKeyDescriptor,
+    CNContactSocialProfilesKey as CNKeyDescriptor,
+    CNContactUrlAddressesKey as CNKeyDescriptor,
     CNContactThumbnailImageDataKey as CNKeyDescriptor,
   ]
+  let containers = containersByContact(store: store)
   let request = CNContactFetchRequest(keysToFetch: keys)
   request.sortOrder = .userDefault
   var list: [[String: Any]] = []
@@ -118,11 +169,29 @@ private func fetchAllContacts(store: CNContactStore) throws -> [[String: Any]] {
         "value": phone.value.stringValue,
       ]
     }
+    let profiles: [[String: String]] = contact.socialProfiles.map { profile in
+      [
+        "service": profile.value.service,
+        "username": profile.value.username,
+        "url": profile.value.urlString,
+      ]
+    }
+    let urls: [[String: String]] = contact.urlAddresses.map { url in
+      [
+        "label": url.label.map { CNLabeledValue<NSString>.localizedString(forLabel: $0) } ?? "",
+        "value": url.value as String,
+      ]
+    }
+    let container = containers[contact.identifier]
     var map: [String: Any] = [
       "id": contact.identifier,
       "displayName": fullName.isEmpty ? contact.organizationName : fullName,
       "phones": phones,
       "emails": contact.emailAddresses.map { $0.value as String },
+      "socialProfiles": profiles,
+      "urls": urls,
+      "containerName": container?.name ?? "",
+      "containerType": container.map { containerTypeName($0.type) } ?? "",
     ]
     if let data = contact.thumbnailImageData {
       map["thumbnail"] = FlutterStandardTypedData(bytes: data)
@@ -130,4 +199,97 @@ private func fetchAllContacts(store: CNContactStore) throws -> [[String: Any]] {
     list.append(map)
   }
   return list
+}
+
+/// Gleiche Nummer, wenn die letzten Ziffern übereinstimmen („0157…“ und
+/// „+49157…“).
+private func samePhone(_ a: String, _ b: String) -> Bool {
+  let da = a.filter { $0.isNumber }
+  let db = b.filter { $0.isNumber }
+  let k = min(da.count, db.count, 9)
+  return k >= 6 && da.suffix(k) == db.suffix(k)
+}
+
+/// Hängt an, was noch fehlt; liefert die Zahl der neuen Felder.
+private func applyContactPayload(_ contact: CNMutableContact, _ payload: [String: Any]) -> Int {
+  var added = 0
+  for phone in payload["phones"] as? [String] ?? []
+  where !contact.phoneNumbers.contains(where: { samePhone($0.value.stringValue, phone) }) {
+    contact.phoneNumbers.append(
+      CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: phone)))
+    added += 1
+  }
+  for email in payload["emails"] as? [String] ?? []
+  where !contact.emailAddresses.contains(where: {
+    ($0.value as String).lowercased() == email.lowercased()
+  }) {
+    contact.emailAddresses.append(CNLabeledValue(label: CNLabelHome, value: email as NSString))
+    added += 1
+  }
+  for profile in payload["socialProfiles"] as? [[String: String]] ?? [] {
+    let service = profile["service"] ?? ""
+    let username = profile["username"] ?? ""
+    let url = profile["url"] ?? ""
+    let present = contact.socialProfiles.contains(where: {
+      $0.value.service.lowercased() == service.lowercased()
+        && ((!url.isEmpty && $0.value.urlString == url)
+          || $0.value.username.lowercased() == username.lowercased())
+    })
+    if service.isEmpty || present { continue }
+    contact.socialProfiles.append(
+      CNLabeledValue(
+        label: nil,
+        value: CNSocialProfile(
+          urlString: url.isEmpty ? nil : url, username: username, userIdentifier: nil,
+          service: service)))
+    added += 1
+  }
+  for link in payload["urls"] as? [[String: String]] ?? [] {
+    let value = link["value"] ?? ""
+    if value.isEmpty || contact.urlAddresses.contains(where: { ($0.value as String) == value }) {
+      continue
+    }
+    contact.urlAddresses.append(CNLabeledValue(label: link["label"], value: value as NSString))
+    added += 1
+  }
+  return added
+}
+
+private func addToContact(store: CNContactStore, id: String, payload: [String: Any]) throws
+  -> Int
+{
+  let keys: [CNKeyDescriptor] = [
+    CNContactPhoneNumbersKey as CNKeyDescriptor,
+    CNContactEmailAddressesKey as CNKeyDescriptor,
+    CNContactSocialProfilesKey as CNKeyDescriptor,
+    CNContactUrlAddressesKey as CNKeyDescriptor,
+  ]
+  let contact = try store.unifiedContact(withIdentifier: id, keysToFetch: keys)
+  guard let mutable = contact.mutableCopy() as? CNMutableContact else { return 0 }
+  let added = applyContactPayload(mutable, payload)
+  if added > 0 {
+    let request = CNSaveRequest()
+    request.update(mutable)
+    try store.execute(request)
+  }
+  return added
+}
+
+private func createContact(store: CNContactStore, payload: [String: Any]) throws -> String {
+  let contact = CNMutableContact()
+  contact.givenName = payload["givenName"] as? String ?? ""
+  contact.familyName = payload["familyName"] as? String ?? ""
+  _ = applyContactPayload(contact, payload)
+  let request = CNSaveRequest()
+  request.add(contact, toContainerWithIdentifier: nil)
+  try store.execute(request)
+  return contact.identifier
+}
+
+private func defaultContainer(store: CNContactStore) throws -> [String: String] {
+  let id = store.defaultContainerIdentifier()
+  let containers = try store.containers(
+    matching: CNContainer.predicateForContainers(withIdentifiers: [id]))
+  guard let container = containers.first else { return ["name": "", "type": ""] }
+  return ["name": container.name, "type": containerTypeName(container.type)]
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:matrix/matrix.dart';
 
 /// Ob die App das Adressbuch lesen darf.
 enum ContactBookStatus { authorized, limited, denied, notDetermined }
@@ -12,12 +13,52 @@ class ContactPhone {
   const ContactPhone({required this.label, required this.value});
 }
 
+/// Ein Profil in einem sozialen Netz („WhatsApp: +49157…“). Hier legt die App
+/// beim Ergänzen die Chats ab, und beim Lesen erkennt sie sie daran wieder.
+class ContactSocialProfile {
+  final String service;
+  final String username;
+  final String url;
+
+  const ContactSocialProfile({
+    required this.service,
+    this.username = '',
+    this.url = '',
+  });
+
+  Map<String, String> toMap() => {
+    'service': service,
+    'username': username,
+    'url': url,
+  };
+}
+
+/// Eine Internetadresse mit Etikett. Der Link „Messenger“
+/// (matrix:u/…?action=chat) öffnet den Chat in dieser App.
+class ContactUrl {
+  final String label;
+  final String value;
+
+  const ContactUrl({required this.label, required this.value});
+
+  Map<String, String> toMap() => {'label': label, 'value': value};
+}
+
 /// Ein Eintrag aus dem Adressbuch des Geräts.
 class ContactBookEntry {
   final String id;
   final String displayName;
   final List<ContactPhone> phones;
   final List<String> emails;
+  final List<ContactSocialProfile> socialProfiles;
+  final List<ContactUrl> urls;
+
+  /// Das Konto, in dem der Kontakt liegt („iCloud“, ein Google-Konto …),
+  /// damit die App vor dem Schreiben sagen kann, wohin es geht.
+  final String containerName;
+
+  /// local, exchange, cardDAV oder unassigned (CNContainerType).
+  final String containerType;
   final Uint8List? thumbnail;
 
   const ContactBookEntry({
@@ -25,18 +66,87 @@ class ContactBookEntry {
     required this.displayName,
     required this.phones,
     required this.emails,
+    this.socialProfiles = const [],
+    this.urls = const [],
+    this.containerName = '',
+    this.containerType = '',
     this.thumbnail,
   });
+}
+
+/// Was die App einem Kontakt hinzufügt oder womit sie einen neuen anlegt.
+/// Nur Hinzufügen: der Kanal löscht und überschreibt nie etwas.
+class ContactAddition {
+  final String givenName;
+  final String familyName;
+  final List<String> phones;
+  final List<String> emails;
+  final List<ContactSocialProfile> socialProfiles;
+  final List<ContactUrl> urls;
+
+  const ContactAddition({
+    this.givenName = '',
+    this.familyName = '',
+    this.phones = const [],
+    this.emails = const [],
+    this.socialProfiles = const [],
+    this.urls = const [],
+  });
+
+  bool get isEmpty =>
+      phones.isEmpty &&
+      emails.isEmpty &&
+      socialProfiles.isEmpty &&
+      urls.isEmpty;
+
+  int get length =>
+      phones.length + emails.length + socialProfiles.length + urls.length;
+
+  /// Eine Zeile je Feld, für die Vorschau vor dem Schreiben.
+  List<String> describe() => [
+    for (final phone in phones) 'Telefon: $phone',
+    for (final email in emails) 'E-Mail: $email',
+    for (final profile in socialProfiles)
+      [
+        '${profile.service}: ${profile.username}',
+        if (profile.url.isNotEmpty) '(${profile.url})',
+      ].join(' '),
+    for (final url in urls) 'Link „${url.label}“: ${url.value}',
+  ];
+
+  Map<String, Object> toMap() => {
+    'givenName': givenName,
+    'familyName': familyName,
+    'phones': phones,
+    'emails': emails,
+    'socialProfiles': [for (final p in socialProfiles) p.toMap()],
+    'urls': [for (final u in urls) u.toMap()],
+  };
+}
+
+/// Ergebnis von [ContactBook.load]: die Einträge und, wenn es keine gibt, ein
+/// Hinweis für die Seite.
+class ContactBookLoad {
+  final List<ContactBookEntry> entries;
+  final String? hint;
+
+  const ContactBookLoad(this.entries, [this.hint]);
 }
 
 /// Zugriff auf das Adressbuch (CNContactStore) über einen eigenen Kanal:
 /// macos/Runner/MainFlutterWindow.swift und ios/Runner/AppDelegate.swift.
 ///
-/// Kein Paket, weil die App nur lesen muss und ein Plugin für drei Methoden
-/// mehr Abhängigkeiten brächte als Nutzen. Auf anderen Plattformen wirft der
+/// Kein Paket, weil die App nur wenige Methoden braucht und ein Plugin mehr
+/// Abhängigkeiten brächte als Nutzen. Auf anderen Plattformen wirft der
 /// Kanal [MissingPluginException]; die Seite Kontakte zeigt dann nur die Chats.
 abstract final class ContactBook {
   static const _channel = MethodChannel('com.deltastone.chat/contacts');
+
+  /// Das zuletzt gelesene Adressbuch, damit die Seite mit den Vorschlägen
+  /// nicht noch einmal alles lesen muss.
+  static ContactBookLoad? _cache;
+
+  static ContactBookLoad? get cached => _cache;
 
   static Future<ContactBookStatus> status() async {
     final status = await _channel.invokeMethod<String>('status');
@@ -50,6 +160,40 @@ abstract final class ContactBook {
   /// sofort die alte Antwort).
   static Future<bool> requestAccess() async =>
       await _channel.invokeMethod<bool>('requestAccess') ?? false;
+
+  /// Fragt bei Bedarf nach dem Zugriff und liest alles. Fehler werden zum
+  /// Hinweis, damit die Seite trotzdem die Chats zeigt.
+  static Future<ContactBookLoad> load({bool force = false}) async {
+    final cached = _cache;
+    if (cached != null && !force) return cached;
+    ContactBookLoad load;
+    try {
+      var status = await ContactBook.status();
+      if (status == ContactBookStatus.notDetermined) {
+        status = await ContactBook.requestAccess()
+            ? ContactBookStatus.authorized
+            : ContactBookStatus.denied;
+      }
+      load = status == ContactBookStatus.denied
+          ? const ContactBookLoad(
+              [],
+              'Kein Zugriff auf das Adressbuch. In den Systemeinstellungen '
+              'unter Datenschutz › Kontakte erlauben, dann stehen hier alle '
+              'Kontakte.',
+            )
+          : ContactBookLoad(await getAll());
+    } on MissingPluginException {
+      load = const ContactBookLoad(
+        [],
+        'Das Adressbuch gibt es auf diesem Gerät nicht, hier stehen nur die '
+        'Chats.',
+      );
+    } catch (e, s) {
+      Logs().w('Adressbuch nicht lesbar', e, s);
+      return const ContactBookLoad([], 'Das Adressbuch ließ sich nicht lesen.');
+    }
+    return _cache = load;
+  }
 
   static Future<List<ContactBookEntry>> getAll() async {
     final list = await _channel.invokeListMethod<Map>('getAll') ?? const [];
@@ -69,8 +213,64 @@ abstract final class ContactBook {
             for (final email in map['emails'] as List? ?? const [])
               email as String,
           ],
+          socialProfiles: [
+            for (final p in map['socialProfiles'] as List? ?? const [])
+              ContactSocialProfile(
+                service: (p as Map)['service'] as String? ?? '',
+                username: p['username'] as String? ?? '',
+                url: p['url'] as String? ?? '',
+              ),
+          ],
+          urls: [
+            for (final u in map['urls'] as List? ?? const [])
+              ContactUrl(
+                label: (u as Map)['label'] as String? ?? '',
+                value: u['value'] as String? ?? '',
+              ),
+          ],
+          containerName: map['containerName'] as String? ?? '',
+          containerType: map['containerType'] as String? ?? '',
           thumbnail: map['thumbnail'] as Uint8List?,
         ),
     ];
   }
+
+  /// Ergänzt einen Kontakt um alles aus [addition], was er noch nicht hat.
+  /// Liefert die Zahl der hinzugefügten Felder.
+  static Future<int> addToContact(String id, ContactAddition addition) async =>
+      await _channel.invokeMethod<int>('addToContact', {
+        'id': id,
+        'payload': addition.toMap(),
+      }) ??
+      0;
+
+  /// Legt einen neuen Kontakt im Standardkonto an, liefert seine Kennung.
+  static Future<String?> createContact(ContactAddition addition) =>
+      _channel.invokeMethod<String>('createContact', addition.toMap());
+
+  /// Name und Typ des Standardkontos, in dem neue Kontakte landen.
+  static Future<({String name, String type})> defaultContainer() async {
+    final map = await _channel.invokeMapMethod<String, Object?>(
+      'defaultContainer',
+    );
+    return (
+      name: map?['name'] as String? ?? '',
+      type: map?['type'] as String? ?? '',
+    );
+  }
+}
+
+/// Ob ein Konto nach Firma aussieht (Exchange, Google): dorthin schreibt die
+/// App private Chat-Daten nur nach Rückfrage, und beim Übernehmen aller
+/// Kontakte lässt sie es zunächst aus.
+bool isCompanyContainer(String name, String type) {
+  if (type == 'exchange') return true;
+  final n = name.toLowerCase();
+  return n.contains('google') ||
+      n.contains('gmail') ||
+      n.contains('exchange') ||
+      n.contains('outlook') ||
+      n.contains('office') ||
+      n.contains('workspace') ||
+      (n.contains('@') && !n.contains('icloud'));
 }

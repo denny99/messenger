@@ -5,6 +5,7 @@
 
 import 'package:collection/collection.dart' show IterableExtension;
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/user_dialog.dart';
@@ -239,6 +240,15 @@ class UrlLauncher {
       }
     } else if (identityParts.primaryIdentifier.sigil == '@') {
       final userId = identityParts.primaryIdentifier;
+      // Messenger: matrix:u/…?action=chat öffnet den vorhandenen Einzelchat,
+      // auch einen Bridge-Chat ohne m.direct.
+      if (identityParts.action == 'chat') {
+        final room = findDirectChat(matrix.client, userId);
+        if (room != null) {
+          context.go('/rooms/${room.id}');
+          return;
+        }
+      }
       var noProfileWarning = false;
       final profileResult = await showFutureLoadingDialog(
         context: context,

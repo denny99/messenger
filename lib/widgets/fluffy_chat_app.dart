@@ -70,6 +70,12 @@ class FluffyChatApp extends StatelessWidget {
             final alias = '#$id';
             return '/rooms/newprivatechat#$alias';
           case 'u':
+            // Messenger: mit action=chat (Link „Messenger“ aus dem
+            // Adressbuch) die ganze URI weiterreichen, damit der Chat direkt
+            // aufgeht statt des Profils.
+            if (state.uri.queryParameters['action'] == 'chat') {
+              return '/rooms/newprivatechat#${state.uri}';
+            }
             final userId = '@$id';
             return '/rooms/newprivatechat#$userId';
         }
