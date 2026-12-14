@@ -3,11 +3,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:cross_file/cross_file.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/markdown_context_builder.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -30,6 +32,10 @@ class InputBar extends StatelessWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<Uint8List?>? onSubmitImage;
+
+  /// Gets content inserted by the keyboard (GIFs, stickers, images). Without
+  /// it the content is sent right away.
+  final ValueChanged<XFile>? onInsertFile;
   final FocusNode? focusNode;
   final TextEditingController? controller;
   final InputDecoration decoration;
@@ -45,6 +51,7 @@ class InputBar extends StatelessWidget {
     this.keyboardType,
     this.onSubmitted,
     this.onSubmitImage,
+    this.onInsertFile,
     this.focusNode,
     this.controller,
     required this.decoration,
@@ -429,9 +436,20 @@ class InputBar extends StatelessWidget {
           ),
           contentInsertionConfiguration: ContentInsertionConfiguration(
             onContentInserted: (KeyboardInsertedContent content) async {
+              final data = content.data;
+              final onInsertFile = this.onInsertFile;
+              if (data != null && onInsertFile != null) {
+                onInsertFile(
+                  namedXFileFromData(
+                    data,
+                    name: content.uri.split('/').last,
+                    mimeType: content.mimeType,
+                  ),
+                );
+                return;
+              }
               final proceed = await showTrustUserInRoomDialog(context, room);
               if (!proceed) return;
-              final data = content.data;
               if (data == null) return;
 
               final file = MatrixFile(

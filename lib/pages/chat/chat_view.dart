@@ -9,6 +9,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/chat_app_bar_list_tile.dart';
 import 'package:fluffychat/pages/chat/chat_app_bar_title.dart';
@@ -537,6 +538,16 @@ class ChatView extends StatelessWidget {
                                                 mainAxisSize: .min,
                                                 children: [
                                                   ReplyDisplay(controller),
+                                                  if (controller
+                                                          .pendingAttachments
+                                                          .isNotEmpty &&
+                                                      !controller.selectMode)
+                                                    AttachmentTray(
+                                                      files: controller
+                                                          .pendingAttachments,
+                                                      onRemove: controller
+                                                          .removeAttachment,
+                                                    ),
                                                   ChatInputRow(controller),
                                                   ChatEmojiPicker(controller),
                                                 ],

@@ -2,15 +2,23 @@ import 'dart:async';
 
 import 'package:collection/collection.dart';
 import 'package:cross_file/cross_file.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
+import 'package:emoji_picker_flutter/locales/default_emoji_set_locale.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
+import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
+import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
+import 'package:fluffychat/pages/chat/attachments/send_attachments.dart';
+import 'package:fluffychat/pages/chat/chat_input_row.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
-import 'package:fluffychat/pages/chat/send_file_dialog.dart';
+import 'package:fluffychat/pages/chat/input_bar.dart';
+import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -32,8 +40,9 @@ import 'person_chats.dart';
 /// geht.
 ///
 /// Je Raum läuft eine eigene [Timeline]; die Seite mischt deren sichtbare
-/// Nachrichten nach Zeit. Alles, was das schlanke Eingabefeld nicht kann
-/// (Dateien, Sprachnachrichten, Bearbeiten), geht über den Einzelchat.
+/// Nachrichten nach Zeit. Dateien gehen wie im normalen Chat über die
+/// Anhangsleiste über dem Eingabefeld; was das Eingabefeld nicht kann
+/// (Sprachnachrichten, Bearbeiten), geht über den Einzelchat.
 class PersonChatPage extends StatefulWidget {
   final String personKey;
 
@@ -86,6 +95,11 @@ class _PersonChatPageState extends State<PersonChatPage>
   bool _channelPicked = false;
   Event? _replyTo;
   Event? _selected;
+
+  /// Anhänge, die mit dem nächsten Senden in den gewählten Kanal gehen; ein
+  /// Kanalwechsel nimmt sie mit.
+  final List<XFile> _attachments = [];
+  bool _dragging = false;
   final _readMarkerSent = <String, String>{};
   final _input = TextEditingController();
   late final FocusNode _focus = FocusNode(onKeyEvent: _onKey);
@@ -302,7 +316,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   void _pickDefaultChannel() {
     final chat = _chat;
     if (chat == null) return;
-    if (_channel != null && (_channelPicked || _input.text.isNotEmpty)) return;
+    if (_channel != null &&
+        (_channelPicked || _input.text.isNotEmpty || _attachments.isNotEmpty)) {
+      return;
+    }
     final me = _client.userID;
     var roomId = _items
         .firstWhereOrNull((i) => i.event.senderId != me)
@@ -341,22 +358,39 @@ class _PersonChatPageState extends State<PersonChatPage>
     _focus.requestFocus();
   }
 
-  void _send() {
+  Future<void> _send() async {
     final text = _input.text.trim();
     final room = _channel?.room;
-    if (text.isEmpty || room == null) return;
-    unawaited(
-      room.sendTextEvent(text, inReplyTo: _replyTo).catchError((
-        Object e,
-        StackTrace s,
-      ) {
-        Logs().w('Nachricht nicht gesendet', e, s);
-        return null;
-      }),
-    );
+    final files = List<XFile>.of(_attachments);
+    if (room == null || (text.isEmpty && files.isEmpty)) return;
+    final proceed = await showTrustUserInRoomDialog(context, room);
+    if (!mounted || !proceed) return;
+    final replyTo = _replyTo;
+    Future<void> sendText() => room.sendTextEvent(text, inReplyTo: replyTo);
+    if (files.isEmpty) {
+      unawaited(
+        sendText().catchError(
+          (Object e, StackTrace s) =>
+              Logs().w('Nachricht nicht gesendet', e, s),
+        ),
+      );
+    } else {
+      // Erst die Dateien, dann der Text (bei einer Datei als Bildunterschrift).
+      unawaited(
+        sendAttachmentsThenText(
+          context: context,
+          room: room,
+          files: files,
+          text: text,
+          sendText: sendText,
+          inReplyTo: replyTo,
+        ),
+      );
+    }
     setState(() {
       _input.clear();
       _replyTo = null;
+      _attachments.clear();
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -366,6 +400,12 @@ class _PersonChatPageState extends State<PersonChatPage>
         !HardwareKeyboard.instance.isShiftPressed &&
         AppSettings.sendOnEnter.value) {
       if (event is KeyDownEvent) _send();
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        _attachments.isNotEmpty) {
+      setState(_attachments.clear);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -423,11 +463,33 @@ class _PersonChatPageState extends State<PersonChatPage>
       appBar: selected != null
           ? _selectionAppBar(context, selected)
           : _appBar(context, chat),
-      body: Column(
-        children: [
-          Expanded(child: _timeline(context, chat)),
-          _composer(context, chat),
-        ],
+      body: DropTarget(
+        onDragDone: (details) {
+          setState(() => _dragging = false);
+          _addFiles(details.files);
+        },
+        onDragEntered: (_) => setState(() => _dragging = true),
+        onDragExited: (_) => setState(() => _dragging = false),
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                Expanded(child: _timeline(context, chat)),
+                _composer(context, chat),
+              ],
+            ),
+            if (_dragging)
+              Positioned.fill(
+                child: Container(
+                  color: Theme.of(
+                    context,
+                  ).scaffoldBackgroundColor.withAlpha(230),
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.upload_outlined, size: 100),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -603,22 +665,36 @@ class _PersonChatPageState extends State<PersonChatPage>
     );
   }
 
-  /// Höhe der Knöpfe neben dem Eingabefeld, damit Kanal-Logo, ⊕ und Senden
-  /// auf einer Linie sitzen.
-  static const double _controlHeight = 48;
+  /// Höhe der Knöpfe neben dem Eingabefeld wie im normalen Chat, damit
+  /// Kanal-Logo, ⊕, Eingabe und Senden auf einer Linie sitzen.
+  static const double _controlHeight = ChatInputRow.height;
+
+  void _addFiles(Iterable<XFile> files) {
+    if (files.isEmpty || !mounted) return;
+    setState(() => _attachments.addAll(files));
+    _focus.requestFocus();
+  }
+
+  Future<void> _onAddAction(Room room, AddPopupMenuActions action) async {
+    if (action == AddPopupMenuActions.photoCamera ||
+        action == AddPopupMenuActions.videoCamera) {
+      _focus.unfocus();
+    }
+    final files = await runAddPopupMenuAction(context, room, action);
+    _addFiles(files);
+  }
 
   /// Einfügen wie im normalen Chat: Dateien oder ein Bild aus der
-  /// Zwischenablage gehen über den Datei-Dialog in den gewählten Kanal, sonst
-  /// wird Text eingefügt.
-  Future<void> _pasteFromClipboard(Room room) async {
+  /// Zwischenablage kommen in die Anhangsleiste, sonst wird Text eingefügt.
+  Future<void> _pasteFromClipboard() async {
     final files = await Pasteboard.files();
     if (files.isNotEmpty) {
-      await _sendFiles(room, files.map(XFile.new).toList());
+      _addFiles(files.map(XFile.new));
       return;
     }
     final image = await Pasteboard.image;
     if (image != null) {
-      await _sendFiles(room, [XFile.fromData(image)]);
+      _addFiles([imageXFileFromBytes(image)]);
       return;
     }
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -634,24 +710,17 @@ class _PersonChatPageState extends State<PersonChatPage>
     setState(() {});
   }
 
-  Future<void> _sendFiles(Room room, List<XFile> files) async {
-    if (!mounted || files.isEmpty) return;
-    await showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: files,
-        room: room,
-        outerContext: context,
-        threadRootEventId: null,
-        threadLastEventId: null,
-      ),
-    );
-  }
+  List<Emoji> _suggestionEmojis(BuildContext context) => getDefaultEmojiLocale(
+    AppSettings.emojiSuggestionLocale.value.isNotEmpty
+        ? Locale(AppSettings.emojiSuggestionLocale.value)
+        : Localizations.localeOf(context),
+  ).fold([], (emojis, category) => emojis..addAll(category.emoji));
 
   Widget _composer(BuildContext context, PersonChat chat) {
     final theme = Theme.of(context);
     final channel = _channel ?? chat.newestChat;
     final replyTo = _replyTo;
+    final canSend = _input.text.trim().isNotEmpty || _attachments.isNotEmpty;
     return SafeArea(
       top: false,
       child: Padding(
@@ -669,6 +738,12 @@ class _PersonChatPageState extends State<PersonChatPage>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (replyTo != null) _replyBar(context, replyTo),
+                  if (_attachments.isNotEmpty)
+                    AttachmentTray(
+                      files: _attachments,
+                      onRemove: (file) =>
+                          setState(() => _attachments.remove(file)),
+                    ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -700,19 +775,18 @@ class _PersonChatPageState extends State<PersonChatPage>
                         ),
                       ),
                       SizedBox(
+                        width: 48,
                         height: _controlHeight,
                         child: Center(
-                          child: IconButton(
-                            icon: const Icon(Icons.add_circle_outline),
-                            tooltip:
-                                'Im Einzelchat öffnen (Dateien, Sprachnachricht …)',
-                            onPressed: () => _openRoom(channel.room.id),
+                          child: AddAttachmentMenuButton(
+                            onSelected: (action) =>
+                                _onAddAction(channel.room, action),
                           ),
                         ),
                       ),
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          padding: const EdgeInsets.symmetric(vertical: 2.0),
                           child: Actions(
                             actions: kIsWeb
                                 ? {}
@@ -720,29 +794,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                                     PasteTextIntent:
                                         CallbackAction<PasteTextIntent>(
                                           onInvoke: (_) =>
-                                              _pasteFromClipboard(channel.room),
+                                              _pasteFromClipboard(),
                                         ),
                                   },
-                            child: TextField(
-                              contentInsertionConfiguration:
-                                  ContentInsertionConfiguration(
-                                    onContentInserted: (content) {
-                                      final data = content.data;
-                                      if (data == null) return;
-                                      _sendFiles(channel.room, [
-                                        XFile.fromData(
-                                          data,
-                                          mimeType: content.mimeType,
-                                          name: content.uri.split('/').last,
-                                        ),
-                                      ]);
-                                    },
-                                  ),
-                              controller: _input,
-                              focusNode: _focus,
-                              autofocus: !PlatformInfos.isMobile,
+                            child: InputBar(
+                              room: channel.room,
                               minLines: 1,
                               maxLines: 8,
+                              autofocus: !PlatformInfos.isMobile,
                               keyboardType: TextInputType.multiline,
                               textInputAction:
                                   AppSettings.sendOnEnter.value &&
@@ -750,8 +809,24 @@ class _PersonChatPageState extends State<PersonChatPage>
                                   ? TextInputAction.send
                                   : null,
                               onSubmitted: (_) => _send(),
+                              onSubmitImage: (image) {
+                                if (image != null) {
+                                  _addFiles([imageXFileFromBytes(image)]);
+                                }
+                              },
+                              onInsertFile: (file) => _addFiles([file]),
+                              focusNode: _focus,
+                              controller: _input,
                               onChanged: (_) => setState(() {}),
+                              suggestionEmojis: _suggestionEmojis(context),
                               decoration: InputDecoration(
+                                contentPadding: const EdgeInsets.only(
+                                  left: 6.0,
+                                  right: 6.0,
+                                  bottom: 6.0,
+                                  top: 3.0,
+                                ),
+                                counter: const SizedBox.shrink(),
                                 hintText:
                                     'Nachricht über ${channel.network.label}',
                                 hintMaxLines: 1,
@@ -759,24 +834,25 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 enabledBorder: InputBorder.none,
                                 focusedBorder: InputBorder.none,
                                 filled: false,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 8,
-                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                      SizedBox(
-                        height: _controlHeight,
+                      SizedBox.square(
+                        dimension: _controlHeight,
                         child: Center(
                           child: IconButton(
+                            key: const Key('person_chat_send_button'),
                             icon: const Icon(Icons.send_outlined),
-                            tooltip: 'Senden',
-                            onPressed: _input.text.trim().isEmpty
-                                ? null
-                                : _send,
+                            tooltip: L10n.of(context).send,
+                            onPressed: canSend ? _send : null,
+                            style: canSend
+                                ? IconButton.styleFrom(
+                                    backgroundColor: theme.bubbleColor,
+                                    foregroundColor: theme.onBubbleColor,
+                                  )
+                                : null,
                           ),
                         ),
                       ),

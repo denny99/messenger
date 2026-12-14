@@ -6,27 +6,23 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:async/async.dart' show Result;
 import 'package:crop_image/crop_image.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/attachments/send_attachments.dart';
 import 'package:fluffychat/pages/chat/image_edit_geometry.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
-import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/utils/size_string.dart';
-import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/dialog_text_field.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/matrix.dart' hide Result;
+import 'package:matrix/matrix.dart';
 import 'package:mime/mime.dart';
-
-import '../../utils/resize_video.dart';
 
 class SendFileDialog extends StatefulWidget {
   final Room room;
@@ -83,114 +79,25 @@ class SendFileDialogState extends State<SendFileDialog> {
   }
 
   Future<void> _send(String? uniqueFileType) async {
-    final l10n = L10n.of(context);
-    final scaffoldMessenger = ScaffoldMessenger.of(widget.outerContext);
-
     final proceed = await showTrustUserInRoomDialog(
       widget.outerContext,
       widget.room,
     );
-    if (!context.mounted || !proceed) return;
-
-    if (ForegroundServices.platformSupported) {
-      await ForegroundServices.startService('send_files');
-    } else {
-      scaffoldMessenger.showLoadingSnackBar(
-        l10n.sendingFilesDoNotExit(widget.files.length),
-      );
+    if (!mounted || !proceed) return;
+    if (!widget.room.otherPartyCanReceiveMessages) {
+      throw OtherPartyCanNotReceiveMessages();
     }
-    try {
-      if (!widget.room.otherPartyCanReceiveMessages) {
-        throw OtherPartyCanNotReceiveMessages();
-      }
-      if (!mounted) return;
-      Navigator.of(context, rootNavigator: false).pop();
-      final clientConfig = await Result.capture(widget.room.client.getConfig());
-      final maxUploadSize =
-          clientConfig.asValue?.value.mUploadSize ?? 100 * 1000 * 1000;
-
-      for (var i = 0; i < _files.length; i++) {
-        final xfile = _files[i];
-        final MatrixFile file;
-        MatrixImageFile? thumbnail;
-        final mimeType = xfile.mimeType ?? lookupMimeType(xfile.path);
-
-        // Generate video thumbnail
-        if (PlatformInfos.isMobile &&
-            mimeType != null &&
-            mimeType.startsWith('video')) {
-          thumbnail = await xfile.getVideoThumbnail();
-        }
-
-        // If file is a video, shrink it!
-        if (PlatformInfos.isMobile &&
-            mimeType != null &&
-            mimeType.startsWith('video')) {
-          final lengthResult = await Result.capture(xfile.length());
-          final length = lengthResult.asValue?.value;
-          scaffoldMessenger.clearSnackBars();
-          scaffoldMessenger.showLoadingSnackBar(l10n.compressingVideo);
-          file = await xfile.getVideoInfo(
-            compress: length != null && length > minSizeToCompress && compress,
-          );
-          scaffoldMessenger.clearSnackBars();
-          if (!ForegroundServices.platformSupported) {
-            scaffoldMessenger.showLoadingSnackBar(
-              l10n.sendingFilesDoNotExit(widget.files.length),
-            );
-          }
-        } else {
-          // Else we just create a MatrixFile
-          file = MatrixFile(
-            bytes: await _files[i].readAsBytes(),
-            name: xfile.name,
-            mimeType: mimeType,
-          ).detectFileType;
-        }
-
-        if (file.bytes.length > maxUploadSize) {
-          throw FileTooBigMatrixException(file.bytes.length, maxUploadSize);
-        }
-
-        final label = _labelTextController.text.trim();
-
-        try {
-          await widget.room.sendFileEvent(
-            file,
-            thumbnail: thumbnail,
-            shrinkImageMaxDimension: compress ? 1600 : null,
-            extraContent: label.isEmpty ? null : {'body': label},
-            threadRootEventId: widget.threadRootEventId,
-            threadLastEventId: widget.threadLastEventId,
-          );
-        } on MatrixException catch (e) {
-          final retryAfterMs = e.retryAfterMs;
-          if (e.error != MatrixError.M_LIMIT_EXCEEDED || retryAfterMs == null) {
-            rethrow;
-          }
-          final retryAfterDuration = Duration(
-            milliseconds: retryAfterMs + 1000,
-          );
-
-          await Future.delayed(retryAfterDuration);
-
-          await widget.room.sendFileEvent(
-            file,
-            thumbnail: thumbnail,
-            shrinkImageMaxDimension: compress ? 1600 : null,
-            extraContent: label.isEmpty ? null : {'body': label},
-          );
-        }
-      }
-    } finally {
-      if (ForegroundServices.platformSupported) {
-        await ForegroundServices.stopService('send_files');
-      } else {
-        scaffoldMessenger.clearSnackBars();
-      }
-    }
-
-    return;
+    Navigator.of(context, rootNavigator: false).pop();
+    if (!widget.outerContext.mounted) return;
+    await sendAttachments(
+      context: widget.outerContext,
+      room: widget.room,
+      files: _files,
+      compress: compress,
+      caption: _labelTextController.text,
+      threadRootEventId: widget.threadRootEventId,
+      threadLastEventId: widget.threadLastEventId,
+    );
   }
 
   Future<String> _calcCombinedFileSize() async {
@@ -934,28 +841,6 @@ class _ImageEditPageState extends State<_ImageEditPage> {
             ),
     );
   }
-}
-
-extension on ScaffoldMessengerState {
-  void showLoadingSnackBar(String title) => showSnackBar(
-    SnackBar(
-      showCloseIcon: false,
-      persist: true,
-      content: Row(
-        spacing: 8,
-        children: [
-          Expanded(child: Text(title, overflow: .ellipsis, maxLines: 1)),
-          SizedBox.square(
-            dimension: 16,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: Theme.of(context).colorScheme.onInverseSurface,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// Freehand drawing surface with pinch-to-zoom.

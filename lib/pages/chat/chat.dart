@@ -9,19 +9,18 @@ import 'dart:io';
 import 'package:collection/collection.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
+import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
+import 'package:fluffychat/pages/chat/attachments/send_attachments.dart';
 import 'package:fluffychat/pages/chat/chat_view.dart';
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
-import 'package:fluffychat/pages/chat/start_poll_bottom_sheet.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/pages/chat/utils/web_file_to_x_file.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
-import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
-import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -49,8 +48,6 @@ import 'package:universal_html/universal_html.dart' as web;
 
 import '../../utils/account_bundles.dart';
 import '../../utils/localized_exception_extension.dart';
-import 'send_file_dialog.dart';
-import 'send_location_dialog.dart';
 
 class ChatPage extends StatelessWidget {
   final String roomId;
@@ -148,19 +145,23 @@ class ChatController extends State<ChatPageWithRoom>
 
   Future<void> onDragDone(DropDoneDetails details) async {
     setState(() => dragging = false);
-    if (details.files.isEmpty) return;
-
-    await showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: details.files,
-        room: room,
-        outerContext: context,
-        threadRootEventId: activeThreadId,
-        threadLastEventId: threadLastEventId,
-      ),
-    );
+    addAttachments(details.files);
   }
+
+  /// Files waiting above the input until the next [send]. The state belongs
+  /// to this room's page, so nothing leaks into another room.
+  final List<XFile> pendingAttachments = [];
+
+  void addAttachments(Iterable<XFile> files) {
+    if (files.isEmpty || !mounted) return;
+    setState(() => pendingAttachments.addAll(files));
+    inputFocus.requestFocus();
+  }
+
+  void removeAttachment(XFile file) =>
+      setState(() => pendingAttachments.remove(file));
+
+  void clearAttachments() => setState(pendingAttachments.clear);
 
   bool get canSaveSelectedEvent =>
       selectedEvents.length == 1 &&
@@ -359,17 +360,7 @@ class ChatController extends State<ChatPageWithRoom>
         .whereType<FileShareItem>()
         .map((item) => item.value)
         .toList();
-    if (files.isEmpty) return;
-    showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: files,
-        room: room,
-        outerContext: context,
-        threadRootEventId: activeThreadId,
-        threadLastEventId: threadLastEventId,
-      ),
-    );
+    addAttachments(files);
   }
 
   KeyEventResult _customEnterKeyHandling(FocusNode node, KeyEvent evt) {
@@ -387,6 +378,13 @@ class ChatController extends State<ChatPageWithRoom>
         evt.logicalKey == LogicalKeyboardKey.escape &&
         editEvent != null) {
       _cancelEditWithConfirmation();
+      return KeyEventResult.handled;
+    }
+
+    if (evt is KeyDownEvent &&
+        evt.logicalKey == LogicalKeyboardKey.escape &&
+        pendingAttachments.isNotEmpty) {
+      clearAttachments();
       return KeyEventResult.handled;
     }
 
@@ -753,9 +751,11 @@ class ChatController extends State<ChatPageWithRoom>
   });
 
   Future<void> send() async {
+    final room = this.room;
     final proceed = await showTrustUserInRoomDialog(context, room);
     if (!mounted || !proceed) return;
-    if (sendController.text.trim().isEmpty) return;
+    final attachments = List<XFile>.of(pendingAttachments);
+    if (sendController.text.trim().isEmpty && attachments.isEmpty) return;
     _storeInputTimeoutTimer?.cancel();
     final prefs = Matrix.of(context).store;
     prefs.remove('draft_$roomId');
@@ -782,14 +782,38 @@ class ChatController extends State<ChatPageWithRoom>
       room.setTyping(false);
     }
 
-    // ignore: unawaited_futures
-    room.sendTextEvent(
-      sendController.text,
+    if (!mounted) return;
+    final text = sendController.text;
+    final replyEvent = this.replyEvent;
+    final editEventId = editEvent?.eventId;
+    final threadRootEventId = activeThreadId;
+    Future<void> sendText() => room.sendTextEvent(
+      text,
       inReplyTo: replyEvent,
-      editEventId: editEvent?.eventId,
+      editEventId: editEventId,
       parseCommands: parseCommands,
-      threadRootEventId: activeThreadId,
+      threadRootEventId: threadRootEventId,
     );
+
+    if (attachments.isEmpty) {
+      // ignore: unawaited_futures
+      sendText();
+    } else {
+      // Files first, then the text (or the text as caption of a single file).
+      unawaited(
+        sendAttachmentsThenText(
+          context: context,
+          room: room,
+          files: attachments,
+          text: text,
+          sendText: sendText,
+          allowCaption: editEventId == null,
+          inReplyTo: replyEvent,
+          threadRootEventId: threadRootEventId,
+          threadLastEventId: threadLastEventId,
+        ),
+      );
+    }
     sendController.value = TextEditingValue(
       text: pendingText,
       selection: const TextSelection.collapsed(offset: 0),
@@ -798,40 +822,16 @@ class ChatController extends State<ChatPageWithRoom>
     setState(() {
       sendController.text = pendingText;
       _inputTextIsEmpty = pendingText.isEmpty;
-      replyEvent = null;
+      this.replyEvent = null;
       editEvent = null;
       pendingText = '';
+      pendingAttachments.clear();
     });
-  }
-
-  Future<void> sendFileAction({FileType type = FileType.any}) async {
-    final files = await selectFiles(context, allowMultiple: true, type: type);
-    if (files.isEmpty) return;
-    if (!mounted) return;
-    await showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: files,
-        room: room,
-        outerContext: context,
-        threadRootEventId: activeThreadId,
-        threadLastEventId: threadLastEventId,
-      ),
-    );
   }
 
   Future<void> sendImageFromClipBoard(Uint8List? image) async {
     if (image == null) return;
-    await showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: [XFile.fromData(image)],
-        room: room,
-        outerContext: context,
-        threadRootEventId: activeThreadId,
-        threadLastEventId: threadLastEventId,
-      ),
-    );
+    addAttachments([imageXFileFromBytes(image)]);
   }
 
   Future<void> openGalleryAction() async {
@@ -839,37 +839,7 @@ class ChatController extends State<ChatPageWithRoom>
     final files = await ImagePicker().pickMultipleMedia(
       requestFullMetadata: false,
     );
-    if (files.isEmpty) return;
-    if (!mounted) return;
-
-    await showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: files,
-        room: room,
-        outerContext: context,
-        threadRootEventId: activeThreadId,
-        threadLastEventId: threadLastEventId,
-      ),
-    );
-  }
-
-  Future<void> openCameraAction() async {
-    inputFocus.unfocus();
-    final file = await ImagePicker().pickImage(source: ImageSource.camera);
-    if (file == null) return;
-    if (!mounted) return;
-
-    await showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: [file],
-        room: room,
-        outerContext: context,
-        threadRootEventId: activeThreadId,
-        threadLastEventId: threadLastEventId,
-      ),
-    );
+    addAttachments(files);
   }
 
   Future<void> _handleClipboardFilePasteWeb(web.Event event) async {
@@ -902,33 +872,13 @@ class ChatController extends State<ChatPageWithRoom>
     final xFiles = xFilesResult.result;
     if (xFiles == null || xFiles.isEmpty) return;
 
-    if (!mounted) return;
-    showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: xFiles,
-        room: room,
-        outerContext: context,
-        threadRootEventId: activeThreadId,
-        threadLastEventId: threadLastEventId,
-      ),
-    );
+    addAttachments(xFiles);
   }
 
   Future<void> _handleClipboardImagePaste() async {
     final files = await Pasteboard.files();
     if (files.isNotEmpty) {
-      if (!mounted) return;
-      await showAdaptiveDialog(
-        context: context,
-        builder: (c) => SendFileDialog(
-          files: files.map(XFile.new).toList(),
-          room: room,
-          outerContext: context,
-          threadRootEventId: activeThreadId,
-          threadLastEventId: threadLastEventId,
-        ),
-      );
+      addAttachments(files.map(XFile.new).toList());
       return;
     }
     final image = await Pasteboard.image;
@@ -954,27 +904,6 @@ class ChatController extends State<ChatPageWithRoom>
       );
       onInputBarChanged(sendController.text);
     }
-  }
-
-  Future<void> openVideoCameraAction() async {
-    inputFocus.unfocus();
-    final file = await ImagePicker().pickVideo(
-      source: ImageSource.camera,
-      maxDuration: const Duration(minutes: 1),
-    );
-    if (file == null) return;
-    if (!mounted) return;
-
-    await showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendFileDialog(
-        files: [file],
-        room: room,
-        outerContext: context,
-        threadRootEventId: activeThreadId,
-        threadLastEventId: threadLastEventId,
-      ),
-    );
   }
 
   Future<void> onVoiceMessageSend(
@@ -1056,13 +985,6 @@ class ChatController extends State<ChatPageWithRoom>
     if (showEmojiPicker && inputFocus.hasFocus) {
       setState(() => showEmojiPicker = false);
     }
-  }
-
-  Future<void> sendLocationAction() async {
-    await showAdaptiveDialog(
-      context: context,
-      builder: (c) => SendLocationDialog(room: room),
-    );
   }
 
   String _getSelectedEventString() {
@@ -1508,35 +1430,13 @@ class ChatController extends State<ChatPageWithRoom>
     FocusScope.of(context).requestFocus(inputFocus);
   }
 
-  void onAddPopupMenuButtonSelected(AddPopupMenuActions choice) {
-    room.client.getConfig();
-
-    switch (choice) {
-      case AddPopupMenuActions.file:
-        sendFileAction();
-        return;
-      case AddPopupMenuActions.image:
-        sendFileAction(type: FileType.image);
-        return;
-      case AddPopupMenuActions.video:
-        sendFileAction(type: FileType.video);
-        return;
-      case AddPopupMenuActions.poll:
-        showAdaptiveBottomSheet(
-          context: context,
-          builder: (context) => StartPollBottomSheet(room: room),
-        );
-        return;
-      case AddPopupMenuActions.photoCamera:
-        openCameraAction();
-        return;
-      case AddPopupMenuActions.videoCamera:
-        openVideoCameraAction();
-        return;
-      case AddPopupMenuActions.location:
-        sendLocationAction();
-        return;
+  Future<void> onAddPopupMenuButtonSelected(AddPopupMenuActions choice) async {
+    if (choice == AddPopupMenuActions.photoCamera ||
+        choice == AddPopupMenuActions.videoCamera) {
+      inputFocus.unfocus();
     }
+    final files = await runAddPopupMenuAction(context, room, choice);
+    addAttachments(files);
   }
 
   Future<void> unpinEvent(String eventId) async {
@@ -1736,14 +1636,4 @@ class ChatController extends State<ChatPageWithRoom>
       ),
     );
   }
-}
-
-enum AddPopupMenuActions {
-  image,
-  video,
-  file,
-  poll,
-  photoCamera,
-  videoCamera,
-  location,
 }
