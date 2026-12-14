@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html_parser;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path_provider/path_provider.dart';
@@ -23,11 +25,65 @@ const _htmlFileNames = {'original-email.html', 'original-email.html.gz'};
 /// Ob [event] eine Mail mit eigenem HTML-Layout ist (nicht eine kurze Antwort,
 /// die man selbst im Chat geschrieben hat).
 bool isEmailHtmlMessage(Event event) {
-  if (!event.isRichMessage || !isEmailRoom(event.room)) return false;
+  if (!isEmailRoom(event.room)) return false;
+  if (!event.isRichMessage) return _looksLikeHtmlDocument(event.body);
   final html = event.formattedText;
   return html.length > 1500 ||
       html.contains('<table') ||
       html.contains('<style');
+}
+
+/// Manche Mails (nur HTML, quoted-printable) kommen als rohes HTML im body an.
+bool _looksLikeHtmlDocument(String body) {
+  final start = body.trimLeft().toLowerCase();
+  return start.startsWith('<!doctype html') || start.startsWith('<html');
+}
+
+final _qpSoftBreak = RegExp(r'=\r?\n');
+final _qpByte = RegExp(r'=([0-9A-Fa-f]{2})');
+
+/// Dekodiert quoted-printable, wenn [text] danach aussieht (`=3D`, `=` am
+/// Zeilenende); sonst bleibt er, wie er ist.
+@visibleForTesting
+String decodeQuotedPrintableIfNeeded(String text) {
+  if (!text.contains('=3D') && !_qpSoftBreak.hasMatch(text)) return text;
+  final joined = text.replaceAll(_qpSoftBreak, '');
+  final bytes = <int>[];
+  var i = 0;
+  for (final m in _qpByte.allMatches(joined)) {
+    bytes.addAll(utf8.encode(joined.substring(i, m.start)));
+    bytes.add(int.parse(m.group(1)!, radix: 16));
+    i = m.end;
+  }
+  bytes.addAll(utf8.encode(joined.substring(i)));
+  return utf8.decode(bytes, allowMalformed: true);
+}
+
+/// Der Text einer HTML-Mail ohne Layout: ohne head, style und script, Leerraum
+/// zusammengezogen, höchstens [max] Zeichen (an einer Wortgrenze gekürzt).
+/// Steht der Betreff [subject] am Anfang, fällt er weg, er steht schon darüber.
+@visibleForTesting
+String emailPreviewText(String html, {String? subject, int max = 100}) {
+  final doc = html_parser.parse(decodeQuotedPrintableIfNeeded(html));
+  for (final el in doc.querySelectorAll('head, style, script, title')) {
+    el.remove();
+  }
+  // Zeilenumbrüche und Zellen trennen Wörter; sonst kleben sie aneinander.
+  for (final el in doc.querySelectorAll('br, p, div, td, tr, li, h1, h2, h3')) {
+    el.append(dom.Text(' '));
+  }
+  var text = (doc.body?.text ?? doc.documentElement?.text ?? '')
+      .replaceAll(_bridgeNotice, '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final s = subject?.trim();
+  if (s != null && s.isNotEmpty && text.startsWith(s)) {
+    text = text.substring(s.length).trimLeft();
+  }
+  if (text.length <= max) return text;
+  var cut = text.lastIndexOf(' ', max);
+  if (cut < max * 0.6) cut = max;
+  return '${text.substring(0, cut).trimRight()}…';
 }
 
 /// Ob [event] die als Datei angehängte Original-Mail ist.
@@ -43,6 +99,18 @@ final _bridgeNotice = RegExp(
   r'inline|Email content is HTML-only)[^\]]*\]',
 );
 
+/// Vorschau je Event-ID: das HTML einer Mail nicht bei jedem Neuzeichnen parsen.
+final _previews = _PreviewCache();
+
+class _PreviewCache {
+  final _map = <String, String>{};
+  String? operator [](String key) => _map[key];
+  void operator []=(String key, String value) {
+    if (_map.length > 200) _map.clear();
+    _map[key] = value;
+  }
+}
+
 class EmailMessageCard extends StatelessWidget {
   final Event event;
   final Color textColor;
@@ -55,29 +123,44 @@ class EmailMessageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final preview = event.body
-        .replaceAll(_bridgeNotice, '')
-        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-        .trim();
+    // Der Betreff ist der Name des Raums (ein Raum je Mail-Verlauf).
+    final subject = event.room.getLocalizedDisplayname();
     final isFile = event.messageType == MessageTypes.File;
+    final preview = isFile
+        ? 'Die Mail mit ihrem Layout'
+        : _previews[event.eventId] ??= emailPreviewText(
+            _textHtml(event),
+            subject: subject,
+          );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!isFile && preview.isNotEmpty)
+          if (subject.isNotEmpty)
+            Text(
+              subject,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor,
+                fontWeight: FontWeight.bold,
+                height: 1.3,
+              ),
+            ),
+          if (preview.isNotEmpty) ...[
+            const SizedBox(height: 4),
             Text(
               preview,
-              maxLines: 8,
-              overflow: TextOverflow.fade,
-              style: TextStyle(color: textColor, height: 1.35),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor.withValues(alpha: isFile ? 0.8 : 1),
+                height: 1.35,
+              ),
             ),
-          if (isFile)
-            Text(
-              'Die Mail mit ihrem Layout',
-              style: TextStyle(color: textColor.withValues(alpha: 0.8)),
-            ),
+          ],
           const SizedBox(height: 10),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.mail_outline, size: 18),
@@ -113,23 +196,25 @@ class _EmailViewPageState extends State<EmailViewPage> {
   void initState() {
     super.initState();
     _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.disabled)
-      ..setBackgroundColor(Colors.white)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (request) {
-            final uri = Uri.tryParse(request.url);
-            if (uri == null ||
-                uri.scheme == 'about' ||
-                uri.scheme == 'data' ||
-                uri.scheme == 'file') {
-              return NavigationDecision.navigate;
-            }
-            launchUrl(uri, mode: LaunchMode.externalApplication);
-            return NavigationDecision.prevent;
-          },
-        ),
-      );
+      ..setJavaScriptMode(JavaScriptMode.disabled);
+    // Auf macOS wirft das Plugin hier sofort (scrollView fehlt dort); den
+    // weißen Hintergrund setzt dort das Dokument selbst (emailDocument).
+    if (!PlatformInfos.isMacOS) _controller.setBackgroundColor(Colors.white);
+    _controller.setNavigationDelegate(
+      NavigationDelegate(
+        onNavigationRequest: (request) {
+          final uri = Uri.tryParse(request.url);
+          if (uri == null ||
+              uri.scheme == 'about' ||
+              uri.scheme == 'data' ||
+              uri.scheme == 'file') {
+            return NavigationDecision.navigate;
+          }
+          launchUrl(uri, mode: LaunchMode.externalApplication);
+          return NavigationDecision.prevent;
+        },
+      ),
+    );
     _load();
   }
 
@@ -201,9 +286,14 @@ class _EmailViewPageState extends State<EmailViewPage> {
   }
 }
 
-/// Das HTML der Mail: aus dem Anhang oder aus dem formatted_body.
+/// Das HTML einer Text-Nachricht: formatted_body, sonst der (dekodierte) body.
+String _textHtml(Event event) => event.isRichMessage
+    ? event.formattedText
+    : decodeQuotedPrintableIfNeeded(event.body);
+
+/// Das HTML der Mail: aus dem Anhang oder aus der Nachricht.
 Future<String> _emailHtml(Event event) async {
-  if (event.messageType != MessageTypes.File) return event.formattedText;
+  if (event.messageType != MessageTypes.File) return _textHtml(event);
   final file = await event.downloadAndDecryptAttachment();
   var bytes = file.bytes;
   if (file.name.endsWith('.gz') ||

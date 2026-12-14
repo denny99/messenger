@@ -20,4 +20,28 @@ void main() {
     expect(doc, contains('img-src data: https: http:'));
     expect(doc, isNot(contains('script-src')));
   });
+
+  test('Vorschau: rohes quoted-printable-HTML wird zu Text', () {
+    const raw =
+        '<!DOCTYPE html><html lang=3D"de"><he=\nad><meta charset=3D"UTF-8">'
+        '<title>Frohe Weihnachten</title><style>body { margin:0; }</style>'
+        '</head><body><table><tr><td>Frohe Weihnachten von der Seitz-M=C3=BC=\nhle'
+        '</td></tr><tr><td>Liebe G=C3=A4ste,<br>wir w=C3=BCnschen&nbsp;Ihnen '
+        'ein frohes Fest.</td></tr></table></body></html>';
+    expect(
+      emailPreviewText(raw, subject: 'Frohe Weihnachten von der Seitz-Mühle'),
+      'Liebe Gäste, wir wünschen Ihnen ein frohes Fest.',
+    );
+  });
+
+  test('Vorschau: höchstens 100 Zeichen, an einer Wortgrenze', () {
+    final text = List.filled(40, 'Wort').join(' ');
+    final preview = emailPreviewText('<p>$text</p>');
+    expect(preview.length, lessThanOrEqualTo(101));
+    expect(preview, endsWith('Wort…'));
+  });
+
+  test('normaler Text bleibt unverändert', () {
+    expect(decodeQuotedPrintableIfNeeded('a = b'), 'a = b');
+  });
 }
