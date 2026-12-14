@@ -15,3 +15,4 @@ zusammengeführten Chatansicht.
 | discord.png | #5865F2 |
 | googlechat.png | #00AC47 |
 | claude.png | #D97757 |
+| email.png | #4F6BED |

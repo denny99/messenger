@@ -5,7 +5,7 @@ import 'package:matrix/matrix.dart';
 /// („Gruppe mit Google Chat bridge bot, …“).
 final _bridgeBot = RegExp(
   r'^@(whatsapp|signal|discord|googlechat|telegram|meta|instagram|'
-  r'facebook|slack|gmessages|gvoice|linkedin|twitter|bluesky)bot:',
+  r'facebook|slack|gmessages|gvoice|linkedin|twitter|bluesky|email)bot:',
 );
 
 bool isBridgeBot(String userId) => _bridgeBot.hasMatch(userId);
