@@ -5,14 +5,13 @@
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/person_status.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
-import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/sync_status_localization.dart';
 import 'package:fluffychat/utils/verified_room_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
-import 'package:fluffychat/widgets/presence_builder.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -106,33 +105,9 @@ class ChatAppBarTitle extends StatelessWidget {
                       duration: FluffyThemes.animationDuration,
                       child: hide
                           ? room.isDirectChat
-                                ? PresenceBuilder(
-                                    userId: room.directChatMatrixID,
-                                    builder: (context, presence) {
-                                      final statusMessage = presence?.statusMsg
-                                          ?.trim();
-
-                                      final lastActiveTimestamp =
-                                          presence?.lastActiveTimestamp;
-
-                                      final texts = [
-                                        if (presence?.currentlyActive == true)
-                                          L10n.of(context).currentlyActive
-                                        else if (lastActiveTimestamp != null)
-                                          L10n.of(context).lastActiveAgo(
-                                            lastActiveTimestamp
-                                                .localizedTimeShort(context),
-                                          ),
-                                        ?statusMessage,
-                                      ];
-                                      final text = texts.join(' ◦ ');
-                                      if (text.isEmpty) {
-                                        return const SizedBox.shrink();
-                                      }
-
-                                      return Text(text, style: style);
-                                    },
-                                  )
+                                // Messenger: was die Bridges melden
+                                // (online, zuletzt online, Steam-Spiel).
+                                ? PersonStatus([room], style: style)
                                 : Row(
                                     children: [
                                       if (room.summary.mJoinedMemberCount !=

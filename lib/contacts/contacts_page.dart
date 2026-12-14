@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
+import 'package:fluffychat/networks/person_status.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
@@ -723,6 +724,15 @@ class _PersonSheet extends StatelessWidget {
               ),
             ),
           ),
+          if (person.chats.isNotEmpty)
+            Center(
+              child: PersonStatus(
+                [for (final c in person.chats) c.room],
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
           const SizedBox(height: 16),
           if (person.phones.isNotEmpty) ...[
             _sectionTitle(context, 'Telefon'),

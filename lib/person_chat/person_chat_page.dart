@@ -14,6 +14,7 @@ import 'package:fluffychat/contacts/network_reach.dart';
 import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/confirm_delete.dart';
+import 'package:fluffychat/networks/person_status.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
@@ -754,6 +755,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                           child: NetworkLogo(network, size: 14),
                         ),
                       ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: PersonStatus(
+                        [for (final c in chat.chats) c.room],
+                        key: ValueKey(chat.chats.map((c) => c.room.id).join()),
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
                   ],
                 ),
               ],
