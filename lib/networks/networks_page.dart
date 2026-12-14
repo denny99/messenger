@@ -292,11 +292,13 @@ final _botExists = <String, bool>{};
 Future<bool> bridgeBotExists(Client client, String botId) async {
   final known = _botExists[botId];
   if (known != null) return known;
+  // Nur ein Bot, der einem Raum beigetreten ist, zählt; eingeladen ist auch
+  // ein Nutzer, den es nicht gibt (so ein Rest vom ersten Versuch).
   final inRoom = client.rooms.any(
     (r) =>
         r.membership == Membership.join &&
-        ((r.summary.mHeroes?.contains(botId) ?? false) ||
-            r.getParticipants([Membership.join]).any((u) => u.id == botId)),
+        r.getState(EventTypes.RoomMember, botId)?.content['membership'] ==
+            'join',
   );
   if (inRoom) return _botExists[botId] = true;
   try {
@@ -309,11 +311,34 @@ Future<bool> bridgeBotExists(Client client, String botId) async {
     return _botExists[botId] = true;
   } on MatrixException catch (e) {
     Logs().i('Bot $botId: ${e.errcode}');
-    if (e.error == MatrixError.M_NOT_FOUND) return _botExists[botId] = false;
+    if (e.error == MatrixError.M_NOT_FOUND) {
+      unawaited(_leaveDeadBotChats(client, botId));
+      return _botExists[botId] = false;
+    }
     return false;
   } catch (e) {
     Logs().w('Bot $botId nicht geprüft', e);
     return false;
+  }
+}
+
+/// Räumt Chats weg, die die App mit einem Bot angelegt hat, den es nicht gibt
+/// (er ist nur eingeladen, außer einem selbst ist niemand drin).
+Future<void> _leaveDeadBotChats(Client client, String botId) async {
+  for (final room in client.rooms.toList()) {
+    if (room.membership != Membership.join) continue;
+    final bot = room.getState(EventTypes.RoomMember, botId);
+    if (bot?.content['membership'] != 'invite') continue;
+    if (room.summary.mJoinedMemberCount != null &&
+        room.summary.mJoinedMemberCount! > 1) {
+      continue;
+    }
+    try {
+      await room.leave();
+      Logs().i('Chat mit $botId verlassen (Bot gibt es nicht): ${room.id}');
+    } catch (e) {
+      Logs().w('Chat mit $botId nicht verlassen', e);
+    }
   }
 }
 
