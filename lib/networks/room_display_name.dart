@@ -51,3 +51,9 @@ bool isEmailRoom(Room room) {
   if ((room.summary.mHeroes ?? const []).any(isMail)) return true;
   return room.getParticipants().any((u) => isMail(u.id));
 }
+
+/// Ein Mail-Chat mit Menschen (nicht der Raum mit dem Bot `@emailbot`).
+bool isEmailConversation(Room room) {
+  if (room.directChatMatrixID?.startsWith('@emailbot:') ?? false) return false;
+  return isEmailRoom(room);
+}

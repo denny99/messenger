@@ -6,6 +6,7 @@
 import 'package:emoji_picker_flutter/locales/default_emoji_set_locale.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/pages/chat/recording_input_row.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
@@ -199,7 +200,11 @@ class ChatInputRow extends StatelessWidget {
                             top: 3.0,
                           ),
                           counter: const SizedBox.shrink(),
-                          hintText: controller.room.encrypted
+                          // Messenger: im Mail-Chat wird jede Nachricht eine
+                          // neue Mail; Antworten auf eine Mail per Wischen.
+                          hintText: isEmailConversation(controller.room)
+                              ? 'Neue Mail: erste Zeile ist der Betreff'
+                              : controller.room.encrypted
                               ? L10n.of(context).encryptedMessage
                               : L10n.of(context).unencryptedMessage,
                           hintMaxLines: 1,

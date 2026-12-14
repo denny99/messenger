@@ -33,6 +33,18 @@ bool isEmailHtmlMessage(Event event) {
       html.contains('<style');
 }
 
+/// Betreff einer Mail: die Bridge legt ihn in jede Nachricht
+/// (`com.deltastone.email.subject`), seit ein Chat je Kontakt statt je
+/// Verlauf entsteht. Ältere Mails liegen in Räumen je Verlauf, deren Name der
+/// Betreff ist.
+String emailSubject(Event event) {
+  final subject = event.content.tryGet<String>(emailSubjectField)?.trim();
+  if (subject != null && subject.isNotEmpty) return subject;
+  return event.room.getLocalizedDisplayname();
+}
+
+const emailSubjectField = 'com.deltastone.email.subject';
+
 /// Manche Mails (nur HTML, quoted-printable) kommen als rohes HTML im body an.
 bool _looksLikeHtmlDocument(String body) {
   final start = body.trimLeft().toLowerCase();
@@ -123,8 +135,7 @@ class EmailMessageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Der Betreff ist der Name des Raums (ein Raum je Mail-Verlauf).
-    final subject = event.room.getLocalizedDisplayname();
+    final subject = emailSubject(event);
     final isFile = event.messageType == MessageTypes.File;
     final preview = isFile
         ? 'Die Mail mit ihrem Layout'
