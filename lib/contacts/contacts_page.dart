@@ -456,7 +456,7 @@ class _PersonSheet extends StatelessWidget {
   List<({ChatNetwork network, String digits, bool asking})> _startOptions() {
     final digits = NetworkReach.phoneDigits(person);
     return [
-      for (final network in const [ChatNetwork.whatsapp, ChatNetwork.signal])
+      for (final network in NetworkReach.phoneNetworks)
         if (!person.networks.contains(network)) ...[
           for (final d in digits)
             if (NetworkReach.reach(network, d) == true)
@@ -523,7 +523,7 @@ class _PersonSheet extends StatelessWidget {
     final entry = person.entry;
     final networks = {
       for (final chat in person.chats) chat.network.label,
-      for (final network in const [ChatNetwork.whatsapp, ChatNetwork.signal])
+      for (final network in NetworkReach.phoneNetworks)
         if (!person.networks.contains(network) &&
             NetworkReach.phoneDigits(
               person,

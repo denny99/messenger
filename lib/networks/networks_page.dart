@@ -44,6 +44,15 @@ class NetworksPage extends StatelessWidget {
             onTap: () => _sendToBot(context, 'signalbot', ['login']),
           ),
           _NetworkTile(
+            asset: 'telegram',
+            title: 'Telegram',
+            subtitle:
+                'QR-Code im Chat mit dem Bot, dann in Telegram unter '
+                'Geräte → Desktop-Gerät verbinden scannen (braucht die '
+                'Telegram-Bridge auf dem Server)',
+            onTap: () => _sendToBot(context, 'telegrambot', ['login qr']),
+          ),
+          _NetworkTile(
             asset: 'email',
             title: 'E-Mail',
             subtitle:
@@ -252,6 +261,24 @@ Future<Event?> _decryptedBotEvent(Client client, Event event) async {
   return e.type == EventTypes.Message ? e : null;
 }
 
+final _botExists = <String, bool>{};
+
+/// Ob es den Bot einer Bridge auf dem Server gibt (sein Profil), je Sitzung
+/// einmal gefragt. Bei Netzfehlern true: Dann scheitert erst der Befehl.
+Future<bool> bridgeBotExists(Client client, String botId) async {
+  final known = _botExists[botId];
+  if (known != null) return known;
+  try {
+    await client.getUserProfile(botId);
+    return _botExists[botId] = true;
+  } on MatrixException catch (e) {
+    if (e.error == MatrixError.M_NOT_FOUND) return _botExists[botId] = false;
+    return true;
+  } catch (_) {
+    return true;
+  }
+}
+
 /// Der Direktchat mit dem Bot, sobald der Bot drin ist: Sonst bekäme er den
 /// Schlüssel der verschlüsselten Nachricht nicht. Nimmt einen vorhandenen
 /// Chat nur mit dem Bot, auch wenn er nicht als m.direct markiert ist (etwa
@@ -281,6 +308,14 @@ Future<Room> _botDirectChat(Client client, String botId) async {
     room = candidates.firstOrNull;
   }
   if (room == null) {
+    // Ohne Bridge auf dem Server gäbe es den Bot nicht; dann keinen Raum mit
+    // einem Nutzer anlegen, den es nicht gibt.
+    if (!await bridgeBotExists(client, botId)) {
+      throw Exception(
+        'Die Bridge für ${botId.localpart} ist auf dem Server nicht '
+        'eingerichtet.',
+      );
+    }
     final roomId = await client.startDirectChat(botId);
     room = client.getRoomById(roomId)!;
   }

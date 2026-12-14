@@ -14,6 +14,7 @@ import 'contact_merges.dart';
 enum ChatNetwork {
   whatsapp('WhatsApp', 'whatsapp'),
   signal('Signal', 'signal'),
+  telegram('Telegram', 'telegram'),
   discord('Discord', 'discord'),
   googleChat('Google Chat', 'googlechat'),
   email('E-Mail', 'email'),
@@ -356,7 +357,7 @@ final _discordUser = RegExp(r'discord(?:app)?\.com/users/(\d+)');
         }
         final userId = _userIdOfLink(profile.url);
         if (userId != null) userIds.add(userId);
-      case 'whatsapp' || 'signal':
+      case 'whatsapp' || 'signal' || 'telegram':
         final digits =
             normalizePhone(profile.username) ?? normalizePhone(profile.url);
         if (digits != null) phones.add(digits);

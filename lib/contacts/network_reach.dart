@@ -37,6 +37,14 @@ class NetworkReach {
   static bool _loaded = false;
   static bool _scanning = false;
 
+  /// Netze, deren Bridge Chats per Telefonnummer anlegt (`start-chat +…`).
+  /// Ohne Bridge auf dem Server (kein Bot) fragt die App dort nicht.
+  static const phoneNetworks = [
+    ChatNetwork.whatsapp,
+    ChatNetwork.signal,
+    ChatNetwork.telegram,
+  ];
+
   static String _key(ChatNetwork network, String digits) =>
       '${network.name}:$digits';
 
@@ -169,8 +177,12 @@ class NetworkReach {
   static Future<void> resolvePerson(Client client, ContactPerson person) async {
     await _load();
     final digits = phoneDigits(person);
-    for (final network in const [ChatNetwork.whatsapp, ChatNetwork.signal]) {
+    for (final network in NetworkReach.phoneNetworks) {
       if (person.networks.contains(network)) continue;
+      final bot = _botLocalpart(network)!;
+      if (!await bridgeBotExists(client, '@$bot:${client.userID!.domain}')) {
+        continue;
+      }
       // Ist eine Nummer schon als dabei bekannt, reicht das.
       if (digits.any((d) => reach(network, d) == true)) continue;
       for (final d in digits) {
@@ -207,6 +219,7 @@ class NetworkReach {
 String? _botLocalpart(ChatNetwork network) => switch (network) {
   ChatNetwork.whatsapp => 'whatsappbot',
   ChatNetwork.signal => 'signalbot',
+  ChatNetwork.telegram => 'telegrambot',
   _ => null,
 };
 
