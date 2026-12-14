@@ -5,6 +5,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +17,7 @@ import 'contact_book.dart';
 import 'contact_index.dart';
 import 'contact_merges.dart';
 import 'contact_widgets.dart';
+import 'network_reach.dart';
 import 'write_email.dart';
 
 /// Kontakte: Adressbuch und Chat-Partner aus allen Netzen in einer Liste, mit
@@ -64,6 +66,7 @@ class _ContactsPageState extends State<ContactsPage> {
       _bookHint = cached.hint;
     }
     _rebuild();
+    NetworkReach.changed.addListener(_onReach);
     _syncSub = _client.onSync.stream
         .where(
           (s) =>
@@ -96,12 +99,21 @@ class _ContactsPageState extends State<ContactsPage> {
   @override
   void dispose() {
     _syncSub?.cancel();
+    NetworkReach.changed.removeListener(_onReach);
     _sheetTick.dispose();
     super.dispose();
   }
 
-  void _rebuild() =>
-      _index = buildContactIndex(_client, _book, ContactMerges.of(_client));
+  void _rebuild() {
+    _index = buildContactIndex(_client, _book, ContactMerges.of(_client));
+    unawaited(NetworkReach.check(_client, _index.people));
+  }
+
+  void _onReach() {
+    if (!mounted) return;
+    setState(() {});
+    _sheetTick.value++;
+  }
 
   Future<void> _loadBook({bool force = false}) async {
     if (force && !_loadingBook) {
@@ -316,16 +328,26 @@ class _PersonTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final networks = person.networks;
+    // Bei WhatsApp, aber noch ohne Chat: blasses Logo.
+    final whatsAppOnly = NetworkReach.whatsAppWithoutChat(person) != null;
     return ListTile(
       leading: PersonAvatar(person),
       title: Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: networks.isNotEmpty
+      subtitle: networks.isNotEmpty || whatsAppOnly
           ? Row(
               children: [
                 for (final network in networks)
                   Padding(
                     padding: const EdgeInsets.only(right: 4, top: 2),
                     child: NetworkLogo(network, size: 18),
+                  ),
+                if (whatsAppOnly)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4, top: 2),
+                    child: Opacity(
+                      opacity: 0.45,
+                      child: NetworkLogo(ChatNetwork.whatsapp, size: 18),
+                    ),
                   ),
               ],
             )
@@ -418,6 +440,54 @@ class _PersonSheet extends StatelessWidget {
     }
   }
 
+  /// Netze und Nummern, über die sich ein neuer Chat beginnen lässt: WhatsApp
+  /// mit den Nummern, die bei WhatsApp sind (sind keine bekannt, mit allen),
+  /// Signal mit allen. Nur Netze, mit denen es noch keinen Chat gibt.
+  List<(ChatNetwork, String)> _startOptions() {
+    final digits = NetworkReach.phoneDigits(person);
+    if (digits.isEmpty) return const [];
+    final networks = person.networks;
+    final known = digits.where(NetworkReach.isOnWhatsApp).toList();
+    return [
+      if (!networks.contains(ChatNetwork.whatsapp))
+        for (final d in known.isNotEmpty ? known : digits)
+          (ChatNetwork.whatsapp, d),
+      if (!networks.contains(ChatNetwork.signal))
+        for (final d in digits) (ChatNetwork.signal, d),
+    ];
+  }
+
+  /// Neuer Chat über die Bridge, danach öffnen (siehe [startNetworkChat]).
+  Future<void> _startChat(
+    BuildContext context,
+    ChatNetwork network,
+    String digits,
+  ) async {
+    final navigator = Navigator.of(context);
+    final router = GoRouter.of(context);
+    final client = Matrix.of(context).client;
+    final messenger = ScaffoldMessenger.of(context);
+    NotOnNetworkException? notThere;
+    final result = await showFutureLoadingDialog<String?>(
+      context: context,
+      future: () async {
+        try {
+          return await startNetworkChat(client, network, digits);
+        } on NotOnNetworkException catch (e) {
+          notThere = e;
+          return null;
+        }
+      },
+    );
+    if (notThere != null) {
+      messenger.showSnackBar(SnackBar(content: Text(notThere.toString())));
+    }
+    final roomId = result.result;
+    if (roomId == null) return;
+    navigator.pop();
+    router.go('/rooms/$roomId');
+  }
+
   /// Neue Mail an [address] über die Mail-Bridge: Raum anlegen und öffnen
   /// (siehe [createEmailChat]).
   Future<void> _writeEmail(BuildContext context, String address) async {
@@ -439,7 +509,11 @@ class _PersonSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final entry = person.entry;
-    final networks = {for (final chat in person.chats) chat.network.label};
+    final networks = {
+      for (final chat in person.chats) chat.network.label,
+      if (NetworkReach.whatsAppWithoutChat(person) != null) 'bei WhatsApp',
+    };
+    final startOptions = _startOptions();
     final emails = {
       for (final email in entry?.emails ?? const <String>[])
         email.trim().toLowerCase(),
@@ -553,6 +627,22 @@ class _PersonSheet extends StatelessWidget {
                 ),
                 trailing: const Icon(Icons.chevron_right_outlined),
                 onTap: () => _openChat(context, chat),
+              ),
+          ],
+          if (startOptions.isNotEmpty) ...[
+            _sectionTitle(context, 'Chat beginnen'),
+            for (final (network, digits) in startOptions)
+              ListTile(
+                leading: NetworkLogo(network, size: 32),
+                title: Text(network.label),
+                subtitle: Text(
+                  network == ChatNetwork.whatsapp &&
+                          NetworkReach.isOnWhatsApp(digits)
+                      ? '+$digits · bei WhatsApp'
+                      : '+$digits',
+                ),
+                trailing: const Icon(Icons.edit_outlined),
+                onTap: () => _startChat(context, network, digits),
               ),
           ],
           if (person.phones.isEmpty && person.chats.isEmpty && emails.isEmpty)
