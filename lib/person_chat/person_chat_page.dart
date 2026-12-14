@@ -24,6 +24,8 @@ import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
@@ -100,6 +102,9 @@ class _PersonChatPageState extends State<PersonChatPage>
   String? _pendingEmailRoomId;
   Timer? _pendingEmailTimer;
   Event? _replyTo;
+
+  /// Die eigene Nachricht, die gerade bearbeitet wird; Senden ersetzt sie.
+  Event? _editing;
   Event? _selected;
 
   /// Anhänge, die mit dem nächsten Senden in den gewählten Kanal gehen; ein
@@ -381,6 +386,10 @@ class _PersonChatPageState extends State<PersonChatPage>
       _channelRoomId = roomId;
       _channelPicked = true;
       if (_replyTo != null && _replyTo!.room.id != roomId) _replyTo = null;
+      if (_editing != null && _editing!.room.id != roomId) {
+        _editing = null;
+        _input.clear();
+      }
     });
     _focus.requestFocus();
   }
@@ -419,9 +428,60 @@ class _PersonChatPageState extends State<PersonChatPage>
     _focus.requestFocus();
   }
 
+  /// Bearbeiten wie im normalen Chat: nur eigene, gesendete Textnachrichten.
+  /// Die Bridge gibt die Änderung ans Netz weiter, soweit es das kann.
+  bool _canEdit(Event event) =>
+      event.senderId == _client.userID &&
+      event.status.isSent &&
+      !event.redacted &&
+      event.type == EventTypes.Message &&
+      event.messageType == MessageTypes.Text &&
+      event.room.canSendDefaultMessages;
+
+  void _startEdit(Event event) {
+    final timeline = _timelines[event.room.id];
+    setState(() {
+      _editing = event;
+      _replyTo = null;
+      _selected = null;
+      _channelRoomId = event.room.id;
+      _channelPicked = true;
+      _input.text = (timeline == null ? event : event.getDisplayEvent(timeline))
+          .calcLocalizedBody(MatrixLocals(L10n.of(context)), hideReply: true);
+    });
+    _focus.requestFocus();
+  }
+
+  /// Löschen wie im normalen Chat: gesendete Nachrichten werden zurückgezogen
+  /// (die Bridges löschen sie im Netz für alle, soweit es das erlaubt),
+  /// ungesendete verworfen.
+  Future<void> _delete(Event event) async {
+    final l10n = L10n.of(context);
+    if (event.status.isSent) {
+      final confirmed = await showOkCancelAlertDialog(
+        context: context,
+        title: l10n.redactMessage,
+        message: l10n.redactMessageDescription,
+        okLabel: l10n.remove,
+        cancelLabel: l10n.cancel,
+        isDestructive: true,
+      );
+      if (confirmed != OkCancelResult.ok || !mounted) return;
+      await showFutureLoadingDialog(
+        context: context,
+        future: () => event.redactEvent(),
+      );
+    } else {
+      await event.cancelSend();
+    }
+    if (mounted) setState(() => _selected = null);
+  }
+
   /// Antworten geht nur im Raum der Nachricht: der Kanal wechselt dorthin.
   void _reply(Event event) {
     setState(() {
+      if (_editing != null) _input.clear();
+      _editing = null;
       _replyTo = event;
       _selected = null;
       _channelRoomId = event.room.id;
@@ -432,6 +492,24 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   Future<void> _send() async {
     if (_pendingEmailRoomId != null) return;
+    final editing = _editing;
+    if (editing != null) {
+      final text = _input.text.trim();
+      if (text.isEmpty) return;
+      unawaited(
+        editing.room
+            .sendTextEvent(text, editEventId: editing.eventId)
+            .catchError((Object e, StackTrace s) {
+              Logs().w('Änderung nicht gesendet', e, s);
+              return null;
+            }),
+      );
+      setState(() {
+        _editing = null;
+        _input.clear();
+      });
+      return;
+    }
     final text = _input.text.trim();
     final room = _channel?.room;
     final files = List<XFile>.of(_attachments);
@@ -628,11 +706,23 @@ class _PersonChatPageState extends State<PersonChatPage>
             tooltip: 'Antworten',
             onPressed: () => _reply(event),
           ),
+        if (_canEdit(event))
+          IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Bearbeiten',
+            onPressed: () => _startEdit(event),
+          ),
         IconButton(
           icon: const Icon(Icons.copy_outlined),
           tooltip: 'Kopieren',
           onPressed: () => _copy(event),
         ),
+        if (!event.status.isSent || event.canRedact)
+          IconButton(
+            icon: const Icon(Icons.delete_outlined),
+            tooltip: 'Löschen',
+            onPressed: () => _delete(event),
+          ),
         IconButton(
           icon: const Icon(Icons.open_in_new_outlined),
           tooltip: 'Im Einzelchat öffnen',
@@ -793,6 +883,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     final theme = Theme.of(context);
     final channel = _channel ?? chat.newestChat;
     final replyTo = _replyTo;
+    final editing = _editing;
     final pendingEmail = _pendingEmailRoomId != null;
     final canSend =
         !pendingEmail &&
@@ -813,7 +904,18 @@ class _PersonChatPageState extends State<PersonChatPage>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (replyTo != null) _replyBar(context, replyTo),
+                  if (editing != null)
+                    _replyBar(
+                      context,
+                      editing,
+                      label: 'Bearbeiten',
+                      onClose: () => setState(() {
+                        _editing = null;
+                        _input.clear();
+                      }),
+                    )
+                  else if (replyTo != null)
+                    _replyBar(context, replyTo),
                   if (_attachments.isNotEmpty)
                     AttachmentTray(
                       files: _attachments,
@@ -973,7 +1075,12 @@ class _PersonChatPageState extends State<PersonChatPage>
     );
   }
 
-  Widget _replyBar(BuildContext context, Event event) {
+  Widget _replyBar(
+    BuildContext context,
+    Event event, {
+    String? label,
+    VoidCallback? onClose,
+  }) {
     final theme = Theme.of(context);
     final network = _chat?.chatOf(event.room.id)?.network;
     final timeline = _timelines[event.room.id];
@@ -1003,7 +1110,7 @@ class _PersonChatPageState extends State<PersonChatPage>
             ),
           Expanded(
             child: Text(
-              'Antwort an $sender: $body',
+              label == null ? 'Antwort an $sender: $body' : '$label: $body',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall,
@@ -1012,7 +1119,7 @@ class _PersonChatPageState extends State<PersonChatPage>
           IconButton(
             icon: const Icon(Icons.close, size: 18),
             tooltip: L10n.of(context).close,
-            onPressed: () => setState(() => _replyTo = null),
+            onPressed: onClose ?? () => setState(() => _replyTo = null),
           ),
         ],
       ),
