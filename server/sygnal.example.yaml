@@ -1,0 +1,18 @@
+# Sygnal: Push-Gateway (Matrix → Apple Push). Kopieren nach sygnal.yaml und die App-Kennung anpassen.
+# Die App meldet ihren Pusher als "<Bundle-ID>.<device_id>" an, aus Xcode installiert (Sandbox-Profil) als
+# "<Bundle-ID>-sandbox.<device_id>". Die Zertifikate (Zertifikat + Schlüssel als .pem) liegen in data/sygnal/.
+http:
+  bind_addresses: ['0.0.0.0']
+  port: 5000
+
+apps:
+  "com.example.messenger.*":
+    type: apns
+    platform: production
+    certfile: /certs/apns-prod.pem
+    push_type: alert
+  "com.example.messenger-sandbox.*":
+    type: apns
+    platform: sandbox
+    certfile: /certs/apns-sandbox.pem
+    push_type: alert

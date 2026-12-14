@@ -1,0 +1,17 @@
+# Double Puppeting für alle Bridges: Was du in einem anderen Gerät schreibst (z. B. WhatsApp am Handy),
+# erscheint in Matrix als von dir, und die Bridges treten in deinem Namen Räumen bei.
+# Nach data/synapse/appservices/doublepuppet.yaml kopieren, beide Tokens durch lange Zufallswerte ersetzen
+# (z. B. `openssl rand -hex 32`) und "example.org" durch deine Domain. In jeder Bridge-Config dann:
+#   double_puppet:
+#     secrets:
+#       example.org: "as_token:<derselbe as_token wie hier>"
+id: doublepuppet
+url:
+as_token: ERSETZEN
+hs_token: ERSETZEN
+sender_localpart: ERSETZEN_DURCH_ZUFALLSWERT
+rate_limited: false
+namespaces:
+  users:
+    - regex: '@.*:example\.org'
+      exclusive: false

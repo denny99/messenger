@@ -1,0 +1,4811 @@
+diff --git a/pkg/connector/client.go b/pkg/connector/client.go
+index e47f09f..05931d7 100644
+--- a/pkg/connector/client.go
++++ b/pkg/connector/client.go
+@@ -102,6 +102,12 @@ type EmailClient struct {
+ 	// Synchronization
+ 	historySyncMutex sync.Mutex
+ 	lastSyncTime     time.Time
++
++	// migrationReceipts: Event-IDs, auf die die Thread-Migration selbst eine
++	// Lesebestätigung gesetzt hat (id.EventID -> Ablaufzeit). Kommt diese
++	// Bestätigung als Matrix-Receipt zurück, setzt sie kein \Seen auf IMAP
++	// (siehe migrate_threads.go, HandleMatrixReadReceipt).
++	migrationReceipts sync.Map
+ }
+ 
+ var (
+@@ -601,6 +607,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
+ 
+ 	// Start background loops now that IDLE is running and baseline/backfill are done
+ 	ec.startLoops()
++	go ec.syncContactRooms(context.Background())
+ 
+ 	// Report successful IDLE startup - the coordinator will promote to CONNECTED
+ 	ec.stateCoordinator.ReportSimpleEvent("inbox", "idle_started", true, "", nil)
+@@ -871,15 +878,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
+ // msgtypes that aren't declared here, so all four (image/file/video/audio)
+ // must appear or media simply won't reach the connector.
+ //
+-// Edits, deletes, reactions, polls, and locations are all rejected — email
+-// has no equivalent semantics. Threads are unsupported because matrimail
++// Edits, reactions, polls, and locations are rejected — email has no
++// equivalent semantics. Deletes move the mail to the IMAP trash and read
++// receipts set \Seen (imap_sync.go); a delete only affects the user's own
++// mailbox, hence DeleteForMe. Threads are unsupported because matrimail
+ // already maps each conversation to its own portal/room. Replies are fully
+ // supported (and produce In-Reply-To/References headers).
+ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Portal) *event.RoomFeatures {
+ 	const maxAttachmentBytes int64 = 25 * 1024 * 1024 // Gmail's per-message attachment ceiling
+ 
+ 	return &event.RoomFeatures{
+-		ID: "matrimail-email-v1",
++		ID: "matrimail-email-v2",
+ 		Formatting: event.FormattingFeatureMap{
+ 			event.FmtBold:           event.CapLevelFullySupported,
+ 			event.FmtItalic:         event.CapLevelFullySupported,
+@@ -919,7 +928,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
+ 		},
+ 		Reply:           event.CapLevelFullySupported,
+ 		Edit:            event.CapLevelRejected,
+-		Delete:          event.CapLevelRejected,
++		Delete:          event.CapLevelFullySupported,
++		DeleteForMe:     true,
++		ReadReceipts:    true,
+ 		Reaction:        event.CapLevelRejected,
+ 		Thread:          event.CapLevelUnsupported,
+ 		LocationMessage: event.CapLevelRejected,
+diff --git a/pkg/connector/client_compose.go b/pkg/connector/client_compose.go
+index 512e80a..48c6339 100644
+--- a/pkg/connector/client_compose.go
++++ b/pkg/connector/client_compose.go
+@@ -7,19 +7,13 @@
+ //     bridge's provisioning HTTP API. Clients like Element or Beeper expose
+ //     "start a new chat" UI that funnels through here.
+ //   - !matrimail compose to:foo@bar.com [cc:...] [subject:"..."] — the bot
+-//     command in commands.go (handleCompose) wraps the same ResolveIdentifier
+-//     call and then attaches the parsed Cc/Subject to the synthetic thread.
++//     command in commands.go (fnCompose) opens the contact/group room of the
++//     To + Cc set and keeps subject:"…" as PortalMetadata.PendingSubject.
+ //
+-// The output is a synthetic EmailThread (IsDraft = true) seeded into the
+-// ThreadManager cache plus a PortalKey the framework can materialize. Actual
+-// email send happens later from HandleMatrixMessage when the user types the
+-// first message in the freshly-created room (see client_send.go's IsDraft
+-// branch).
+-//
+-// Persistence: ResolveIdentifier only touches the in-memory cache. The
+-// Portal.Metadata write happens after the framework calls GetChatInfo (via
+-// connector.GetChatInfo) AND after the first send (via client_send.go), so
+-// the synthetic thread survives the 24h ThreadManager TTL.
++// Patch "kontakte": the output is the contact portal of the address (one
++// room per contact, see client_contact.go) instead of a synthetic draft
++// thread. The participant set is persisted to Portal.Metadata via the
++// ChatInfo ExtraUpdates when the room is created.
+ package connector
+ 
+ import (
+@@ -27,7 +21,6 @@ import (
+ 	"fmt"
+ 	netmail "net/mail"
+ 	"strings"
+-	"time"
+ 
+ 	"maunium.net/go/mautrix/bridgev2"
+ 	"maunium.net/go/mautrix/bridgev2/networkid"
+@@ -64,16 +57,16 @@ func (ec *EmailConnector) ValidateUserID(id networkid.UserID) bool {
+ }
+ 
+ // ResolveIdentifier turns an email-address-shaped identifier into a ghost +
+-// synthetic compose portal. createChat=false is used by the
+-// `resolve-identifier` command (just info, no portal); createChat=true comes
+-// from `start-chat` / `pm` / our own `compose` command and produces a portal
+-// the caller will materialize via Bridge.GetPortalByKey + CreateMatrixRoom.
++// contact portal. createChat=false is used by the `resolve-identifier`
++// command (just info, no portal); createChat=true comes from `start-chat` /
++// `pm` / our own `compose` command and produces a portal the caller will
++// materialize via Bridge.GetPortalByKey + CreateMatrixRoom.
+ //
+-// Each invocation mints a NEW thread ID even for the same recipient: email
+-// compose semantics expect "new thread" rather than "rejoin existing thread"
+-// when a user clicks "compose" twice. Existing threads with that recipient
+-// are still accessible via inbound IDLE; the user is free to type in those
+-// rooms instead.
++// Patch "kontakte": the portal is the contact portal "contact:<addr>" (see
++// client_contact.go), so `start-chat` returns the existing room with that
++// person instead of a fresh compose thread each time. The Messenger app
++// calls exactly `start-chat email:<own address> <addr>` and parses the room
++// link from bridgev2's reply.
+ func (ec *EmailClient) ResolveIdentifier(ctx context.Context, identifier string, createChat bool) (*bridgev2.ResolveIdentifierResponse, error) {
+ 	addr, err := netmail.ParseAddress(strings.TrimSpace(identifier))
+ 	if err != nil {
+@@ -98,28 +91,12 @@ func (ec *EmailClient) ResolveIdentifier(ctx context.Context, identifier string,
+ 		}, nil
+ 	}
+ 
+-	// Mint a synthetic thread ID. UnixNano + recipient gives us global
+-	// uniqueness without a DB round-trip; the "compose-" prefix is a hint
+-	// at debug time but carries no semantics.
+-	threadID := fmt.Sprintf("compose-%d-%s", time.Now().UnixNano(), target)
++	others := []email.ContactParticipant{{Address: target, Name: addr.Name}}
+ 	portalKey := networkid.PortalKey{
+-		ID:       MakePortalID(threadID),
++		ID:       email.ContactPortalID(others, ec.Email),
+ 		Receiver: ec.UserLogin.ID,
+ 	}
+-
+-	// Pre-seed the in-memory thread. The first send in HandleMatrixMessage
+-	// will look this up via resolveThreadForPortal (which already understands
+-	// "thread:" prefix stripping) and consume the IsDraft flag.
+-	syntheticThread := &email.EmailThread{
+-		ThreadID:     threadID,
+-		Subject:      "",
+-		Participants: []string{target, ec.Email},
+-		IsDraft:      true,
+-		LastAccessed: time.Now(),
+-	}
+-	if ec.Main.ThreadManager != nil {
+-		ec.Main.ThreadManager.CacheForReceiver(string(ec.UserLogin.ID), syntheticThread)
+-	}
++	ec.Main.contactDirectory().Remember(string(ec.UserLogin.ID), portalKey.ID, others)
+ 
+ 	return &bridgev2.ResolveIdentifierResponse{
+ 		UserID:   userID,
+diff --git a/pkg/connector/client_contact.go b/pkg/connector/client_contact.go
+new file mode 100644
+index 0000000..7120134
+--- /dev/null
++++ b/pkg/connector/client_contact.go
+@@ -0,0 +1,549 @@
++// Kontakt-Räume (Patch "kontakte"): Mails verhalten sich wie Chat-Nachrichten
++// je Kontakt statt ein Raum je Mail-Thread.
++//
++// Portal-IDs (siehe pkg/email/contact_portal.go):
++//
++//	contact:<adresse>     genau eine andere Person (DM-Raum)
++//	group:<sha1-16>       Menge mehrerer anderer Personen (Gruppenraum)
++//
++// Senden aus einem Kontakt-Raum:
++//
++//   - normale Matrix-Nachricht (ohne Antwort-Bezug) = neue Mail an die
++//     Beteiligten des Raums; die erste Zeile wird Betreff, der Rest Text.
++//   - Matrix-Antwort (m.in_reply_to auf ein gebridgtes Mail-Event im Raum) =
++//     Mail-Antwort: "Re: <Betreff>", In-Reply-To = deren Message-ID,
++//     References = deren References + deren Message-ID.
++//
++// Die Daten der Eltern-Mail kommen aus email.MessageMetadata, die bei jedem
++// gebridgten Mail-Teil in der Bridge-DB liegen (bridgev2 lädt sie in
++// msg.ReplyTo.Metadata).
++package connector
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"html"
++	netmail "net/mail"
++	"regexp"
++	"strings"
++	"time"
++
++	"go.mau.fi/util/ptr"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++
++	"github.com/Leicas/matrimail/pkg/common"
++	"github.com/Leicas/matrimail/pkg/email"
++	"github.com/Leicas/matrimail/pkg/matrix"
++)
++
++// contactDirectory returns the processor's contact directory (nil-safe).
++func (ec *EmailConnector) contactDirectory() *email.ContactDirectory {
++	if ec == nil || ec.Processor == nil {
++		return nil
++	}
++	return ec.Processor.Contacts()
++}
++
++// selfAddresses returns the login's primary address plus send-as aliases,
++// lowercased.
++func (ec *EmailClient) selfAddresses() []string {
++	selves := make([]string, 0, 1+len(ec.SendAsAliases))
++	selves = append(selves, strings.ToLower(ec.Email))
++	for _, sa := range ec.SendAsAliases {
++		if sa.Email != "" {
++			selves = append(selves, strings.ToLower(sa.Email))
++		}
++	}
++	return selves
++}
++
++// ensureContactPortal returns (and creates if missing) the portal for a set
++// of other participants, remembers the set and persists it in
++// Portal.Metadata. The Matrix room is NOT created here.
++func (ec *EmailClient) ensureContactPortal(ctx context.Context, others []email.ContactParticipant) (*bridgev2.Portal, error) {
++	key := networkid.PortalKey{
++		ID:       email.ContactPortalID(others, ec.Email),
++		Receiver: ec.UserLogin.ID,
++	}
++	ec.Main.contactDirectory().Remember(string(ec.UserLogin.ID), key.ID, others)
++	return ec.UserLogin.Bridge.GetPortalByKey(ctx, key)
++}
++
++// contactParticipants returns the participant set of a contact/group portal:
++// runtime directory first (freshest display names), then Portal.Metadata,
++// then the address encoded in a "contact:" portal ID.
++func (ec *EmailConnector) contactParticipants(receiver string, portal *bridgev2.Portal, portalID networkid.PortalID) []email.ContactParticipant {
++	if ps := ec.contactDirectory().Lookup(receiver, portalID); len(ps) > 0 {
++		return ps
++	}
++	if portal != nil {
++		if pm, ok := portal.Metadata.(*PortalMetadata); ok && pm != nil && len(pm.Contacts) > 0 {
++			return append([]email.ContactParticipant(nil), pm.Contacts...)
++		}
++	}
++	if addr, ok := email.ContactAddressFromPortalID(portalID); ok {
++		return []email.ContactParticipant{{Address: addr}}
++	}
++	return nil
++}
++
++// contactRoomName builds the room name: the person's name for a DM, the
++// people's names for a group (like a group chat).
++func contactRoomName(ps []email.ContactParticipant) string {
++	if len(ps) == 1 {
++		return ps[0].DisplayName()
++	}
++	names := make([]string, 0, len(ps))
++	for _, p := range ps {
++		names = append(names, p.DisplayName())
++	}
++	name := strings.Join(names, ", ")
++	if len([]rune(name)) > 80 {
++		name = string([]rune(name)[:77]) + "..."
++	}
++	if name == "" {
++		name = "Email"
++	}
++	return name
++}
++
++// getContactChatInfo is GetChatInfo for contact/group portals.
++func (ec *EmailConnector) getContactChatInfo(portal *bridgev2.Portal, userLogin *bridgev2.UserLogin, portalID networkid.PortalID) *bridgev2.ChatInfo {
++	receiver := string(userLogin.ID)
++	self := strings.ToLower(strings.TrimPrefix(receiver, "email:"))
++	ps := ec.contactParticipants(receiver, portal, portalID)
++
++	addrs := make([]string, 0, len(ps))
++	for _, p := range ps {
++		addrs = append(addrs, p.Address)
++	}
++	noteToSelf := len(ps) == 1 && ps[0].Address == self
++	isDM := len(ps) == 1 && !noteToSelf
++
++	memberMap := map[networkid.UserID]bridgev2.ChatMember{
++		networkid.UserID(""): {
++			EventSender: bridgev2.EventSender{IsFromMe: true},
++			Membership:  event.MembershipJoin,
++		},
++	}
++	for _, p := range ps {
++		ghostID := common.EmailToGhostID(p.Address)
++		member := bridgev2.ChatMember{
++			EventSender: bridgev2.EventSender{Sender: ghostID},
++			Membership:  event.MembershipJoin,
++			PowerLevel:  ptr.Ptr(0),
++		}
++		if p.Name != "" {
++			name := p.Name
++			member.UserInfo = &bridgev2.UserInfo{Name: &name, Identifiers: []string{"email:" + p.Address}}
++		}
++		memberMap[ghostID] = member
++	}
++	// Group rooms (and the note-to-self room) also hold the ghost of the own
++	// address, like upstream thread rooms, so Sent-folder mails can be shown
++	// as the user without double puppeting. DM rooms stay two-person.
++	if !isDM && self != "" {
++		ghostID := common.EmailToGhostID(self)
++		if _, ok := memberMap[ghostID]; !ok {
++			memberMap[ghostID] = bridgev2.ChatMember{
++				EventSender: bridgev2.EventSender{Sender: ghostID},
++				Membership:  event.MembershipJoin,
++				PowerLevel:  ptr.Ptr(0),
++			}
++		}
++	}
++
++	// Like the thread rooms, but the user must be able to write: a message
++	// here is a mail.
++	pl := matrix.BuildReadOnlyPowerLevels()
++	pl.Events[event.EventMessage] = 0
++	// Löschen soll gehen, auch bei eingehenden Mails: die Redaction schiebt
++	// die Mail in den Papierkorb (HandleMatrixMessageRemove). Sonst dürfte man
++	// nur die eigenen zurückziehen.
++	pl.Redact = ptr.Ptr(0)
++	pl.Events[event.EventRedaction] = 0
++
++	roomType := database.RoomTypeDefault
++	members := &bridgev2.ChatMemberList{
++		IsFull:           true,
++		TotalMemberCount: len(memberMap),
++		MemberMap:        memberMap,
++		PowerLevels:      pl,
++	}
++	if isDM {
++		roomType = database.RoomTypeDM
++		members.OtherUserID = common.EmailToGhostID(ps[0].Address)
++	}
++
++	name := contactRoomName(ps)
++	if noteToSelf {
++		name = "Notes to self"
++	}
++	topic := "Email with " + strings.Join(addrs, ", ")
++	if noteToSelf {
++		topic = "Email to " + self
++	}
++
++	contacts := append([]email.ContactParticipant(nil), ps...)
++	return &bridgev2.ChatInfo{
++		Name:        &name,
++		Topic:       &topic,
++		Type:        &roomType,
++		Members:     members,
++		CanBackfill: true,
++		// Persist the participant set: a "group:" ID is a hash and cannot be
++		// turned back into addresses after a restart.
++		ExtraUpdates: func(ctx context.Context, p *bridgev2.Portal) bool {
++			if len(contacts) == 0 {
++				return false
++			}
++			pm, _ := p.Metadata.(*PortalMetadata)
++			if pm == nil {
++				pm = &PortalMetadata{}
++				p.Metadata = pm
++			}
++			if contactsEqual(pm.Contacts, contacts) {
++				return false
++			}
++			pm.Contacts = contacts
++			pm.Participants = append([]string(nil), addrs...)
++			return true
++		},
++	}
++}
++
++func contactsEqual(a, b []email.ContactParticipant) bool {
++	if len(a) != len(b) {
++		return false
++	}
++	for i := range a {
++		if a[i] != b[i] {
++			return false
++		}
++	}
++	return true
++}
++
++// contactMailHeaders is the result of buildContactHeaders.
++type contactMailHeaders struct {
++	Subject    string
++	InReplyTo  string
++	References []string
++	TextBody   string
++	// SubjectFromFirstLine is true when the first body line was consumed as
++	// Subject (and therefore removed from TextBody).
++	SubjectFromFirstLine bool
++}
++
++// buildContactHeaders decides between a new mail and a reply.
++//
++//   - parent with a Message-ID: reply. Subject "Re: <parent subject>" (no
++//     double Re:), In-Reply-To = parent, References = parent References (or
++//     its In-Reply-To when it had none) + parent Message-ID. Body unchanged.
++//   - pendingSubject set (from `!matrimail compose subject:"…"`): new mail
++//     with that subject, body unchanged.
++//   - otherwise: new mail, first body line = Subject, rest = body. A single
++//     line (or a first line too long for a subject) stays in the body as well.
++//     fallbackSubject is used when the body is empty (media without caption).
++func buildContactHeaders(body, fallbackSubject string, parent *email.MessageMetadata, pendingSubject string) contactMailHeaders {
++	if parent != nil && strings.TrimSpace(parent.MessageID) != "" {
++		parentID := strings.Trim(strings.TrimSpace(parent.MessageID), "<>")
++		var refs []string
++		seen := map[string]bool{}
++		addRef := func(r string) {
++			r = strings.Trim(strings.TrimSpace(r), "<>")
++			if r == "" || seen[r] {
++				return
++			}
++			seen[r] = true
++			refs = append(refs, r)
++		}
++		for _, r := range parent.References {
++			addRef(r)
++		}
++		if len(refs) == 0 {
++			addRef(parent.InReplyTo)
++		}
++		addRef(parentID)
++		return contactMailHeaders{
++			Subject:    strings.TrimSpace(email.NormalizeReplySubject(parent.Subject)),
++			InReplyTo:  parentID,
++			References: refs,
++			TextBody:   body,
++		}
++	}
++	if s := strings.TrimSpace(pendingSubject); s != "" {
++		return contactMailHeaders{Subject: s, TextBody: body}
++	}
++	if strings.TrimSpace(body) == "" {
++		subj := deriveSubjectFromBody(fallbackSubject)
++		return contactMailHeaders{Subject: subj, TextBody: body}
++	}
++	trimmed := strings.TrimLeft(body, " \t\r\n")
++	first, rest, hasRest := strings.Cut(trimmed, "\n")
++	first = strings.TrimSpace(first)
++	rest = strings.TrimLeft(rest, " \t\r\n")
++	h := contactMailHeaders{Subject: deriveSubjectFromBody(trimmed), TextBody: body}
++	if hasRest && strings.TrimSpace(rest) != "" && first == h.Subject {
++		h.TextBody = strings.TrimRight(rest, " \t\r\n")
++		h.SubjectFromFirstLine = true
++	}
++	return h
++}
++
++var (
++	reHTMLTag      = regexp.MustCompile(`(?s)<[^>]*>`)
++	reFirstLineEnd = regexp.MustCompile(`(?i)<br\s*/?>|</p>|</h[1-6]>|</div>`)
++)
++
++// stripFirstLineHTML removes the first visual line from a Matrix
++// formatted_body when its text equals firstLine (the line used as Subject).
++// Returns false when that cannot be done safely; the caller then sends the
++// text part only.
++func stripFirstLineHTML(formatted, firstLine string) (string, bool) {
++	loc := reFirstLineEnd.FindStringIndex(formatted)
++	if loc == nil {
++		return "", false
++	}
++	prefix := html.UnescapeString(reHTMLTag.ReplaceAllString(formatted[:loc[1]], ""))
++	if strings.TrimSpace(prefix) != strings.TrimSpace(firstLine) {
++		return "", false
++	}
++	rest := strings.TrimSpace(formatted[loc[1]:])
++	for {
++		l := reFirstLineEnd.FindStringIndex(rest)
++		if l == nil || l[0] != 0 || !strings.HasPrefix(strings.ToLower(rest), "<br") {
++			break
++		}
++		rest = strings.TrimSpace(rest[l[1]:])
++	}
++	if rest == "" {
++		return "", false
++	}
++	return rest, true
++}
++
++// replyParent returns the metadata of the bridged mail a Matrix reply points
++// at, or nil for a plain message (= new mail). Only replies within the same
++// room count.
++func replyParent(msg *bridgev2.MatrixMessage) *email.MessageMetadata {
++	if msg == nil || msg.ReplyTo == nil {
++		return nil
++	}
++	if msg.Portal != nil && msg.ReplyTo.Room != msg.Portal.PortalKey {
++		return nil
++	}
++	if meta, ok := msg.ReplyTo.Metadata.(*email.MessageMetadata); ok && meta != nil && meta.MessageID != "" {
++		return meta
++	}
++	// Older row without metadata: thread at least by the network ID.
++	if id := strings.TrimPrefix(string(msg.ReplyTo.ID), "email:"); id != string(msg.ReplyTo.ID) && id != "" {
++		return &email.MessageMetadata{MessageID: id}
++	}
++	return nil
++}
++
++// contactRecipients returns the room's participants as To addresses.
++func (ec *EmailClient) contactRecipients(portal *bridgev2.Portal) ([]netmail.Address, error) {
++	ps := ec.Main.contactParticipants(string(ec.UserLogin.ID), portal, portal.ID)
++	out := make([]netmail.Address, 0, len(ps))
++	for _, p := range ps {
++		if p.Address == "" {
++			continue
++		}
++		out = append(out, netmail.Address{Name: p.Name, Address: p.Address})
++	}
++	if len(out) == 0 {
++		return nil, fmt.Errorf("matrimail: no recipients known for %s (participant set missing in portal metadata)", portal.ID)
++	}
++	return out, nil
++}
++
++// handleContactOutbound sends a Matrix message from a contact/group room as
++// a new mail or as a reply (see file comment).
++func (ec *EmailClient) handleContactOutbound(ctx context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
++	to, err := ec.contactRecipients(msg.Portal)
++	if err != nil {
++		return nil, err
++	}
++	selves := ec.selfAddresses()
++	parent := replyParent(msg)
++
++	pm, _ := msg.Portal.Metadata.(*PortalMetadata)
++	pendingSubject := ""
++	if pm != nil {
++		pendingSubject = pm.PendingSubject
++	}
++
++	// Media: Body is the file name unless a caption was given.
++	isMedia := msg.Content.URL != "" || msg.Content.File != nil
++	bodyText := msg.Content.Body
++	fallbackSubject := ""
++	if isMedia {
++		fallbackSubject = msg.Content.GetFileName()
++		if msg.Content.FileName == "" || msg.Content.FileName == msg.Content.Body {
++			bodyText = ""
++		}
++	}
++	h := buildContactHeaders(bodyText, fallbackSubject, parent, pendingSubject)
++
++	htmlBody := ""
++	if msg.Content.Format == event.FormatHTML && msg.Content.FormattedBody != "" && !isMedia {
++		htmlBody = msg.Content.FormattedBody
++		if h.SubjectFromFirstLine {
++			if stripped, ok := stripFirstLineHTML(htmlBody, h.Subject); ok {
++				htmlBody = stripped
++			} else {
++				htmlBody = ""
++			}
++		}
++	}
++
++	// From: the alias the parent mail was addressed to, else the primary.
++	deliveredTo := ""
++	if parent != nil {
++		deliveredTo = parent.DeliveredTo
++	}
++	fromAddr, fromName := pickFromAddressFromSlice(ec, &email.EmailThread{LastDeliveredTo: deliveredTo}, selves)
++	domain := ""
++	if at := strings.LastIndex(fromAddr, "@"); at >= 0 {
++		domain = fromAddr[at+1:]
++	}
++	om := &email.OutgoingMessage{
++		MessageID:  strings.Trim(email.GenerateMessageID(domain), "<>"),
++		From:       netmail.Address{Name: fromName, Address: fromAddr},
++		To:         to,
++		Subject:    h.Subject,
++		Date:       time.Now(),
++		InReplyTo:  h.InReplyTo,
++		References: h.References,
++		TextBody:   h.TextBody,
++		HTMLBody:   htmlBody,
++	}
++	if h.InReplyTo == "" && ec.Signature != "" {
++		om.TextBody = email.AppendSignature(om.TextBody, ec.Signature, false)
++		if om.HTMLBody != "" {
++			om.HTMLBody = email.AppendSignature(om.HTMLBody, ec.Signature, true)
++		}
++	}
++	if isMedia {
++		att, attErr := ec.downloadMediaAsAttachment(ctx, msg.Content)
++		if attErr != nil {
++			_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", "Failed to download attachment: "+attErr.Error())
++			return nil, fmt.Errorf("download attachment: %w", attErr)
++		}
++		om.Attachments = append(om.Attachments, att)
++	}
++
++	mimeBytes, err := om.BuildMIME()
++	if err != nil {
++		_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", "Failed to build MIME message: "+err.Error())
++		return nil, fmt.Errorf("build mime: %w", err)
++	}
++	recipientStrs := make([]string, 0, len(to))
++	for _, a := range to {
++		recipientStrs = append(recipientStrs, a.Address)
++	}
++	gmailThreadID := ""
++	if parent != nil {
++		gmailThreadID = parent.GmailThreadID
++	}
++	serverID, err := ec.Sender.Send(ctx, mimeBytes, fromAddr, recipientStrs, gmailThreadID)
++	if err != nil {
++		_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", err.Error())
++		return nil, fmt.Errorf("send: %w", err)
++	}
++
++	dedupKey := strings.Trim(om.MessageID, "<>")
++	if serverID != "" {
++		dedupKey = strings.Trim(serverID, "<>")
++	}
++	matrixEvtID := ""
++	if msg.Event != nil {
++		matrixEvtID = string(msg.Event.ID)
++	}
++	if ec.Main.SentDedup != nil {
++		if err := ec.Main.SentDedup.Record(ctx, string(ec.UserLogin.ID), dedupKey, matrixEvtID); err != nil {
++			ec.UserLogin.Log.Warn().Err(err).Msg("dedup record failed; outbound may double-post on Sent IDLE echo")
++		}
++	}
++	// Copy into Sent (SMTP only; the Gmail API files it itself). The copy
++	// carries In-Reply-To/References, so it threads in other mail clients.
++	if ec.Sender.Provider() == "smtp" && ec.IMAPClient != nil {
++		if err := ec.IMAPClient.AppendToSentFolder(ctx, mimeBytes); err != nil {
++			ec.UserLogin.Log.Warn().Err(err).Msg("append to Sent failed; message will appear after SMTP->IMAP propagation")
++		}
++	}
++
++	// The compose subject applies to the first new mail only.
++	if pm != nil && pm.PendingSubject != "" && h.InReplyTo == "" {
++		pm.PendingSubject = ""
++		if err := msg.Portal.Save(ctx); err != nil {
++			ec.UserLogin.Log.Warn().Err(err).Msg("save portal metadata (clear pending subject) failed")
++		}
++	}
++
++	return &bridgev2.MatrixMessageResponse{
++		DB: &database.Message{
++			ID:        networkid.MessageID("email:" + dedupKey),
++			SenderID:  MakeUserID(ec.Email),
++			Timestamp: om.Date,
++			Metadata: &email.MessageMetadata{
++				MessageID:     dedupKey,
++				InReplyTo:     h.InReplyTo,
++				References:    append([]string(nil), h.References...),
++				Subject:       h.Subject,
++				From:          strings.ToLower(fromAddr),
++				DeliveredTo:   fromAddr,
++				Date:          om.Date,
++				GmailThreadID: gmailThreadID,
++			},
++		},
++	}, nil
++}
++
++// errNoContactPortal is returned when compose gets no usable recipient.
++var errNoContactPortal = errors.New("matrimail: no recipients for a contact room")
++
++// syncContactRooms bringt Name, Mitglieder und Rechte der bestehenden
++// Kontakt- und Gruppenräume eines Logins auf den Stand von
++// getContactChatInfo; einmal je Login und Prozess, nach dem Verbinden. So
++// greifen geänderte Rechte (etwa Löschen erlaubt) auch in alten Räumen.
++func (ec *EmailClient) syncContactRooms(ctx context.Context) {
++	if _, done := ec.Main.contactRoomsSynced.LoadOrStore(ec.UserLogin.ID, true); done {
++		return
++	}
++	log := ec.UserLogin.Log.With().Str("action", "sync contact rooms").Logger()
++	ctx = log.WithContext(ctx)
++	portals, err := ec.UserLogin.Bridge.GetAllPortals(ctx)
++	if err != nil {
++		log.Warn().Err(err).Msg("Kontakt-Räume nicht geladen")
++		ec.Main.contactRoomsSynced.Delete(ec.UserLogin.ID)
++		return
++	}
++	updated := 0
++	for _, portal := range portals {
++		if portal == nil || portal.Portal == nil || portal.MXID == "" || portal.Receiver != ec.UserLogin.ID {
++			continue
++		}
++		id := string(portal.ID)
++		if !strings.HasPrefix(id, "contact:") && !strings.HasPrefix(id, "group:") {
++			continue
++		}
++		// Nur Räume, denen das Löschen noch fehlt: UpdateInfo gleicht auch
++		// die Mitglieder ab und lüde einen sonst bei jedem Start wieder in
++		// Räume ein, die man verlassen hat.
++		if pl, err := ec.UserLogin.Bridge.Matrix.GetPowerLevels(ctx, portal.MXID); err == nil &&
++			pl.Redact() == 0 && pl.GetEventLevel(event.EventRedaction) == 0 {
++			continue
++		}
++		info := ec.Main.getContactChatInfo(portal, ec.UserLogin, portal.ID)
++		portal.UpdateInfo(ctx, info, ec.UserLogin, nil, time.Time{})
++		updated++
++	}
++	log.Info().Int("rooms", updated).Msg("Kontakt-Räume abgeglichen")
++}
+diff --git a/pkg/connector/client_contact_test.go b/pkg/connector/client_contact_test.go
+new file mode 100644
+index 0000000..71561ad
+--- /dev/null
++++ b/pkg/connector/client_contact_test.go
+@@ -0,0 +1,195 @@
++package connector
++
++import (
++	"context"
++	"reflect"
++	"testing"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++
++	"github.com/Leicas/matrimail/pkg/common"
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++func TestBuildContactHeaders_NewMailFirstLineIsSubject(t *testing.T) {
++	h := buildContactHeaders("Grillen am Samstag\n\nKommst du?\nBring Salat mit.", "", nil, "")
++	if h.Subject != "Grillen am Samstag" {
++		t.Errorf("subject = %q", h.Subject)
++	}
++	if h.TextBody != "Kommst du?\nBring Salat mit." {
++		t.Errorf("body = %q", h.TextBody)
++	}
++	if h.InReplyTo != "" || len(h.References) != 0 || !h.SubjectFromFirstLine {
++		t.Errorf("new mail must not thread: %+v", h)
++	}
++}
++
++func TestBuildContactHeaders_SingleLineStaysInBody(t *testing.T) {
++	h := buildContactHeaders("Kurze Frage", "", nil, "")
++	if h.Subject != "Kurze Frage" || h.TextBody != "Kurze Frage" || h.SubjectFromFirstLine {
++		t.Errorf("got %+v", h)
++	}
++}
++
++func TestBuildContactHeaders_LongFirstLineNotLost(t *testing.T) {
++	long := "Dies ist eine sehr lange erste Zeile, die deutlich länger als achtundsiebzig Zeichen ist und weitergeht"
++	body := long + "\nzweite Zeile"
++	h := buildContactHeaders(body, "", nil, "")
++	if h.TextBody != body || h.SubjectFromFirstLine {
++		t.Errorf("long first line must stay in body: %+v", h)
++	}
++}
++
++func TestBuildContactHeaders_PendingSubject(t *testing.T) {
++	h := buildContactHeaders("Erste Zeile\nZweite", "", nil, "Einladung")
++	if h.Subject != "Einladung" || h.TextBody != "Erste Zeile\nZweite" || h.InReplyTo != "" {
++		t.Errorf("got %+v", h)
++	}
++}
++
++func TestBuildContactHeaders_MediaWithoutCaption(t *testing.T) {
++	h := buildContactHeaders("", "foto.jpg", nil, "")
++	if h.Subject != "foto.jpg" || h.TextBody != "" {
++		t.Errorf("got %+v", h)
++	}
++}
++
++func TestBuildContactHeaders_Reply(t *testing.T) {
++	parent := &email.MessageMetadata{
++		MessageID:  "<p2@example.com>",
++		Subject:    "Re: RE: Grillen",
++		References: []string{"root@example.com", "p1@example.com"},
++	}
++	h := buildContactHeaders("Ja, gerne!\nBis dann", "", parent, "ignored")
++	if h.Subject != "Re: Grillen" {
++		t.Errorf("subject = %q", h.Subject)
++	}
++	if h.InReplyTo != "p2@example.com" {
++		t.Errorf("in-reply-to = %q", h.InReplyTo)
++	}
++	want := []string{"root@example.com", "p1@example.com", "p2@example.com"}
++	if !reflect.DeepEqual(h.References, want) {
++		t.Errorf("references = %v, want %v", h.References, want)
++	}
++	if h.TextBody != "Ja, gerne!\nBis dann" || h.SubjectFromFirstLine {
++		t.Errorf("reply body must be unchanged: %+v", h)
++	}
++}
++
++func TestBuildContactHeaders_ReplyParentWithoutReferences(t *testing.T) {
++	parent := &email.MessageMetadata{MessageID: "p2@example.com", InReplyTo: "p1@example.com", Subject: "Frage"}
++	h := buildContactHeaders("Antwort", "", parent, "")
++	if h.Subject != "Re: Frage" {
++		t.Errorf("subject = %q", h.Subject)
++	}
++	want := []string{"p1@example.com", "p2@example.com"}
++	if !reflect.DeepEqual(h.References, want) {
++		t.Errorf("references = %v, want %v", h.References, want)
++	}
++}
++
++func TestStripFirstLineHTML(t *testing.T) {
++	cases := []struct {
++		in, first, want string
++		ok              bool
++	}{
++		{"Grillen<br>Kommst <strong>du</strong>?", "Grillen", "Kommst <strong>du</strong>?", true},
++		{"<p>Grillen</p>\n<p>Kommst <em>du</em>?</p>", "Grillen", "<p>Kommst <em>du</em>?</p>", true},
++		{"Grillen<br><br>Text", "Grillen", "Text", true},
++		{"<b>Anders</b><br>Text", "Grillen", "", false},
++		{"Nur eine Zeile", "Nur eine Zeile", "", false},
++	}
++	for _, c := range cases {
++		got, ok := stripFirstLineHTML(c.in, c.first)
++		if ok != c.ok || got != c.want {
++			t.Errorf("stripFirstLineHTML(%q) = %q, %v; want %q, %v", c.in, got, ok, c.want, c.ok)
++		}
++	}
++}
++
++func TestReplyParent(t *testing.T) {
++	key := networkid.PortalKey{ID: "contact:alice@example.com", Receiver: "email:me@home.de"}
++	portal := &bridgev2.Portal{Portal: &database.Portal{PortalKey: key}}
++	meta := &email.MessageMetadata{MessageID: "p@example.com", Subject: "Hallo"}
++
++	if replyParent(&bridgev2.MatrixMessage{MatrixEventBase: bridgev2.MatrixEventBase[*event.MessageEventContent]{Portal: portal}}) != nil {
++		t.Error("no ReplyTo must mean new mail")
++	}
++	msg := &bridgev2.MatrixMessage{MatrixEventBase: bridgev2.MatrixEventBase[*event.MessageEventContent]{Portal: portal},
++		ReplyTo: &database.Message{ID: "email:p@example.com", Room: key, Metadata: meta}}
++	if got := replyParent(msg); got != meta {
++		t.Errorf("same-room reply must return metadata, got %+v", got)
++	}
++	msg.ReplyTo.Room = networkid.PortalKey{ID: "thread:x", Receiver: key.Receiver}
++	if replyParent(msg) != nil {
++		t.Error("reply to another room must not thread")
++	}
++	msg.ReplyTo.Room = key
++	msg.ReplyTo.Metadata = &email.MessageMetadata{}
++	if got := replyParent(msg); got == nil || got.MessageID != "p@example.com" {
++		t.Errorf("row without metadata must fall back to the network ID, got %+v", got)
++	}
++}
++
++func TestGetContactChatInfo_DMAndGroup(t *testing.T) {
++	log := zerolog.Nop()
++	ec := &EmailConnector{Processor: email.NewProcessor(&log, nil, false, "")}
++	login := &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "email:me@home.de"}}
++
++	ec.contactDirectory().Remember("email:me@home.de", "contact:alice@example.com",
++		[]email.ContactParticipant{{Address: "alice@example.com", Name: "Alice A."}})
++	dm := ec.getContactChatInfo(nil, login, "contact:alice@example.com")
++	if *dm.Type != database.RoomTypeDM || *dm.Name != "Alice A." {
++		t.Errorf("DM: type=%v name=%q", *dm.Type, *dm.Name)
++	}
++	if dm.Members.OtherUserID != common.EmailToGhostID("alice@example.com") || len(dm.Members.MemberMap) != 2 {
++		t.Errorf("DM members: other=%q n=%d", dm.Members.OtherUserID, len(dm.Members.MemberMap))
++	}
++
++	// Unknown contact portal (e.g. after restart without metadata): address from the ID.
++	cold := ec.getContactChatInfo(nil, login, "contact:bob@example.com")
++	if *cold.Name != "bob@example.com" || *cold.Type != database.RoomTypeDM {
++		t.Errorf("cold DM: name=%q", *cold.Name)
++	}
++
++	ps := email.OtherParticipants("Alice A. <alice@example.com>", []string{"me@home.de", "Bob <bob@example.com>"}, nil, []string{"me@home.de"})
++	gid := email.ContactPortalID(ps, "me@home.de")
++	ec.contactDirectory().Remember("email:me@home.de", gid, ps)
++	g := ec.getContactChatInfo(nil, login, gid)
++	if *g.Type != database.RoomTypeDefault || *g.Name != "Alice A., Bob" {
++		t.Errorf("group: type=%v name=%q", *g.Type, *g.Name)
++	}
++	// user + alice + bob + own ghost
++	if len(g.Members.MemberMap) != 4 {
++		t.Errorf("group members = %d", len(g.Members.MemberMap))
++	}
++	portal := &bridgev2.Portal{Portal: &database.Portal{}}
++	if !g.ExtraUpdates(context.Background(), portal) {
++		t.Fatal("ExtraUpdates must persist the participant set")
++	}
++	pm := portal.Metadata.(*PortalMetadata)
++	if len(pm.Contacts) != 2 || pm.Contacts[0].Address != "alice@example.com" {
++		t.Errorf("persisted contacts = %+v", pm.Contacts)
++	}
++	if g.ExtraUpdates(context.Background(), portal) {
++		t.Error("second ExtraUpdates must be a no-op")
++	}
++}
++
++func TestContactChatInfoAllowsRedaction(t *testing.T) {
++	log := zerolog.Nop()
++	ec := &EmailConnector{Processor: email.NewProcessor(&log, nil, false, "")}
++	login := &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "email:me@home.de"}}
++	info := ec.getContactChatInfo(nil, login, "contact:alice@example.com")
++	pl := info.Members.PowerLevels
++	if pl == nil || pl.Redact == nil || *pl.Redact != 0 {
++		t.Fatalf("redact = %v, want 0", pl.Redact)
++	}
++	if got := pl.Events[event.EventRedaction]; got != 0 {
++		t.Fatalf("m.room.redaction = %d, want 0", got)
++	}
++}
+diff --git a/pkg/connector/client_send.go b/pkg/connector/client_send.go
+index 89309c8..cf4f102 100644
+--- a/pkg/connector/client_send.go
++++ b/pkg/connector/client_send.go
+@@ -59,6 +59,12 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+ 		}
+ 	}
+ 
++	// Kontakt-/Gruppen-Räume: neue Mail oder Antwort je nach Matrix-Reply
++	// (client_contact.go). Alte "thread:"-Räume laufen weiter wie upstream.
++	if email.IsContactPortalID(msg.Portal.ID) {
++		return ec.handleContactOutbound(ctx, msg)
++	}
++
+ 	thread, err := ec.resolveThreadForPortalWithMetadata(msg.Portal)
+ 	if err != nil {
+ 		return nil, err
+diff --git a/pkg/connector/commands.go b/pkg/connector/commands.go
+index a055350..02994f2 100644
+--- a/pkg/connector/commands.go
++++ b/pkg/connector/commands.go
+@@ -208,6 +208,22 @@ func fnLogin(ce *commands.Event, connector *EmailConnector) {
+ 
+ 	// Check if the user provided arguments in the command
+ 	args := strings.TrimSpace(ce.RawArgs)
++	// Ein Stichwort statt Adresse und Passwort wählt den Ablauf: „gmail“
++	// (auch google, oauth, die Flow-ID) die Google-Anmeldung, „imap“ bzw.
++	// „passwort“ Adresse und Passwort. Ohne Argument: Adresse und Passwort.
++	flowID := LoginFlowIDPassword
++	switch strings.ToLower(args) {
++	case "gmail", "google", "oauth", LoginFlowIDOAuthGmail:
++		cfg := connector.Config.GmailOAuth
++		if cfg.ClientID == "" || cfg.ClientSecret == "" {
++			ce.Reply("❌ Gmail-Anmeldung ist auf dieser Bridge nicht eingerichtet (gmail_oauth in der Config).")
++			return
++		}
++		flowID = LoginFlowIDOAuthGmail
++		args = ""
++	case "imap", "password", "passwort", LoginFlowIDPassword:
++		args = ""
++	}
+ 	if args != "" {
+ 		// Die Nachricht enthält das Passwort: sofort löschen, und einen noch
+ 		// offenen interaktiven Login verwerfen, damit die nächste Antwort nicht
+@@ -229,10 +245,8 @@ func fnLogin(ce *commands.Event, connector *EmailConnector) {
+ 		return
+ 	}
+ 
+-	// Fallback to interactive login process using bridgev2 forms.
+-	// If Gmail OAuth is configured at the bridge level, offer a choice;
+-	// otherwise stay on the historical app-password flow.
+-	flowID := pickInteractiveLoginFlow(connector)
++	// Fallback to interactive login process using bridgev2 forms, with the
++	// flow chosen above.
+ 	connector.Bridge.Log.Info().Str("flow_id", flowID).Msg("matrimail: starting interactive login flow")
+ 
+ 	loginProcess, err := connector.CreateLogin(ctx, ce.User, flowID)
+@@ -386,24 +400,6 @@ func dispatchLoginStep(ce *commands.Event, lp bridgev2.LoginProcess, step *bridg
+ 	}
+ }
+ 
+-// pickInteractiveLoginFlow returns LoginFlowIDOAuthGmail when the bridge is
+-// configured for Gmail OAuth, otherwise LoginFlowIDPassword. The bot command
+-// historically hardcoded the password flow, which left OAuth-configured
+-// bridges without a way to start the OAuth dance from a text command.
+-//
+-// Heuristic: prefer OAuth iff the admin has wired up gmail_oauth credentials.
+-// We can't sniff the user's email here (the form will collect that next),
+-// so this is a bridge-wide default; users on non-Gmail domains will be
+-// gracefully steered back to the password flow by handleOAuthEmail's email
+-// validation if they end up at the OAuth prompt by mistake.
+-func pickInteractiveLoginFlow(connector *EmailConnector) string {
+-	cfg := connector.Config.GmailOAuth
+-	if cfg.ClientID != "" && cfg.ClientSecret != "" {
+-		return LoginFlowIDOAuthGmail
+-	}
+-	return LoginFlowIDPassword
+-}
+-
+ func fnLogout(ce *commands.Event, connector *EmailConnector) {
+ 	_ = connector // parameter kept for API consistency
+ 	logins := ce.User.GetUserLogins()
+@@ -1028,14 +1024,10 @@ You can also set the MATRIMAIL_PASSPHRASE environment variable instead of using
+ 
+ // fnCompose implements the `!matrimail compose` bot command. It picks a login
+ // (the user's first / default email account, or a `from:` override if we add
+-// one later), parses the to:/cc:/subject: arguments, and delegates to
+-// EmailClient.ResolveIdentifier with createChat=true. The resulting portal is
+-// materialized via Bridge.GetPortalByKey + Portal.CreateMatrixRoom — same path
+-// the framework's built-in `start-chat` command uses.
+-//
+-// The synthetic thread is updated in-place to attach the parsed Cc list and
+-// Subject so HandleMatrixMessage's draft branch can use them when the user
+-// types the first message.
++// one later), parses the to:/cc:/subject: arguments and opens the contact
++// room (To only) or group room (To + Cc) of that recipient set, creating it
++// if missing — the same portal inbound mail with these people lands in.
++// subject:"…" is kept as PortalMetadata.PendingSubject for the next new mail.
+ func fnCompose(ce *commands.Event, connector *EmailConnector) {
+ 	logins := ce.User.GetUserLogins()
+ 	if len(logins) == 0 {
+@@ -1064,47 +1056,25 @@ func fnCompose(ce *commands.Event, connector *EmailConnector) {
+ 		return
+ 	}
+ 
+-	resp, err := client.ResolveIdentifier(ce.Ctx, args.To, true)
+-	if err != nil {
+-		ce.Reply("❌ Failed to start compose thread: %s", err.Error())
+-		return
+-	}
+-	if resp == nil || resp.Chat == nil {
+-		ce.Reply("❌ Internal error: ResolveIdentifier returned no chat.")
++	// Patch "kontakte": compose opens (or reuses) the contact/group room of
++	// exactly this recipient set; an optional subject is kept as
++	// PendingSubject for the next new mail from that room.
++	others := email.OtherParticipants("", []string{args.To}, args.Cc, client.selfAddresses())
++	if len(others) == 0 {
++		ce.Reply("❌ %s", errNoContactPortal.Error())
+ 		return
+ 	}
+-
+-	// Attach the parsed Cc + Subject to the synthetic thread so the first
+-	// HandleMatrixMessage call uses them. The thread was just inserted into
+-	// the cache by ResolveIdentifier; GetThreadByID returns the same pointer.
+-	threadID := strings.TrimPrefix(string(resp.Chat.PortalKey.ID), "thread:")
+-	if connector.ThreadManager != nil {
+-		if thread := connector.ThreadManager.GetThreadByID(string(client.UserLogin.ID), threadID); thread != nil {
+-			thread.Subject = args.Subject
+-			thread.Cc = append([]string(nil), args.Cc...)
+-			// Fold cc into Participants so resolveRecipients picks them up
+-			// alongside the to: address.
+-			for _, c := range args.Cc {
+-				thread.Participants = append(thread.Participants, strings.ToLower(c))
+-			}
+-			connector.ThreadManager.CacheForReceiver(string(client.UserLogin.ID), thread)
+-		}
+-	}
+-
+-	portal, err := ce.Bridge.GetPortalByKey(ce.Ctx, resp.Chat.PortalKey)
++	portal, err := client.ensureContactPortal(ce.Ctx, others)
+ 	if err != nil {
+ 		ce.Reply("❌ Failed to get portal: %s", err.Error())
+ 		return
+ 	}
+-
+-	// Persist the draft to Portal.Metadata immediately so a bridge restart
+-	// before the first send doesn't lose the thread state.
+-	portal.Metadata = &PortalMetadata{
+-		ThreadID:     threadID,
+-		Subject:      args.Subject,
+-		Participants: append([]string{strings.ToLower(args.To)}, args.Cc...),
+-		IsDraft:      true,
++	pm, _ := portal.Metadata.(*PortalMetadata)
++	if pm == nil {
++		pm = &PortalMetadata{}
++		portal.Metadata = pm
+ 	}
++	pm.PendingSubject = strings.TrimSpace(args.Subject)
+ 
+ 	chatInfo, err := client.GetChatInfo(ce.Ctx, portal)
+ 	if err != nil {
+@@ -1117,23 +1087,21 @@ func fnCompose(ce *commands.Event, connector *EmailConnector) {
+ 			return
+ 		}
+ 	}
+-	// CreateMatrixRoom calls Save internally; if we skipped it (room already
+-	// existed for some reason), persist the metadata write explicitly.
+-	if portal.MXID != "" {
+-		if err := portal.Save(ce.Ctx); err != nil {
+-			connector.Bridge.Log.Warn().Err(err).Msg("compose: portal.Save (post-create) failed")
+-		}
++	// CreateMatrixRoom saves the portal; for an existing room persist the
++	// pending subject explicitly.
++	if err := portal.Save(ce.Ctx); err != nil {
++		connector.Bridge.Log.Warn().Err(err).Msg("compose: portal.Save failed")
+ 	}
+ 
+ 	subjLine := args.Subject
+ 	if subjLine == "" {
+-		subjLine = "(no subject)"
++		subjLine = "(first line of your message)"
+ 	}
+ 	ccLine := ""
+ 	if len(args.Cc) > 0 {
+ 		ccLine = fmt.Sprintf("\n**Cc:** %s", strings.Join(args.Cc, ", "))
+ 	}
+-	ce.Reply("✉️ **New email thread ready**\n\n**To:** %s%s\n**Subject:** %s\n\nOpen the new room and type your message — it will be sent as the first email in the thread.\n\nRoom: [%s](%s)", args.To, ccLine, subjLine, portal.MXID, portal.MXID.URI().MatrixToURL())
++	ce.Reply("✉️ **Email room ready**\n\n**To:** %s%s\n**Subject:** %s\n\nWrite in the room: a plain message is sent as a new email, a reply to an email as an email reply.\n\nRoom: [%s](%s)", args.To, ccLine, subjLine, portal.MXID, portal.MXID.URI().MatrixToURL())
+ }
+ 
+ // fnConfig handles bridge configuration commands
+diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
+index da580c6..f9dd279 100644
+--- a/pkg/connector/connector.go
++++ b/pkg/connector/connector.go
+@@ -23,13 +23,16 @@ import (
+ )
+ 
+ type EmailConnector struct {
+-	Bridge        *bridgev2.Bridge
+-	Config        Config
+-	IMAPManager   *imap.Manager
+-	RoomManager   *matrix.RoomManager
+-	ThreadManager *email.ThreadManager
+-	Processor     *email.Processor
+-	DB            *EmailAccountQuery
++	Bridge *bridgev2.Bridge
++	// Logins, deren Kontakt-Räume in diesem Prozess schon abgeglichen sind
++	// (syncContactRooms).
++	contactRoomsSynced sync.Map
++	Config             Config
++	IMAPManager        *imap.Manager
++	RoomManager        *matrix.RoomManager
++	ThreadManager      *email.ThreadManager
++	Processor          *email.Processor
++	DB                 *EmailAccountQuery
+ 
+ 	// GmailInbound owns Gmail-API-mode inbound pollers, one per modify-mode
+ 	// account. IMAP-mode (full scope) accounts go through IMAPManager
+@@ -404,6 +407,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
+ 				Args:        `paste-code <redirect-url> | paste-token <email> <refresh_token> | revoke <email>`,
+ 			},
+ 		},
++		&commands.FullHandler{
++			Func: func(ce *commands.Event) { fnMigrateThreads(ce, ec) },
++			Name: "migrate-threads",
++			Help: commands.HelpMeta{
++				Section:     HelpSectionAdmin,
++				Description: "One-time move from the old per-thread rooms to the per-contact rooms: deletes the thread rooms and re-imports INBOX and Sent, oldest first, since the oldest mail in them (or the last N days). Try --dry-run first.",
++				Args:        `[days] [--dry-run] [email]`,
++			},
++		},
+ 		&commands.FullHandler{
+ 			Func: func(ce *commands.Event) { fnBacklog(ce, ec) },
+ 			Name: "backlog",
+@@ -520,6 +532,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
+ 	if d == nil || d.store == nil {
+ 		return false, nil
+ 	}
++	// Patch "kontakte": die Thread-Migration liest auch die Gesendet-Kopien
++	// von Mails ein, die die Bridge selbst verschickt hat; deren Matrix-Kopie
++	// lag im gelöschten Thread-Raum (siehe migrate_threads.go).
++	if sentDedupOff(ctx) {
++		return false, nil
++	}
+ 	return d.store.Exists(ctx, receiver, messageID)
+ }
+ 
+@@ -549,6 +567,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
+ 
+ // GetChatInfo implements the bridgev2 interface for portal/room creation
+ func (ec *EmailConnector) GetChatInfo(ctx context.Context, portal *bridgev2.Portal, userLogin *bridgev2.UserLogin, portalID networkid.PortalKey) (*bridgev2.ChatInfo, error) {
++	// Kontakt-/Gruppen-Räume (client_contact.go).
++	if email.IsContactPortalID(portalID.ID) {
++		return ec.getContactChatInfo(portal, userLogin, portalID.ID), nil
++	}
+ 	// Extract thread ID from portal ID
+ 	threadID := string(portalID.ID)
+ 	if len(threadID) > 7 && threadID[:7] == "thread:" {
+@@ -649,6 +671,9 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
+ 		// last-known thread state for normal threads) across the 24h
+ 		// ThreadManager cache TTL. See pkg/connector/portal_metadata.go.
+ 		Portal: func() any { return &PortalMetadata{} },
++		// Per bridged mail part: Message-ID, References, subject, mailbox/UID,
++		// so a Matrix reply in a contact room becomes a mail reply.
++		Message: func() any { return &email.MessageMetadata{} },
+ 	}
+ }
+ 
+diff --git a/pkg/connector/gmail_inbound.go b/pkg/connector/gmail_inbound.go
+index 7da014c..94df27c 100644
+--- a/pkg/connector/gmail_inbound.go
++++ b/pkg/connector/gmail_inbound.go
+@@ -196,6 +196,7 @@ func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2
+ 		}
+ 	}
+ 
++	email.RejoinIfLeft(ctx, login, portal, matrixEvent) // Messenger-Patch
+ 	if !login.QueueRemoteEvent(matrixEvent).Success {
+ 		return fmt.Errorf("queue remote event failed for message %s", emailMsg.MessageID)
+ 	}
+diff --git a/pkg/connector/imap_sync.go b/pkg/connector/imap_sync.go
+new file mode 100644
+index 0000000..15f2ce9
+--- /dev/null
++++ b/pkg/connector/imap_sync.go
+@@ -0,0 +1,239 @@
++package connector
++
++// Matrix -> IMAP: Lesebestätigungen setzen \Seen, gelöschte Mails wandern in
++// den Papierkorb. Die IMAP-Arbeit steckt in pkg/imap/imap_sync.go.
++//
++// Diese Datei hängt nicht vom Aufbau der Portal-IDs ab: sie arbeitet nur mit
++// dem PortalKey aus dem Event und mit den Message-IDs ("email:<Message-ID>").
++// Liegen in den Message-Metadaten "mailbox"/"uid", werden sie als Hinweis
++// benutzt (siehe mailLocationFromMeta).
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"sort"
++	"strings"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++
++	"github.com/Leicas/matrimail/pkg/imap"
++)
++
++var (
++	_ bridgev2.ReadReceiptHandlingNetworkAPI = (*EmailClient)(nil)
++	_ bridgev2.RedactionHandlingNetworkAPI   = (*EmailClient)(nil)
++)
++
++const (
++	// messageIDPrefix is how bridged mails are keyed (processor.go, client_send.go).
++	messageIDPrefix = "email:"
++	// maxReceiptMails bounds how many mails one read receipt marks as read.
++	maxReceiptMails = 500
++	// trashTimeout bounds the IMAP work behind one Matrix redaction.
++	trashTimeout = 90 * time.Second
++)
++
++// HandleMatrixReadReceipt marks the receipted mail and all earlier mails in
++// the portal since the previous receipt as \Seen on IMAP. Own outbound mails
++// are skipped. Runs in the background; errors are only logged.
++func (ec *EmailClient) HandleMatrixReadReceipt(ctx context.Context, msg *bridgev2.MatrixReadReceipt) error {
++	if msg == nil || msg.Portal == nil || ec.IMAPClient == nil {
++		return nil
++	}
++	log := zerolog.Ctx(ctx)
++	// Patch "kontakte": Lesebestätigung, die die Thread-Migration selbst
++	// gesetzt hat; sie bildet nur \Seen nach und darf auf IMAP nichts ändern.
++	if ec.takeMigrationReceipt(msg.EventID, time.Now()) {
++		log.Debug().Stringer("event_id", msg.EventID).Msg("Read receipt from the thread migration, IMAP stays untouched")
++		return nil
++	}
++
++	end := msg.ReadUpTo
++	if msg.ExactMessage != nil {
++		end = msg.ExactMessage.Timestamp
++	}
++	start := msg.LastRead
++	if start.IsZero() || start.Before(time.Unix(0, 0)) {
++		// UnixNano of the zero time is undefined; the epoch covers everything.
++		start = time.Unix(0, 0)
++	}
++
++	var msgs []*database.Message
++	if end.After(start) {
++		found, err := msg.Portal.Bridge.DB.Message.GetMessagesBetweenTimeQuery(ctx, msg.Portal.PortalKey, start, end)
++		if err != nil {
++			log.Warn().Err(err).Msg("Read receipt: loading messages failed, marking only the receipted mail")
++		}
++		msgs = found
++	}
++	if msg.ExactMessage != nil {
++		msgs = append(msgs, msg.ExactMessage)
++	}
++
++	refs := selectReadTargets(msgs, ec.isOwnMail, maxReceiptMails)
++	if len(refs) == 0 {
++		return nil
++	}
++	log.Debug().Int("mails", len(refs)).Msg("Read receipt: queueing mails to mark as read on IMAP")
++	ec.IMAPClient.MarkSeen(refs)
++	return nil
++}
++
++// HandleMatrixMessageRemove moves a mail whose Matrix event was redacted to
++// the IMAP trash. Own sent mails are taken from the Sent folder. Redacting an
++// attachment part (att-*, inline-image-*, *-attachment) leaves the mail alone.
++func (ec *EmailClient) HandleMatrixMessageRemove(ctx context.Context, msg *bridgev2.MatrixMessageRemove) error {
++	if msg == nil || msg.TargetMessage == nil {
++		return nil
++	}
++	log := zerolog.Ctx(ctx)
++	target := msg.TargetMessage
++	ref, ok := mailRefFromMessage(target)
++	if !ok {
++		log.Debug().Str("message_id", string(target.ID)).Msg("Redaction: not a bridged mail, nothing to do on IMAP")
++		return nil
++	}
++	if isAttachmentPart(target.PartID) {
++		log.Info().Str("part_id", string(target.PartID)).Msg("Redaction of an attachment part: mail stays in place on IMAP")
++		return nil
++	}
++	if ec.IMAPClient == nil {
++		log.Info().Msg("Redaction: account has no IMAP connection (Gmail API inbound), mail stays in place")
++		return nil
++	}
++
++	own := ec.isOwnMail(target)
++	tctx, cancel := context.WithTimeout(ctx, trashTimeout)
++	defer cancel()
++	err := ec.IMAPClient.MoveToTrash(tctx, ref, own)
++	switch {
++	case errors.Is(err, imap.ErrMailNotFound):
++		log.Info().Bool("own", own).Msg("Redaction: mail not found on IMAP (already moved or deleted?)")
++		return nil
++	case err != nil:
++		log.Err(err).Bool("own", own).Msg("Redaction: moving mail to trash failed")
++		return err
++	}
++	log.Info().Bool("own", own).Msg("Redaction: mail moved to trash on IMAP")
++	return nil
++}
++
++// isOwnMail reports whether a bridged message is the user's own outbound mail.
++func (ec *EmailClient) isOwnMail(m *database.Message) bool {
++	if m == nil {
++		return false
++	}
++	if m.IsDoublePuppeted {
++		return true
++	}
++	if ec.UserLogin != nil && ec.UserLogin.UserMXID != "" && m.SenderMXID == ec.UserLogin.UserMXID {
++		return true
++	}
++	if sameUserID(m.SenderID, MakeUserID(ec.Email)) {
++		return true
++	}
++	for _, alias := range ec.SendAsAliases {
++		if alias.Email != "" && sameUserID(m.SenderID, MakeUserID(alias.Email)) {
++			return true
++		}
++	}
++	return false
++}
++
++func sameUserID(a, b networkid.UserID) bool {
++	return a != "" && strings.EqualFold(string(a), string(b))
++}
++
++// selectReadTargets turns the messages covered by a read receipt into mail
++// references: one per mail (parts merged), own mails and non-mail events
++// dropped, at most limit of the newest.
++func selectReadTargets(msgs []*database.Message, isOwn func(*database.Message) bool, limit int) []imap.MailRef {
++	sorted := make([]*database.Message, 0, len(msgs))
++	for _, m := range msgs {
++		if m != nil {
++			sorted = append(sorted, m)
++		}
++	}
++	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Timestamp.Before(sorted[j].Timestamp) })
++
++	byID := make(map[networkid.MessageID]int)
++	own := make(map[networkid.MessageID]bool)
++	var refs []imap.MailRef
++	for _, m := range sorted {
++		if isOwn != nil && isOwn(m) {
++			own[m.ID] = true
++			continue
++		}
++		ref, ok := mailRefFromMessage(m)
++		if !ok {
++			continue
++		}
++		if i, seen := byID[m.ID]; seen {
++			if refs[i].Mailbox == "" && ref.Mailbox != "" {
++				refs[i].Mailbox, refs[i].UID = ref.Mailbox, ref.UID
++			}
++			continue
++		}
++		byID[m.ID] = len(refs)
++		refs = append(refs, ref)
++	}
++	// A mail with any part from the user counts as own.
++	out := refs[:0]
++	for _, ref := range refs {
++		if !own[networkid.MessageID(messageIDPrefix+ref.MessageID)] {
++			out = append(out, ref)
++		}
++	}
++	if limit > 0 && len(out) > limit {
++		out = out[len(out)-limit:]
++	}
++	return out
++}
++
++// mailRefFromMessage derives the IMAP reference of a bridged mail.
++func mailRefFromMessage(m *database.Message) (imap.MailRef, bool) {
++	if m == nil {
++		return imap.MailRef{}, false
++	}
++	id, ok := strings.CutPrefix(string(m.ID), messageIDPrefix)
++	if !ok || strings.TrimSpace(id) == "" {
++		return imap.MailRef{}, false
++	}
++	mailbox, uid := mailLocationFromMeta(m.Metadata)
++	return imap.MailRef{MessageID: id, Mailbox: mailbox, UID: uid}, true
++}
++
++// mailLocationFromMeta reads an optional IMAP location ("mailbox", "uid")
++// from message metadata of any shape (struct with those JSON tags or map).
++func mailLocationFromMeta(meta any) (string, uint32) {
++	if meta == nil {
++		return "", 0
++	}
++	raw, err := json.Marshal(meta)
++	if err != nil {
++		return "", 0
++	}
++	var loc struct {
++		Mailbox string `json:"mailbox"`
++		UID     uint32 `json:"uid"`
++	}
++	if err := json.Unmarshal(raw, &loc); err != nil {
++		return "", 0
++	}
++	if loc.Mailbox == "" {
++		return "", 0
++	}
++	return loc.Mailbox, loc.UID
++}
++
++// isAttachmentPart matches the part IDs processor.go gives attachments and
++// inline images.
++func isAttachmentPart(part networkid.PartID) bool {
++	p := string(part)
++	return strings.HasPrefix(p, "att-") || strings.HasPrefix(p, "inline-image-") || strings.HasSuffix(p, "-attachment")
++}
+diff --git a/pkg/connector/imap_sync_test.go b/pkg/connector/imap_sync_test.go
+new file mode 100644
+index 0000000..754e4ad
+--- /dev/null
++++ b/pkg/connector/imap_sync_test.go
+@@ -0,0 +1,146 @@
++package connector
++
++import (
++	"context"
++	"testing"
++	"time"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++func testEmailClient() *EmailClient {
++	return &EmailClient{
++		Email:         "me@example.org",
++		UserLogin:     &bridgev2.UserLogin{UserLogin: &database.UserLogin{UserMXID: "@me:hs.example"}},
++		SendAsAliases: []email.GmailSendAs{{Email: "alias@example.org"}},
++	}
++}
++
++func dbMsg(msgID, part string, ts int, sender networkid.UserID, meta any) *database.Message {
++	return &database.Message{
++		ID:        networkid.MessageID(msgID),
++		PartID:    networkid.PartID(part),
++		SenderID:  sender,
++		Timestamp: time.Unix(int64(ts), 0),
++		Metadata:  meta,
++	}
++}
++
++func TestIsOwnMail(t *testing.T) {
++	ec := testEmailClient()
++	tests := []struct {
++		name string
++		msg  *database.Message
++		want bool
++	}{
++		{"inbound", dbMsg("email:a@x", "", 1, "email:bob@example.org", nil), false},
++		{"own address, other case", dbMsg("email:a@x", "", 1, "email:Me@Example.org", nil), true},
++		{"send-as alias", dbMsg("email:a@x", "", 1, "email:alias@example.org", nil), true},
++		{"sent from Matrix", &database.Message{ID: "email:a@x", SenderMXID: id.UserID("@me:hs.example")}, true},
++		{"double puppeted", &database.Message{ID: "email:a@x", SenderID: "email:bob@example.org", IsDoublePuppeted: true}, true},
++		{"empty sender", dbMsg("email:a@x", "", 1, "", nil), false},
++		{"nil", nil, false},
++	}
++	for _, tt := range tests {
++		if got := ec.isOwnMail(tt.msg); got != tt.want {
++			t.Errorf("%s: isOwnMail = %v, want %v", tt.name, got, tt.want)
++		}
++	}
++}
++
++func TestSelectReadTargets(t *testing.T) {
++	ec := testEmailClient()
++	bob := networkid.UserID("email:bob@example.org")
++	me := MakeUserID(ec.Email)
++	msgs := []*database.Message{
++		dbMsg("email:c@x", "body", 30, bob, nil),
++		dbMsg("email:a@x", "body", 10, bob, nil),
++		dbMsg("email:a@x", "att-1-file.pdf", 10, bob, nil),                                          // second part of a
++		dbMsg("email:own@x", "", 20, me, nil),                                                       // own outbound
++		dbMsg("fake:notice", "", 25, bob, nil),                                                      // not a mail
++		dbMsg("email:b@x", "body", 15, bob, map[string]any{"mailbox": "Archiv", "uid": float64(7)}), // hint from metadata
++		nil,
++	}
++	refs := selectReadTargets(msgs, ec.isOwnMail, 0)
++	var got []string
++	for _, r := range refs {
++		got = append(got, r.MessageID+"|"+r.Mailbox)
++	}
++	want := []string{"a@x|", "b@x|Archiv", "c@x|"}
++	if len(got) != len(want) {
++		t.Fatalf("refs = %v, want %v", got, want)
++	}
++	for i := range want {
++		if got[i] != want[i] {
++			t.Fatalf("refs = %v, want %v", got, want)
++		}
++	}
++	if refs[1].UID != 7 {
++		t.Fatalf("uid hint = %d, want 7", refs[1].UID)
++	}
++
++	limited := selectReadTargets(msgs, ec.isOwnMail, 2)
++	if len(limited) != 2 || limited[0].MessageID != "b@x" || limited[1].MessageID != "c@x" {
++		t.Fatalf("limit keeps the newest: %+v", limited)
++	}
++}
++
++func TestMailLocationFromMeta(t *testing.T) {
++	type futureMeta struct {
++		Mailbox string `json:"mailbox,omitempty"`
++		UID     uint32 `json:"uid,omitempty"`
++		Other   string `json:"other"`
++	}
++	tests := []struct {
++		name    string
++		meta    any
++		wantMB  string
++		wantUID uint32
++	}{
++		{"nil", nil, "", 0},
++		{"blank", &struct{}{}, "", 0},
++		{"struct", &futureMeta{Mailbox: "INBOX", UID: 42}, "INBOX", 42},
++		{"map", map[string]any{"mailbox": "Sent", "uid": float64(3)}, "Sent", 3},
++		{"uid without mailbox is ignored", map[string]any{"uid": float64(3)}, "", 0},
++		{"wrong types", map[string]any{"mailbox": 5}, "", 0},
++	}
++	for _, tt := range tests {
++		mb, uid := mailLocationFromMeta(tt.meta)
++		if mb != tt.wantMB || uid != tt.wantUID {
++			t.Errorf("%s: got %q/%d, want %q/%d", tt.name, mb, uid, tt.wantMB, tt.wantUID)
++		}
++	}
++}
++
++func TestIsAttachmentPart(t *testing.T) {
++	for part, want := range map[string]bool{
++		"":                    false,
++		"body":                false,
++		"html-inline-omitted": false,
++		"att-1-report.pdf":    true,
++		"inline-image-2":      true,
++		"html-attachment":     true,
++		"text-attachment":     true,
++	} {
++		if got := isAttachmentPart(networkid.PartID(part)); got != want {
++			t.Errorf("isAttachmentPart(%q) = %v, want %v", part, got, want)
++		}
++	}
++}
++
++func TestHandlersWithoutIMAPClientAreNoOps(t *testing.T) {
++	ec := testEmailClient()
++	ctx := context.Background()
++	if err := ec.HandleMatrixReadReceipt(ctx, &bridgev2.MatrixReadReceipt{}); err != nil {
++		t.Fatal(err)
++	}
++	rm := &bridgev2.MatrixMessageRemove{TargetMessage: dbMsg("email:a@x", "body", 1, "email:bob@example.org", nil)}
++	if err := ec.HandleMatrixMessageRemove(ctx, rm); err != nil {
++		t.Fatal(err)
++	}
++}
+diff --git a/pkg/connector/migrate_threads.go b/pkg/connector/migrate_threads.go
+new file mode 100644
+index 0000000..edd07c9
+--- /dev/null
++++ b/pkg/connector/migrate_threads.go
+@@ -0,0 +1,736 @@
++// Einmalige Migration (Patch "kontakte"): die Mail-Historie aus den alten
++// Räumen "ein Raum je Mail-Thread" (Portal-ID thread:<id>, MakePortalID) in
++// die Räume "ein Raum je Kontakt" (contact:<adresse> / group:<sha1-16>,
++// siehe pkg/email/contact_portal.go).
++//
++//	!matrimail migrate-threads [tage] [--dry-run] [email]
++//
++// Je Login des Aufrufers (oder nur der mit der angegebenen Adresse):
++//
++//  1. Thread-Portale des Logins und die älteste gebridgte Mail darin suchen.
++//  2. Fenster: mit tage > 0 die letzten tage Tage, sonst ab der ältesten Mail
++//     in den Thread-Räumen (minus einen Tag, IMAP SINCE kennt nur Tage).
++//  3. INBOX und Gesendet im Fenster lesen (EXAMINE, nur Datum/Flags/
++//     Envelope). Scheitert das, wird nichts gelöscht.
++//  4. --dry-run: melden, welche Räume weg kämen und wie viele Mails in welche
++//     Kontakt-/Gruppenräume gingen; nichts ändert sich.
++//  5. Sonst: Thread-Portale löschen (Zeilen in message/reaction/user_portal
++//     und portal, dann den Matrix-Raum aufräumen), danach alle Mails beider
++//     Ordner nach Datum aufsteigend durch den normalen Eingangsweg schicken
++//     (wie IDLE und Start-Backfill), so dass sie wie Live-Mails in den
++//     Kontakt-/Gruppenräumen landen.
++//  6. Lesestand: je berührtem Raum eine Lesebestätigung "von mir" (Double
++//     Puppet) bis zur zuletzt eingefügten Mail mit \Seen. Diese Bestätigung
++//     setzt nichts auf IMAP (migrationReceipts, HandleMatrixReadReceipt).
++//
++// Zweimal laufen ist sicher: beim zweiten Mal gibt es keine Thread-Portale
++// mehr (Antwort "nothing to migrate"); mit tage > 0 wird nur erneut
++// eingelesen, und bridgev2 verwirft schon gebridgte Mails (gleiche
++// Message-ID beim selben Login) als Duplikat. Es geht keine Mail raus und
++// kein IMAP-Flag ändert sich.
++package connector
++
++import (
++	"context"
++	"database/sql"
++	"fmt"
++	"sort"
++	"strconv"
++	"strings"
++	"sync/atomic"
++	"time"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/commands"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/bridgev2/simplevent"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/Leicas/matrimail/pkg/email"
++	"github.com/Leicas/matrimail/pkg/imap"
++)
++
++const (
++	threadPortalPrefix = "thread:"
++	// migrateSlack verbreitert das Fenster ab der ältesten Thread-Mail: IMAP
++	// SINCE vergleicht nur Tage (in der Zeitzone des Servers), der gebridgte
++	// Zeitstempel ist der Date-Header.
++	migrateSlack = 24 * time.Hour
++	// migrateTimeout begrenzt einen Lauf des Befehls (alle Logins).
++	migrateTimeout = 24 * time.Hour
++	// migrateProgressEvery: alle so viele Mails eine Zwischenmeldung.
++	migrateProgressEvery = 500
++	// migrateReadWait: so lange wird auf die Lesebestätigungen gewartet
++	// (sie stehen in der Event-Schlange hinter den Mails ihres Raums).
++	migrateReadWait = 5 * time.Minute
++	// migrateReceiptTTL: so lange wird das Echo einer eigenen Bestätigung
++	// erwartet.
++	migrateReceiptTTL = 30 * time.Minute
++	// migrateListRooms / migrateListThreads: so viele Räume nennt die Antwort.
++	migrateListRooms   = 15
++	migrateListThreads = 10
++)
++
++// migrateRunning verhindert zwei Migrationen gleichzeitig.
++var migrateRunning atomic.Bool
++
++// sentDedupOffKey markiert einen ctx, unter dem die Echo-Unterdrückung für
++// den Gesendet-Ordner aus ist (dedupAdapter.IsOurMessage): die Matrix-Kopie
++// von Mails, die die Bridge selbst verschickt hat, lag im gelöschten
++// Thread-Raum, die Kopie im Gesendet-Ordner ist die einzige Quelle. Mails,
++// die schon in einem Kontakt-Raum liegen, verwirft bridgev2 weiterhin über
++// die Message-ID ("email:<Message-ID>").
++type sentDedupOffKey struct{}
++
++func withoutSentDedup(ctx context.Context) context.Context {
++	return context.WithValue(ctx, sentDedupOffKey{}, true)
++}
++
++func sentDedupOff(ctx context.Context) bool {
++	off, _ := ctx.Value(sentDedupOffKey{}).(bool)
++	return off
++}
++
++type migrateArgs struct {
++	days   int
++	dryRun bool
++	email  string
++}
++
++// parseMigrateArgs liest `[tage] [--dry-run] [email]` in beliebiger
++// Reihenfolge.
++func parseMigrateArgs(args []string) (migrateArgs, error) {
++	var out migrateArgs
++	seenDays := false
++	for _, a := range args {
++		a = strings.TrimSpace(a)
++		switch {
++		case a == "":
++		case strings.EqualFold(a, "--dry-run") || strings.EqualFold(a, "dry-run") || strings.EqualFold(a, "--dryrun"):
++			out.dryRun = true
++		case strings.Contains(a, "@"):
++			if out.email != "" {
++				return out, fmt.Errorf("only one email address, please")
++			}
++			out.email = strings.ToLower(strings.TrimPrefix(a, "email:"))
++		default:
++			n, err := strconv.Atoi(a)
++			if err != nil || n <= 0 || seenDays {
++				return out, fmt.Errorf("unknown argument %q", a)
++			}
++			out.days, seenDays = n, true
++		}
++	}
++	return out, nil
++}
++
++// migrationWindowStart liefert den Beginn des Import-Fensters: mit days > 0
++// now minus days Tage, sonst die älteste gebridgte Thread-Mail minus
++// migrateSlack. Null, wenn es beides nicht gibt (dann wird nichts gelesen).
++func migrationWindowStart(oldest time.Time, days int, now time.Time) time.Time {
++	if days > 0 {
++		return now.AddDate(0, 0, -days)
++	}
++	if oldest.IsZero() {
++		return time.Time{}
++	}
++	return oldest.Add(-migrateSlack)
++}
++
++// isThreadPortalOf: ist key ein altes Thread-Portal dieses Logins?
++func isThreadPortalOf(key networkid.PortalKey, receiver networkid.UserLoginID) bool {
++	return key.Receiver == receiver && strings.HasPrefix(string(key.ID), threadPortalPrefix)
++}
++
++// threadPortalsOf filtert die Thread-Portale eines Logins.
++func threadPortalsOf(portals []*bridgev2.Portal, receiver networkid.UserLoginID) []*bridgev2.Portal {
++	var out []*bridgev2.Portal
++	for _, p := range portals {
++		if p != nil && p.Portal != nil && isThreadPortalOf(p.PortalKey, receiver) {
++			out = append(out, p)
++		}
++	}
++	return out
++}
++
++// countsAsRead: eigene Mails aus dem Gesendet-Ordner gelten immer als
++// gelesen, alle anderen nach \Seen.
++func countsAsRead(m imap.MigrationMail, sentFolder string) bool {
++	return m.Seen || (sentFolder != "" && m.Mailbox == sentFolder)
++}
++
++// predictRoom berechnet für die Vorschau, in welchen Raum eine Mail käme
++// (dieselbe Regel wie der Processor, Adressen aus dem Envelope).
++func predictRoom(m imap.MigrationMail, selves []string, self string) (networkid.PortalID, []email.ContactParticipant) {
++	others := email.OtherParticipants(m.From, m.To, m.Cc, selves)
++	return email.ContactPortalID(others, self), others
++}
++
++// roomLabel ist der Name eines Kontakt-/Gruppenraums in der Antwort.
++func roomLabel(id networkid.PortalID, ps []email.ContactParticipant) string {
++	const maxNames = 4
++	if addr, ok := email.ContactAddressFromPortalID(id); ok {
++		for _, p := range ps {
++			if strings.EqualFold(p.Address, addr) && strings.TrimSpace(p.Name) != "" {
++				return fmt.Sprintf("%s <%s>", strings.TrimSpace(p.Name), addr)
++			}
++		}
++		return addr
++	}
++	if len(ps) == 0 {
++		return string(id)
++	}
++	names := make([]string, 0, maxNames)
++	for i, p := range ps {
++		if i == maxNames {
++			break
++		}
++		names = append(names, p.Address)
++	}
++	label := "group: " + strings.Join(names, ", ")
++	if len(ps) > maxNames {
++		label += fmt.Sprintf(" +%d", len(ps)-maxNames)
++	}
++	return label
++}
++
++// roomCount zählt die Mails für einen Zielraum.
++type roomCount struct {
++	ID    networkid.PortalID
++	Label string
++	Mails int
++	New   bool
++	// Read: mindestens eine Mail des Raums gilt als gelesen.
++	Read bool
++}
++
++// roomTally sammelt die Zielräume eines Laufs.
++type roomTally struct {
++	byID map[networkid.PortalID]*roomCount
++}
++
++func newRoomTally() *roomTally {
++	return &roomTally{byID: make(map[networkid.PortalID]*roomCount)}
++}
++
++func (t *roomTally) add(id networkid.PortalID, label string, isNew, read bool) {
++	rc := t.byID[id]
++	if rc == nil {
++		rc = &roomCount{ID: id, Label: label, New: isNew}
++		t.byID[id] = rc
++	}
++	rc.Mails++
++	rc.Read = rc.Read || read
++}
++
++// sorted: meiste Mails zuerst, dann nach Name.
++func (t *roomTally) sorted() []*roomCount {
++	out := make([]*roomCount, 0, len(t.byID))
++	for _, rc := range t.byID {
++		out = append(out, rc)
++	}
++	sort.Slice(out, func(i, j int) bool {
++		if out[i].Mails != out[j].Mails {
++			return out[i].Mails > out[j].Mails
++		}
++		return out[i].Label < out[j].Label
++	})
++	return out
++}
++
++// migrationReport ist alles, was die Antwort eines Logins braucht.
++type migrationReport struct {
++	Account        string
++	ThreadRooms    int
++	ThreadNames    []string
++	ThreadMessages int
++	Oldest         time.Time
++	Days           int
++	Window         time.Time
++	SentFolder     string
++	Inbox, Sent    int
++	ToRead         int // Mails, die als gelesen gelten
++	Rooms          []*roomCount
++
++	// Nur echter Lauf.
++	Deleted               int
++	QueuedInbox           int
++	QueuedSent            int
++	Skipped, Failed       int
++	ReadMarked, ReadRooms int
++	NoDoublePuppet        bool
++	Problems              []string
++	FirstErr              string
++	StopErr               string
++}
++
++func (r *migrationReport) windowLine() string {
++	switch {
++	case r.Window.IsZero():
++		return "none (no bridged mails in the thread rooms and no days given), nothing to import"
++	case r.Days > 0:
++		return fmt.Sprintf("since %s (last %d days)", r.Window.Format("2006-01-02"), r.Days)
++	default:
++		return fmt.Sprintf("since %s (oldest mail in the thread rooms: %s)", r.Window.Format("2006-01-02"), r.Oldest.Format("2006-01-02"))
++	}
++}
++
++func (r *migrationReport) sentName() string {
++	if r.SentFolder == "" {
++		return "Sent (none found)"
++	}
++	return fmt.Sprintf("Sent `%s`", r.SentFolder)
++}
++
++func (r *migrationReport) newRooms() int {
++	n := 0
++	for _, rc := range r.Rooms {
++		if rc.New {
++			n++
++		}
++	}
++	return n
++}
++
++func (r *migrationReport) writeRooms(b *strings.Builder) {
++	for i, rc := range r.Rooms {
++		if i == migrateListRooms {
++			fmt.Fprintf(b, "\n  … and %d more rooms", len(r.Rooms)-migrateListRooms)
++			break
++		}
++		suffix := ""
++		if rc.New {
++			suffix = " (new)"
++		}
++		fmt.Fprintf(b, "\n  – %s: %d%s", rc.Label, rc.Mails, suffix)
++	}
++}
++
++// formatDryRun ist die Antwort auf `--dry-run`.
++func formatDryRun(r *migrationReport) string {
++	var b strings.Builder
++	fmt.Fprintf(&b, "🔎 **Dry run for %s**, nothing changed.\n", r.Account)
++	fmt.Fprintf(&b, "• Thread rooms to delete: %d (%d bridged mails)", r.ThreadRooms, r.ThreadMessages)
++	if len(r.ThreadNames) > 0 {
++		fmt.Fprintf(&b, ": %s", strings.Join(r.ThreadNames, " · "))
++		if r.ThreadRooms > len(r.ThreadNames) {
++			fmt.Fprintf(&b, " · …")
++		}
++	}
++	fmt.Fprintf(&b, "\n• Window: %s", r.windowLine())
++	fmt.Fprintf(&b, "\n• Mails to import: %d (INBOX %d, %s %d), oldest first across both folders", r.Inbox+r.Sent, r.Inbox, r.sentName(), r.Sent)
++	fmt.Fprintf(&b, "\n• Target rooms: %d (%d new)", len(r.Rooms), r.newRooms())
++	r.writeRooms(&b)
++	readRooms := 0
++	for _, rc := range r.Rooms {
++		if rc.Read {
++			readRooms++
++		}
++	}
++	fmt.Fprintf(&b, "\n• Read state: %d mails are \\Seen (or sent); %d rooms would be marked read up to their newest seen mail", r.ToRead, readRooms)
++	b.WriteString("\n\nRun the same command without `--dry-run` to migrate. Mails already in a contact room are dropped as duplicates.")
++	return b.String()
++}
++
++// formatRunReport ist die Antwort nach einem echten Lauf.
++func formatRunReport(r *migrationReport) string {
++	var b strings.Builder
++	icon := "✅"
++	if r.StopErr != "" || r.Failed > 0 || len(r.Problems) > 0 || r.Deleted < r.ThreadRooms {
++		icon = "⚠️"
++	}
++	total := r.Inbox + r.Sent
++	fmt.Fprintf(&b, "%s **Migration for %s**\n", icon, r.Account)
++	fmt.Fprintf(&b, "• Thread rooms deleted: %d of %d\n", r.Deleted, r.ThreadRooms)
++	fmt.Fprintf(&b, "• Window: %s\n", r.windowLine())
++	fmt.Fprintf(&b, "• Mails imported: %d of %d (INBOX %d of %d, %s %d of %d), oldest first; mails already in a contact room were dropped as duplicates\n",
++		r.QueuedInbox+r.QueuedSent, total, r.QueuedInbox, r.Inbox, r.sentName(), r.QueuedSent, r.Sent)
++	fmt.Fprintf(&b, "• Contact/group rooms touched: %d (%d new)", len(r.Rooms), r.newRooms())
++	r.writeRooms(&b)
++	switch {
++	case r.NoDoublePuppet:
++		b.WriteString("\n• Read state: not set (no double puppet for your account)")
++	default:
++		fmt.Fprintf(&b, "\n• Marked read up to the newest seen mail: %d of %d rooms", r.ReadMarked, r.ReadRooms)
++	}
++	fmt.Fprintf(&b, "\n• Skipped: %d · Failed: %d", r.Skipped, r.Failed)
++	if r.FirstErr != "" {
++		fmt.Fprintf(&b, "\n• First error: %s", r.FirstErr)
++	}
++	if r.StopErr != "" {
++		fmt.Fprintf(&b, "\n• Import stopped: %s", r.StopErr)
++	}
++	for _, p := range r.Problems {
++		fmt.Fprintf(&b, "\n• %s", p)
++	}
++	if r.StopErr != "" || r.Failed > 0 {
++		days := r.Days
++		if days == 0 && !r.Window.IsZero() {
++			days = int(time.Since(r.Window).Hours()/24) + 1
++		}
++		if days > 0 {
++			fmt.Fprintf(&b, "\n\nTo retry the import: `!matrimail migrate-threads %d %s` (duplicates are dropped).", days, r.Account)
++		}
++	}
++	return b.String()
++}
++
++// threadMessageStats zählt die gebridgten Mails in den Thread-Portalen des
++// Logins und liefert den ältesten Zeitstempel (null, wenn keine).
++func (ec *EmailConnector) threadMessageStats(ctx context.Context, receiver networkid.UserLoginID) (int, time.Time, error) {
++	var count int
++	var oldest sql.NullInt64
++	err := ec.Bridge.DB.QueryRow(ctx, `
++		SELECT COUNT(DISTINCT id), MIN(timestamp) FROM message
++		WHERE bridge_id=$1 AND room_receiver=$2 AND room_id LIKE $3
++	`, ec.Bridge.DB.BridgeID, receiver, threadPortalPrefix+"%").Scan(&count, &oldest)
++	if err != nil {
++		return 0, time.Time{}, err
++	}
++	if !oldest.Valid || oldest.Int64 <= 0 {
++		return count, time.Time{}, nil
++	}
++	return count, time.Unix(0, oldest.Int64), nil
++}
++
++// deleteThreadPortal entfernt ein Thread-Portal wie bridgev2s delete-portal:
++// erst die Datenbank (reaction, message, user_portal, portal), dann der
++// Matrix-Raum (der Nutzer verlässt ihn per Double Puppet, Ghosts und Bot
++// gehen, der Raum fliegt aus dem Space des Logins). Die message-Zeilen
++// werden ausdrücklich gelöscht, weil SQLite nur mit eingeschalteten
++// Foreign Keys kaskadiert; blieben sie stehen, verwürfe bridgev2 die neu
++// eingelesenen Mails als Duplikate. Ein nicht aufgeräumter Raum kommt als
++// warning zurück, die Zeilen sind dann trotzdem weg.
++func (ec *EmailConnector) deleteThreadPortal(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal) (warning string, err error) {
++	db := ec.Bridge.DB
++	key := portal.PortalKey
++	mxid := portal.MXID
++	if _, err = db.Exec(ctx, `DELETE FROM reaction WHERE bridge_id=$1 AND room_id=$2 AND room_receiver=$3`, db.BridgeID, key.ID, key.Receiver); err != nil {
++		return "", fmt.Errorf("delete reactions: %w", err)
++	}
++	if _, err = db.Exec(ctx, `DELETE FROM message WHERE bridge_id=$1 AND room_id=$2 AND room_receiver=$3`, db.BridgeID, key.ID, key.Receiver); err != nil {
++		return "", fmt.Errorf("delete messages: %w", err)
++	}
++	if _, err = db.Exec(ctx, `DELETE FROM user_portal WHERE bridge_id=$1 AND portal_id=$2 AND portal_receiver=$3`, db.BridgeID, key.ID, key.Receiver); err != nil {
++		return "", fmt.Errorf("delete user_portal: %w", err)
++	}
++	if err = portal.Delete(ctx); err != nil {
++		return "", fmt.Errorf("delete portal: %w", err)
++	}
++	var left int
++	if err = db.QueryRow(ctx, `SELECT COUNT(*) FROM message WHERE bridge_id=$1 AND room_id=$2 AND room_receiver=$3`, db.BridgeID, key.ID, key.Receiver).Scan(&left); err != nil {
++		return "", fmt.Errorf("check messages: %w", err)
++	}
++	if left > 0 {
++		return "", fmt.Errorf("%d message rows left after delete", left)
++	}
++
++	if mxid == "" {
++		return "", nil
++	}
++	if dp := login.User.DoublePuppet(ctx); dp != nil {
++		if _, lerr := dp.SendState(ctx, mxid, event.StateMember, login.UserMXID.String(), &event.Content{
++			Parsed: &event.MemberEventContent{Membership: event.MembershipLeave},
++		}, time.Time{}); lerr != nil {
++			ec.Bridge.Log.Warn().Err(lerr).Stringer("room_id", mxid).Msg("Thread migration: user could not leave thread room")
++		}
++	}
++	if derr := ec.Bridge.Bot.DeleteRoom(ctx, mxid, false); derr != nil {
++		warning = fmt.Sprintf("room %s not cleaned up (%s), leave it by hand", mxid, derr.Error())
++	}
++	if login.SpaceRoom != "" {
++		if _, serr := ec.Bridge.Bot.SendState(ctx, login.SpaceRoom, event.StateSpaceChild, mxid.String(), &event.Content{
++			Parsed: &event.SpaceChildEventContent{},
++		}, time.Time{}); serr != nil {
++			ec.Bridge.Log.Debug().Err(serr).Stringer("room_id", mxid).Msg("Thread migration: could not remove room from space")
++		}
++	}
++	return warning, nil
++}
++
++// expectMigrationReceipt merkt sich eine Event-ID, auf die die Migration
++// gleich selbst eine Lesebestätigung setzt.
++func (ec *EmailClient) expectMigrationReceipt(evt id.EventID, now time.Time) {
++	ec.migrationReceipts.Range(func(k, v any) bool {
++		if exp, _ := v.(time.Time); now.After(exp) {
++			ec.migrationReceipts.Delete(k)
++		}
++		return true
++	})
++	ec.migrationReceipts.Store(evt, now.Add(migrateReceiptTTL))
++}
++
++// takeMigrationReceipt: kommt hier das Echo einer Lesebestätigung der
++// Migration an? Jede gemerkte Event-ID zählt nur einmal.
++func (ec *EmailClient) takeMigrationReceipt(evt id.EventID, now time.Time) bool {
++	if evt == "" {
++		return false
++	}
++	v, ok := ec.migrationReceipts.LoadAndDelete(evt)
++	if !ok {
++		return false
++	}
++	exp, _ := v.(time.Time)
++	return !now.After(exp)
++}
++
++// newestReadMessage sucht im Portal die zuletzt eingefügte Mail (höchste
++// rowid = am weitesten hinten in der Matrix-Timeline) aus read und liefert
++// ihre ID und die Event-IDs all ihrer Teile.
++func (ec *EmailConnector) newestReadMessage(ctx context.Context, key networkid.PortalKey, read map[networkid.MessageID]struct{}) (networkid.MessageID, []id.EventID, error) {
++	rows, err := ec.Bridge.DB.Query(ctx, `
++		SELECT id, mxid FROM message
++		WHERE bridge_id=$1 AND room_id=$2 AND room_receiver=$3
++		ORDER BY rowid DESC
++	`, ec.Bridge.DB.BridgeID, key.ID, key.Receiver)
++	if err != nil {
++		return "", nil, err
++	}
++	defer rows.Close()
++	var target networkid.MessageID
++	var mxids []id.EventID
++	for rows.Next() {
++		var msgID networkid.MessageID
++		var mxid id.EventID
++		if err := rows.Scan(&msgID, &mxid); err != nil {
++			return "", nil, err
++		}
++		if strings.HasPrefix(string(mxid), database.FakeMXIDPrefix) {
++			continue
++		}
++		if target == "" {
++			if _, ok := read[msgID]; !ok {
++				continue
++			}
++			target = msgID
++		}
++		if msgID == target {
++			mxids = append(mxids, mxid)
++		}
++	}
++	return target, mxids, rows.Err()
++}
++
++// markMigratedRead setzt je Portal eine Lesebestätigung "von mir" bis zur
++// zuletzt eingefügten gelesenen Mail. Die Bestätigung geht durch die
++// Event-Schlange des Portals, also erst nach allen davor eingereihten Mails;
++// das Ziel wird erst dann bestimmt (PreHandleFunc). bridgev2 setzt sie per
++// Double Puppet (MarkRead). Liefert, für wie viele Portale ein Ziel gefunden
++// wurde.
++func (ec *EmailConnector) markMigratedRead(ctx context.Context, login *bridgev2.UserLogin, client *EmailClient, read map[networkid.PortalKey]map[networkid.MessageID]struct{}) int {
++	done := make(chan bool, len(read))
++	queued := 0
++	for key, ids := range read {
++		rcpt := &simplevent.Receipt{
++			EventMeta: simplevent.EventMeta{
++				Type:      bridgev2.RemoteEventReadReceipt,
++				PortalKey: key,
++				Sender:    bridgev2.EventSender{IsFromMe: true},
++			},
++		}
++		found := false
++		rcpt.PreHandleFunc = func(hctx context.Context, _ *bridgev2.Portal) {
++			target, mxids, err := ec.newestReadMessage(hctx, key, ids)
++			if err != nil {
++				ec.Bridge.Log.Warn().Err(err).Str("portal_id", string(key.ID)).Msg("Thread migration: could not find read target")
++				return
++			}
++			if target == "" {
++				return
++			}
++			now := time.Now()
++			for _, mx := range mxids {
++				client.expectMigrationReceipt(mx, now)
++			}
++			rcpt.LastTarget = target
++			found = true
++		}
++		rcpt.PostHandleFunc = func(context.Context, *bridgev2.Portal) { done <- found }
++		if res := login.QueueRemoteEvent(rcpt); res.Success {
++			queued++
++		}
++	}
++	marked := 0
++	timeout := time.NewTimer(migrateReadWait)
++	defer timeout.Stop()
++	for i := 0; i < queued; i++ {
++		select {
++		case ok := <-done:
++			if ok {
++				marked++
++			}
++		case <-timeout.C:
++			return marked
++		case <-ctx.Done():
++			return marked
++		}
++	}
++	return marked
++}
++
++// fnMigrateThreads ist `!matrimail migrate-threads`.
++func fnMigrateThreads(ce *commands.Event, connector *EmailConnector) {
++	const usage = "**Usage:** `!matrimail migrate-threads [days] [--dry-run] [email]`"
++	args, err := parseMigrateArgs(ce.Args)
++	if err != nil {
++		ce.Reply("❌ %s\n\n%s", err.Error(), usage)
++		return
++	}
++	logins := ce.User.GetUserLogins()
++	if len(logins) == 0 {
++		ce.Reply("ℹ️ You're not connected to any email accounts. Use `!matrimail login` to get started.")
++		return
++	}
++	type target struct {
++		login  *bridgev2.UserLogin
++		client *EmailClient
++	}
++	var targets []target
++	for _, login := range logins {
++		client, ok := login.Client.(*EmailClient)
++		if !ok || client == nil {
++			continue
++		}
++		if args.email != "" && !strings.EqualFold(client.Email, args.email) {
++			continue
++		}
++		targets = append(targets, target{login, client})
++	}
++	if len(targets) == 0 {
++		ce.Reply("❌ Email account **%s** not found in your connected accounts.\n\n%s", args.email, usage)
++		return
++	}
++	if !migrateRunning.CompareAndSwap(false, true) {
++		ce.Reply("⏳ A thread migration is already running, wait for its summary.")
++		return
++	}
++	defer migrateRunning.Store(false)
++
++	ctx, cancel := context.WithTimeout(context.WithoutCancel(ce.Ctx), migrateTimeout)
++	defer cancel()
++	for _, t := range targets {
++		ce.Reply("%s", connector.migrateLogin(ctx, ce, t.login, t.client, args))
++	}
++}
++
++// migrateLogin führt die Migration für einen Login aus und liefert die
++// Antwort.
++func (ec *EmailConnector) migrateLogin(ctx context.Context, ce *commands.Event, login *bridgev2.UserLogin, client *EmailClient, args migrateArgs) string {
++	who := client.Email
++	rep := &migrationReport{Account: who, Days: args.days}
++
++	all, err := ec.Bridge.GetAllPortals(ctx)
++	if err != nil {
++		return fmt.Sprintf("❌ **%s**: failed to load portals: %s", who, err.Error())
++	}
++	threads := threadPortalsOf(all, login.ID)
++	existing := make(map[networkid.PortalID]bool)
++	for _, p := range all {
++		if p != nil && p.Portal != nil && p.Receiver == login.ID {
++			existing[p.ID] = true
++		}
++	}
++	rep.ThreadRooms = len(threads)
++	for i, p := range threads {
++		if i == migrateListThreads {
++			break
++		}
++		name := strings.TrimSpace(p.Name)
++		if name == "" {
++			name = string(p.ID)
++		}
++		rep.ThreadNames = append(rep.ThreadNames, name)
++	}
++	if rep.ThreadMessages, rep.Oldest, err = ec.threadMessageStats(ctx, login.ID); err != nil {
++		return fmt.Sprintf("❌ **%s**: failed to read messages: %s", who, err.Error())
++	}
++	if len(threads) == 0 && args.days == 0 {
++		return fmt.Sprintf("✅ **%s**: no thread rooms left, nothing to migrate.", who)
++	}
++	if client.IMAPClient == nil {
++		return fmt.Sprintf("⚠️ **%s**: no IMAP connection (Gmail API account?), skipped. Nothing changed.", who)
++	}
++
++	rep.Window = migrationWindowStart(rep.Oldest, args.days, time.Now())
++	scan := &imap.MigrationScan{}
++	if !rep.Window.IsZero() {
++		if scan, err = client.IMAPClient.ScanMailsSince(ctx, rep.Window); err != nil {
++			return fmt.Sprintf("❌ **%s**: IMAP scan failed, nothing changed: %s", who, err.Error())
++		}
++	}
++	rep.SentFolder, rep.Inbox, rep.Sent = scan.SentFolder, scan.Inbox, scan.Sent
++	for _, m := range scan.Mails {
++		if countsAsRead(m, scan.SentFolder) {
++			rep.ToRead++
++		}
++	}
++
++	if args.dryRun {
++		selves := client.selfAddresses()
++		tally := newRoomTally()
++		for _, m := range scan.Mails {
++			pid, ps := predictRoom(m, selves, strings.ToLower(client.Email))
++			tally.add(pid, roomLabel(pid, ps), !existing[pid], countsAsRead(m, scan.SentFolder))
++		}
++		rep.Rooms = tally.sorted()
++		return formatDryRun(rep)
++	}
++
++	ce.Reply("🔁 **%s**: deleting %d thread rooms, then importing %d mails (%s) …", who, len(threads), len(scan.Mails), rep.windowLine())
++
++	for _, p := range threads {
++		warning, derr := ec.deleteThreadPortal(ctx, login, p)
++		if warning != "" {
++			rep.Problems = append(rep.Problems, warning)
++		}
++		if derr != nil {
++			rep.Problems = append(rep.Problems, fmt.Sprintf("portal %s: %s", p.ID, derr.Error()))
++			continue
++		}
++		rep.Deleted++
++	}
++
++	receiver := string(login.ID)
++	tally := newRoomTally()
++	read := make(map[networkid.PortalKey]map[networkid.MessageID]struct{})
++	onMail := func(done int, m imap.MigrationMail, queued []imap.QueuedMail) {
++		isRead := countsAsRead(m, scan.SentFolder)
++		for _, q := range queued {
++			tally.add(q.PortalKey.ID, roomLabel(q.PortalKey.ID, ec.contactDirectory().Lookup(receiver, q.PortalKey.ID)), !existing[q.PortalKey.ID], isRead)
++			if isRead {
++				if read[q.PortalKey] == nil {
++					read[q.PortalKey] = make(map[networkid.MessageID]struct{})
++				}
++				read[q.PortalKey][q.MessageID] = struct{}{}
++			}
++		}
++		if done%migrateProgressEvery == 0 && done < len(scan.Mails) {
++			ce.Reply("⏳ **%s**: %d/%d mails imported …", who, done, len(scan.Mails))
++		}
++	}
++	res, ierr := client.IMAPClient.ImportMails(withoutSentDedup(ctx), scan.Mails, onMail)
++	rep.QueuedInbox = res.Queued["INBOX"]
++	if scan.SentFolder != "" {
++		rep.QueuedSent = res.Queued[scan.SentFolder]
++	}
++	rep.Skipped, rep.Failed = res.Skipped, res.Failed
++	if res.FirstErr != nil {
++		rep.FirstErr = res.FirstErr.Error()
++	}
++	if ierr != nil {
++		rep.StopErr = ierr.Error()
++	}
++	rep.Rooms = tally.sorted()
++
++	rep.ReadRooms = len(read)
++	if len(read) > 0 {
++		if login.User.DoublePuppet(ctx) == nil {
++			rep.NoDoublePuppet = true
++		} else {
++			rep.ReadMarked = ec.markMigratedRead(ctx, login, client, read)
++		}
++	}
++	return formatRunReport(rep)
++}
+diff --git a/pkg/connector/migrate_threads_test.go b/pkg/connector/migrate_threads_test.go
+new file mode 100644
+index 0000000..7cfa20c
+--- /dev/null
++++ b/pkg/connector/migrate_threads_test.go
+@@ -0,0 +1,254 @@
++package connector
++
++import (
++	"context"
++	"strings"
++	"testing"
++	"time"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/Leicas/matrimail/pkg/email"
++	"github.com/Leicas/matrimail/pkg/imap"
++)
++
++func TestParseMigrateArgs(t *testing.T) {
++	cases := []struct {
++		in      []string
++		want    migrateArgs
++		wantErr bool
++	}{
++		{in: nil, want: migrateArgs{}},
++		{in: []string{"30"}, want: migrateArgs{days: 30}},
++		{in: []string{"--dry-run"}, want: migrateArgs{dryRun: true}},
++		{in: []string{"--dry-run", "7", "Me@Example.org"}, want: migrateArgs{days: 7, dryRun: true, email: "me@example.org"}},
++		{in: []string{"me@example.org", "--DRY-RUN", "90"}, want: migrateArgs{days: 90, dryRun: true, email: "me@example.org"}},
++		{in: []string{"0"}, wantErr: true},
++		{in: []string{"-5"}, wantErr: true},
++		{in: []string{"5", "6"}, wantErr: true},
++		{in: []string{"--force"}, wantErr: true},
++		{in: []string{"a@b.c", "d@e.f"}, wantErr: true},
++	}
++	for _, c := range cases {
++		got, err := parseMigrateArgs(c.in)
++		if c.wantErr {
++			if err == nil {
++				t.Errorf("%v: want error, got %+v", c.in, got)
++			}
++			continue
++		}
++		if err != nil || got != c.want {
++			t.Errorf("%v: got %+v, %v; want %+v", c.in, got, err, c.want)
++		}
++	}
++}
++
++func TestMigrationWindowStart(t *testing.T) {
++	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
++	oldest := time.Date(2024, 3, 2, 8, 0, 0, 0, time.UTC)
++	if got := migrationWindowStart(oldest, 0, now); !got.Equal(oldest.Add(-migrateSlack)) {
++		t.Errorf("oldest only: %v", got)
++	}
++	// Tage gegeben: nur die letzten Tage, auch wenn die Thread-Räume älter sind.
++	if got := migrationWindowStart(oldest, 30, now); !got.Equal(time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)) {
++		t.Errorf("days: %v", got)
++	}
++	if got := migrationWindowStart(time.Time{}, 0, now); !got.IsZero() {
++		t.Errorf("nothing: %v", got)
++	}
++}
++
++func TestThreadPortalsOf(t *testing.T) {
++	me := networkid.UserLoginID("email:me@example.org")
++	other := networkid.UserLoginID("email:other@example.org")
++	mk := func(pid string, recv networkid.UserLoginID) *bridgev2.Portal {
++		return &bridgev2.Portal{Portal: &database.Portal{PortalKey: networkid.PortalKey{ID: networkid.PortalID(pid), Receiver: recv}}}
++	}
++	portals := []*bridgev2.Portal{
++		mk("thread:abc@mail", me),
++		mk("contact:bob@example.org", me),
++		mk("group:0123456789abcdef", me),
++		mk("thread:def@mail", other),
++		mk("thread:ghi@mail", me),
++		nil,
++		{},
++	}
++	got := threadPortalsOf(portals, me)
++	if len(got) != 2 || got[0].ID != "thread:abc@mail" || got[1].ID != "thread:ghi@mail" {
++		ids := []string{}
++		for _, p := range got {
++			ids = append(ids, string(p.ID))
++		}
++		t.Fatalf("got %v", ids)
++	}
++	if isThreadPortalOf(networkid.PortalKey{ID: "threads:x", Receiver: me}, me) {
++		t.Error("prefix must be exact")
++	}
++}
++
++func TestPredictRoomAndLabel(t *testing.T) {
++	selves := []string{"me@example.org", "alias@example.org"}
++	dm := imap.MigrationMail{From: "Bob <Bob@Example.org>", To: []string{"me@example.org"}}
++	pid, ps := predictRoom(dm, selves, "me@example.org")
++	if pid != "contact:bob@example.org" {
++		t.Fatalf("dm room = %q", pid)
++	}
++	if l := roomLabel(pid, ps); l != "Bob <bob@example.org>" {
++		t.Errorf("dm label = %q", l)
++	}
++	// Gesendete Mail an zwei Leute: Gruppenraum der Empfänger.
++	sent := imap.MigrationMail{From: "alias@example.org", To: []string{"carol@example.org"}, Cc: []string{"dave@example.org"}}
++	gid, gps := predictRoom(sent, selves, "me@example.org")
++	if !strings.HasPrefix(string(gid), email.GroupPortalPrefix) {
++		t.Fatalf("group room = %q", gid)
++	}
++	if l := roomLabel(gid, gps); l != "group: carol@example.org, dave@example.org" {
++		t.Errorf("group label = %q", l)
++	}
++	if l := roomLabel("group:ffff", nil); l != "group:ffff" {
++		t.Errorf("unknown group label = %q", l)
++	}
++}
++
++func TestCountsAsRead(t *testing.T) {
++	if !countsAsRead(imap.MigrationMail{Mailbox: "INBOX", Seen: true}, "Sent") {
++		t.Error("seen inbox mail")
++	}
++	if countsAsRead(imap.MigrationMail{Mailbox: "INBOX"}, "Sent") {
++		t.Error("unseen inbox mail")
++	}
++	if !countsAsRead(imap.MigrationMail{Mailbox: "Sent"}, "Sent") {
++		t.Error("own sent mail counts as read")
++	}
++	if countsAsRead(imap.MigrationMail{Mailbox: ""}, "") {
++		t.Error("no sent folder")
++	}
++}
++
++func TestRoomTallySorted(t *testing.T) {
++	tally := newRoomTally()
++	tally.add("contact:b@x", "b@x", false, false)
++	tally.add("contact:a@x", "a@x", true, false)
++	tally.add("contact:c@x", "c@x", false, false)
++	tally.add("contact:c@x", "c@x", false, true)
++	got := tally.sorted()
++	if len(got) != 3 || got[0].Label != "c@x" || got[0].Mails != 2 || !got[0].Read || got[1].Label != "a@x" || !got[1].New || got[2].Label != "b@x" {
++		t.Fatalf("sorted = %+v %+v %+v", got[0], got[1], got[2])
++	}
++}
++
++func TestFormatDryRun(t *testing.T) {
++	rep := &migrationReport{
++		Account:        "me@example.org",
++		ThreadRooms:    3,
++		ThreadNames:    []string{"Grillen", "Rechnung"},
++		ThreadMessages: 12,
++		Oldest:         time.Date(2024, 3, 2, 8, 0, 0, 0, time.UTC),
++		Window:         time.Date(2024, 3, 1, 8, 0, 0, 0, time.UTC),
++		SentFolder:     "Gesendet",
++		Inbox:          10,
++		Sent:           4,
++		ToRead:         9,
++		Rooms: []*roomCount{
++			{ID: "contact:bob@x", Label: "bob@x", Mails: 9, New: false, Read: true},
++			{ID: "group:1", Label: "group: c@x, d@x", Mails: 5, New: true},
++		},
++	}
++	got := formatDryRun(rep)
++	want := "🔎 **Dry run for me@example.org**, nothing changed.\n" +
++		"• Thread rooms to delete: 3 (12 bridged mails): Grillen · Rechnung · …\n" +
++		"• Window: since 2024-03-01 (oldest mail in the thread rooms: 2024-03-02)\n" +
++		"• Mails to import: 14 (INBOX 10, Sent `Gesendet` 4), oldest first across both folders\n" +
++		"• Target rooms: 2 (1 new)\n" +
++		"  – bob@x: 9\n" +
++		"  – group: c@x, d@x: 5 (new)\n" +
++		"• Read state: 9 mails are \\Seen (or sent); 1 rooms would be marked read up to their newest seen mail\n\n" +
++		"Run the same command without `--dry-run` to migrate. Mails already in a contact room are dropped as duplicates."
++	if got != want {
++		t.Errorf("dry run reply:\n%s\n--- want ---\n%s", got, want)
++	}
++}
++
++func TestFormatDryRun_ListsAtMostSomeRooms(t *testing.T) {
++	rep := &migrationReport{Account: "me@x", Days: 30, Window: time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)}
++	for i := 0; i < migrateListRooms+3; i++ {
++		rep.Rooms = append(rep.Rooms, &roomCount{Label: "r", Mails: 1})
++	}
++	got := formatDryRun(rep)
++	if !strings.Contains(got, "… and 3 more rooms") || !strings.Contains(got, "(last 30 days)") || !strings.Contains(got, "Sent (none found) 0") {
++		t.Errorf("reply:\n%s", got)
++	}
++}
++
++func TestFormatRunReport(t *testing.T) {
++	rep := &migrationReport{
++		Account:     "me@example.org",
++		ThreadRooms: 3,
++		Deleted:     3,
++		Days:        30,
++		Window:      time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC),
++		SentFolder:  "Sent",
++		Inbox:       10, Sent: 4,
++		QueuedInbox: 9, QueuedSent: 4,
++		Skipped:   1,
++		Rooms:     []*roomCount{{Label: "bob@x", Mails: 13, New: true, Read: true}},
++		ReadRooms: 1, ReadMarked: 1,
++	}
++	got := formatRunReport(rep)
++	want := "✅ **Migration for me@example.org**\n" +
++		"• Thread rooms deleted: 3 of 3\n" +
++		"• Window: since 2026-11-14 (last 30 days)\n" +
++		"• Mails imported: 13 of 14 (INBOX 9 of 10, Sent `Sent` 4 of 4), oldest first; mails already in a contact room were dropped as duplicates\n" +
++		"• Contact/group rooms touched: 1 (1 new)\n" +
++		"  – bob@x: 13 (new)\n" +
++		"• Marked read up to the newest seen mail: 1 of 1 rooms\n" +
++		"• Skipped: 1 · Failed: 0"
++	if got != want {
++		t.Errorf("run reply:\n%s\n--- want ---\n%s", got, want)
++	}
++
++	rep.Failed, rep.FirstErr, rep.NoDoublePuppet = 1, "INBOX UID 7: boom", true
++	got = formatRunReport(rep)
++	for _, s := range []string{"⚠️ **Migration", "Read state: not set", "First error: INBOX UID 7: boom", "`!matrimail migrate-threads 30 me@example.org`"} {
++		if !strings.Contains(got, s) {
++			t.Errorf("missing %q in:\n%s", s, got)
++		}
++	}
++}
++
++func TestMigrationReceipts(t *testing.T) {
++	ec := &EmailClient{}
++	now := time.Now()
++	evt := id.EventID("$a")
++	ec.expectMigrationReceipt(evt, now)
++	if ec.takeMigrationReceipt("$other", now) {
++		t.Error("unknown event must not match")
++	}
++	if !ec.takeMigrationReceipt(evt, now.Add(time.Minute)) {
++		t.Error("own receipt not recognized")
++	}
++	if ec.takeMigrationReceipt(evt, now.Add(time.Minute)) {
++		t.Error("a receipt counts only once")
++	}
++	ec.expectMigrationReceipt("$b", now)
++	if ec.takeMigrationReceipt("$b", now.Add(migrateReceiptTTL+time.Second)) {
++		t.Error("expired receipt must not match")
++	}
++}
++
++func TestSentDedupOff(t *testing.T) {
++	ctx := context.Background()
++	if sentDedupOff(ctx) {
++		t.Fatal("default must be on")
++	}
++	if !sentDedupOff(withoutSentDedup(ctx)) {
++		t.Fatal("flag not set")
++	}
++	var d *dedupAdapter
++	if hit, _ := d.IsOurMessage(withoutSentDedup(ctx), "r", "m"); hit {
++		t.Fatal("nil adapter")
++	}
++}
+diff --git a/pkg/connector/portal_metadata.go b/pkg/connector/portal_metadata.go
+index 939d083..8ffbc74 100644
+--- a/pkg/connector/portal_metadata.go
++++ b/pkg/connector/portal_metadata.go
+@@ -12,7 +12,11 @@
+ // migrating older rows.
+ package connector
+ 
+-import "time"
++import (
++	"time"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
+ 
+ // PortalMetadata mirrors the parts of email.EmailThread that are useful to
+ // reconstruct a thread from cold storage. Kept narrow on purpose: the
+@@ -75,4 +79,12 @@ type PortalMetadata struct {
+ 	// LastHTMLBody is the html body of the most recent inbound, capped at
+ 	// email.MaxQuoteBodyBytes.
+ 	LastHTMLBody string `json:"last_html_body,omitempty"`
++
++	// Contacts is the participant set (other addresses + display names) of a
++	// contact/group portal (see client_contact.go). Persisted because a
++	// "group:" portal ID is a hash.
++	Contacts []email.ContactParticipant `json:"contacts,omitempty"`
++	// PendingSubject is the subject given with `!matrimail compose
++	// subject:"…"`; used for the next new mail from the room, then cleared.
++	PendingSubject string `json:"pending_subject,omitempty"`
+ }
+diff --git a/pkg/connector/thread_resolver_db.go b/pkg/connector/thread_resolver_db.go
+index 1fb0315..a350f3e 100644
+--- a/pkg/connector/thread_resolver_db.go
++++ b/pkg/connector/thread_resolver_db.go
+@@ -7,6 +7,9 @@ import (
+ 
+ 	"github.com/rs/zerolog"
+ 	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++
++	"github.com/Leicas/matrimail/pkg/email"
+ )
+ 
+ // DBThreadMetadataResolver attempts to resolve an email Message-ID to a thread/portal
+@@ -65,6 +68,11 @@ func (r *DBThreadMetadataResolver) ResolveThreadID(receiver, messageID string) (
+ 		
+ 	for _, rid := range candidates {
+ 		if result := r.queryUnionResult(ctx, dialectQuery(r.Bridge.DB.Dialect, unionQuery), r.Network, rid, receiver, r.Network, rid, r.Network, rid, receiver, r.Network, rid); result != "" {
++			// Kontakt-/Gruppen-Portale sind keine Threads; sonst würden alle
++			// Antworten an einen Kontakt zu einem Pseudo-Thread verschmelzen.
++			if email.IsContactPortalID(networkid.PortalID(result)) {
++				continue
++			}
+ 			ntid := normalizeThreadID(result)
+ 			if r.Log != nil {
+ 				r.Log.Debug().Str("receiver", receiver).Str("remote_id", rid).Str("thread_id", ntid).Msg("DB resolver: resolved email message to thread")
+diff --git a/pkg/email/contact_portal.go b/pkg/email/contact_portal.go
+new file mode 100644
+index 0000000..d3ac5c3
+--- /dev/null
++++ b/pkg/email/contact_portal.go
+@@ -0,0 +1,313 @@
++// Kontakt-Portale: ein Matrix-Raum je Gegenüber-Menge statt je Mail-Verlauf.
++//
++// Upstream matrimail legt für jeden Mail-Thread einen eigenen Raum an
++// (Portal-ID "thread:<thread-id>"). Mit diesem Patch landen ein- und
++// ausgehende Mails im Raum der *anderen* Beteiligten (From/To/Cc ohne die
++// eigenen Adressen des Logins), so dass sich Mail wie ein Chat verhält:
++//
++//   - genau eine andere Person  -> "contact:<adresse>"  (DM-Raum mit ihrem Ghost)
++//   - mehrere andere Personen   -> "group:<sha1-16>"     (Gruppenraum genau dieser Menge)
++//   - niemand außer mir selbst  -> "contact:<eigene adresse>" (Notizen an mich)
++//
++// Adressen werden kleingeschrieben und sortiert, bevor der Gruppen-Hash
++// gebildet wird; die Menge ist also unabhängig von Reihenfolge, Groß-/
++// Kleinschreibung und davon, ob jemand in To oder Cc stand. Der Receiver der
++// PortalKey bleibt die UserLogin-ID ("email:<adresse>").
++//
++// Weil ein Raum kein Thread mehr ist, trägt jedes gebridgte Mail-Event den
++// Betreff im Content-Feld SubjectContentField, und jede gebridgte Nachricht
++// bekommt MessageMetadata in der Bridge-DB, damit eine Matrix-Antwort später
++// als echte Mail-Antwort (In-Reply-To/References) verschickt werden kann.
++package email
++
++import (
++	"crypto/sha1"
++	"encoding/hex"
++	"html"
++	netmail "net/mail"
++	"sort"
++	"strings"
++	"sync"
++	"time"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++)
++
++const (
++	// ContactPortalPrefix marks a portal for exactly one other address.
++	ContactPortalPrefix = "contact:"
++	// GroupPortalPrefix marks a portal for a fixed set of two or more other
++	// addresses. The suffix is the first 16 hex chars of the SHA-1 over the
++	// sorted, lowercased addresses joined by "\n".
++	GroupPortalPrefix = "group:"
++
++	// SubjectContentField is the extra Matrix content key carrying the raw
++	// (decoded) subject of the bridged mail on every event of that mail.
++	SubjectContentField = "com.deltastone.email.subject"
++)
++
++// ContactParticipant is one address of a contact set plus the display name
++// seen in the mail headers (may be empty).
++type ContactParticipant struct {
++	Address string `json:"address"`
++	Name    string `json:"name,omitempty"`
++}
++
++// DisplayName returns the name, or the address when no name is known.
++func (p ContactParticipant) DisplayName() string {
++	if n := strings.TrimSpace(p.Name); n != "" {
++		return n
++	}
++	return p.Address
++}
++
++// MessageMetadata is stored per bridged message part in the bridge DB
++// (database.Message.Metadata). It holds what is needed to answer the mail
++// later from a contact room, plus where the mail lives on the IMAP server.
++type MessageMetadata struct {
++	// MessageID is the bare RFC 5322 Message-ID (no angle brackets).
++	MessageID string `json:"message_id,omitempty"`
++	// InReplyTo / References are the threading headers of this mail (bare IDs).
++	InReplyTo  string   `json:"in_reply_to,omitempty"`
++	References []string `json:"references,omitempty"`
++	// Subject is the raw, decoded subject.
++	Subject string `json:"subject,omitempty"`
++	// From is the bare sender address (lowercased).
++	From string `json:"from,omitempty"`
++	// DeliveredTo is the own alias the mail was addressed to; a reply uses it
++	// as From.
++	DeliveredTo string `json:"delivered_to,omitempty"`
++	// Date is the Date header of the mail.
++	Date time.Time `json:"date,omitempty"`
++	// GmailThreadID lets the Gmail API file a reply into the same conversation.
++	GmailThreadID string `json:"gmail_thread_id,omitempty"`
++	// Mailbox / UID locate the mail on the IMAP server (UID 0 = unknown, e.g.
++	// Gmail API ingest or our own outbound mail).
++	Mailbox string `json:"mailbox,omitempty"`
++	UID     uint32 `json:"uid,omitempty"`
++}
++
++// splitAddress parses "Name <addr>" / "addr" into (lowercased address, name).
++// Falls back to a lenient parse because formatIMAPAddress does not quote
++// names that contain commas or other specials.
++func splitAddress(raw string) (string, string) {
++	raw = strings.TrimSpace(raw)
++	if raw == "" {
++		return "", ""
++	}
++	if a, err := netmail.ParseAddress(raw); err == nil {
++		return strings.ToLower(strings.TrimSpace(a.Address)), strings.TrimSpace(a.Name)
++	}
++	addr := extractEmailAddress(raw)
++	name := ""
++	if lt := strings.LastIndex(raw, "<"); lt > 0 {
++		name = strings.Trim(strings.TrimSpace(raw[:lt]), `"'`)
++	}
++	return strings.ToLower(strings.TrimSpace(addr)), strings.TrimSpace(name)
++}
++
++// OtherParticipants returns the participants of a mail other than the login's
++// own addresses: From, To and Cc, lowercased, deduplicated and sorted by
++// address. The first non-empty display name seen for an address wins.
++func OtherParticipants(from string, to, cc, selves []string) []ContactParticipant {
++	self := make(map[string]bool, len(selves))
++	for _, s := range selves {
++		if s = strings.ToLower(strings.TrimSpace(s)); s != "" {
++			self[s] = true
++		}
++	}
++	byAddr := map[string]*ContactParticipant{}
++	add := func(raw string) {
++		addr, name := splitAddress(raw)
++		if addr == "" || !strings.Contains(addr, "@") || self[addr] {
++			return
++		}
++		if p, ok := byAddr[addr]; ok {
++			if p.Name == "" {
++				p.Name = name
++			}
++			return
++		}
++		byAddr[addr] = &ContactParticipant{Address: addr, Name: name}
++	}
++	add(from)
++	for _, r := range to {
++		add(r)
++	}
++	for _, r := range cc {
++		add(r)
++	}
++	out := make([]ContactParticipant, 0, len(byAddr))
++	for _, p := range byAddr {
++		out = append(out, *p)
++	}
++	sort.Slice(out, func(i, j int) bool { return out[i].Address < out[j].Address })
++	return out
++}
++
++// ContactPortalID returns the portal ID for a set of other participants.
++// self is the login's primary address, used when the set is empty (a mail
++// only to/from myself).
++func ContactPortalID(others []ContactParticipant, self string) networkid.PortalID {
++	addrs := make([]string, 0, len(others))
++	seen := map[string]bool{}
++	for _, p := range others {
++		a := strings.ToLower(strings.TrimSpace(p.Address))
++		if a == "" || seen[a] {
++			continue
++		}
++		seen[a] = true
++		addrs = append(addrs, a)
++	}
++	switch len(addrs) {
++	case 0:
++		return networkid.PortalID(ContactPortalPrefix + strings.ToLower(strings.TrimSpace(self)))
++	case 1:
++		return networkid.PortalID(ContactPortalPrefix + addrs[0])
++	}
++	sort.Strings(addrs)
++	sum := sha1.Sum([]byte(strings.Join(addrs, "\n")))
++	return networkid.PortalID(GroupPortalPrefix + hex.EncodeToString(sum[:])[:16])
++}
++
++// IsContactPortalID reports whether the portal is a contact or group portal
++// (as opposed to an upstream "thread:" portal).
++func IsContactPortalID(id networkid.PortalID) bool {
++	s := string(id)
++	return strings.HasPrefix(s, ContactPortalPrefix) || strings.HasPrefix(s, GroupPortalPrefix)
++}
++
++// ContactAddressFromPortalID returns the address of a "contact:" portal.
++func ContactAddressFromPortalID(id networkid.PortalID) (string, bool) {
++	s := string(id)
++	if !strings.HasPrefix(s, ContactPortalPrefix) {
++		return "", false
++	}
++	addr := strings.TrimPrefix(s, ContactPortalPrefix)
++	return addr, addr != ""
++}
++
++// ContactDirectory remembers the participant set (with display names) of
++// contact/group portals seen at runtime, so GetChatInfo can build the room
++// for a "group:" portal whose ID is a hash. The connector additionally
++// persists the set in Portal.Metadata.
++type ContactDirectory struct {
++	mu sync.Mutex
++	m  map[string][]ContactParticipant
++}
++
++// NewContactDirectory creates an empty directory.
++func NewContactDirectory() *ContactDirectory {
++	return &ContactDirectory{m: map[string][]ContactParticipant{}}
++}
++
++func contactDirKey(receiver string, id networkid.PortalID) string {
++	return receiver + "\x00" + string(id)
++}
++
++// Remember stores the participant set for a portal. Known display names are
++// kept when the new set lacks them.
++func (d *ContactDirectory) Remember(receiver string, id networkid.PortalID, ps []ContactParticipant) {
++	if d == nil || len(ps) == 0 {
++		return
++	}
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	key := contactDirKey(receiver, id)
++	old := map[string]string{}
++	for _, p := range d.m[key] {
++		old[p.Address] = p.Name
++	}
++	cp := make([]ContactParticipant, len(ps))
++	for i, p := range ps {
++		cp[i] = p
++		if cp[i].Name == "" {
++			cp[i].Name = old[p.Address]
++		}
++	}
++	d.m[key] = cp
++}
++
++// Lookup returns a copy of the remembered participant set, or nil.
++func (d *ContactDirectory) Lookup(receiver string, id networkid.PortalID) []ContactParticipant {
++	if d == nil {
++		return nil
++	}
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	ps := d.m[contactDirKey(receiver, id)]
++	if ps == nil {
++		return nil
++	}
++	return append([]ContactParticipant(nil), ps...)
++}
++
++// prependSubject puts the subject as first line in front of body and, when
++// present, formatted_body, so clients that ignore SubjectContentField still
++// show it.
++func prependSubject(content *event.MessageEventContent, subject string) {
++	subject = strings.TrimSpace(subject)
++	if content == nil || subject == "" {
++		return
++	}
++	if content.Body != "" {
++		content.Body = subject + "\n\n" + content.Body
++	} else {
++		content.Body = subject
++	}
++	if content.FormattedBody != "" {
++		content.FormattedBody = "<b>" + html.EscapeString(subject) + "</b><br>" + content.FormattedBody
++	}
++}
++
++// messageMetadata builds the DB metadata for an inbound/Sent-folder mail.
++func (m *EmailMessage) messageMetadata() *MessageMetadata {
++	if m == nil || m.ParsedEmail == nil {
++		return nil
++	}
++	from, _ := splitAddress(m.From)
++	refs := make([]string, 0, len(m.References))
++	for _, r := range m.References {
++		if r = cleanMessageID(r); r != "" {
++			refs = append(refs, r)
++		}
++	}
++	return &MessageMetadata{
++		MessageID:     cleanMessageID(m.ParsedEmail.MessageID),
++		InReplyTo:     cleanMessageID(m.InReplyTo),
++		References:    refs,
++		Subject:       m.Subject,
++		From:          from,
++		DeliveredTo:   m.DeliveredTo,
++		Date:          m.Date,
++		GmailThreadID: m.GmailThreadID,
++		Mailbox:       m.Mailbox,
++		UID:           m.UID,
++	}
++}
++
++// decorateParts adds the subject field and the DB metadata to every part of
++// a converted mail, so a Matrix reply to any of them (body, attachment,
++// notice) can be answered as a mail reply.
++func (e *EmailMatrixEvent) decorateParts(parts []*bridgev2.ConvertedMessagePart) {
++	if e == nil || e.emailMessage == nil {
++		return
++	}
++	meta := e.emailMessage.messageMetadata()
++	for _, part := range parts {
++		if part == nil {
++			continue
++		}
++		if part.Extra == nil {
++			part.Extra = map[string]any{}
++		}
++		part.Extra[SubjectContentField] = e.emailMessage.Subject
++		if meta != nil {
++			cp := *meta
++			cp.References = append([]string(nil), meta.References...)
++			part.DBMetadata = &cp
++		}
++	}
++}
+diff --git a/pkg/email/contact_portal_test.go b/pkg/email/contact_portal_test.go
+new file mode 100644
+index 0000000..22ba2c5
+--- /dev/null
++++ b/pkg/email/contact_portal_test.go
+@@ -0,0 +1,158 @@
++package email
++
++import (
++	"context"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++)
++
++func TestOtherParticipants_RemovesSelvesCaseAndDedupes(t *testing.T) {
++	got := OtherParticipants(
++		"Alice <Alice@Example.com>",
++		[]string{"me@home.de", "Bob Builder <BOB@example.com>"},
++		[]string{"alias@home.de", "alice@example.com", "bob@example.com"},
++		[]string{"Me@Home.de", "ALIAS@home.de"},
++	)
++	if len(got) != 2 {
++		t.Fatalf("want 2 participants, got %d: %+v", len(got), got)
++	}
++	if got[0].Address != "alice@example.com" || got[0].Name != "Alice" {
++		t.Errorf("first = %+v, want alice@example.com / Alice", got[0])
++	}
++	if got[1].Address != "bob@example.com" || got[1].Name != "Bob Builder" {
++		t.Errorf("second = %+v, want bob@example.com / Bob Builder", got[1])
++	}
++}
++
++func TestOtherParticipants_UnquotedNameWithComma(t *testing.T) {
++	// formatIMAPAddress does not quote names; net/mail fails on the comma.
++	got := OtherParticipants("Müller, Hans <hans@example.com>", nil, nil, []string{"me@home.de"})
++	if len(got) != 1 || got[0].Address != "hans@example.com" || got[0].Name != "Müller, Hans" {
++		t.Fatalf("got %+v", got)
++	}
++}
++
++func TestContactPortalID_Single(t *testing.T) {
++	ps := OtherParticipants("Alice <ALICE@Example.COM>", []string{"me@home.de"}, nil, []string{"me@home.de"})
++	if id := ContactPortalID(ps, "me@home.de"); id != "contact:alice@example.com" {
++		t.Fatalf("got %q", id)
++	}
++}
++
++func TestContactPortalID_SentFolderGoesToRecipient(t *testing.T) {
++	// A mail I sent from another client: From is me, the room is the recipient's.
++	ps := OtherParticipants("Me <me@home.de>", []string{"Alice <alice@example.com>"}, nil, []string{"me@home.de"})
++	if id := ContactPortalID(ps, "me@home.de"); id != "contact:alice@example.com" {
++		t.Fatalf("got %q", id)
++	}
++}
++
++func TestContactPortalID_GroupIsOrderCaseAndFieldIndependent(t *testing.T) {
++	selves := []string{"me@home.de"}
++	a := ContactPortalID(OtherParticipants("alice@example.com", []string{"me@home.de", "bob@example.com"}, []string{"carol@example.com"}, selves), "me@home.de")
++	b := ContactPortalID(OtherParticipants("Carol <CAROL@example.com>", []string{"Bob@Example.com"}, []string{"ALICE@example.com", "me@home.de"}, selves), "me@home.de")
++	if a != b {
++		t.Fatalf("same set must give same ID: %q vs %q", a, b)
++	}
++	if !strings.HasPrefix(string(a), GroupPortalPrefix) || len(string(a)) != len(GroupPortalPrefix)+16 {
++		t.Fatalf("unexpected group ID format %q", a)
++	}
++	c := ContactPortalID(OtherParticipants("alice@example.com", []string{"bob@example.com"}, nil, selves), "me@home.de")
++	if c == a {
++		t.Fatalf("different set must give different ID")
++	}
++	if !IsContactPortalID(a) || !IsContactPortalID(c) || IsContactPortalID("thread:abc") {
++		t.Fatalf("IsContactPortalID mismatch")
++	}
++}
++
++func TestContactPortalID_OnlySelf(t *testing.T) {
++	ps := OtherParticipants("me@home.de", []string{"ME@home.de"}, nil, []string{"me@home.de"})
++	if id := ContactPortalID(ps, "Me@Home.de"); id != "contact:me@home.de" {
++		t.Fatalf("got %q", id)
++	}
++}
++
++func newTestEvent(subject, text, html string, inReplyTo string) *EmailMatrixEvent {
++	log := zerolog.Nop()
++	p := NewProcessor(&log, nil, false, "")
++	parsed := &ParsedEmail{
++		MessageID:   "abc@example.com",
++		InReplyTo:   inReplyTo,
++		Subject:     subject,
++		From:        "Alice <alice@example.com>",
++		To:          []string{"me@home.de"},
++		Date:        time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC),
++		TextContent: text,
++		HTMLContent: html,
++		UID:         42,
++	}
++	if inReplyTo != "" {
++		parsed.References = []string{"root@example.com", inReplyTo}
++	}
++	msg := &EmailMessage{
++		ParsedEmail: parsed,
++		Thread:      &EmailThread{ThreadID: "abc@example.com"},
++		PortalKey:   networkid.PortalKey{ID: "contact:alice@example.com", Receiver: "email:me@home.de"},
++		MessageID:   "email:abc@example.com",
++		Mailbox:     "INBOX",
++	}
++	return &EmailMatrixEvent{emailMessage: msg, processor: p}
++}
++
++func TestConvertMessage_SubjectFieldAndPrefix(t *testing.T) {
++	e := newTestEvent("Grillen am Samstag", "Hallo Denny,\nkommst du?", "", "")
++	cm, err := e.ConvertMessage(context.Background(), nil, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(cm.Parts) != 1 {
++		t.Fatalf("want 1 part, got %d", len(cm.Parts))
++	}
++	part := cm.Parts[0]
++	if got := part.Extra[SubjectContentField]; got != "Grillen am Samstag" {
++		t.Errorf("subject field = %v", got)
++	}
++	if !strings.HasPrefix(part.Content.Body, "Grillen am Samstag\n\nHallo Denny,") {
++		t.Errorf("body = %q", part.Content.Body)
++	}
++	meta, ok := part.DBMetadata.(*MessageMetadata)
++	if !ok {
++		t.Fatalf("DBMetadata type %T", part.DBMetadata)
++	}
++	if meta.MessageID != "abc@example.com" || meta.Subject != "Grillen am Samstag" || meta.Mailbox != "INBOX" || meta.UID != 42 || meta.From != "alice@example.com" {
++		t.Errorf("metadata = %+v", meta)
++	}
++}
++
++func TestConvertMessage_SubjectPrefixInHTMLAndEscaped(t *testing.T) {
++	e := newTestEvent("A <b> & C", "Text", "<p>Text <i>kursiv</i></p>", "")
++	cm, err := e.ConvertMessage(context.Background(), nil, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	c := cm.Parts[0].Content
++	if c.Format != event.FormatHTML || !strings.HasPrefix(c.FormattedBody, "<b>A &lt;b&gt; &amp; C</b><br>") {
++		t.Errorf("formatted_body = %q", c.FormattedBody)
++	}
++	if cm.Parts[0].Extra[SubjectContentField] != "A <b> & C" {
++		t.Errorf("raw subject expected in field, got %v", cm.Parts[0].Extra[SubjectContentField])
++	}
++}
++
++func TestConvertMessage_ReplyMetadataKeepsReferences(t *testing.T) {
++	e := newTestEvent("Re: Grillen", "Ja!\n\nOn Mon, Alice wrote:\n> kommst du?", "", "prev@example.com")
++	cm, err := e.ConvertMessage(context.Background(), nil, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	meta := cm.Parts[0].DBMetadata.(*MessageMetadata)
++	if meta.InReplyTo != "prev@example.com" || len(meta.References) != 2 || meta.References[1] != "prev@example.com" {
++		t.Errorf("metadata = %+v", meta)
++	}
++}
+diff --git a/pkg/email/processor.go b/pkg/email/processor.go
+index e549da1..557359a 100644
+--- a/pkg/email/processor.go
++++ b/pkg/email/processor.go
+@@ -102,8 +102,16 @@ type Processor struct {
+ 	// errorNotifier surfaces user-visible processing errors back into the
+ 	// affected Matrix room. nil-tolerant.
+ 	errorNotifier ErrorNotifier
++
++	// contacts remembers the participant sets of contact/group portals
++	// (see contact_portal.go).
++	contacts *ContactDirectory
+ }
+ 
++// Contacts returns the processor's contact directory (never nil after
++// NewProcessor).
++func (p *Processor) Contacts() *ContactDirectory { return p.contacts }
++
+ // SetDedupChecker wires a DedupChecker into the processor. Called once at
+ // startup from EmailConnector.Init.
+ func (p *Processor) SetDedupChecker(d DedupChecker) { p.dedupChecker = d }
+@@ -159,6 +167,7 @@ return &Processor{
+ 		secret:       secret,
+ 		MaxUploadBytes: 0, // set by connector; 0 means unlimited unless overridden
+ 		GzipLargeBodies: true,
++		contacts:        NewContactDirectory(),
+ 	}
+ }
+ 
+@@ -171,6 +180,8 @@ type EmailMessage struct {
+ 	Timestamp   time.Time
+ 	IsOutbound  bool // True if this email was sent by the bridge user
+ 	Attachments []*EmailAttachment
++	// Mailbox is the IMAP folder (or Gmail label) the mail was read from.
++	Mailbox string
+ }
+ 
+ // ProcessIMAPMessage processes an IMAP FetchMessageData and converts it to Matrix events
+@@ -259,9 +270,12 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+ 	// Resolve DeliveredTo (which alias this inbound was addressed to) before
+ 	// threading so the resulting thread sticks the alias for outbound use.
+ 	receiver := string(userLogin.ID)
++	selfAddr := strings.ToLower(strings.TrimPrefix(receiver, "email:"))
++	selves := []string{selfAddr}
+ 	if p.aliasResolver != nil {
+ 		if aliases := p.aliasResolver(receiver); len(aliases) > 0 {
+ 			parsedEmail.DeliveredTo = pickDeliveredTo(parsedEmail.To, parsedEmail.Cc, aliases)
++			selves = append(selves, aliases...)
+ 		}
+ 	}
+ 
+@@ -272,17 +286,32 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+ 		return nil, fmt.Errorf("failed to determine thread for message %s", parsedEmail.MessageID)
+ 	}
+ 
+-	// Step 2: Create portal key for this thread
++	// Step 2: Kontakt-Portal statt Thread-Portal: der Raum gehört der Menge
++	// der anderen Beteiligten (From/To/Cc ohne eigene Adressen), siehe
++	// contact_portal.go. Gilt auch für Mails aus dem Gesendet-Ordner (dann
++	// sind die Empfänger die anderen) und für Antworten auf alte Threads.
++	others := OtherParticipants(parsedEmail.From, parsedEmail.To, parsedEmail.Cc, selves)
+ 	portalKey := networkid.PortalKey{
+-		ID:       networkid.PortalID(fmt.Sprintf("thread:%s", thread.ThreadID)),
++		ID:       ContactPortalID(others, selfAddr),
+ 		Receiver: userLogin.ID,
+ 	}
++	p.contacts.Remember(receiver, portalKey.ID, others)
+ 
+ 	// Step 3: Create network message ID
+ 	networkMessageID := networkid.MessageID(fmt.Sprintf("email:%s", parsedEmail.MessageID))
+ 
+ 	// Step 4: Check if this is an outbound message
+ 	isOutbound := p.isOutboundMessage(mailbox)
++	// Kontakte: a mail from one of my own addresses (e.g. Bcc to myself, or a
++	// Sent folder under an unusual name) is shown as mine, too.
++	if fromAddr, _ := splitAddress(parsedEmail.From); fromAddr != "" {
++		for _, s := range selves {
++			if strings.EqualFold(fromAddr, strings.TrimSpace(s)) {
++				isOutbound = true
++				break
++			}
++		}
++	}
+ 
+ 	if p.sanitized {
+ 		p.log.Debug().
+@@ -307,6 +336,7 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+ 		MessageID:   networkMessageID,
+ 		Timestamp:   parsedEmail.Date,
+ 		IsOutbound:  isOutbound,
++		Mailbox:     mailbox,
+ 	}
+ 
+ 	if p.sanitized {
+@@ -339,6 +369,7 @@ func (p *Processor) parseIMAPFetchData(fetchData *imapclient.FetchMessageData) (
+ 	parsedEmail := &ParsedEmail{
+ 		MessageID: fmt.Sprintf("uid-%d", buf.UID), // Fallback if no Message-ID found
+ 		Date:     time.Now(), // Fallback if no date found
++		UID:       uint32(buf.UID),
+ 	}
+ 
+ 	// Surface the \Draft flag so ProcessIMAPMessage can drop drafts before
+@@ -1255,6 +1286,10 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+ 		content.Body = "[No text content]"
+ 	}
+ 
++	// Kontakt-Räume sind keine Threads mehr: Betreff als erste Zeile in body
++	// und formatted_body (vor den Größenprüfungen, damit die ihn mitzählen).
++	prependSubject(content, e.emailMessage.Subject)
++
+ 	// htmlAttachedAsFile tracks whether the original HTML ends up uploaded as
+ 	// a sidecar file (because it was either too large to ship as
+ 	// formatted_body or detected as marketing-heavy and intentionally
+@@ -1391,10 +1426,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+ 		content.FormattedBody = ""
+ 	}
+ 
+-	// Add participant change notification if any
++	// Add participant change notification if any. Contact/group rooms are
++	// defined by their participant set, so thread-level membership notices
++	// make no sense there; just clear the changes.
+ 	if participantChangeMsg := generateParticipantChangeMessage(e.emailMessage.Thread); participantChangeMsg != "" {
+-		changeContent := &event.MessageEventContent{MsgType: event.MsgNotice, Body: participantChangeMsg}
+-		appendPart("participant-change", changeContent)
++		if !IsContactPortalID(e.emailMessage.PortalKey.ID) {
++			changeContent := &event.MessageEventContent{MsgType: event.MsgNotice, Body: participantChangeMsg}
++			appendPart("participant-change", changeContent)
++		}
+ 		// Clear the changes after processing
+ 		e.emailMessage.Thread.ClearParticipantChanges()
+ 	}
+@@ -1493,6 +1532,7 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
+ 		}
+ 	}
+ 
++	e.decorateParts(parts)
+ 	return &bridgev2.ConvertedMessage{Parts: parts}, nil
+ }
+ 
+diff --git a/pkg/email/rejoin.go b/pkg/email/rejoin.go
+new file mode 100644
+index 0000000..61f3df2
+--- /dev/null
++++ b/pkg/email/rejoin.go
+@@ -0,0 +1,29 @@
++package email
++
++import (
++	"context"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/simplevent"
++	"maunium.net/go/mautrix/event"
++)
++
++// RejoinIfLeft (Messenger-Patch): Kommt eine neue Mail in einen Raum, den der Nutzer verlassen hat,
++// werden vorher die Mitglieder abgeglichen. Das lädt ihn wieder ein (und tritt per Double Puppet bei),
++// sodass er die Mail sieht. Beim Start bleiben verlassene Räume dagegen in Ruhe (syncContactRooms).
++// Eigene, anderswo gesendete Mails holen ihn nicht zurück.
++func RejoinIfLeft(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal, evt bridgev2.RemoteMessage) {
++	if portal == nil || portal.MXID == "" || evt == nil || evt.GetSender().IsFromMe {
++		return
++	}
++	member, err := login.Bridge.Matrix.GetMemberInfo(ctx, portal.MXID, login.UserMXID)
++	if err != nil || member == nil ||
++		(member.Membership != event.MembershipLeave && member.Membership != event.MembershipBan) {
++		return
++	}
++	login.Log.Info().Str("portal_id", string(portal.ID)).Msg("New mail in left room, inviting user again")
++	login.QueueRemoteEvent(&simplevent.ChatResync{
++		EventMeta:       simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, PortalKey: portal.PortalKey},
++		GetChatInfoFunc: login.Client.GetChatInfo,
++	})
++}
+diff --git a/pkg/email/threading.go b/pkg/email/threading.go
+index c4c3adf..6a3a0ec 100644
+--- a/pkg/email/threading.go
++++ b/pkg/email/threading.go
+@@ -248,6 +248,9 @@ type ParsedEmail struct {
+ 	// to (matched against the user's send-as aliases). Empty if no match.
+ 	// Used so replies preserve the alias as the From header.
+ 	DeliveredTo string
++	// UID is the IMAP UID of the message in its mailbox (0 = unknown, e.g.
++	// Gmail API ingest).
++	UID uint32
+ }
+ 
+ 
+diff --git a/pkg/imap/client.go b/pkg/imap/client.go
+index 4806cd4..2d5a23d 100644
+--- a/pkg/imap/client.go
++++ b/pkg/imap/client.go
+@@ -1326,6 +1326,15 @@ func (c *Client) ensurePortalRoom(ctx context.Context, portal *bridgev2.Portal)
+ 
+ // processMessage fetches and processes a single email message
+ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client, uid imap.UID, mailbox string) error {
++	_, err := c.processMessageCounted(ctx, cli, uid, mailbox)
++	return err
++}
++
++// processMessageCounted ist processMessageWith, liefert aber zusätzlich die
++// eingereihten Mails (Portal + Message-ID). Leer heißt: der Processor hat die
++// Mail verworfen (Entwurf, Echo aus dem Gesendet-Ordner, Testmodus).
++// Patch "kontakte": gebraucht von der Thread-Migration (migrate.go).
++func (c *Client) processMessageCounted(ctx context.Context, cli *imapclient.Client, uid imap.UID, mailbox string) (queued []QueuedMail, err error) {
+ 	c.log.Debug().Uint32("uid", uint32(uid)).Msg("Fetching message")
+ 
+ 	// Fetch message with headers and body
+@@ -1347,6 +1356,10 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 	// Create UID set and execute fetch command
+ 	uidSet := imap.UIDSetNum(uid)
+ 	fetchCmd := cli.Fetch(uidSet, fetchOptions)
++	// Bei frühem Return den Befehl leerlesen, damit die Verbindung für den
++	// nächsten Befehl brauchbar bleibt (die Migration nutzt eine Verbindung
++	// für viele Mails). Close darf mehrfach laufen.
++	defer func() { _ = fetchCmd.Close() }()
+ 
+ 	// Process the fetched message
+ 	for {
+@@ -1358,7 +1371,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 		// Skip processing if login is nil (testing mode)
+ 		if c.login == nil {
+ 			c.log.Debug().Msg("Skipping message processing (test mode)")
+-			return nil
++			return nil, nil
+ 		}
+ 
+ 		// Process the message using the email processor, with a one-time degraded-parse retry.
+@@ -1391,7 +1404,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 			}
+ 			if err != nil {
+ 				// Drop the event instead of creating a bad portal/room on degraded parse
+-				return fmt.Errorf("failed to process IMAP message: %w", err)
++				return queued, fmt.Errorf("failed to process IMAP message: %w", err)
+ 			}
+ 		}
+ 
+@@ -1417,7 +1430,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 		portal, err := c.login.Bridge.GetExistingPortalByKey(ctx, portalKey)
+ 		if err != nil {
+ 			c.log.Error().Err(err).Str("portal_key", string(portalKey.ID)).Msg("Failed to check existing portal")
+-			return fmt.Errorf("failed to check portal existence: %w", err)
++			return queued, fmt.Errorf("failed to check portal existence: %w", err)
+ 		}
+ 
+ 		if portal == nil {
+@@ -1426,7 +1439,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 			portal, err = c.login.Bridge.GetPortalByKey(ctx, portalKey)
+ 			if err != nil {
+ 				c.log.Error().Err(err).Str("portal_key", string(portalKey.ID)).Msg("Failed to create portal")
+-				return fmt.Errorf("failed to create portal for email thread: %w", err)
++				return queued, fmt.Errorf("failed to create portal for email thread: %w", err)
+ 			}
+ 			c.log.Info().Str("portal_key", string(portalKey.ID)).Interface("portal", portal).Msg("Successfully created portal for email thread")
+ 		} else {
+@@ -1439,7 +1452,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 			// Force room creation by calling the portal's CreateMatrixRoom method
+ 			if err := portal.CreateMatrixRoom(ctx, c.login, nil); err != nil {
+ 				c.log.Error().Err(err).Str("portal_key", string(portalKey.ID)).Msg("Failed to force create Matrix room")
+-				return fmt.Errorf("failed to create Matrix room for portal: %w", err)
++				return queued, fmt.Errorf("failed to create Matrix room for portal: %w", err)
+ 			}
+ 			c.log.Info().Str("portal_key", string(portalKey.ID)).Str("new_mxid", portal.MXID.String()).Msg("Successfully forced Matrix room creation")
+ 		}
+@@ -1447,9 +1460,11 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 		// Ensure the Matrix room exists (idempotent, concurrency-safe)
+ 		if err := c.ensurePortalRoom(ctx, portal); err != nil {
+ 			c.log.Error().Err(err).Str("portal_key", string(portalKey.ID)).Msg("Failed to ensure Matrix room exists for portal")
+-			return err
++			return queued, err
+ 		}
+ 
++		emailpkg.RejoinIfLeft(ctx, c.login, portal, matrixEvent) // Messenger-Patch
++
+ 		// Queue the event with the bridge framework
+ 		if !c.login.QueueRemoteEvent(matrixEvent).Success {
+ 			if c.sanitized {
+@@ -1464,6 +1479,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 					Msg("Failed to queue remote event")
+ 			}
+ 		} else {
++			queued = append(queued, QueuedMail{PortalKey: portalKey, MessageID: emailMessage.MessageID})
+ 			if c.sanitized {
+ 				c.log.Info().
+ 					Str("message_id_hash", logging.HashHMAC(string(emailMessage.MessageID), c.secret, 10)).
+@@ -1480,10 +1496,10 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 
+ 	// Wait for fetch to complete
+ 	if err := fetchCmd.Close(); err != nil {
+-		return fmt.Errorf("fetch command failed: %w", err)
++		return queued, fmt.Errorf("fetch command failed: %w", err)
+ 	}
+ 
+-	return nil
++	return queued, nil
+ }
+ 
+ // reconnectClient attempts to reconnect to the IMAP server with circuit breaker
+diff --git a/pkg/imap/imap_sync.go b/pkg/imap/imap_sync.go
+new file mode 100644
+index 0000000..3268cd7
+--- /dev/null
++++ b/pkg/imap/imap_sync.go
+@@ -0,0 +1,532 @@
++package imap
++
++// Abgleich Matrix -> IMAP: gelesene Mails bekommen \Seen, gelöschte wandern
++// in den Papierkorb.
++//
++// Alle Befehle laufen über eine kurzlebige, eigene Verbindung pro Vorgang und
++// nie über c.client. Die Hauptverbindung steckt fast immer im IDLE; sie dafür
++// anzuhalten (StopIDLE, Befehl, safeStartIDLE wie in CheckNewMessages) würde
++// StartIDLE erneut durchlaufen lassen, also INBOX neu wählen und die Baseline
++// (lastInboxUID = UIDNEXT-1) neu setzen. Mails, die genau in dieser Lücke
++// ankommen, würden übersprungen, und der IDLE-Timer ruft CheckNewMessages
++// selbst parallel auf. Eine eigene Verbindung lässt IDLE und die UID-Baseline
++// unberührt; die Hauptverbindung sieht nur die EXPUNGE/FETCH-Meldungen.
++
++import (
++	"context"
++	"crypto/tls"
++	"errors"
++	"fmt"
++	"net"
++	"strconv"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/emersion/go-imap/v2"
++	"github.com/emersion/go-imap/v2/imapclient"
++)
++
++// MailRef points at a bridged mail on the IMAP server.
++type MailRef struct {
++	// MessageID is the Message-ID header, with or without angle brackets.
++	MessageID string
++	// Mailbox is a folder hint. Empty means INBOX (or the Sent folder for own mails).
++	Mailbox string
++	// UID is an optional UID hint inside Mailbox. It is only used after the
++	// server confirms it carries MessageID.
++	UID uint32
++}
++
++var (
++	// ErrMailNotFound means no folder we looked in holds a mail with that Message-ID.
++	ErrMailNotFound = errors.New("imap: mail not found")
++	// ErrNoTrashFolder means the account has no recognisable trash folder.
++	ErrNoTrashFolder = errors.New("imap: no trash folder found")
++)
++
++const (
++	headerMessageID = "Message-ID"
++	// searchChunk bounds the number of Message-IDs per UID SEARCH (nested ORs).
++	searchChunk = 25
++	// defaultActionTimeout caps one action connection when the caller has no deadline.
++	defaultActionTimeout = 2 * time.Minute
++)
++
++// seenFlushDelay collects read receipts arriving in quick succession into one
++// connection. Variable so tests can shorten it.
++var seenFlushDelay = 2 * time.Second
++
++// trashNames are tried in order when no mailbox carries \Trash (RFC 6154).
++var trashNames = []string{
++	"Trash", "Papierkorb", "Deleted Items", "Gelöschte Elemente", "Gelöschte Objekte",
++	"Deleted Messages", "Deleted", "Gelöscht",
++	"[Gmail]/Trash", "[Gmail]/Papierkorb", "[Google Mail]/Trash", "[Google Mail]/Papierkorb",
++	"INBOX.Trash", "INBOX/Trash", "INBOX.Papierkorb", "INBOX/Papierkorb",
++}
++
++// sentNames mirrors resolveSentFolder in client.go.
++var sentNames = []string{"Sent", "Gesendet", "Gesendete Objekte", "Gesendete Elemente",
++	"Sent Items", "Sent Messages", "INBOX.Sent", "INBOX/Sent"}
++
++// mailSyncState is the per-login state of the Matrix -> IMAP sync. It lives
++// in a side map instead of a Client field to keep client.go untouched.
++type mailSyncState struct {
++	connMu sync.Mutex // at most one action connection per login at a time
++
++	cacheMu sync.Mutex
++	trash   string // detected trash folder, cached per login
++	sent    string // detected Sent folder
++
++	queueMu sync.Mutex
++	pending map[string]map[string]struct{} // mailbox -> Message-IDs to mark \Seen
++	running bool
++}
++
++var mailSyncStates sync.Map // *Client -> *mailSyncState
++
++func (c *Client) mailSync() *mailSyncState {
++	if st, ok := mailSyncStates.Load(c); ok {
++		return st.(*mailSyncState)
++	}
++	st, _ := mailSyncStates.LoadOrStore(c, &mailSyncState{})
++	return st.(*mailSyncState)
++}
++
++// normalizeMessageID turns a stored Message-ID into the "<...>" form used for
++// HEADER searches. Synthetic IDs ("uid-123", used when a mail had no
++// Message-ID) and values that cannot be a header value are rejected.
++func normalizeMessageID(raw string) (string, bool) {
++	id := strings.TrimSpace(raw)
++	id = strings.TrimPrefix(id, "<")
++	id = strings.TrimSuffix(id, ">")
++	id = strings.TrimSpace(id)
++	if id == "" || strings.ContainsAny(id, "<>\r\n\x00") {
++		return "", false
++	}
++	if rest, ok := strings.CutPrefix(id, "uid-"); ok {
++		if _, err := strconv.ParseUint(rest, 10, 32); err == nil {
++			return "", false
++		}
++	}
++	return "<" + id + ">", true
++}
++
++// messageIDCriteria builds "HEADER Message-ID <id>" for one ID or a balanced
++// OR tree for several. Quoting of the value (quoted string or literal) is done
++// by the go-imap encoder. ids must already be normalized.
++func messageIDCriteria(ids []string) *imap.SearchCriteria {
++	switch len(ids) {
++	case 0:
++		return nil
++	case 1:
++		return &imap.SearchCriteria{Header: []imap.SearchCriteriaHeaderField{{Key: headerMessageID, Value: ids[0]}}}
++	}
++	mid := len(ids) / 2
++	left, right := messageIDCriteria(ids[:mid]), messageIDCriteria(ids[mid:])
++	return &imap.SearchCriteria{Or: [][2]imap.SearchCriteria{{*left, *right}}}
++}
++
++// findTrashFolder picks the trash folder from a LIST result: \Trash first,
++// then the usual names (case-insensitive). "" if nothing fits.
++func findTrashFolder(list []*imap.ListData) string {
++	return pickFolder(list, imap.MailboxAttrTrash, trashNames)
++}
++
++// findSentFolder works like resolveSentFolder but on a LIST result.
++func findSentFolder(list []*imap.ListData, preferred string) string {
++	names := sentNames
++	if preferred != "" {
++		names = append([]string{preferred}, sentNames...)
++	}
++	return pickFolder(list, imap.MailboxAttrSent, names)
++}
++
++func pickFolder(list []*imap.ListData, attr imap.MailboxAttr, names []string) string {
++	usable := make([]*imap.ListData, 0, len(list))
++	for _, mb := range list {
++		if mb == nil || hasAttribute(mb.Attrs, imap.MailboxAttrNoSelect) || hasAttribute(mb.Attrs, imap.MailboxAttrNonExistent) {
++			continue
++		}
++		usable = append(usable, mb)
++	}
++	for _, mb := range usable {
++		if hasAttribute(mb.Attrs, attr) {
++			return mb.Mailbox
++		}
++	}
++	for _, want := range names {
++		for _, mb := range usable {
++			if strings.EqualFold(mb.Mailbox, want) {
++				return mb.Mailbox
++			}
++		}
++	}
++	return ""
++}
++
++func sameMailbox(a, b string) bool {
++	if strings.EqualFold(a, "INBOX") || strings.EqualFold(b, "INBOX") {
++		return strings.EqualFold(a, b)
++	}
++	return a == b
++}
++
++// candidateMailboxes lists the folders to look in for a mail, hint first.
++func candidateMailboxes(hint string, own bool, sent string) []string {
++	var out []string
++	add := func(mb string) {
++		if mb == "" {
++			return
++		}
++		for _, have := range out {
++			if sameMailbox(have, mb) {
++				return
++			}
++		}
++		out = append(out, mb)
++	}
++	add(hint)
++	if own {
++		add(sent)
++	}
++	add("INBOX")
++	return out
++}
++
++// dialActionConn opens and authenticates a fresh connection with the same
++// settings as the main one (see connectInternal / the Sent rebuild).
++func (c *Client) dialActionConn(ctx context.Context) (*imapclient.Client, net.Conn, error) {
++	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
++	dialer := &net.Dialer{Timeout: c.timeoutConfig.Connect}
++	if dialer.Timeout <= 0 {
++		dialer.Timeout = 30 * time.Second
++	}
++	var conn net.Conn
++	var err error
++	if c.TLS {
++		conn, err = (&tls.Dialer{NetDialer: dialer, Config: getSecureTLSConfig(c.Host)}).DialContext(ctx, "tcp", addr)
++	} else {
++		conn, err = dialer.DialContext(ctx, "tcp", addr)
++	}
++	if err != nil {
++		return nil, nil, fmt.Errorf("connect %s: %w", addr, err)
++	}
++	if deadline, ok := ctx.Deadline(); ok {
++		_ = conn.SetDeadline(deadline)
++	}
++	cli := imapclient.New(conn, &imapclient.Options{DebugWriter: &IMAPDebugWriter{logger: c.log, sanitized: c.sanitized}})
++	if c.UseXOAUTH2 {
++		token := c.AccessToken
++		if c.TokenProvider != nil {
++			fresh, terr := c.TokenProvider(ctx)
++			if terr != nil {
++				cli.Close()
++				return nil, nil, fmt.Errorf("oauth token refresh: %w", terr)
++			}
++			if fresh != "" {
++				token = fresh
++			}
++		}
++		if token == "" {
++			cli.Close()
++			return nil, nil, errors.New("xoauth2: empty access token")
++		}
++		if err := cli.Authenticate(newXoauth2SASL(c.Username, token)); err != nil {
++			cli.Close()
++			return nil, nil, fmt.Errorf("xoauth2: %w", err)
++		}
++	} else if err := cli.Login(c.Username, c.Password).Wait(); err != nil {
++		cli.Close()
++		return nil, nil, fmt.Errorf("login: %w", err)
++	}
++	return cli, conn, nil
++}
++
++// withActionConn runs fn on a fresh connection and logs out afterwards.
++// Connections of one login are serialized.
++func (c *Client) withActionConn(ctx context.Context, fn func(cli *imapclient.Client) error) error {
++	if _, ok := ctx.Deadline(); !ok {
++		var cancel context.CancelFunc
++		ctx, cancel = context.WithTimeout(ctx, defaultActionTimeout)
++		defer cancel()
++	}
++	st := c.mailSync()
++	st.connMu.Lock()
++	defer st.connMu.Unlock()
++
++	cli, conn, err := c.dialActionConn(ctx)
++	if err != nil {
++		return err
++	}
++	// Close the socket if ctx ends mid-command; go-imap commands take no ctx.
++	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
++	defer func() {
++		stop()
++		_ = cli.Logout().Wait()
++		_ = cli.Close()
++	}()
++	return fn(cli)
++}
++
++// folders returns trash and Sent folder names, from cache or one LIST.
++func (c *Client) folders(cli *imapclient.Client) (trash, sent string, err error) {
++	st := c.mailSync()
++	st.cacheMu.Lock()
++	trash, sent = st.trash, st.sent
++	st.cacheMu.Unlock()
++	if trash != "" && sent != "" {
++		return trash, sent, nil
++	}
++	var opts *imap.ListOptions
++	caps := cli.Caps()
++	if caps.Has(imap.CapSpecialUse) && (caps.Has(imap.CapListExtended) || caps.Has(imap.CapIMAP4rev2)) {
++		opts = &imap.ListOptions{ReturnSpecialUse: true}
++	}
++	list, err := cli.List("", "*", opts).Collect()
++	if err != nil {
++		return "", "", fmt.Errorf("list folders: %w", err)
++	}
++	trash = findTrashFolder(list)
++	sent = findSentFolder(list, c.sentFolder)
++	st.cacheMu.Lock()
++	if trash != "" {
++		st.trash = trash
++	}
++	if sent != "" {
++		st.sent = sent
++	}
++	st.cacheMu.Unlock()
++	return trash, sent, nil
++}
++
++// searchMessageIDs returns the UIDs in the selected mailbox whose Message-ID
++// is one of ids (normalized), ANDed with extra (may be nil).
++func searchMessageIDs(cli *imapclient.Client, ids []string, extra *imap.SearchCriteria) (imap.UIDSet, error) {
++	var all imap.UIDSet
++	for start := 0; start < len(ids); start += searchChunk {
++		end := min(start+searchChunk, len(ids))
++		crit := messageIDCriteria(ids[start:end])
++		if extra != nil {
++			crit.And(extra)
++		}
++		data, err := cli.UIDSearch(crit, nil).Wait()
++		if err != nil {
++			return nil, fmt.Errorf("uid search: %w", err)
++		}
++		if uids := data.AllUIDs(); len(uids) > 0 {
++			all.AddNum(uids...)
++		}
++	}
++	return all, nil
++}
++
++// locate finds the UIDs of ref in the selected mailbox. A UID hint is used
++// only if the server confirms it carries the Message-ID.
++func locate(cli *imapclient.Client, ref MailRef, hintApplies bool) (imap.UIDSet, error) {
++	id, ok := normalizeMessageID(ref.MessageID)
++	if !ok {
++		return nil, nil
++	}
++	if hintApplies && ref.UID != 0 {
++		crit := messageIDCriteria([]string{id})
++		crit.UID = []imap.UIDSet{imap.UIDSetNum(imap.UID(ref.UID))}
++		data, err := cli.UIDSearch(crit, nil).Wait()
++		if err != nil {
++			return nil, fmt.Errorf("uid search (hint): %w", err)
++		}
++		if uids := data.AllUIDs(); len(uids) > 0 {
++			return imap.UIDSetNum(uids...), nil
++		}
++	}
++	return searchMessageIDs(cli, []string{id}, nil)
++}
++
++// moveUIDs moves uids from the selected mailbox to dest: UID MOVE if the
++// server has it, else COPY, then \Deleted and UID EXPUNGE (plain EXPUNGE
++// without UIDPLUS). Unlike go-imap's own fallback the steps run one after
++// another, so a failed COPY never leads to a deletion.
++func (c *Client) moveUIDs(cli *imapclient.Client, uids imap.UIDSet, dest string) error {
++	caps := cli.Caps()
++	if caps.Has(imap.CapMove) {
++		if _, err := cli.Move(uids, dest).Wait(); err != nil {
++			return fmt.Errorf("uid move: %w", err)
++		}
++		return nil
++	}
++	if _, err := cli.Copy(uids, dest).Wait(); err != nil {
++		return fmt.Errorf("uid copy: %w", err)
++	}
++	store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}
++	if err := cli.Store(uids, store, nil).Close(); err != nil {
++		return fmt.Errorf("uid store \\Deleted: %w", err)
++	}
++	if caps.Has(imap.CapUIDPlus) {
++		if err := cli.UIDExpunge(uids).Close(); err != nil {
++			return fmt.Errorf("uid expunge: %w", err)
++		}
++		return nil
++	}
++	c.log.Warn().Msg("IMAP server has neither MOVE nor UIDPLUS; using plain EXPUNGE")
++	if err := cli.Expunge().Close(); err != nil {
++		return fmt.Errorf("expunge: %w", err)
++	}
++	return nil
++}
++
++// MoveToTrash moves the mail to the account's trash folder. own marks the
++// user's own outbound mails, which are looked for in the Sent folder first.
++// Returns ErrMailNotFound if no candidate folder holds the mail; a mail that
++// already sits in the trash counts as done.
++func (c *Client) MoveToTrash(ctx context.Context, ref MailRef, own bool) error {
++	if _, ok := normalizeMessageID(ref.MessageID); !ok {
++		return ErrMailNotFound
++	}
++	return c.withActionConn(ctx, func(cli *imapclient.Client) error {
++		trash, sent, err := c.folders(cli)
++		if err != nil {
++			return err
++		}
++		if trash == "" {
++			return ErrNoTrashFolder
++		}
++		for _, mb := range candidateMailboxes(ref.Mailbox, own, sent) {
++			if sameMailbox(mb, trash) {
++				c.log.Debug().Str("mailbox", mb).Msg("Mail already in trash folder")
++				return nil
++			}
++			if _, err := cli.Select(mb, nil).Wait(); err != nil {
++				c.log.Debug().Err(err).Str("mailbox", mb).Msg("Cannot select folder while looking for mail")
++				continue
++			}
++			uids, err := locate(cli, ref, ref.Mailbox != "" && sameMailbox(mb, ref.Mailbox))
++			if err != nil {
++				return err
++			}
++			if len(uids) == 0 {
++				continue
++			}
++			if err := c.moveUIDs(cli, uids, trash); err != nil {
++				// The folder may have been renamed; detect it again next time.
++				st := c.mailSync()
++				st.cacheMu.Lock()
++				st.trash = ""
++				st.cacheMu.Unlock()
++				return err
++			}
++			c.log.Info().Str("from", mb).Str("trash", trash).Str("uids", uids.String()).Msg("Moved mail to trash")
++			return nil
++		}
++		return ErrMailNotFound
++	})
++}
++
++// MarkSeen queues mails to get \Seen on the server. It returns at once; the
++// work runs in the background after seenFlushDelay, so receipts in quick
++// succession share one connection. Errors are logged.
++func (c *Client) MarkSeen(refs []MailRef) {
++	st := c.mailSync()
++	st.queueMu.Lock()
++	added := 0
++	for _, ref := range refs {
++		id, ok := normalizeMessageID(ref.MessageID)
++		if !ok {
++			continue
++		}
++		mb := ref.Mailbox
++		if mb == "" {
++			mb = "INBOX"
++		}
++		if st.pending == nil {
++			st.pending = make(map[string]map[string]struct{})
++		}
++		if st.pending[mb] == nil {
++			st.pending[mb] = make(map[string]struct{})
++		}
++		st.pending[mb][id] = struct{}{}
++		added++
++	}
++	start := added > 0 && !st.running
++	if start {
++		st.running = true
++	}
++	st.queueMu.Unlock()
++	if start {
++		go c.seenWorker(st)
++	}
++}
++
++func (c *Client) seenWorker(st *mailSyncState) {
++	done := context.Background().Done()
++	if c.ctx != nil {
++		done = c.ctx.Done()
++	}
++	for {
++		timer := time.NewTimer(seenFlushDelay)
++		select {
++		case <-done:
++			timer.Stop()
++			st.queueMu.Lock()
++			st.pending, st.running = nil, false
++			st.queueMu.Unlock()
++			return
++		case <-timer.C:
++		}
++		st.queueMu.Lock()
++		batch := st.pending
++		st.pending = nil
++		if len(batch) == 0 {
++			st.running = false
++			st.queueMu.Unlock()
++			return
++		}
++		st.queueMu.Unlock()
++
++		ctx, cancel := context.WithTimeout(context.Background(), defaultActionTimeout)
++		n, err := c.markSeenNow(ctx, batch)
++		cancel()
++		if err != nil {
++			c.log.Warn().Err(err).Int("marked", n).Msg("Marking mails as read on IMAP failed")
++		} else if n > 0 {
++			c.log.Info().Int("marked", n).Msg("Marked mails as read on IMAP")
++		}
++	}
++}
++
++// markSeenNow sets \Seen on all unseen mails of batch (mailbox -> normalized
++// Message-IDs) and returns how many it flagged.
++func (c *Client) markSeenNow(ctx context.Context, batch map[string]map[string]struct{}) (int, error) {
++	marked := 0
++	err := c.withActionConn(ctx, func(cli *imapclient.Client) error {
++		var firstErr error
++		for mb, set := range batch {
++			ids := make([]string, 0, len(set))
++			for id := range set {
++				ids = append(ids, id)
++			}
++			if _, err := cli.Select(mb, nil).Wait(); err != nil {
++				c.log.Warn().Err(err).Str("mailbox", mb).Msg("Cannot select folder to mark mails as read")
++				if firstErr == nil {
++					firstErr = err
++				}
++				continue
++			}
++			uids, err := searchMessageIDs(cli, ids, &imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagSeen}})
++			if err != nil {
++				return err
++			}
++			if len(uids) == 0 {
++				continue
++			}
++			store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}
++			if err := cli.Store(uids, store, nil).Close(); err != nil {
++				return fmt.Errorf("uid store \\Seen: %w", err)
++			}
++			if n, ok := uids.Nums(); ok {
++				marked += len(n)
++			}
++		}
++		return firstErr
++	})
++	return marked, err
++}
+diff --git a/pkg/imap/imap_sync_test.go b/pkg/imap/imap_sync_test.go
+new file mode 100644
+index 0000000..7c101a8
+--- /dev/null
++++ b/pkg/imap/imap_sync_test.go
+@@ -0,0 +1,440 @@
++package imap
++
++import (
++	"bytes"
++	"context"
++	"errors"
++	"fmt"
++	"net"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/emersion/go-imap/v2"
++	"github.com/emersion/go-imap/v2/imapclient"
++	"github.com/emersion/go-imap/v2/imapserver"
++	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
++	"github.com/rs/zerolog"
++)
++
++func listData(name string, attrs ...imap.MailboxAttr) *imap.ListData {
++	return &imap.ListData{Mailbox: name, Delim: '/', Attrs: attrs}
++}
++
++func TestFindTrashFolder(t *testing.T) {
++	tests := []struct {
++		name string
++		list []*imap.ListData
++		want string
++	}{
++		{"special-use wins over name", []*imap.ListData{listData("INBOX"), listData("Trash"), listData("Müll", imap.MailboxAttrTrash)}, "Müll"},
++		{"strato Papierkorb", []*imap.ListData{listData("INBOX"), listData("Gesendet"), listData("Papierkorb")}, "Papierkorb"},
++		{"strato Trash", []*imap.ListData{listData("INBOX"), listData("Sent"), listData("Trash")}, "Trash"},
++		{"case-insensitive", []*imap.ListData{listData("INBOX"), listData("papierkorb")}, "papierkorb"},
++		{"exchange german", []*imap.ListData{listData("INBOX"), listData("Gelöschte Elemente")}, "Gelöschte Elemente"},
++		{"exchange english", []*imap.ListData{listData("INBOX"), listData("Deleted Items")}, "Deleted Items"},
++		{"apple", []*imap.ListData{listData("INBOX"), listData("Deleted Messages")}, "Deleted Messages"},
++		{"gmail without special-use", []*imap.ListData{listData("INBOX"), listData("[Gmail]", imap.MailboxAttrNoSelect), listData("[Gmail]/Trash")}, "[Gmail]/Trash"},
++		{"name order: Trash before Papierkorb", []*imap.ListData{listData("Papierkorb"), listData("Trash")}, "Trash"},
++		{"noselect special-use is skipped", []*imap.ListData{listData("Bin", imap.MailboxAttrTrash, imap.MailboxAttrNoSelect), listData("Papierkorb")}, "Papierkorb"},
++		{"nothing", []*imap.ListData{listData("INBOX"), listData("Archiv"), nil}, ""},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			if got := findTrashFolder(tt.list); got != tt.want {
++				t.Fatalf("findTrashFolder = %q, want %q", got, tt.want)
++			}
++		})
++	}
++}
++
++func TestFindSentFolder(t *testing.T) {
++	list := []*imap.ListData{listData("INBOX"), listData("Gesendet"), listData("Sent")}
++	if got := findSentFolder(list, ""); got != "Sent" {
++		t.Fatalf("got %q, want Sent", got)
++	}
++	if got := findSentFolder(list, "Gesendet"); got != "Gesendet" {
++		t.Fatalf("preferred: got %q, want Gesendet", got)
++	}
++	list = append(list, listData("Ausgang", imap.MailboxAttrSent))
++	if got := findSentFolder(list, "Gesendet"); got != "Ausgang" {
++		t.Fatalf("special-use: got %q, want Ausgang", got)
++	}
++}
++
++func TestNormalizeMessageID(t *testing.T) {
++	tests := []struct {
++		in   string
++		want string
++		ok   bool
++	}{
++		{"abc@example.org", "<abc@example.org>", true},
++		{"<abc@example.org>", "<abc@example.org>", true},
++		{"  <abc@example.org>  ", "<abc@example.org>", true},
++		{`"odd\"id"@example.org`, `<"odd\"id"@example.org>`, true},
++		{"uid-1234", "", false}, // synthetic fallback ID
++		{"uid-abc@example.org", "<uid-abc@example.org>", true},
++		{"", "", false},
++		{"<>", "", false},
++		{"a\r\nX-Evil: 1@example.org", "", false},
++		{"a<b@example.org", "", false},
++	}
++	for _, tt := range tests {
++		got, ok := normalizeMessageID(tt.in)
++		if got != tt.want || ok != tt.ok {
++			t.Errorf("normalizeMessageID(%q) = %q, %v; want %q, %v", tt.in, got, ok, tt.want, tt.ok)
++		}
++	}
++}
++
++// leafIDs walks an OR tree built by messageIDCriteria.
++func leafIDs(t *testing.T, c *imap.SearchCriteria) []string {
++	t.Helper()
++	if len(c.Header) == 1 && len(c.Or) == 0 {
++		if !strings.EqualFold(c.Header[0].Key, "Message-ID") {
++			t.Fatalf("unexpected header key %q", c.Header[0].Key)
++		}
++		return []string{c.Header[0].Value}
++	}
++	if len(c.Header) != 0 || len(c.Or) != 1 {
++		t.Fatalf("unexpected node %+v", c)
++	}
++	return append(leafIDs(t, &c.Or[0][0]), leafIDs(t, &c.Or[0][1])...)
++}
++
++func TestMessageIDCriteria(t *testing.T) {
++	if messageIDCriteria(nil) != nil {
++		t.Fatal("empty input must give nil")
++	}
++	one := messageIDCriteria([]string{"<a@x>"})
++	if len(one.Header) != 1 || one.Header[0].Key != "Message-ID" || one.Header[0].Value != "<a@x>" || len(one.Or) != 0 {
++		t.Fatalf("single id: %+v", one)
++	}
++	ids := []string{"<a@x>", "<b@x>", "<c@x>", "<d@x>", "<e@x>"}
++	got := leafIDs(t, messageIDCriteria(ids))
++	if strings.Join(got, ",") != strings.Join(ids, ",") {
++		t.Fatalf("leaves = %v, want %v", got, ids)
++	}
++}
++
++func TestCandidateMailboxes(t *testing.T) {
++	tests := []struct {
++		hint string
++		own  bool
++		sent string
++		want string
++	}{
++		{"", false, "Sent", "INBOX"},
++		{"", true, "Gesendet", "Gesendet,INBOX"},
++		{"Archiv", false, "Sent", "Archiv,INBOX"},
++		{"inbox", false, "Sent", "inbox"},
++		{"Sent", true, "Sent", "Sent,INBOX"},
++	}
++	for _, tt := range tests {
++		got := strings.Join(candidateMailboxes(tt.hint, tt.own, tt.sent), ",")
++		if got != tt.want {
++			t.Errorf("candidateMailboxes(%q,%v,%q) = %q, want %q", tt.hint, tt.own, tt.sent, got, tt.want)
++		}
++	}
++}
++
++// --- against go-imap's in-memory server (no network beyond 127.0.0.1) ---
++
++type syncBuffer struct {
++	mu sync.Mutex
++	b  bytes.Buffer
++}
++
++func (s *syncBuffer) Write(p []byte) (int, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.b.Write(p)
++}
++
++func (s *syncBuffer) String() string {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.b.String()
++}
++
++type memEnv struct {
++	addr   string
++	client *Client
++	proto  *syncBuffer
++}
++
++func rawMail(msgID string) []byte {
++	return []byte("From: a@example.org\r\nTo: me@example.org\r\nSubject: test\r\nMessage-ID: " + msgID +
++		"\r\nDate: Mon, 14 Dec 2026 10:00:00 +0100\r\n\r\nhello\r\n")
++}
++
++func startMem(t *testing.T, caps imap.CapSet, folders map[string][]string, seen map[string]bool) *memEnv {
++	t.Helper()
++	mem := imapmemserver.New()
++	user := imapmemserver.NewUser("user", "pass")
++	for mb, ids := range folders {
++		if err := user.Create(mb, nil); err != nil {
++			t.Fatal(err)
++		}
++		for _, id := range ids {
++			opts := &imap.AppendOptions{}
++			if seen[id] {
++				opts = &imap.AppendOptions{Flags: []imap.Flag{imap.FlagSeen}}
++			}
++			raw := rawMail(id)
++			if _, err := user.Append(mb, bytes.NewReader(raw), opts); err != nil {
++				t.Fatal(err)
++			}
++		}
++	}
++	mem.AddUser(user)
++	srv := imapserver.New(&imapserver.Options{
++		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
++			return mem.NewSession(), nil, nil
++		},
++		Caps:         caps,
++		InsecureAuth: true,
++	})
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	go func() { _ = srv.Serve(ln) }()
++	t.Cleanup(func() { _ = srv.Close() })
++
++	proto := &syncBuffer{}
++	log := zerolog.New(proto).Level(zerolog.TraceLevel)
++	ctx, cancel := context.WithCancel(context.Background())
++	t.Cleanup(cancel)
++	tcp := ln.Addr().(*net.TCPAddr)
++	c := &Client{Host: "127.0.0.1", Port: tcp.Port, Username: "user", Password: "pass", log: &log, ctx: ctx, sentFolder: "Sent"}
++	t.Cleanup(func() { mailSyncStates.Delete(c) })
++	return &memEnv{addr: ln.Addr().String(), client: c, proto: proto}
++}
++
++// mailboxState returns Message-ID -> \Seen for every mail in mb.
++func (e *memEnv) mailboxState(t *testing.T, mb string) map[string]bool {
++	t.Helper()
++	cli, err := imapclient.DialInsecure(e.addr, &imapclient.Options{})
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer cli.Close()
++	if err := cli.Login("user", "pass").Wait(); err != nil {
++		t.Fatal(err)
++	}
++	sel, err := cli.Select(mb, &imap.SelectOptions{ReadOnly: true}).Wait()
++	if err != nil {
++		t.Fatal(err)
++	}
++	out := map[string]bool{}
++	if sel.NumMessages == 0 {
++		return out
++	}
++	all := imap.SeqSet{}
++	all.AddRange(1, sel.NumMessages)
++	msgs, err := cli.Fetch(all, &imap.FetchOptions{Envelope: true, Flags: true}).Collect()
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, m := range msgs {
++		seen := false
++		for _, f := range m.Flags {
++			if f == imap.FlagSeen {
++				seen = true
++			}
++		}
++		out[m.Envelope.MessageID] = seen
++	}
++	return out
++}
++
++// seenByHeader reports via HEADER search whether mb holds the mail and whether
++// it is \Seen (independent of envelope parsing of odd Message-IDs).
++func (e *memEnv) seenByHeader(t *testing.T, mb, normalizedID string) (exists, seen bool) {
++	t.Helper()
++	cli, err := imapclient.DialInsecure(e.addr, &imapclient.Options{})
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer cli.Close()
++	if err := cli.Login("user", "pass").Wait(); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := cli.Select(mb, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
++		t.Fatal(err)
++	}
++	crit := messageIDCriteria([]string{normalizedID})
++	all, err := cli.UIDSearch(crit, nil).Wait()
++	if err != nil {
++		t.Fatal(err)
++	}
++	crit.Flag = []imap.Flag{imap.FlagSeen}
++	withSeen, err := cli.UIDSearch(crit, nil).Wait()
++	if err != nil {
++		t.Fatal(err)
++	}
++	return len(all.AllUIDs()) > 0, len(withSeen.AllUIDs()) > 0
++}
++
++func keys(m map[string]bool) string {
++	var out []string
++	for k := range m {
++		out = append(out, k)
++	}
++	return fmt.Sprint(sortStrings(out))
++}
++
++func sortStrings(s []string) []string {
++	for i := 1; i < len(s); i++ {
++		for j := i; j > 0 && s[j] < s[j-1]; j-- {
++			s[j], s[j-1] = s[j-1], s[j]
++		}
++	}
++	return s
++}
++
++func TestMoveToTrash_MemServer(t *testing.T) {
++	tests := []struct {
++		name       string
++		caps       imap.CapSet
++		wantProto  []string
++		notInProto []string
++	}{
++		{"MOVE", imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}, imap.CapUIDPlus: {}},
++			[]string{"UID MOVE"}, []string{"UID COPY", "UID STORE", "UID EXPUNGE"}},
++		{"COPY + UID EXPUNGE", imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}},
++			[]string{"UID COPY", "UID STORE", "UID EXPUNGE"}, []string{"UID MOVE"}},
++		{"COPY + EXPUNGE", imap.CapSet{imap.CapIMAP4rev1: {}},
++			[]string{"UID COPY", "UID STORE", " EXPUNGE"}, []string{"UID MOVE", "UID EXPUNGE"}},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			env := startMem(t, tt.caps, map[string][]string{
++				"INBOX":      {"<a@example.org>", "<b@example.org>"},
++				"Papierkorb": nil,
++				"Sent":       nil,
++			}, nil)
++			if err := env.client.MoveToTrash(context.Background(), MailRef{MessageID: "a@example.org"}, false); err != nil {
++				t.Fatalf("MoveToTrash: %v\n%s", err, env.proto.String())
++			}
++			if got := keys(env.mailboxState(t, "INBOX")); got != "[b@example.org]" {
++				t.Fatalf("INBOX after move = %s", got)
++			}
++			if got := keys(env.mailboxState(t, "Papierkorb")); got != "[a@example.org]" {
++				t.Fatalf("Papierkorb after move = %s", got)
++			}
++			proto := env.proto.String()
++			for _, want := range tt.wantProto {
++				if !strings.Contains(proto, want) {
++					t.Errorf("protocol log lacks %q", want)
++				}
++			}
++			for _, bad := range tt.notInProto {
++				if strings.Contains(proto, bad) {
++					t.Errorf("protocol log contains %q", bad)
++				}
++			}
++		})
++	}
++}
++
++func TestMoveToTrash_OwnMailFromSent(t *testing.T) {
++	env := startMem(t, imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}}, map[string][]string{
++		"INBOX": {"<x@example.org>"},
++		"Sent":  {"<mine@example.org>"},
++		"Trash": nil,
++	}, nil)
++	if err := env.client.MoveToTrash(context.Background(), MailRef{MessageID: "<mine@example.org>"}, true); err != nil {
++		t.Fatal(err)
++	}
++	if got := keys(env.mailboxState(t, "Sent")); got != "[]" {
++		t.Fatalf("Sent after move = %s", got)
++	}
++	if got := keys(env.mailboxState(t, "Trash")); got != "[mine@example.org]" {
++		t.Fatalf("Trash after move = %s", got)
++	}
++}
++
++func TestMoveToTrash_WrongUIDHintIsNotTrusted(t *testing.T) {
++	env := startMem(t, imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}}, map[string][]string{
++		"INBOX": {"<a@example.org>", "<b@example.org>"},
++		"Trash": nil,
++	}, nil)
++	// UID 2 is b, but the ref names a.
++	ref := MailRef{MessageID: "a@example.org", Mailbox: "INBOX", UID: 2}
++	if err := env.client.MoveToTrash(context.Background(), ref, false); err != nil {
++		t.Fatal(err)
++	}
++	if got := keys(env.mailboxState(t, "INBOX")); got != "[b@example.org]" {
++		t.Fatalf("INBOX after move = %s", got)
++	}
++}
++
++func TestMoveToTrash_NotFoundAndNoTrash(t *testing.T) {
++	env := startMem(t, imap.CapSet{imap.CapIMAP4rev1: {}}, map[string][]string{
++		"INBOX": {"<a@example.org>"},
++		"Trash": nil,
++	}, nil)
++	err := env.client.MoveToTrash(context.Background(), MailRef{MessageID: "gone@example.org"}, false)
++	if !errors.Is(err, ErrMailNotFound) {
++		t.Fatalf("err = %v, want ErrMailNotFound", err)
++	}
++
++	env = startMem(t, imap.CapSet{imap.CapIMAP4rev1: {}}, map[string][]string{"INBOX": {"<a@example.org>"}}, nil)
++	err = env.client.MoveToTrash(context.Background(), MailRef{MessageID: "a@example.org"}, false)
++	if !errors.Is(err, ErrNoTrashFolder) {
++		t.Fatalf("err = %v, want ErrNoTrashFolder", err)
++	}
++}
++
++func TestMarkSeen_MemServer(t *testing.T) {
++	odd := `<"odd\"id"@example.org>`
++	env := startMem(t, imap.CapSet{imap.CapIMAP4rev1: {}}, map[string][]string{
++		"INBOX":  {"<a@example.org>", "<b@example.org>", "<c@example.org>", odd},
++		"Archiv": {"<z@example.org>"},
++	}, map[string]bool{"<b@example.org>": true})
++
++	old := seenFlushDelay
++	seenFlushDelay = 20 * time.Millisecond
++	t.Cleanup(func() {
++		// Let the worker notice the empty queue before restoring the delay.
++		st := env.client.mailSync()
++		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
++			st.queueMu.Lock()
++			running := st.running
++			st.queueMu.Unlock()
++			if !running {
++				break
++			}
++		}
++		seenFlushDelay = old
++	})
++
++	env.client.MarkSeen([]MailRef{
++		{MessageID: "a@example.org"},
++		{MessageID: "<b@example.org>"},
++		{MessageID: `"odd\"id"@example.org`},
++		{MessageID: "z@example.org", Mailbox: "Archiv"},
++		{MessageID: "uid-17"}, // skipped
++	})
++
++	want := map[string]bool{"a@example.org": true, "b@example.org": true, "c@example.org": false}
++	deadline := time.Now().Add(5 * time.Second)
++	for {
++		got := env.mailboxState(t, "INBOX")
++		archiv := env.mailboxState(t, "Archiv")
++		_, oddSeen := env.seenByHeader(t, "INBOX", odd)
++		if got["a@example.org"] == want["a@example.org"] && got["b@example.org"] && !got["c@example.org"] && archiv["z@example.org"] && oddSeen {
++			break
++		}
++		if time.Now().After(deadline) {
++			t.Fatalf("INBOX = %v, odd seen = %v, Archiv = %v; want INBOX %v, odd and z seen\n%s", got, oddSeen, archiv, want, env.proto.String())
++		}
++		time.Sleep(20 * time.Millisecond)
++	}
++	if !strings.Contains(env.proto.String(), `+FLAGS.SILENT (\\Seen)`) {
++		t.Fatalf("expected a silent \\Seen store in the protocol log")
++	}
++}
+diff --git a/pkg/imap/migrate.go b/pkg/imap/migrate.go
+new file mode 100644
+index 0000000..582248c
+--- /dev/null
++++ b/pkg/imap/migrate.go
+@@ -0,0 +1,310 @@
++// IMAP-Seite der einmaligen Migration von den alten Räumen "ein Raum je
++// Mail-Thread" in die Räume "ein Raum je Kontakt" (Patch "kontakte", Befehl
++// `!matrimail migrate-threads`, siehe pkg/connector/migrate_threads.go).
++//
++// ScanMailsSince listet die Mails aus INBOX und dem Gesendet-Ordner seit
++// einem Zeitpunkt (mit Datum, \Seen und den Adressen aus dem Envelope),
++// ImportMails schickt sie durch den normalen Eingangsweg
++// (processMessageCounted, derselbe wie IDLE und der Start-Backfill), die
++// ältesten zuerst über beide Ordner hinweg. Beide arbeiten auf einer eigenen
++// Verbindung, öffnen die Ordner nur lesend (EXAMINE) und holen mit
++// BODY.PEEK: kein Flag auf dem Server ändert sich.
++package imap
++
++import (
++	"context"
++	"fmt"
++	netmail "net/mail"
++	"sort"
++	"strings"
++	"time"
++
++	"github.com/emersion/go-imap/v2"
++	"github.com/emersion/go-imap/v2/imapclient"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++)
++
++const (
++	// migrateFetchChunk: so viele UIDs holt ein FETCH für Datum/Flags/Envelope.
++	migrateFetchChunk = 500
++	// migrateMaxReconnects begrenzt neue Verbindungen während eines Imports.
++	migrateMaxReconnects = 20
++	// migrateMailAttempts: so oft wird eine Mail nach Verbindungsabbruch
++	// versucht, bevor sie als fehlgeschlagen übersprungen wird.
++	migrateMailAttempts = 2
++)
++
++// QueuedMail ist eine an bridgev2 übergebene Mail: das Portal, in das sie
++// geht, und ihre Message-ID ("email:<Message-ID>").
++type QueuedMail struct {
++	PortalKey networkid.PortalKey
++	MessageID networkid.MessageID
++}
++
++// MigrationMail ist eine für die Migration gefundene Mail.
++type MigrationMail struct {
++	Mailbox string
++	UID     imap.UID
++	// Date ist der Date-Header (Envelope), sonst das interne Datum.
++	Date time.Time
++	// Seen: die Mail trägt \Seen.
++	Seen bool
++	// From/To/Cc aus dem Envelope ("Name <adresse>"), für die Vorschau,
++	// in welchen Raum die Mail kommt.
++	From   string
++	To, Cc []string
++}
++
++// MigrationScan ist das Ergebnis von ScanMailsSince.
++type MigrationScan struct {
++	// SentFolder ist der erkannte Gesendet-Ordner ("" = keiner).
++	SentFolder string
++	// Inbox und Sent zählen die gefundenen Mails je Ordner.
++	Inbox, Sent int
++	// Mails: alle gefundenen Mails, älteste zuerst über beide Ordner.
++	Mails []MigrationMail
++}
++
++// MigrationResult zählt, was ImportMails getan hat.
++type MigrationResult struct {
++	// Queued zählt je Ordner die Mails, die an bridgev2 gingen. Schon
++	// gebridgte Mails (gleiche Message-ID beim selben Login) verwirft
++	// bridgev2 danach als Duplikat.
++	Queued map[string]int
++	// Skipped: vom Processor verworfen (Entwürfe, ...).
++	Skipped int
++	Failed  int
++	// FirstErr ist der erste Fehler einer einzelnen Mail, für die Antwort.
++	FirstErr error
++	// Reconnects zählt neue Verbindungen nach Abbrüchen.
++	Reconnects int
++}
++
++// MergeMailsByDate fügt die Listen je Ordner zu einer Liste nach Datum
++// zusammen, älteste zuerst. Bei gleichem Datum bleibt die Reihenfolge der
++// Argumente und innerhalb jeder Liste erhalten.
++func MergeMailsByDate(lists ...[]MigrationMail) []MigrationMail {
++	n := 0
++	for _, l := range lists {
++		n += len(l)
++	}
++	out := make([]MigrationMail, 0, n)
++	for _, l := range lists {
++		out = append(out, l...)
++	}
++	sort.SliceStable(out, func(i, j int) bool { return out[i].Date.Before(out[j].Date) })
++	return out
++}
++
++// withMigrationConn führt fn auf einer neuen Verbindung aus. Anders als
++// withActionConn ohne die Aktions-Sperre des Logins: eine Migration läuft
++// lange und soll \Seen-Abgleich und Papierkorb nicht so lange blockieren.
++func (c *Client) withMigrationConn(ctx context.Context, fn func(cli *imapclient.Client) error) error {
++	cli, conn, err := c.dialActionConn(ctx)
++	if err != nil {
++		return err
++	}
++	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
++	defer func() {
++		stop()
++		_ = cli.Logout().Wait()
++		_ = cli.Close()
++	}()
++	return fn(cli)
++}
++
++// ScanMailsSince listet die Mails aus INBOX und dem Gesendet-Ordner, deren
++// internes Datum am oder nach since liegt (IMAP SINCE kennt nur Tage; ein
++// leeres since heißt alle Mails), zusammengeführt und nach Datum sortiert.
++// Entwürfe (\Draft) fehlen, die verwirft der Processor ohnehin. Nur lesend.
++func (c *Client) ScanMailsSince(ctx context.Context, since time.Time) (*MigrationScan, error) {
++	scan := &MigrationScan{}
++	err := c.withMigrationConn(ctx, func(cli *imapclient.Client) error {
++		_, sent, err := c.folders(cli)
++		if err != nil {
++			return err
++		}
++		inbox, err := c.listMailsSince(ctx, cli, "INBOX", since)
++		if err != nil {
++			return err
++		}
++		var sentMails []MigrationMail
++		if sent != "" && !strings.EqualFold(sent, "INBOX") {
++			scan.SentFolder = sent
++			if sentMails, err = c.listMailsSince(ctx, cli, sent, since); err != nil {
++				return err
++			}
++		}
++		scan.Inbox, scan.Sent = len(inbox), len(sentMails)
++		scan.Mails = MergeMailsByDate(inbox, sentMails)
++		return nil
++	})
++	if err != nil {
++		return nil, err
++	}
++	return scan, nil
++}
++
++// listMailsSince liefert die Mails eines Ordners seit since, nach UID
++// sortiert. Datum, Flags und Envelope kommen in Blöcken zu migrateFetchChunk.
++func (c *Client) listMailsSince(ctx context.Context, cli *imapclient.Client, mailbox string, since time.Time) ([]MigrationMail, error) {
++	if _, err := cli.Select(mailbox, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
++		return nil, fmt.Errorf("examine %s: %w", mailbox, err)
++	}
++	criteria := &imap.SearchCriteria{}
++	if !since.IsZero() {
++		criteria.Since = since
++	}
++	data, err := cli.UIDSearch(criteria, nil).Wait()
++	if err != nil {
++		return nil, fmt.Errorf("search %s: %w", mailbox, err)
++	}
++	uids := data.AllUIDs()
++	sort.Slice(uids, func(i, j int) bool { return uids[i] < uids[j] })
++	out := make([]MigrationMail, 0, len(uids))
++	for start := 0; start < len(uids); start += migrateFetchChunk {
++		if err := ctx.Err(); err != nil {
++			return nil, err
++		}
++		end := min(start+migrateFetchChunk, len(uids))
++		var set imap.UIDSet
++		set.AddNum(uids[start:end]...)
++		msgs, err := cli.Fetch(set, &imap.FetchOptions{UID: true, Envelope: true, Flags: true, InternalDate: true}).Collect()
++		if err != nil {
++			return nil, fmt.Errorf("fetch %s: %w", mailbox, err)
++		}
++		for _, m := range msgs {
++			if mm, ok := migrationMailFrom(mailbox, m); ok {
++				out = append(out, mm)
++			}
++		}
++	}
++	sort.Slice(out, func(i, j int) bool { return out[i].UID < out[j].UID })
++	return out, nil
++}
++
++// migrationMailFrom baut eine MigrationMail aus FETCH-Daten; false für
++// Entwürfe.
++func migrationMailFrom(mailbox string, m *imapclient.FetchMessageBuffer) (MigrationMail, bool) {
++	mm := MigrationMail{Mailbox: mailbox, UID: m.UID, Date: m.InternalDate}
++	for _, f := range m.Flags {
++		switch f {
++		case imap.FlagDraft:
++			return mm, false
++		case imap.FlagSeen:
++			mm.Seen = true
++		}
++	}
++	if env := m.Envelope; env != nil {
++		if !env.Date.IsZero() {
++			mm.Date = env.Date
++		}
++		if len(env.From) > 0 {
++			mm.From = formatMigrationAddress(env.From[0])
++		}
++		mm.To = formatMigrationAddresses(env.To)
++		mm.Cc = formatMigrationAddresses(env.Cc)
++	}
++	return mm, true
++}
++
++func formatMigrationAddress(a imap.Address) string {
++	addr := a.Addr()
++	if addr == "" {
++		return ""
++	}
++	if strings.TrimSpace(a.Name) == "" {
++		return addr
++	}
++	return (&netmail.Address{Name: a.Name, Address: addr}).String()
++}
++
++func formatMigrationAddresses(list []imap.Address) []string {
++	var out []string
++	for _, a := range list {
++		if s := formatMigrationAddress(a); s != "" {
++			out = append(out, s)
++		}
++	}
++	return out
++}
++
++// ImportMails schickt die Mails in der gegebenen Reihenfolge durch den
++// normalen Eingangsweg, so dass sie mit ihrem Datum in den Kontakt- und
++// Gruppenräumen landen. onMail (optional) läuft nach jeder Mail, die ohne
++// Fehler durchlief, mit den eingereihten Mails. Bricht die Verbindung ab,
++// geht es auf einer neuen weiter (höchstens migrateMaxReconnects Mal); eine
++// Mail, an der die Verbindung zweimal abbricht, zählt als fehlgeschlagen.
++// Endet ctx, kommen die Zählungen bis dahin mit dem Fehler zurück.
++func (c *Client) ImportMails(ctx context.Context, mails []MigrationMail, onMail func(done int, m MigrationMail, queued []QueuedMail)) (MigrationResult, error) {
++	res := MigrationResult{Queued: make(map[string]int)}
++	fail := func(m MigrationMail, err error) {
++		res.Failed++
++		if res.FirstErr == nil {
++			res.FirstErr = fmt.Errorf("%s UID %d: %w", m.Mailbox, m.UID, err)
++		}
++		c.log.Warn().Err(err).Uint32("uid", uint32(m.UID)).Str("mailbox", m.Mailbox).Msg("Thread migration: failed to import mail")
++	}
++
++	next, attempts := 0, 0
++	for next < len(mails) {
++		err := c.withMigrationConn(ctx, func(cli *imapclient.Client) error {
++			current := ""
++			for ; next < len(mails); next++ {
++				if err := ctx.Err(); err != nil {
++					return err
++				}
++				m := mails[next]
++				if m.Mailbox != current {
++					if _, err := cli.Select(m.Mailbox, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
++						return fmt.Errorf("examine %s: %w", m.Mailbox, err)
++					}
++					current = m.Mailbox
++				}
++				queued, err := c.processMessageCounted(ctx, cli, m.UID, m.Mailbox)
++				if err != nil && (isHardNetErr(err) || ctx.Err() != nil) {
++					// Verbindung weg: dieselbe Mail auf neuer Verbindung nochmal.
++					return err
++				}
++				attempts = 0
++				switch {
++				case err != nil:
++					fail(m, err)
++				case len(queued) > 0:
++					res.Queued[m.Mailbox]++
++				default:
++					res.Skipped++
++				}
++				if err == nil && onMail != nil {
++					onMail(next+1, m, queued)
++				}
++			}
++			return nil
++		})
++		if err == nil {
++			break
++		}
++		if ctx.Err() != nil {
++			return res, ctx.Err()
++		}
++		if next < len(mails) {
++			attempts++
++			if attempts >= migrateMailAttempts {
++				fail(mails[next], err)
++				next++
++				attempts = 0
++			}
++		}
++		res.Reconnects++
++		if res.Reconnects > migrateMaxReconnects {
++			return res, fmt.Errorf("too many reconnects, last error: %w", err)
++		}
++		c.log.Warn().Err(err).Int("done", next).Int("total", len(mails)).Msg("Thread migration: IMAP connection lost, reconnecting")
++		select {
++		case <-ctx.Done():
++			return res, ctx.Err()
++		case <-time.After(time.Duration(min(res.Reconnects, 6)) * 5 * time.Second):
++		}
++	}
++	return res, nil
++}
+diff --git a/pkg/imap/migrate_test.go b/pkg/imap/migrate_test.go
+new file mode 100644
+index 0000000..1f12d73
+--- /dev/null
++++ b/pkg/imap/migrate_test.go
+@@ -0,0 +1,79 @@
++package imap
++
++import (
++	"fmt"
++	"testing"
++	"time"
++
++	"github.com/emersion/go-imap/v2"
++	"github.com/emersion/go-imap/v2/imapclient"
++)
++
++func TestMergeMailsByDate_AcrossFolders(t *testing.T) {
++	day := func(d int) time.Time { return time.Date(2025, 1, d, 10, 0, 0, 0, time.UTC) }
++	inbox := []MigrationMail{
++		{Mailbox: "INBOX", UID: 1, Date: day(5)},
++		{Mailbox: "INBOX", UID: 2, Date: day(1)}, // UID-Reihenfolge != Datum
++		{Mailbox: "INBOX", UID: 3, Date: day(3)},
++	}
++	sent := []MigrationMail{
++		{Mailbox: "Sent", UID: 10, Date: day(2)},
++		{Mailbox: "Sent", UID: 11, Date: day(3)}, // gleiches Datum wie INBOX 3
++		{Mailbox: "Sent", UID: 12, Date: day(9)},
++	}
++	got := MergeMailsByDate(inbox, sent)
++	want := []string{"INBOX/2", "Sent/10", "INBOX/3", "Sent/11", "INBOX/1", "Sent/12"}
++	if len(got) != len(want) {
++		t.Fatalf("len = %d", len(got))
++	}
++	for i, m := range got {
++		if s := fmt.Sprintf("%s/%d", m.Mailbox, m.UID); s != want[i] {
++			t.Errorf("pos %d = %s, want %s", i, s, want[i])
++		}
++	}
++	if len(MergeMailsByDate()) != 0 {
++		t.Error("empty merge")
++	}
++}
++
++func TestMigrationMailFrom(t *testing.T) {
++	date := time.Date(2025, 2, 3, 4, 5, 6, 0, time.UTC)
++	internal := date.Add(time.Hour)
++	m := &imapclient.FetchMessageBuffer{
++		UID:          42,
++		Flags:        []imap.Flag{imap.FlagSeen, imap.FlagAnswered},
++		InternalDate: internal,
++		Envelope: &imap.Envelope{
++			Date: date,
++			From: []imap.Address{{Name: "Bob, der Baumeister", Mailbox: "bob", Host: "example.org"}},
++			To:   []imap.Address{{Mailbox: "me", Host: "example.org"}, {Name: "group"}},
++			Cc:   []imap.Address{{Name: "Carol", Mailbox: "carol", Host: "example.org"}},
++		},
++	}
++	mm, ok := migrationMailFrom("INBOX", m)
++	if !ok || !mm.Seen || !mm.Date.Equal(date) || mm.UID != 42 || mm.Mailbox != "INBOX" {
++		t.Fatalf("got %+v ok=%v", mm, ok)
++	}
++	if mm.From != `"Bob, der Baumeister" <bob@example.org>` {
++		t.Errorf("from = %q", mm.From)
++	}
++	if len(mm.To) != 1 || mm.To[0] != "me@example.org" {
++		t.Errorf("to = %v", mm.To)
++	}
++	if len(mm.Cc) != 1 || mm.Cc[0] != `"Carol" <carol@example.org>` {
++		t.Errorf("cc = %v", mm.Cc)
++	}
++
++	// Ohne Date-Header gilt das interne Datum; ohne \Seen ungelesen.
++	m2 := &imapclient.FetchMessageBuffer{UID: 7, InternalDate: internal}
++	mm2, ok := migrationMailFrom("Sent", m2)
++	if !ok || mm2.Seen || !mm2.Date.Equal(internal) {
++		t.Errorf("no envelope: %+v", mm2)
++	}
++
++	// Entwürfe fehlen.
++	m3 := &imapclient.FetchMessageBuffer{UID: 8, Flags: []imap.Flag{imap.FlagDraft, imap.FlagSeen}}
++	if _, ok := migrationMailFrom("INBOX", m3); ok {
++		t.Error("draft must be skipped")
++	}
++}

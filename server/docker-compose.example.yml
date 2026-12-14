@@ -1,0 +1,86 @@
+# Beispiel: Matrix-Server und Bridges für den Messenger. Anleitung: server/README.md.
+# Alles läuft im internen Netz "matrix"; von außen braucht nur Synapse eine Freigabe (Reverse Proxy, siehe README).
+# Daten liegen unter ./data/<dienst> (nicht ins Git). Versionen bewusst gepinnt.
+services:
+  synapse:
+    image: matrixdotorg/synapse:v1.167.0
+    restart: unless-stopped
+    environment:
+      SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
+    volumes:
+      - ./data/synapse:/data
+    ports:
+      - "127.0.0.1:8008:8008"   # für den Reverse Proxy auf demselben Rechner
+    networks: [matrix]
+
+  matrix-postgres:
+    image: postgres:16.16-alpine
+    restart: unless-stopped
+    env_file: ./data/.env          # POSTGRES_PASSWORD=…
+    environment:
+      POSTGRES_USER: synapse
+      POSTGRES_DB: synapse
+      POSTGRES_INITDB_ARGS: --encoding=UTF-8 --lc-collate=C --lc-ctype=C
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks: [matrix]
+
+  # Push aufs iPhone (Apple Push über Sygnal). Nur nötig für iOS/macOS-Push.
+  sygnal:
+    image: matrixdotorg/sygnal:v0.17.0
+    restart: unless-stopped
+    environment:
+      SYGNAL_CONF: /etc/sygnal/sygnal.yaml
+    volumes:
+      - ./sygnal.yaml:/etc/sygnal/sygnal.yaml:ro
+      - ./data/sygnal:/certs:ro
+    networks: [matrix]
+
+  # --- Bridges: nur die, die du brauchst. Jede bekommt eine eigene Datenbank in matrix-postgres. ---
+
+  mautrix-whatsapp:            # mit Online-Status-Patch
+    build: ./bridges/whatsapp
+    image: local/mautrix-whatsapp:v0.2611.0-presence
+    restart: unless-stopped
+    volumes: [./data/whatsapp:/data]
+    networks: [matrix]
+
+  mautrix-signal:
+    image: dock.mau.dev/mautrix/signal:v0.2611.0
+    restart: unless-stopped
+    volumes: [./data/signal:/data]
+    networks: [matrix]
+
+  mautrix-discord:
+    image: dock.mau.dev/mautrix/discord:v0.7.7
+    restart: unless-stopped
+    volumes: [./data/discord:/data]
+    networks: [matrix]
+
+  mautrix-googlechat:          # mit Fix für mautrix/googlechat#119 (Image nur arm64, siehe Dockerfile)
+    build: ./bridges/googlechat
+    image: local/mautrix-googlechat:a835bccd-fix119-backfill
+    restart: unless-stopped
+    volumes: [./data/googlechat:/data]
+    networks: [matrix]
+
+  matrimail:                   # Mail: ein Chat je Kontakt
+    build: ./bridges/matrimail
+    image: local/matrimail:1.9.3-kontakte
+    restart: unless-stopped
+    command: ["-c", "/home/nonroot/app/data/config.yaml", "-r", "/home/nonroot/app/data/registration.yaml"]
+    volumes: [./data/matrimail:/home/nonroot/app/data]
+    networks: [matrix]
+
+  steam-bridge:                # verlassene Chats bleiben verlassen
+    build: ./bridges/steam
+    image: local/matrix-steam-bridge:1.5.0-messenger
+    restart: unless-stopped
+    volumes:
+      - ./data/steam/config:/app/config
+      - ./data/steam/data:/app/data
+    networks: [matrix]
+
+networks:
+  matrix:
+    name: matrix

@@ -43,6 +43,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 ... and much more.
 
 
+# Server for this fork (bridges)
+
+WhatsApp, Signal, Discord, Google Chat, Steam and mail come in through bridges on your own Matrix server. How to
+set that up, including the bridge patches this app relies on: [server/README.md](server/README.md) (German).
+
 # Installation
 
 Please visit the website for installation instructions:

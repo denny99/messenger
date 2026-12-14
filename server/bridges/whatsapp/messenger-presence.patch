@@ -1,0 +1,201 @@
+diff --git a/pkg/connector/handlematrix.go b/pkg/connector/handlematrix.go
+index 8419850..74c00e7 100644
+--- a/pkg/connector/handlematrix.go
++++ b/pkg/connector/handlematrix.go
+@@ -329,6 +329,7 @@ func (wa *WhatsAppClient) HandleMatrixReadReceipt(ctx context.Context, receipt *
+ 	if err != nil {
+ 		return fmt.Errorf("failed to parse portal ID: %w", err)
+ 	}
++	wa.messengerActive(ctx, portalJID) // Messenger-Patch
+ 	messages, err := receipt.Portal.Bridge.DB.Message.GetMessagesBetweenTimeQuery(ctx, receipt.Portal.PortalKey, receipt.LastRead, receipt.ReadUpTo)
+ 	if err != nil {
+ 		return fmt.Errorf("failed to get messages to mark as read: %w", err)
+@@ -372,6 +373,7 @@ func (wa *WhatsAppClient) HandleMatrixTyping(ctx context.Context, msg *bridgev2.
+ 	if err != nil {
+ 		return err
+ 	}
++	wa.messengerActive(ctx, portalJID) // Messenger-Patch
+ 	var chatPresence types.ChatPresence
+ 	var mediaPresence types.ChatPresenceMedia
+ 	if msg.IsTyping {
+diff --git a/pkg/connector/handlewhatsapp.go b/pkg/connector/handlewhatsapp.go
+index e6174b9..3fb0752 100644
+--- a/pkg/connector/handlewhatsapp.go
++++ b/pkg/connector/handlewhatsapp.go
+@@ -90,6 +90,8 @@ func (wa *WhatsAppClient) handleWAEvent(rawEvt any) (success bool) {
+ 		success = wa.handleWAReceipt(ctx, evt)
+ 	case *events.ChatPresence:
+ 		wa.handleWAChatPresence(ctx, evt)
++	case *events.Presence:
++		wa.messengerHandlePresence(ctx, evt) // Messenger-Patch
+ 	case *events.UndecryptableMessage:
+ 		success = wa.handleWAUndecryptableMessage(ctx, evt)
+ 
+diff --git a/pkg/connector/messenger_presence.go b/pkg/connector/messenger_presence.go
+new file mode 100644
+index 0000000..73fb837
+--- /dev/null
++++ b/pkg/connector/messenger_presence.go
+@@ -0,0 +1,162 @@
++// Messenger-Patch: Online-Status („online“, „zuletzt online“) der Kontakte nach Matrix.
++//
++// Upstream reicht nur „schreibt gerade …“ weiter. WhatsApp schickt den Status eines Kontakts nur, wenn man
++// ihn abonniert hat und selbst „online“ ist. Deshalb gilt man hier wie in der WhatsApp-App als online,
++// solange man in Matrix etwas in einem WhatsApp-Einzelchat tut (lesen, tippen), und noch 90 Sekunden
++// danach; dabei wird der Kontakt dieses Chats abonniert. Was WhatsApp meldet, setzt die Bridge als
++// Matrix-Status des Ghosts: online, sonst offline mit „last_seen:<Unix-Sekunden>“ als status_msg (leer,
++// wenn der Kontakt „zuletzt online“ verbirgt). Online hält die Bridge bei Synapse frisch, solange man
++// selbst online ist; danach läuft es nach 30 Sekunden aus (dann ist der Stand unbekannt).
++
++package connector
++
++import (
++	"context"
++	"fmt"
++	"sync"
++	"time"
++
++	"go.mau.fi/whatsmeow/types"
++	"go.mau.fi/whatsmeow/types/events"
++	"maunium.net/go/mautrix"
++	"maunium.net/go/mautrix/bridgev2/matrix"
++	"maunium.net/go/mautrix/event"
++
++	"go.mau.fi/mautrix-whatsapp/pkg/waid"
++)
++
++const messengerOnlineFor = 90 * time.Second
++
++type messengerPresence struct {
++	lock       sync.Mutex
++	offline    *time.Timer
++	subscribed map[types.JID]time.Time
++	// Ghosts, die gerade online sind. Synapse setzt einen Ghost nach 30 Sekunden ohne Lebenszeichen auf
++	// offline, deshalb meldet refreshLoop sie alle 20 Sekunden erneut, solange man selbst online ist
++	// (nur dann schickt WhatsApp das Offline-Gehen des Kontakts).
++	online  map[types.JID][]*matrix.ASIntent
++	ticking bool
++}
++
++var messengerPresences sync.Map // *WhatsAppClient → *messengerPresence
++
++func (wa *WhatsAppClient) messengerPresence() *messengerPresence {
++	mp, _ := messengerPresences.LoadOrStore(wa, &messengerPresence{subscribed: make(map[types.JID]time.Time), online: make(map[types.JID][]*matrix.ASIntent)})
++	return mp.(*messengerPresence)
++}
++
++// messengerActive: Der Nutzer tut gerade etwas im Chat portalJID. Online gehen, den Kontakt abonnieren,
++// nach messengerOnlineFor wieder offline.
++func (wa *WhatsAppClient) messengerActive(ctx context.Context, portalJID types.JID) {
++	if wa.Client == nil || !wa.Client.IsLoggedIn() {
++		return
++	}
++	if portalJID.Server != types.DefaultUserServer && portalJID.Server != types.HiddenUserServer {
++		return
++	}
++	mp := wa.messengerPresence()
++	mp.lock.Lock()
++	defer mp.lock.Unlock()
++	log := wa.UserLogin.Log.With().Str("component", "messenger_presence").Logger()
++	if wa.lastPresence != types.PresenceAvailable {
++		if err := wa.updatePresence(ctx, types.PresenceAvailable); err != nil {
++			log.Warn().Err(err).Msg("Konnte nicht online gehen")
++		}
++	}
++	if time.Since(mp.subscribed[portalJID]) > 10*time.Minute {
++		if err := wa.Client.SubscribePresence(ctx, portalJID); err != nil {
++			log.Warn().Err(err).Stringer("jid", portalJID).Msg("Status nicht abonniert")
++		} else {
++			mp.subscribed[portalJID] = time.Now()
++		}
++	}
++	if mp.offline != nil {
++		mp.offline.Stop()
++	}
++	mp.offline = time.AfterFunc(messengerOnlineFor, func() {
++		mp.lock.Lock()
++		defer mp.lock.Unlock()
++		bg := wa.Main.Bridge.BackgroundCtx
++		if err := wa.updatePresence(bg, types.PresenceUnavailable); err != nil {
++			log.Warn().Err(err).Msg("Konnte nicht offline gehen")
++		}
++	})
++}
++
++// messengerHandlePresence setzt den Status, den WhatsApp für einen Kontakt meldet, auf seine Ghosts
++// (Telefonnummer und LID, soweit es sie gibt).
++func (wa *WhatsAppClient) messengerHandlePresence(ctx context.Context, evt *events.Presence) {
++	req := mautrix.ReqPresence{Presence: event.PresenceOnline}
++	if evt.Unavailable {
++		req.Presence = event.PresenceOffline
++		if !evt.LastSeen.IsZero() {
++			req.StatusMsg = fmt.Sprintf("last_seen:%d", evt.LastSeen.Unix())
++		}
++	}
++	jids := []types.JID{evt.From.ToNonAD()}
++	switch evt.From.Server {
++	case types.DefaultUserServer:
++		if lid, err := wa.GetStore().LIDs.GetLIDForPN(ctx, evt.From.ToNonAD()); err == nil && !lid.IsEmpty() {
++			jids = append(jids, lid)
++		}
++	case types.HiddenUserServer:
++		if pn, err := wa.GetStore().LIDs.GetPNForLID(ctx, evt.From.ToNonAD()); err == nil && !pn.IsEmpty() {
++			jids = append(jids, pn)
++		}
++	}
++	log := wa.UserLogin.Log.With().Str("component", "messenger_presence").Logger()
++	var intents []*matrix.ASIntent
++	for _, jid := range jids {
++		ghost, err := wa.Main.Bridge.GetExistingGhostByID(ctx, waid.MakeUserID(jid))
++		if err != nil || ghost == nil {
++			continue
++		}
++		intent, ok := ghost.Intent.(*matrix.ASIntent)
++		if !ok {
++			continue
++		}
++		intents = append(intents, intent)
++		if err := intent.Matrix().SetPresence(ctx, req); err != nil {
++			log.Warn().Err(err).Stringer("ghost", intent.UserID).Msg("Status nicht gesetzt")
++		}
++	}
++	mp := wa.messengerPresence()
++	mp.lock.Lock()
++	defer mp.lock.Unlock()
++	from := evt.From.ToNonAD()
++	if evt.Unavailable || len(intents) == 0 {
++		delete(mp.online, from)
++		return
++	}
++	mp.online[from] = intents
++	if !mp.ticking {
++		mp.ticking = true
++		go wa.messengerRefreshLoop(mp)
++	}
++}
++
++// messengerRefreshLoop meldet die Ghosts in mp.online alle 20 Sekunden erneut als online. Ist man selbst
++// nicht mehr online, kommen keine Meldungen mehr von WhatsApp: dann aufhören und Synapse den Status
++// nach 30 Sekunden auslaufen lassen.
++func (wa *WhatsAppClient) messengerRefreshLoop(mp *messengerPresence) {
++	ticker := time.NewTicker(20 * time.Second)
++	defer ticker.Stop()
++	ctx := wa.Main.Bridge.BackgroundCtx
++	for range ticker.C {
++		mp.lock.Lock()
++		if wa.lastPresence != types.PresenceAvailable || len(mp.online) == 0 || wa.Client == nil || !wa.Client.IsLoggedIn() {
++			clear(mp.online)
++			mp.ticking = false
++			mp.lock.Unlock()
++			return
++		}
++		var intents []*matrix.ASIntent
++		for _, list := range mp.online {
++			intents = append(intents, list...)
++		}
++		mp.lock.Unlock()
++		for _, intent := range intents {
++			_ = intent.Matrix().SetPresence(ctx, mautrix.ReqPresence{Presence: event.PresenceOnline})
++		}
++	}
++}

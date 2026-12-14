@@ -1,0 +1,58 @@
+diff --git a/pkg/email/sender_factory.go b/pkg/email/sender_factory.go
+index 83ee726..b5dce65 100644
+--- a/pkg/email/sender_factory.go
++++ b/pkg/email/sender_factory.go
+@@ -56,6 +56,9 @@ func SMTPInfoForEmail(email string) SMTPProviderInfo {
+ 	if p, ok := smtpProviders[parts[1]]; ok {
+ 		return p
+ 	}
++	if IsStratoDomain(parts[1]) {
++		return SMTPProviderInfo{Host: "smtp.strato.de", Port: 587, StartTLS: true}
++	}
+ 	return SMTPProviderInfo{Host: "smtp." + parts[1], Port: 587, StartTLS: true}
+ }
+ 
+@@ -94,6 +97,26 @@ func IsGoogleWorkspaceDomain(domain string) bool {
+ 	return false
+ }
+ 
++// IsStratoDomain reports whether the domain's MX records point to Strato
++// (smtpin.rzone.de). Strato hosts mail for custom domains on imap.strato.de and
++// smtp.strato.de; imap.<domain> and smtp.<domain> usually do not exist there.
++func IsStratoDomain(domain string) bool {
++	resolver := &net.Resolver{}
++	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
++	defer cancel()
++	mxs, err := resolver.LookupMX(ctx, domain)
++	if err != nil || len(mxs) == 0 {
++		return false
++	}
++	for _, mx := range mxs {
++		host := strings.ToLower(strings.TrimSuffix(mx.Host, "."))
++		if strings.HasSuffix(host, ".rzone.de") {
++			return true
++		}
++	}
++	return false
++}
++
+ // IsGmailDomain reports whether the address is a regular Gmail consumer
+ // account. Workspace custom domains aren't auto-detectable from the address —
+ // when the user connects via OAuth, the OAuth-token presence is what tells us
+diff --git a/pkg/imap/client.go b/pkg/imap/client.go
+index 3355c3e..9c1220d 100644
+--- a/pkg/imap/client.go
++++ b/pkg/imap/client.go
+@@ -391,6 +391,12 @@ func NewClient(email, username, password string, login *bridgev2.UserLogin, log
+ 		port = 993
+ 		useTLS = true
+ 		log.Info().Str("domain", domain).Str("email", email).Msg("Detected Google Workspace via MX records — using imap.gmail.com")
++	} else if emailpkg.IsStratoDomain(domain) {
++		// Strato custom domain (MX smtpin.rzone.de): IMAP lives at imap.strato.de.
++		host = "imap.strato.de"
++		port = 993
++		useTLS = true
++		log.Info().Str("domain", domain).Str("email", email).Msg("Detected Strato via MX records — using imap.strato.de")
+ 	} else {
+ 		// Default IMAP settings for unknown providers
+ 		host = fmt.Sprintf("imap.%s", domain)

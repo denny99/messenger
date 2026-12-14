@@ -1,0 +1,107 @@
+diff --git a/pkg/connector/chatsync.go b/pkg/connector/chatsync.go
+index 1263b45..4f15f73 100644
+--- a/pkg/connector/chatsync.go
++++ b/pkg/connector/chatsync.go
+@@ -5,7 +5,10 @@ import (
+ 
+ 	"maunium.net/go/mautrix/bridgev2"
+ 	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
+ 	"maunium.net/go/mautrix/bridgev2/simplevent"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
+ 
+ 	"go.shadowdrake.org/steam/pkg/steamapi"
+ )
+@@ -64,6 +67,16 @@ func (sc *SteamClient) syncExistingPortals(ctx context.Context) {
+ 			continue
+ 		}
+ 
++		// Messenger-Patch: Chats, die der Nutzer verlassen hat, nicht anfassen. Der Resync gleicht die
++		// Mitglieder ab und lädt ihn sonst bei jedem Start wieder ein. Eine neue Nachricht holt ihn
++		// weiterhin zurück.
++		if sc.messengerUserLeft(ctx, portal.MXID) {
++			sc.br.Log.Debug().
++				Str("portal_id", string(portal.PortalKey.ID)).
++				Msg("Skipping resync of portal the user has left")
++			continue
++		}
++
+ 		sc.br.Log.Debug().
+ 			Str("portal_id", string(portal.PortalKey.ID)).
+ 			Str("room_id", string(portal.MXID)).
+@@ -186,3 +199,28 @@ func (sc *SteamClient) syncFriendsOnStartup(ctx context.Context) {
+ 		Int("error_count", errorCount).
+ 		Msg("Completed friends profile sync on startup")
+ }
++
++// messengerUserLeft: Hat der Nutzer den Matrix-Raum des Portals verlassen?
++func (sc *SteamClient) messengerUserLeft(ctx context.Context, roomID id.RoomID) bool {
++	if roomID == "" {
++		return false
++	}
++	member, err := sc.br.Matrix.GetMemberInfo(ctx, roomID, sc.UserLogin.UserMXID)
++	return err == nil && member != nil &&
++		(member.Membership == event.MembershipLeave || member.Membership == event.MembershipBan)
++}
++
++// messengerRejoinIfLeft (Messenger-Patch): Vor einer neuen Nachricht in einem Chat, den der Nutzer
++// verlassen hat, die Mitglieder abgleichen. Das lädt ihn wieder ein (und tritt per Double Puppet bei),
++// sodass er die Nachricht sieht. Läuft in derselben Warteschlange vor der Nachricht.
++func (sc *SteamClient) messengerRejoinIfLeft(ctx context.Context, key networkid.PortalKey) {
++	portal, err := sc.br.GetExistingPortalByKey(ctx, key)
++	if err != nil || portal == nil || !sc.messengerUserLeft(ctx, portal.MXID) {
++		return
++	}
++	sc.br.Log.Info().Str("portal_id", string(key.ID)).Msg("New message in left portal, inviting user again")
++	sc.UserLogin.QueueRemoteEvent(&simplevent.ChatResync{
++		EventMeta:       simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, PortalKey: key},
++		GetChatInfoFunc: sc.GetChatInfo,
++	})
++}
+diff --git a/pkg/connector/messaging.go b/pkg/connector/messaging.go
+index 079dc6e..2d3b2a7 100644
+--- a/pkg/connector/messaging.go
++++ b/pkg/connector/messaging.go
+@@ -970,6 +970,21 @@ func (sc *SteamClient) handleIncomingMessage(_ context.Context, msgEvent *steama
+ 
+ 	// Message metadata will be created in the conversion function
+ 
++	// Messenger-Patch: Hat der Nutzer den Chat verlassen, holt ihn eine neue Nachricht zurück.
++	switch msgEvent.MessageType {
++	case steamapi.MessageType_CHAT_MESSAGE, steamapi.MessageType_EMOTE, steamapi.MessageType_INVITE_GAME:
++		if !eventSender.IsFromMe {
++			sc.messengerRejoinIfLeft(sc.br.BackgroundCtx, portalKey)
++		}
++	case steamapi.MessageType_TYPING:
++		// Jedes Ereignis lässt den Nutzer nach einem Start einmal wieder beitreten (MarkInPortal in
++		// bridgev2). „Tippt“ in einem verlassenen Chat soll das nicht.
++		if portal, err := sc.br.GetExistingPortalByKey(sc.br.BackgroundCtx, portalKey); err == nil && portal != nil &&
++			sc.messengerUserLeft(sc.br.BackgroundCtx, portal.MXID) {
++			return
++		}
++	}
++
+ 	// Create appropriate remote event based on message type
+ 	switch msgEvent.MessageType {
+ 	case steamapi.MessageType_CHAT_MESSAGE:
+diff --git a/pkg/connector/presencetopic.go b/pkg/connector/presencetopic.go
+index 5d71930..4695a3b 100644
+--- a/pkg/connector/presencetopic.go
++++ b/pkg/connector/presencetopic.go
+@@ -136,7 +136,14 @@ func (sc *SteamClient) updateFriendDMTopic(ctx context.Context, steamID uint64,
+ 		Str("new_topic", topic).
+ 		Msg("Updating DM room topic from Steam presence")
+ 
+-	portal.UpdateInfo(ctx, &bridgev2.ChatInfo{Topic: ptr.Ptr(topic)}, sc.UserLogin, nil, time.Time{})
++	// Messenger-Patch: Mit dem Login als Quelle ruft UpdateInfo MarkInPortal auf, und das lässt den
++	// Nutzer nach jedem Start per Double Puppet wieder beitreten, auch in Chats, die er verlassen hat.
++	// Dort das Thema ohne Quelle setzen.
++	source := sc.UserLogin
++	if sc.messengerUserLeft(ctx, portal.MXID) {
++		source = nil
++	}
++	portal.UpdateInfo(ctx, &bridgev2.ChatInfo{Topic: ptr.Ptr(topic)}, source, nil, time.Time{})
+ 
+ 	return nil
+ }

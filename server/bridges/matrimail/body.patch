@@ -1,0 +1,63 @@
+diff --git a/pkg/email/body_sections_test.go b/pkg/email/body_sections_test.go
+new file mode 100644
+index 0000000..9ad146c
+--- /dev/null
++++ b/pkg/email/body_sections_test.go
+@@ -0,0 +1,34 @@
++package email
++
++import (
++	"strings"
++	"testing"
++
++	"github.com/emersion/go-imap/v2"
++	"github.com/emersion/go-imap/v2/imapclient"
++	"github.com/rs/zerolog"
++)
++
++// A single-part HTML mail in quoted-printable: the TEXT section has no headers,
++// so only the full message tells how to decode it.
++func TestParseMessageBodyPrefersFullMessage(t *testing.T) {
++	header := "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"
++	text := "<!DOCTYPE html><html lang=3D\"de\"><body>Seitz-M=C3=BChle</body></html>\r\n"
++	buf := &imapclient.FetchMessageBuffer{BodySection: []imapclient.FetchBodySectionBuffer{
++		{Section: &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader}, Bytes: []byte(header)},
++		{Section: &imap.FetchItemBodySection{Specifier: imap.PartSpecifierText}, Bytes: []byte(text)},
++		{Section: &imap.FetchItemBodySection{}, Bytes: []byte(header + text)},
++	}}
++	log := zerolog.Nop()
++	p := &Processor{log: &log}
++	plain, html, err := p.parseMessageBody(buf)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if strings.Contains(plain, "=3D") || strings.Contains(html, "=3D") {
++		t.Fatalf("not decoded:\nplain=%q\nhtml=%q", plain, html)
++	}
++	if !strings.Contains(html, "Seitz-Mühle") || !strings.Contains(plain, "Seitz-Mühle") {
++		t.Fatalf("plain=%q html=%q", plain, html)
++	}
++}
+diff --git a/pkg/email/processor.go b/pkg/email/processor.go
+index cd84d3d..e549da1 100644
+--- a/pkg/email/processor.go
++++ b/pkg/email/processor.go
+@@ -421,7 +421,18 @@ func (p *Processor) parseMessageBody(buf *imapclient.FetchMessageBuffer) (textCo
+ 	// High-level: log the number of body sections
+ 	p.log.Debug().Int("body_section_count", len(buf.BodySection)).Msg("Parsing message body sections")
+ 	// Prefer MIME parsing for any non-header sections to avoid dumping boundaries/headers
++	// The TEXT section has no headers, so a single-part quoted-printable or base64
++	// mail would come out undecoded. Skip it when the full message is there.
++	hasFull := false
++	for _, section := range buf.BodySection {
++		if section.Section.Specifier == imap.PartSpecifierNone && len(section.Section.Part) == 0 && len(section.Bytes) > 0 {
++			hasFull = true
++		}
++	}
+ 	for idx, section := range buf.BodySection {
++		if hasFull && section.Section.Specifier == imap.PartSpecifierText {
++			continue
++		}
+ 		p.log.Trace().
+ 			Int("section_index", idx).
+ 			Str("specifier", string(section.Section.Specifier)).

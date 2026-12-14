@@ -1,0 +1,55 @@
+diff --git a/pkg/imap/client.go b/pkg/imap/client.go
+index 9c1220d..4806cd4 100644
+--- a/pkg/imap/client.go
++++ b/pkg/imap/client.go
+@@ -176,6 +176,8 @@ type Client struct {
+ 
+ 	// Mailbox management
+ 	sentFolder string
++	// sentFolderOnce sucht den echten Namen des Gesendet-Ordners einmal pro Verbindung zum Konto.
++	sentFolderOnce sync.Once
+ 
+ 	// Bridge integration
+ 	login            *bridgev2.UserLogin // Can be nil for testing
+@@ -1841,6 +1843,12 @@ func (c *Client) ensureSentConnectionAndLoop() {
+ 			conn.Close()
+ 			return nil, err
+ 		}
++		c.sentFolderOnce.Do(func() {
++			if name := resolveSentFolder(cli, c.sentFolder); name != "" && name != c.sentFolder {
++				c.log.Info().Str("mailbox", name).Msg("Sent folder detected")
++				c.sentFolder = name
++			}
++		})
+ 		if _, err := cli.Select(c.sentFolder, nil).Wait(); err != nil {
+ 			cli.Close()
+ 			return nil, err
+@@ -2204,3 +2212,28 @@ func (c *Client) performIDLERecovery() error {
+ 		})
+ 	})
+ }
++
++// resolveSentFolder sucht den Gesendet-Ordner des Kontos: zuerst über das
++// SPECIAL-USE-Attribut \Sent (RFC 6154), dann über übliche Namen. Strato etwa
++// nennt ihn nicht "Sent". Liefert "" wenn nichts passt.
++func resolveSentFolder(cli *imapclient.Client, preferred string) string {
++	list, err := cli.List("", "*", nil).Collect()
++	if err != nil {
++		return ""
++	}
++	for _, mb := range list {
++		if hasAttribute(mb.Attrs, imap.MailboxAttrSent) {
++			return mb.Mailbox
++		}
++	}
++	names := []string{preferred, "Sent", "Gesendet", "Gesendete Objekte", "Gesendete Elemente",
++		"Sent Items", "Sent Messages", "INBOX.Sent", "INBOX/Sent"}
++	for _, want := range names {
++		for _, mb := range list {
++			if strings.EqualFold(mb.Mailbox, want) {
++				return mb.Mailbox
++			}
++		}
++	}
++	return ""
++}

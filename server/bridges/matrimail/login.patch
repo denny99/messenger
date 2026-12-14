@@ -1,0 +1,27 @@
+diff --git a/pkg/connector/commands.go b/pkg/connector/commands.go
+index ddfd6a9..a055350 100644
+--- a/pkg/connector/commands.go
++++ b/pkg/connector/commands.go
+@@ -209,6 +209,11 @@ func fnLogin(ce *commands.Event, connector *EmailConnector) {
+ 	// Check if the user provided arguments in the command
+ 	args := strings.TrimSpace(ce.RawArgs)
+ 	if args != "" {
++		// Die Nachricht enthält das Passwort: sofort löschen, und einen noch
++		// offenen interaktiven Login verwerfen, damit die nächste Antwort nicht
++		// bei dessen E-Mail-Feld landet.
++		ce.Redact()
++		commands.StoreCommandState(ce.User, nil)
+ 		// Parse text arguments: email:user@domain.com password:pass or password:"quoted pass"
+ 		email, password, err := parseLoginArgs(args)
+ 		if err != nil {
+@@ -840,8 +845,8 @@ func processTextLogin(ctx context.Context, ce *commands.Event, email, password s
+ 		return err
+ 	}
+ 
+-	// Send success message
+-	ce.Reply(step.Instructions)
++	// Nächsten Schritt (Ordnerwahl) so anzeigen, dass die Antwort auch dort ankommt.
++	dispatchLoginStep(ce, loginProcess, step, "")
+ 	return nil
+ }
+ 
