@@ -10,7 +10,7 @@
 	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.deltastone.chat</string>
+		<string>group.com.deltastone.chat-dev</string>
 	</array>
 </dict>
 </plist>

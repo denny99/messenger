@@ -8,7 +8,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>com.deltastone.chat.uris</string>
+			<string>com.deltastone.chat-dev.uris</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>matrix</string>

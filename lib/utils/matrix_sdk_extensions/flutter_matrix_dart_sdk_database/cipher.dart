@@ -18,7 +18,7 @@ import 'package:matrix/matrix.dart';
 const _passwordStorageKey = 'database_password';
 
 const iosOptions = IOSOptions(
-  groupId: 'group.com.deltastone.chat',
+  groupId: 'group.com.deltastone.chat-dev',
   accessibility: .first_unlock,
 );
 
