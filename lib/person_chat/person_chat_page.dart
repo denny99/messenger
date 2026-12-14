@@ -207,6 +207,15 @@ class _PersonChatPageState extends State<PersonChatPage>
     _setReadMarkers();
   }
 
+  /// Räume, deren Verlauf zu Ende ist, obwohl das SDK noch mehr verspricht:
+  /// Nachladen brachte nichts (etwa ein neuer Mail-Chat, dessen Anfang vor
+  /// dem eigenen Beitritt nicht sichtbar ist). Sie halten die Grenze nicht
+  /// mehr fest, sonst blieben die Nachrichten der übrigen Räume verborgen.
+  final _exhausted = <String>{};
+
+  bool _canLoadMore(Timeline timeline) =>
+      timeline.canRequestHistory && !_exhausted.contains(timeline.room.id);
+
   /// Die Grenze, bis zu der alle Räume geladen sind: die jüngste unter den
   /// ältesten geladenen Nachrichten der Räume, die noch Verlauf haben. Ältere
   /// Nachrichten bleiben verborgen, bis die übrigen Räume so weit nachgeladen
@@ -214,7 +223,7 @@ class _PersonChatPageState extends State<PersonChatPage>
   DateTime? _historyCutoff() {
     DateTime? cutoff;
     for (final timeline in _timelines.values) {
-      if (!timeline.canRequestHistory || timeline.events.isEmpty) continue;
+      if (!_canLoadMore(timeline) || timeline.events.isEmpty) continue;
       final oldest = timeline.events.last.originServerTs;
       if (cutoff == null || oldest.isAfter(cutoff)) cutoff = oldest;
     }
@@ -239,7 +248,7 @@ class _PersonChatPageState extends State<PersonChatPage>
           b.event.originServerTs.compareTo(a.event.originServerTs),
     );
     _items = items;
-    _hasMoreHistory = _timelines.values.any((t) => t.canRequestHistory);
+    _hasMoreHistory = _timelines.values.any(_canLoadMore);
   }
 
   int get _eventCount =>
@@ -251,7 +260,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     final timelines = _timelines.values
         .where(
           (t) =>
-              t.canRequestHistory &&
+              _canLoadMore(t) &&
               !t.isRequestingHistory &&
               (t.events.isEmpty ||
                   cutoff == null ||
@@ -260,18 +269,31 @@ class _PersonChatPageState extends State<PersonChatPage>
         .toList();
     if (timelines.isEmpty) return;
     final before = _eventCount;
+    final counts = {for (final t in timelines) t: t.events.length};
     setState(() => _loadingHistory = true);
+    var failed = false;
     try {
       await Future.wait(
         timelines.map((t) => t.requestHistory(historyCount: _historyCount)),
       );
     } catch (e, s) {
+      failed = true;
       Logs().w('Verlauf nicht nachgeladen', e, s);
     }
     if (!mounted) return;
+    var newlyExhausted = false;
+    if (!failed) {
+      counts.forEach((timeline, count) {
+        if (timeline.events.length == count &&
+            _exhausted.add(timeline.room.id)) {
+          newlyExhausted = true;
+        }
+      });
+    }
     setState(() {
       _loadingHistory = false;
-      _historyStalled = _eventCount == before;
+      // Ist nur ein Raum zu Ende, rückt die Grenze weiter: kein Stillstand.
+      _historyStalled = _eventCount == before && !newlyExhausted;
       _merge();
     });
   }
