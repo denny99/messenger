@@ -6,7 +6,6 @@
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
-import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/notification_reply.dart';
@@ -103,12 +102,6 @@ Future<void> showLocalNotification(
       ? '${client.clientName}_${roomId}_${event.eventId}'.hashCode
       : '${client.clientName}_$roomId'.hashCode;
 
-  // Messenger: Spaces (etwa der WhatsApp-Space einer Bridge) nicht zählen,
-  // sie stehen nicht als Chat in der Liste.
-  final unreadRooms = client.rooms
-      .where((r) => !r.isSpace && !isStickerRoom(r) && r.isUnreadOrInvited)
-      .length;
-
   final desktopAvatarPath = PlatformInfos.isLinux || PlatformInfos.isWindows
       ? await client.getNotificationAvatarPath(avatarUrl)
       : null;
@@ -183,7 +176,9 @@ Future<void> showLocalNotification(
                     ],
             ),
 
-        badgeNumber: unreadRooms,
+        // Messenger: die Zahl am Dock setzt nur _updateDockBadge (matrix.dart)
+        // nach jedem Sync. Hier mitgegeben, kam sie mit dem Avatar-Laden zu
+        // spät und überschrieb die 0 nach dem Lesen („1“ ohne ungelesenen Chat).
         threadIdentifier: '${client.clientName}_$roomId',
         categoryIdentifier: switch (event.type) {
           EventTypes.Message ||
