@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:collection/collection.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:matrix/matrix.dart';
 
@@ -17,6 +16,9 @@ import 'package:matrix/matrix.dart';
 ///   nachträglich (WhatsApp lädt Medien aus dem Verlauf nach), der Chat stünde
 ///   dann mit der Zeit des Abgleichs oben. Vorschau wird die neueste Nachricht,
 ///   die keine Bearbeitung ist; ist das die bearbeitete, mit deren neuem Inhalt.
+/// - Versteckte Ereignisse: „Chat geöffnet“ (`com.deltastone.viewing_chat`)
+///   ist verschlüsselt und zählt für das SDK deshalb als Nachricht. Vorschau
+///   wird die Nachricht davor.
 ///
 /// Läuft beim Start und nach jedem Sync, höchstens acht Räume auf einmal.
 class StaleLastEvents {
@@ -46,9 +48,12 @@ class StaleLastEvents {
       content.tryGetMap<String, Object?>('m.relates_to')?['rel_type'] ==
       RelationshipTypes.edit;
 
+  /// Ereignisse ohne Inhalt für Menschen, die nie Vorschau sein sollen.
+  static const hiddenPreviewTypes = {'com.deltastone.viewing_chat'};
+
   static bool _needsRetime(Event? event) =>
       event != null &&
-      _isEdit(event.content) &&
+      (_isEdit(event.content) || hiddenPreviewTypes.contains(event.type)) &&
       event.unsigned?[_retimedKey] != true &&
       !_triedEdits.contains(event.eventId);
 
@@ -97,7 +102,24 @@ class StaleLastEvents {
       limit: _searchLimit,
       filter: jsonEncode(filter.toJson()),
     );
-    final newest = response.chunk.firstWhereOrNull((e) => !_isEdit(e.content));
+    // Verschlüsselt sieht „Chat geöffnet“ wie eine Nachricht aus: erst
+    // entschlüsseln, dann Bearbeitungen und Versteckte überspringen.
+    Event? newest;
+    for (final raw in response.chunk) {
+      final event = Event.fromMatrixEvent(
+        raw,
+        room,
+        status: EventStatus.synced,
+      );
+      final decrypted =
+          await client.encryption?.decryptRoomEvent(event) ?? event;
+      if (_isEdit(decrypted.content) ||
+          hiddenPreviewTypes.contains(decrypted.type)) {
+        continue;
+      }
+      newest = decrypted;
+      break;
+    }
     if (newest == null ||
         !newest.originServerTs.isBefore(edit.originServerTs) ||
         room.lastEvent?.eventId != edit.eventId) {
@@ -111,13 +133,7 @@ class StaleLastEvents {
         'unsigned': {...?edit.unsigned, _retimedKey: true},
       }, room);
     } else {
-      final event = Event.fromMatrixEvent(
-        newest,
-        room,
-        status: EventStatus.synced,
-      );
-      room.lastEvent =
-          await client.encryption?.decryptRoomEvent(event) ?? event;
+      room.lastEvent = newest;
     }
 
     // Wie Room.refreshLastEvent: ein leerer Sync speichert die Vorschau und
