@@ -11,6 +11,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/code_highlight_theme.dart';
 import 'package:fluffychat/utils/event_checkbox_extension.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -221,25 +222,28 @@ class HtmlMessage extends StatelessWidget {
             );
           }
         }
-        return WidgetSpan(
-          child: Tooltip(
-            message: href,
-            child: InkWell(
-              splashColor: Colors.transparent,
-              onTap: () => UrlLauncher(context, href, node.text).launchUrl(),
-              child: Text.rich(
-                TextSpan(
-                  children: _renderWithLineBreaks(
-                    node.nodes,
-                    context,
-                    depth: depth,
-                  ),
-                  style: linkStyle,
-                ),
-                style: const TextStyle(height: 1.25),
+        final link = InkWell(
+          splashColor: Colors.transparent,
+          onTap: () => UrlLauncher(context, href, node.text).launchUrl(),
+          child: Text.rich(
+            TextSpan(
+              children: _renderWithLineBreaks(
+                node.nodes,
+                context,
+                depth: depth,
               ),
+              style: linkStyle,
             ),
+            style: const TextStyle(height: 1.25),
           ),
+        );
+        // Messenger: Auf dem Handy öffnet ein Tooltip bei langem Druck und nimmt der Nachricht
+        // den Long-Press weg (kein Nachrichtenmenü, nur die URL). Die URL zeigt er nur beim
+        // Überfahren mit der Maus.
+        return WidgetSpan(
+          child: PlatformInfos.isMobile
+              ? link
+              : Tooltip(message: href, child: link),
         );
       case 'li':
         if (!{'ol', 'ul'}.contains(node.parent?.localName)) {

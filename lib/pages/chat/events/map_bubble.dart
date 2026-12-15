@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -92,10 +93,13 @@ class MapBubble extends StatelessWidget {
             ),
             Material(
               color: Colors.transparent,
-              child: Tooltip(
-                message: L10n.of(context).openInMaps,
-                child: InkWell(onTap: onTap, child: SizedBox.expand()),
-              ),
+              // Messenger: auf dem Handy kein Tooltip, er nähme der Nachricht den Long-Press weg.
+              child: PlatformInfos.isMobile
+                  ? InkWell(onTap: onTap, child: SizedBox.expand())
+                  : Tooltip(
+                      message: L10n.of(context).openInMaps,
+                      child: InkWell(onTap: onTap, child: SizedBox.expand()),
+                    ),
             ),
           ],
         ),
