@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
@@ -11,11 +11,159 @@ import 'package:matrix/matrix.dart';
 import 'bridge_status.dart';
 import 'discord_login_page.dart';
 import 'google_chat_login_page.dart';
+import 'network_accounts.dart';
+import 'network_login_page.dart';
+import 'provisioning.dart';
 
-/// Netze verbinden: Logins für die Bridges auf dem eigenen Server, die sich
-/// nicht bequem per QR-Code im Chat mit dem Bot erledigen lassen.
-class NetworksPage extends StatelessWidget {
+/// Netze verbinden: alle Bridges auf dem eigenen Server mit ihren Konten und
+/// deren Zustand, Verbinden und Trennen, ohne dass man je einen Bot-Chat
+/// sieht.
+///
+/// bridgev2-Bridges (WhatsApp, Signal, Telegram, Steam, E-Mail, Zuhause,
+/// TeamSpeak) spricht die Seite über die Provisioning-API an
+/// (`provisioning.dart`). Discord (v0.7) und Google Chat (Python) kennen die
+/// API nicht: Dort gehen Befehle stumm in den Bot-Chat, die Anmeldung läuft
+/// im App-Fenster ([connectDiscord], [connectGoogleChat]).
+class NetworksPage extends StatefulWidget {
   const NetworksPage({super.key});
+
+  @override
+  State<NetworksPage> createState() => _NetworksPageState();
+}
+
+class _NetworksPageState extends State<NetworksPage> {
+  final _overviews = <String, NetworkOverview>{};
+  final _loading = <String>{};
+  bool _started = false;
+
+  Client get _client => Matrix.of(context).client;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    // Beim Öffnen nur, was nichts in einen Bot-Chat schickt: die API und
+    // gespeicherte Stände.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
+  }
+
+  Future<void> _loadAll({bool viaBotChat = false}) => Future.wait([
+    for (final s in networkSpecs) _load(s, viaBotChat: viaBotChat),
+  ]);
+
+  Future<void> _load(NetworkSpec spec, {bool viaBotChat = false}) async {
+    if (_loading.contains(spec.botLocalpart)) return;
+    final client = _client;
+    final store = Matrix.of(context).store;
+    setState(() => _loading.add(spec.botLocalpart));
+    NetworkOverview overview;
+    try {
+      overview = await loadNetworkOverview(
+        client,
+        store,
+        spec,
+        viaBotChat: viaBotChat,
+      );
+    } catch (e) {
+      Logs().w('Stand von ${spec.label} nicht geladen', e);
+      overview = NetworkOverview(spec: spec, error: '$e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _loading.remove(spec.botLocalpart);
+      _overviews[spec.botLocalpart] = overview;
+    });
+  }
+
+  Future<void> _connect(NetworkSpec spec) async {
+    final overview = _overviews[spec.botLocalpart];
+    if (!spec.usesProvisioning) {
+      final ok = spec.botLocalpart == 'discordbot'
+          ? await connectDiscord(context)
+          : await connectGoogleChat(context);
+      if (ok && mounted) await _load(spec, viaBotChat: true);
+      return;
+    }
+    if (overview == null || overview.flows.isEmpty) return;
+    final flow = overview.flows.length == 1
+        ? overview.flows.single
+        : await _pickFlow(spec, overview.flows);
+    if (flow == null || !mounted) return;
+    final connected = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) =>
+            NetworkLoginPage(client: _client, spec: spec, flow: flow),
+      ),
+    );
+    if (mounted) {
+      await _load(spec);
+      if (connected == true && mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('${spec.label} verbunden')));
+      }
+    }
+  }
+
+  Future<BridgeLoginFlow?> _pickFlow(
+    NetworkSpec spec,
+    List<BridgeLoginFlow> flows,
+  ) => showModalBottomSheet<BridgeLoginFlow>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              '${spec.label}: wie anmelden?',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          for (final flow in flows)
+            ListTile(
+              title: Text(loginFlowLabel(flow)),
+              trailing: const Icon(Icons.chevron_right_outlined),
+              onTap: () => Navigator.of(context).pop(flow),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _disconnect(
+    NetworkOverview overview,
+    NetworkAccount account,
+  ) async {
+    final spec = overview.spec;
+    final answer = await showOkCancelAlertDialog(
+      context: context,
+      title: '${account.title} trennen?',
+      message:
+          'Die Bridge meldet das Konto bei ${spec.label} ab. Die Chats bleiben '
+          'stehen, neue Nachrichten kommen aber erst wieder, wenn du es neu '
+          'verbindest.',
+      okLabel: 'Trennen',
+      cancelLabel: 'Abbrechen',
+      isDestructive: true,
+    );
+    if (answer != OkCancelResult.ok || !mounted) return;
+    final result = await showFutureLoadingDialog(
+      context: context,
+      future: () => disconnectAccount(_client, overview, account),
+    );
+    if (!mounted) return;
+    if (result.error == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('${account.title} getrennt')));
+    }
+    await _load(spec, viaBotChat: overview.source == NetworkSource.botChat);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,196 +174,243 @@ class NetworksPage extends StatelessWidget {
           child: BackButton(onPressed: () => context.go('/rooms/settings')),
         ),
         title: const Text('Netze verbinden'),
+        actions: [
+          IconButton(
+            tooltip: 'Alle prüfen',
+            icon: const Icon(Icons.refresh_outlined),
+            onPressed: _loading.isEmpty
+                ? () => _loadAll(viaBotChat: true)
+                : null,
+          ),
+        ],
       ),
       body: ListView(
         children: [
-          _NetworkTile(
-            asset: 'whatsapp',
-            title: 'WhatsApp',
-            subtitle:
-                'QR-Code im Chat mit dem Bot, dann in WhatsApp unter '
-                'Verknüpfte Geräte scannen',
-            onTap: () => _sendToBot(context, 'whatsappbot', ['login qr']),
-          ),
-          _NetworkTile(
-            asset: 'signal',
-            title: 'Signal',
-            subtitle:
-                'QR-Code im Chat mit dem Bot, dann in Signal unter '
-                'Verknüpfte Geräte scannen',
-            onTap: () => _sendToBot(context, 'signalbot', ['login']),
-          ),
-          _NetworkTile(
-            asset: 'telegram',
-            title: 'Telegram',
-            subtitle:
-                'QR-Code im Chat mit dem Bot, dann in Telegram unter '
-                'Geräte → Desktop-Gerät verbinden scannen (braucht die '
-                'Telegram-Bridge auf dem Server)',
-            onTap: () => _sendToBot(context, 'telegrambot', ['login qr']),
-          ),
-          _NetworkTile(
-            asset: 'email',
-            title: 'E-Mail',
-            subtitle:
-                'Anmelden im Chat mit dem Bot: Adresse, Passwort (die Bridge '
-                'löscht die Nachricht gleich), dann Ordner wählen',
-            onTap: () => _sendToBot(context, 'emailbot', ['login']),
-          ),
-          _NetworkTile(
-            asset: 'email',
-            title: 'Gmail',
-            subtitle:
-                'Google-Anmeldung (auch Google Workspace): im Chat mit dem '
-                'Bot die Adresse senden, den Link öffnen und zulassen, dann '
-                'die Adresse der nicht ladenden Seite mit '
-                '„!matrimail oauth paste-code …“ zurückschicken',
-            onTap: () => _sendToBot(context, 'emailbot', ['login gmail']),
-          ),
-          _NetworkTile(
-            asset: 'zuhause',
-            title: 'Zuhause',
-            subtitle:
-                'Home Assistant und Hermes: im Chat mit dem Bot einen '
-                'langlebigen Zugangstoken aus dem HA-Profil senden (die '
-                'Bridge löscht die Nachricht gleich)',
-            onTap: () => _sendToBot(context, 'zuhausebot', ['login']),
-          ),
-          _NetworkTile(
-            asset: 'googlechat',
-            title: 'Google Chat',
-            subtitle:
-                'Anmelden im App-Fenster, auch zum Neu-Anmelden, wenn '
-                'Google die Sitzung beendet hat',
-            onTap: () => connectGoogleChat(context),
-          ),
-          _NetworkTile(
-            asset: 'discord',
-            title: 'Discord',
-            subtitle:
-                'Anmelden im App-Fenster, auch zum Neu-Anmelden, wenn '
-                'Discord den Token nicht mehr annimmt',
-            onTap: () => connectDiscord(context),
-          ),
-          _NetworkTile(
-            asset: 'steam',
-            title: 'Steam',
-            subtitle:
-                'QR-Code im Chat mit dem Bot, dann in der Steam-App unter '
-                'Steam Guard → QR-Code scannen',
-            onTap: () => _sendToBot(context, 'steambot', ['login qr']),
-          ),
-          _NetworkTile(
-            asset: 'teamspeak',
-            title: 'TeamSpeak',
-            subtitle:
-                'Text-Chat des TeamSpeak-Servers: jeder Kanal wird ein Raum, '
-                'dazu Server-Chat und private Nachrichten. Der Query-Login '
-                'liegt auf dem Server, im Chat ist nichts einzugeben',
-            onTap: () => _sendToBot(context, 'teamspeakbot', ['login']),
-          ),
+          for (final spec in networkSpecs) ...[
+            _NetworkSection(
+              spec: spec,
+              overview: _overviews[spec.botLocalpart],
+              loading: _loading.contains(spec.botLocalpart),
+              onConnect: () => _connect(spec),
+              onDisconnect: _disconnect,
+            ),
+            const Divider(height: 1),
+          ],
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              'Auch zum Neu-Verbinden, wenn ein Netz die Verbindung verloren '
-              'hat. Bestehende Chats bleiben erhalten.',
+              'Die App fragt die Bridges direkt; Bot-Chats braucht es dafür '
+              'nicht. Discord und Google Chat können das nicht: Für sie '
+              'schickt „Alle prüfen“ (oben) je einen stummen Befehl an ihren '
+              'Bot. Trennen meldet ein Konto nur in der Bridge ab, die Chats '
+              'bleiben erhalten.',
               style: theme.textTheme.bodySmall,
             ),
           ),
-          // Messenger: Debug-Zustand der Bridges, Befehle nur auf Tipp.
-          const BridgeStatusSection(),
         ],
       ),
     );
   }
 }
 
-class _NetworkTile extends StatelessWidget {
-  final String asset;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+class _NetworkSection extends StatelessWidget {
+  final NetworkSpec spec;
+  final NetworkOverview? overview;
+  final bool loading;
+  final VoidCallback onConnect;
+  final void Function(NetworkOverview, NetworkAccount) onDisconnect;
 
-  const _NetworkTile({
-    required this.asset,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
+  const _NetworkSection({
+    required this.spec,
+    required this.overview,
+    required this.loading,
+    required this.onConnect,
+    required this.onDisconnect,
   });
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    leading: CircleAvatar(
-      backgroundImage: AssetImage('assets/networks/$asset.png'),
-    ),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right_outlined),
-    onTap: onTap,
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final o = overview;
+    final subtitle = o == null
+        ? 'Lädt …'
+        : [
+            o.summary,
+            if (o.provisioningUnavailable)
+              o.checkedAt == null
+                  ? 'Bridge-API von hier aus nicht erreichbar'
+                  : 'Bridge-API von hier aus nicht erreichbar, Stand aus dem Bot-Chat',
+            if (o.source == NetworkSource.botChat && o.checkedAt != null)
+              'Geprüft ${_when(o.checkedAt!)}',
+          ].join('\n');
+    final connected = o?.connected ?? false;
+    final connectLabel = switch (spec.botLocalpart) {
+      'teamspeakbot' when connected => 'Neu verbinden',
+      'discordbot' || 'googlechatbot' when connected => 'Neu anmelden',
+      _ when connected => 'Weiteres Konto verbinden',
+      _ => 'Verbinden',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          leading: CircleAvatar(
+            backgroundImage: AssetImage('assets/networks/${spec.asset}.png'),
+          ),
+          title: Text(spec.label),
+          subtitle: Text(subtitle),
+          isThreeLine: subtitle.contains('\n'),
+          trailing: loading
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : o == null
+              ? null
+              : healthIcon(theme, o.health),
+        ),
+        if (o != null)
+          for (final account in o.accounts)
+            ListTile(
+              contentPadding: const EdgeInsets.only(left: 72, right: 8),
+              dense: true,
+              leading: healthIcon(theme, account.health, size: 20),
+              title: Text(account.title),
+              subtitle: Text(
+                [
+                  ?account.detail,
+                  account.statusText,
+                  ?account.problem,
+                ].join(' · '),
+              ),
+              trailing: IconButton(
+                tooltip: 'Trennen',
+                icon: const Icon(Icons.link_off_outlined),
+                onPressed: loading ? null : () => onDisconnect(o, account),
+              ),
+            ),
+        if (o != null && !o.notConfigured)
+          Padding(
+            padding: const EdgeInsets.only(left: 64, bottom: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: o.canConnect
+                  ? TextButton.icon(
+                      onPressed: loading ? null : onConnect,
+                      icon: Icon(
+                        connected
+                            ? Icons.add_link_outlined
+                            : Icons.link_outlined,
+                      ),
+                      label: Text(connectLabel),
+                    )
+                  : o.provisioningUnavailable
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 16, 4),
+                      child: Text(
+                        'Anmelden geht nur über die Bridge-API.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
-/// Öffnet das Anmeldefenster und schickt die Cookies an @googlechatbot.
+/// Symbol in der Farbe des Zustands.
+Widget healthIcon(ThemeData theme, BridgeHealth health, {double? size}) {
+  final (icon, color) = switch (health) {
+    BridgeHealth.ok => (Icons.check_circle_outline, Colors.green),
+    BridgeHealth.pending => (Icons.sync_outlined, theme.colorScheme.primary),
+    BridgeHealth.warning => (Icons.warning_amber_outlined, Colors.orange),
+    BridgeHealth.error => (Icons.error_outline, theme.colorScheme.error),
+    BridgeHealth.unknown => (
+      Icons.radio_button_unchecked,
+      theme.colorScheme.onSurfaceVariant,
+    ),
+  };
+  return Icon(icon, color: color, size: size);
+}
+
+String _when(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final now = DateTime.now();
+  final time = '${two(t.hour)}:${two(t.minute)}';
+  if (t.year == now.year && t.month == now.month && t.day == now.day) {
+    return 'heute $time';
+  }
+  final year = t.year == now.year ? '' : '${t.year}';
+  return 'am ${two(t.day)}.${two(t.month)}.$year $time';
+}
+
+/// Öffnet das Anmeldefenster und gibt die Cookies stumm an @googlechatbot.
 /// `login-cookie` ersetzt eine alte Anmeldung, daher geht das auch zum
-/// Neu-Anmelden.
-Future<void> connectGoogleChat(BuildContext context) async {
+/// Neu-Anmelden. True, wenn die Bridge die Anmeldung angenommen hat.
+Future<bool> connectGoogleChat(BuildContext context) async {
   final cookies = await Navigator.of(context).push<Map<String, String>>(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => const GoogleChatLoginPage(),
     ),
   );
-  if (cookies == null || !context.mounted) return;
-  await _sendToBot(context, 'googlechatbot', [
+  if (cookies == null || !context.mounted) return false;
+  return _runHidden(context, 'googlechatbot', [
     'login-cookie ${jsonEncode(cookies)}',
   ]);
 }
 
-/// Öffnet das Anmeldefenster und schickt den Token an @discordbot. Die Bridge
-/// lehnt `login-token` ab, solange sie noch einen alten Token hat, daher
-/// vorher `logout` (beendet nur die Verbindung der Bridge, die Räume bleiben).
-Future<void> connectDiscord(BuildContext context) async {
+/// Öffnet das Anmeldefenster und gibt den Token stumm an @discordbot. Die
+/// Bridge lehnt `login-token` ab, solange sie noch einen alten Token hat,
+/// daher vorher `logout` (beendet nur die Verbindung der Bridge, die Räume
+/// bleiben).
+Future<bool> connectDiscord(BuildContext context) async {
   final token = await Navigator.of(context).push<String>(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => const DiscordLoginPage(),
     ),
   );
-  if (token == null || !context.mounted) return;
-  await _sendToBot(context, 'discordbot', [
+  if (token == null || !context.mounted) return false;
+  return _runHidden(context, 'discordbot', [
     'logout',
     'login-token user $token',
   ]);
 }
 
-Future<void> _sendToBot(
+/// Schickt [commands] stumm an den Bot und zeigt die letzte Antwort kurz
+/// an. Der Bot-Chat bleibt unsichtbar.
+Future<bool> _runHidden(
   BuildContext context,
   String botLocalpart,
   List<String> commands,
 ) async {
-  final client = Matrix.of(context).client;
-  final router = GoRouter.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final botId = '@$botLocalpart:${client.userID!.domain}';
-  if (!await bridgeBotExists(client, botId)) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '${ChatNetwork.ofUserId('@${botLocalpart.replaceFirst(RegExp(r'bot$'), '')}_:').label} '
-          'ist auf dem Server noch nicht eingerichtet.',
-        ),
-      ),
-    );
-    return;
-  }
-  if (!context.mounted) return;
   final result = await showFutureLoadingDialog(
     context: context,
-    future: () => sendBridgeCommands(client, botLocalpart, commands),
+    future: () async {
+      var reply = '';
+      for (final command in commands) {
+        reply = await bridgeCommandReply(
+          Matrix.of(context).client,
+          botLocalpart,
+          command,
+          timeout: const Duration(seconds: 60),
+        );
+      }
+      return reply.split('\n').first.trim();
+    },
   );
-  final roomId = result.result;
-  if (roomId == null) return;
-  router.go('/rooms/$roomId');
+  final reply = result.result;
+  if (reply == null) return false;
+  final failed = RegExp(
+    r'fail|error|invalid|incorrect|fehl',
+    caseSensitive: false,
+  ).hasMatch(reply);
+  messenger.showSnackBar(SnackBar(content: Text(reply)));
+  return !failed;
 }
 
 /// Schickt [command] in den Direktchat mit dem Bot einer Bridge und gibt
