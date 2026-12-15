@@ -7,6 +7,7 @@ import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
 
@@ -229,7 +230,10 @@ class MessengerTools implements McpToolBackend {
           !(partner?.toLowerCase().contains(query) ?? false)) {
         continue;
       }
-      final last = room.lastEvent;
+      // Messenger: „Chat geöffnet“ ist keine Nachricht.
+      final last = StaleLastEvents.isHiddenPreview(room.lastEvent)
+          ? null
+          : room.lastEvent;
       chats.add({
         'room_id': room.id,
         'name': name,
