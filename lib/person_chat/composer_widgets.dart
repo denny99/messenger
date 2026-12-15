@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 
 import 'composer_actions.dart';
 import 'composer_logic.dart';
+import 'scheduled_messages.dart';
 import 'scheduled_messages_bar.dart';
 
 /// Emoji- und Sticker-Auswahl unter dem Eingabefeld, wie `ChatEmojiPicker`
@@ -139,9 +140,14 @@ class ComposerSendButton extends StatelessWidget {
   /// Raum, in den die Sprachnachricht geht (der gewählte Kanal).
   final Room room;
 
-  /// Messenger (Später senden): lange drücken oder Rechtsklick auf Senden
-  /// öffnet das Zeitmenü; `null`, wenn gerade nichts geplant werden kann.
+  /// Messenger (Später senden): `null`, wenn gerade nichts geplant werden
+  /// kann.
   final ValueChanged<DateTime>? onSchedule;
+
+  /// Messenger (Nach dem Lesen löschen): gilt für die nächste Nachricht;
+  /// [onDeleteOnReadChanged] `null`, wo es nicht geht (Mail, Bearbeiten).
+  final bool deleteOnRead;
+  final ValueChanged<bool>? onDeleteOnReadChanged;
 
   const ComposerSendButton({
     required this.canSend,
@@ -150,12 +156,83 @@ class ComposerSendButton extends StatelessWidget {
     required this.recording,
     required this.room,
     this.onSchedule,
+    this.deleteOnRead = false,
+    this.onDeleteOnReadChanged,
     super.key,
   });
 
-  Future<void> _schedule(BuildContext context) async {
-    final sendAt = await showScheduleMenu(context);
-    if (sendAt != null) onSchedule?.call(sendAt);
+  bool get _hasOptions =>
+      canSend && (onSchedule != null || onDeleteOnReadChanged != null);
+
+  /// Wie bei Signal: das Menü über dem Chevron neben Senden.
+  Future<void> _openOptions(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final position = RelativeRect.fromLTRB(
+      topLeft.dx,
+      topLeft.dy,
+      overlay.size.width - topLeft.dx - box.size.width,
+      overlay.size.height - topLeft.dy,
+    );
+    final now = DateTime.now();
+    const toggleDeleteOnRead = 'delete_on_read';
+    const custom = 'custom';
+    final choice = await showMenu<Object>(
+      context: context,
+      position: position,
+      popUpAnimationStyle: AnimationStyle.noAnimation,
+      items: [
+        if (onDeleteOnReadChanged != null) ...[
+          CheckedPopupMenuItem<Object>(
+            value: toggleDeleteOnRead,
+            checked: deleteOnRead,
+            child: const ListTile(
+              leading: Icon(Icons.local_fire_department_outlined),
+              title: Text('Nach dem Lesen löschen'),
+              subtitle: Text('Nur die nächste Nachricht'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+          if (onSchedule != null) const PopupMenuDivider(),
+        ],
+        if (onSchedule != null) ...[
+          const PopupMenuItem<Object>(
+            enabled: false,
+            child: Text('Später senden'),
+          ),
+          for (final preset in schedulePresets(now))
+            PopupMenuItem<Object>(
+              value: preset,
+              child: ListTile(
+                leading: const Icon(Icons.schedule_outlined),
+                title: Text(preset.label),
+                subtitle: Text(formatScheduleTime(preset.sendAt, now)),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          const PopupMenuItem<Object>(
+            value: custom,
+            child: ListTile(
+              leading: Icon(Icons.edit_calendar_outlined),
+              title: Text('Datum und Uhrzeit wählen …'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        ],
+      ],
+    );
+    if (!context.mounted || choice == null) return;
+    if (choice == toggleDeleteOnRead) {
+      onDeleteOnReadChanged?.call(!deleteOnRead);
+    } else if (choice is SchedulePreset) {
+      onSchedule?.call(choice.sendAt);
+    } else if (choice == custom) {
+      final sendAt = await pickScheduleDateTime(context);
+      if (sendAt != null) onSchedule?.call(sendAt);
+    }
   }
 
   @override
@@ -193,21 +270,44 @@ class ComposerSendButton extends StatelessWidget {
         ),
       );
     }
-    final schedule = canSend && onSchedule != null;
-    final button = IconButton(
+    final flame = canSend && deleteOnRead;
+    final send = IconButton(
       key: const Key('person_chat_send_button'),
-      icon: const Icon(Icons.send_outlined),
-      tooltip: schedule
-          ? '${L10n.of(context).send} (lange drücken: später senden)'
+      icon: Badge(
+        isLabelVisible: flame,
+        backgroundColor: theme.colorScheme.error,
+        label: const Icon(
+          Icons.local_fire_department,
+          size: 10,
+          color: Colors.white,
+        ),
+        child: const Icon(Icons.send_outlined),
+      ),
+      tooltip: flame
+          ? '${L10n.of(context).send} (wird nach dem Lesen gelöscht)'
           : L10n.of(context).send,
       onPressed: canSend ? onSend : null,
-      onLongPress: schedule ? () => _schedule(context) : null,
       style: canSend ? activeStyle : null,
     );
-    if (!schedule) return button;
-    return GestureDetector(
-      onSecondaryTap: () => _schedule(context),
-      child: button,
+    if (!_hasOptions) return send;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        send,
+        Builder(
+          builder: (context) => SizedBox(
+            width: 22,
+            child: IconButton(
+              key: const Key('person_chat_send_options'),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Sendeoptionen',
+              icon: const Icon(Icons.expand_less, size: 20),
+              onPressed: () => _openOptions(context),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

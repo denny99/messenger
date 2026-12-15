@@ -55,7 +55,6 @@ import 'composer_logic.dart';
 import 'composer_widgets.dart';
 import 'delete_on_read.dart';
 import 'delete_on_read_watcher.dart';
-import 'delete_on_read_widgets.dart';
 import 'disappearing_timer_view.dart';
 import 'message_actions.dart';
 import 'message_context_menu.dart';
@@ -1784,22 +1783,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                           ),
                         ),
                       ),
-                      if (editing == null &&
-                          channel.network != ChatNetwork.email)
-                        SizedBox.square(
-                          dimension: _controlHeight,
-                          child: Center(
-                            child: DeleteOnReadToggle(
-                              value: _deleteOnRead,
-                              onChanged: (v) =>
-                                  setState(() => _deleteOnRead = v),
-                            ),
-                          ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: _controlHeight,
+                          minHeight: _controlHeight,
                         ),
-                      SizedBox.square(
-                        dimension: _controlHeight,
                         child: Center(
-                          // Messenger (Eingabe): Senden oder Mikrofon.
+                          // Messenger (Eingabe): Senden oder Mikrofon, daneben
+                          // das Chevron mit Sendeoptionen (wie bei Signal).
                           child: ComposerSendButton(
                             canSend: canSend,
                             onSend: _send,
@@ -1818,6 +1809,12 @@ class _PersonChatPageState extends State<PersonChatPage>
                                     editing == null &&
                                     channel.network != ChatNetwork.email
                                 ? _scheduleSend
+                                : null,
+                            deleteOnRead: _deleteOnRead,
+                            onDeleteOnReadChanged:
+                                editing == null &&
+                                    channel.network != ChatNetwork.email
+                                ? (v) => setState(() => _deleteOnRead = v)
                                 : null,
                           ),
                         ),
