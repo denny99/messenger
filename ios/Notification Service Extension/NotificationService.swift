@@ -39,6 +39,10 @@ class NotificationService: UNNotificationServiceExtension {
             return
         }
 
+        // Messenger: Antworten und „Als gelesen markieren“ in der Mitteilung
+        // (Kategorie aus ios/Runner/AppDelegate.swift, NotificationReply).
+        bestAttemptContent.categoryIdentifier = "message"
+
         // Set thread identifier and fallback body:
         bestAttemptContent.body = String(
             localized: "New message - open app to read",

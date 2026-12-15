@@ -11,6 +11,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/messenger_keepalive.dart';
+import 'package:fluffychat/utils/notification_reply.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
@@ -189,11 +190,8 @@ Future<void> notificationTap(
             );
           }
 
-          await room.sendTextEvent(
-            input,
-            parseCommands: false,
-            displayPendingEvent: false,
-          );
+          // Messenger: nach der Antwort gilt der Raum als gelesen.
+          await sendReplyFromNotification(room, input);
         case FluffyChatNotificationActions.mute:
           await room.setPushRuleState(PushRuleState.mentionsOnly);
         case FluffyChatNotificationActions.open:

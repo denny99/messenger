@@ -1,15 +1,30 @@
 import UIKit
 import Contacts
 import Flutter
+import UserNotifications
 import WebKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  /// Messenger: Delegat der Mitteilungen; nimmt Antworten aus Push-Mitteilungen
+  /// an (NotificationReply) und gibt alles andere an FlutterAppDelegate weiter.
+  private let notificationDelegate = NotificationCenterDelegate()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Messenger: Kategorie und Delegat schon hier, nicht erst mit der Engine:
+    // Eine Antwort aus der Mitteilung startet die App im Hintergrund ohne
+    // Szene, und Apple verlangt den Delegaten bis zum Ende des Starts.
+    NotificationReply.registerCategories()
+    setNotificationDelegate()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func setNotificationDelegate() {
+    notificationDelegate.fallback = self
+    UNUserNotificationCenter.current().delegate = notificationDelegate
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -28,7 +43,9 @@ import WebKit
     }
     
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
-    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate  }
+    // Messenger: über NotificationCenterDelegate, der an self weitergibt.
+    setNotificationDelegate()
+  }
 }
 
 /// Schnellaktionen am App-Symbol (lib/utils/app_icon_menu.dart): „Alles
@@ -488,4 +505,187 @@ private func defaultContainer(store: CNContactStore) throws -> [String: String] 
     matching: CNContainer.predicateForContainers(withIdentifiers: [id]))
   guard let container = containers.first else { return ["name": "", "type": ""] }
   return ["name": container.name, "type": containerTypeName(container.type)]
+}
+
+/// Delegat der Mitteilungszentrale: Antworten und „Als gelesen markieren“
+/// aus Push-Mitteilungen gehen an NotificationReply, alles andere (Tipps,
+/// eigene Mitteilungen der App) wie bisher an FlutterAppDelegate und damit an
+/// flutter_local_notifications. Das Plugin übergeht Push-Mitteilungen, die es
+/// nicht selbst gezeigt hat.
+final class NotificationCenterDelegate: NSObject, UNUserNotificationCenterDelegate {
+  weak var fallback: UNUserNotificationCenterDelegate?
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if fallback?.userNotificationCenter?(
+      center, willPresent: notification, withCompletionHandler: completionHandler) == nil
+    {
+      completionHandler([])
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if NotificationReply.shared.handle(response, completionHandler: completionHandler) { return }
+    if fallback?.userNotificationCenter?(
+      center, didReceive: response, withCompletionHandler: completionHandler) == nil
+    {
+      completionHandler()
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, openSettingsFor notification: UNNotification?
+  ) {
+    fallback?.userNotificationCenter?(center, openSettingsFor: notification)
+  }
+}
+
+/// Antworten aus der Mitteilung (lib/utils/notification_reply.dart). Die
+/// Notification Service Extension gibt jeder Push-Mitteilung einer Nachricht
+/// die Kategorie `message`; deren Aktionen landen hier. Für sie startet eine
+/// Flutter-Engine ohne Oberfläche mit `notificationReplyMain`, die die
+/// Aktionen über den Kanal `com.deltastone.chat/notification_reply` abholt:
+/// `next` liefert die nächste (oder nil), `finished` beendet die Engine, wenn
+/// keine mehr wartet. Läuft die App, schickt die Engine die Aktion an deren
+/// Clients weiter. Höchstens 28 s, so lange hält eine Hintergrund-Aufgabe die
+/// App wach.
+///
+/// Kategorie und Aktions-IDs gleich wie in Dart (`messageNotificationCategoryId`,
+/// `FluffyChatNotificationActions`) und in NotificationService.swift.
+final class NotificationReply {
+  static let shared = NotificationReply()
+
+  static let categoryId = "message"
+  static let replyAction = "reply"
+  static let markAsReadAction = "markAsRead"
+
+  private static let channelName = "com.deltastone.chat/notification_reply"
+  private static let timeoutSeconds = 28.0
+
+  private var queue: [[String: Any]] = []
+  private var completions: [() -> Void] = []
+  private var engine: FlutterEngine?
+  private var channel: FlutterMethodChannel?
+  private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+  private var timeout: DispatchWorkItem?
+
+  /// Ersetzt die Kategorien der App; flutter_local_notifications setzt am
+  /// iPhone keine eigenen (nur wenn welche übergeben werden).
+  static func registerCategories() {
+    let reply = UNTextInputNotificationAction(
+      identifier: replyAction, title: "Antworten",
+      // Vom Sperrbildschirm nur nach Face ID.
+      options: [.authenticationRequired],
+      textInputButtonTitle: "Senden", textInputPlaceholder: "Nachricht")
+    let markAsRead = UNNotificationAction(
+      identifier: markAsReadAction, title: "Als gelesen markieren", options: [])
+    let category = UNNotificationCategory(
+      identifier: categoryId, actions: [reply, markAsRead], intentIdentifiers: [], options: [])
+    UNUserNotificationCenter.current().setNotificationCategories([category])
+  }
+
+  /// Übernimmt die Aktion, wenn sie zu einer Push-Mitteilung gehört; sonst
+  /// false (dann geht sie an flutter_local_notifications).
+  func handle(_ response: UNNotificationResponse, completionHandler: @escaping () -> Void) -> Bool {
+    let actionId = response.actionIdentifier
+    guard actionId == Self.replyAction || actionId == Self.markAsReadAction else { return false }
+    let info = response.notification.request.content.userInfo
+    // Eigene Mitteilungen der App tragen `payload`, die gehören dem Plugin.
+    guard info["payload"] == nil,
+      let roomId = info["room_id"] as? String,
+      let eventId = info["event_id"] as? String,
+      let clientName = info["client_name"] as? String
+    else { return false }
+    var action: [String: Any] = [
+      "action": actionId,
+      "payload": "\(clientName)|\(roomId)|\(eventId)",
+    ]
+    if actionId == Self.replyAction {
+      let text = (response as? UNTextInputNotificationResponse)?.userText ?? ""
+      if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        completionHandler()
+        return true
+      }
+      action["input"] = text
+    }
+    queue.append(action)
+    completions.append(completionHandler)
+    startIfNeeded()
+    removeDelivered(thread: "\(clientName)_\(roomId)")
+    return true
+  }
+
+  /// Die übrigen Mitteilungen des Raums weg (gleiche threadIdentifier wie in
+  /// NotificationService.swift); der Raum gilt danach als gelesen.
+  private func removeDelivered(thread: String) {
+    let center = UNUserNotificationCenter.current()
+    center.getDeliveredNotifications { notifications in
+      let ids = notifications
+        .filter { $0.request.content.threadIdentifier == thread }
+        .map { $0.request.identifier }
+      if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+  }
+
+  private func startIfNeeded() {
+    if engine != nil { return }
+    backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "NotificationReply") {
+      [weak self] in self?.finish()
+    }
+    let engine = FlutterEngine(name: "NotificationReply", project: nil, allowHeadlessExecution: true)
+    engine.run(
+      withEntrypoint: "notificationReplyMain",
+      libraryURI: "package:fluffychat/utils/notification_reply.dart")
+    GeneratedPluginRegistrant.register(with: engine)
+    let channel = FlutterMethodChannel(
+      name: Self.channelName, binaryMessenger: engine.binaryMessenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "next":
+        result(self.queue.isEmpty ? nil : self.queue.removeFirst())
+      case "finished":
+        if self.queue.isEmpty {
+          result(false)
+          self.finish()
+        } else {
+          result(true)
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.engine = engine
+    self.channel = channel
+    let timeout = DispatchWorkItem { [weak self] in self?.finish() }
+    self.timeout = timeout
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeoutSeconds, execute: timeout)
+  }
+
+  private func finish() {
+    timeout?.cancel()
+    timeout = nil
+    channel?.setMethodCallHandler(nil)
+    channel = nil
+    let engine = self.engine
+    self.engine = nil
+    queue.removeAll()
+    let completions = self.completions
+    self.completions = []
+    completions.forEach { $0() }
+    // Erst nach der Antwort auf `finished` abbauen.
+    DispatchQueue.main.async { engine?.destroyContext() }
+    if backgroundTask != .invalid {
+      UIApplication.shared.endBackgroundTask(backgroundTask)
+      backgroundTask = .invalid
+    }
+  }
 }

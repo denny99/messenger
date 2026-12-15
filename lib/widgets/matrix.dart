@@ -13,6 +13,7 @@ import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/utils/notification_reply.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:fluffychat/utils/uia_request_manager.dart';
@@ -375,13 +376,17 @@ class MatrixState extends State<Matrix> {
       );
     }
     if (backgroundPush == null) {
-      await FlutterLocalNotificationsPlugin().initialize(
+      final plugin = FlutterLocalNotificationsPlugin();
+      await plugin.initialize(
         settings: InitializationSettings(
           linux: LinuxInitializationSettings(
             defaultActionName: FluffyChatNotificationActions.open.name,
           ),
           windows: ClientManager.windowsNotificationSettings,
-          macOS: const DarwinInitializationSettings(),
+          // Messenger: Antworten und Als gelesen markieren in der Mitteilung.
+          macOS: DarwinInitializationSettings(
+            notificationCategories: messageNotificationCategories,
+          ),
           iOS: const DarwinInitializationSettings(),
           android: const AndroidInitializationSettings('notifications_icon'),
         ),
@@ -392,6 +397,24 @@ class MatrixState extends State<Matrix> {
           l10n: null,
         ),
       );
+      // Messenger: Hat eine Antwort aus der Mitteilung die App am Mac erst
+      // gestartet, die Aktion jetzt ausführen (ein Tipp öffnet wie bisher
+      // nur die App).
+      if (PlatformInfos.isMacOS) {
+        final launch = await plugin.getNotificationAppLaunchDetails();
+        final response = launch?.notificationResponse;
+        if (launch?.didNotificationLaunchApp == true &&
+            response?.notificationResponseType ==
+                NotificationResponseType.selectedNotificationAction) {
+          notificationTap(
+            response!,
+            clients: widget.clients,
+            router: FluffyChatApp.router,
+          ).catchError((Object e, StackTrace s) {
+            Logs().w('Aktion aus der Mitteilung fehlgeschlagen', e, s);
+          });
+        }
+      }
     }
 
     for (final c in widget.clients) {
