@@ -8,6 +8,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:flutter/foundation.dart';
@@ -335,6 +336,7 @@ class PersonChatIndex {
       // Messenger (Raum): auch Einladungen in Spaces (Annehmen im
       // Personen-Chat, danach geht es zum Space).
       if (room == null ||
+          isStickerRoom(room) ||
           (room.isSpace && room.membership != Membership.invite)) {
         return null;
       }
@@ -379,6 +381,8 @@ class PersonChatIndex {
     }
     for (final room in rooms) {
       if (room.membership != Membership.join || room.isSpace) continue;
+      // Messenger: der Raum der mitgelieferten Sticker steht nirgends.
+      if (isStickerRoom(room)) continue;
       if (byRoomId.containsKey(room.id)) continue;
       final chat = PersonChat.ofRoom(room);
       byKey[chat.key] = chat;
