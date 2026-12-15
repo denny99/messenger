@@ -173,8 +173,7 @@ void main() {
       );
       expect(t.help, [
         '**Important Notes:**',
-        'For Gmail/Yahoo/Outlook: Use an **App Password** (not your regular '
-            'password)',
+        'For Gmail/Yahoo/Outlook: Use an **App Password** (not your regular password)',
         'The bridge will automatically detect your email provider settings',
       ]);
     });
