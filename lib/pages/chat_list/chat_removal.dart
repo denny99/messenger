@@ -1,0 +1,145 @@
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+/// Archivieren und „Chat löschen“ für einen Eintrag der Chatliste, aus dem
+/// Kontextmenü und vom Wischen. [rooms] sind alle Räume einer Person oder
+/// genau ein Raum (Gruppe, Bot-Chat). Eine Gruppe mit mehreren Personen ist
+/// nie Teil eines Personen-Chats, löschen trifft also nur diesen Raum.
+///
+/// Was die Bridges beim Verlassen tun (mautrix bridgev2, WhatsApp und
+/// Signal): Mit `bridge_matrix_leave: false` (Standard) verwirft die Bridge
+/// das Verlassen; auch mit `true` tut der WhatsApp-Connector in Einzelchats
+/// nichts. Der Chat bleibt im Netz samt Nachrichten bestehen. Die Mail-Bridge
+/// (Patch) legt dagegen alle Mails des Chats in den Papierkorb.
+
+/// Beigetretene Räume: nur die lassen sich archivieren.
+List<Room> joinedRooms(Iterable<Room> rooms) =>
+    rooms.where((r) => r.membership == Membership.join).toList();
+
+/// Ein Eintrag gilt als archiviert, wenn alle seine Räume es sind.
+bool allArchived(Iterable<Room> rooms) {
+  final joined = joinedRooms(rooms);
+  return joined.isNotEmpty && joined.every(isArchived);
+}
+
+/// Die Räume, an denen Archivieren ([archive] true) oder Zurückholen das
+/// Tag ändern muss.
+List<Room> roomsToToggleArchive(
+  Iterable<Room> rooms, {
+  required bool archive,
+}) => joinedRooms(rooms).where((r) => isArchived(r) != archive).toList();
+
+/// Die Räume, die „Chat löschen“ verlässt und vergisst: beigetretene und
+/// Einladungen (die werden abgelehnt).
+List<Room> roomsToDelete(Iterable<Room> rooms) => rooms
+    .where(
+      (r) =>
+          r.membership == Membership.join || r.membership == Membership.invite,
+    )
+    .toList();
+
+/// Eine reine Matrix-Gruppe (keine Bridge): dort heißt es weiter „Gruppe
+/// verlassen“, denn Verlassen ist dort echt.
+bool isPlainMatrixGroup(Room room) =>
+    !room.isDirectChat && roomNetwork(room) == null && !isEmailRoom(room);
+
+/// Netze, in denen der Chat beim Löschen bestehen bleibt (ohne Mail und
+/// reines Matrix), in der Reihenfolge von [ChatNetwork].
+List<ChatNetwork> remainingNetworks(Iterable<ChatNetwork?> networks) {
+  final set = networks.toSet();
+  return ChatNetwork.values
+      .where(
+        (n) =>
+            set.contains(n) &&
+            n != ChatNetwork.email &&
+            n != ChatNetwork.matrix,
+      )
+      .toList();
+}
+
+String _joinNames(List<String> names) => names.length < 2
+    ? names.join()
+    : '${names.sublist(0, names.length - 1).join(', ')} und ${names.last}';
+
+String deleteChatTitle(String name, {required bool group}) =>
+    group ? 'Den Chat „$name“ löschen?' : 'Den Chat mit $name löschen?';
+
+/// Der Text im Bestätigungsdialog, passend zu dem, was die Bridges tun.
+String deleteChatMessage({
+  required List<ChatNetwork> networks,
+  required bool mail,
+}) {
+  final remaining = remainingNetworks(networks);
+  final names = _joinNames([for (final n in remaining) n.label]);
+  const mailText =
+      'Alle Mails des Chats, auch deine gesendeten, wandern im Postfach in '
+      'den Papierkorb.';
+  return [
+    'Die Nachrichten verschwinden aus dem Messenger.',
+    if (remaining.isNotEmpty) 'In $names bleibt der Chat bestehen.',
+    if (mail) mailText,
+  ].join(' ');
+}
+
+/// Archiviert alle Räume oder holt sie zurück ([allArchived] entscheidet).
+Future<void> toggleArchive(BuildContext context, Iterable<Room> rooms) async {
+  final archive = !allArchived(rooms);
+  final todo = roomsToToggleArchive(rooms, archive: archive);
+  await showFutureLoadingDialog(
+    context: context,
+    future: () async {
+      for (final room in todo) {
+        if (archive) {
+          await room.addTag(kArchiveTag);
+        } else {
+          await room.removeTag(kArchiveTag);
+        }
+      }
+    },
+  );
+}
+
+/// Fragt nach und verlässt und vergisst dann alle Räume des Eintrags.
+Future<void> deleteChats(
+  BuildContext context,
+  Iterable<Room> rooms, {
+  String? name,
+}) async {
+  final todo = roomsToDelete(rooms);
+  if (todo.isEmpty) return;
+  final group = todo.length == 1 && !todo.single.isDirectChat;
+  final confirmed = await showOkCancelAlertDialog(
+    context: context,
+    title: deleteChatTitle(
+      name ?? todo.first.getDisplayNameWithoutBots(),
+      group: group,
+    ),
+    message: deleteChatMessage(
+      networks: [for (final r in todo) ?roomNetwork(r)],
+      mail: todo.any(isEmailConversation),
+    ),
+    okLabel: 'Löschen',
+    cancelLabel: 'Abbrechen',
+    isDestructive: true,
+  );
+  if (confirmed != OkCancelResult.ok || !context.mounted) return;
+  await showFutureLoadingDialog(
+    context: context,
+    future: () async {
+      for (final room in todo) {
+        await room.leave();
+        try {
+          await room.forget();
+        } catch (e, s) {
+          // Verlassen hat geklappt; der Raum fehlt dann nur im Archiv nicht.
+          Logs().w('Konnte ${room.id} nicht vergessen', e, s);
+        }
+      }
+    },
+  );
+}

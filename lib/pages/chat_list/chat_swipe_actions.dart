@@ -1,5 +1,4 @@
-import 'package:fluffychat/networks/room_display_name.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
+import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +6,8 @@ import 'package:matrix/matrix.dart';
 
 /// Das Archiv ist ein Raum-Tag: In der Chatliste fehlen archivierte Räume,
 /// der Filter-Chip „Archiv“ (aus den u.-Tags) zeigt sie. Neue Nachrichten
-/// holen einen Chat nicht zurück, wie bei WhatsApp.
+/// holen einen Chat nicht zurück, wie bei WhatsApp mit der (seit 2021
+/// voreingestellten) Einstellung „Chats archiviert lassen“.
 const kArchiveTag = 'u.Archiv';
 
 bool isArchived(Room room) => room.tags.containsKey(kArchiveTag);
@@ -17,13 +17,21 @@ bool isArchived(Room room) => room.tags.containsKey(kArchiveTag);
 /// Löschen.
 class ChatSwipeActions extends StatelessWidget {
   final List<Room> rooms;
+
+  /// Name im Löschen-Dialog (die Person); sonst der Name des Raums.
+  final String? name;
   final Widget child;
 
-  const ChatSwipeActions({super.key, required this.rooms, required this.child});
+  const ChatSwipeActions({
+    super.key,
+    required this.rooms,
+    this.name,
+    required this.child,
+  });
 
   bool get _unread => rooms.any((room) => room.isUnreadOrInvited);
 
-  bool get _archived => rooms.isNotEmpty && rooms.every(isArchived);
+  bool get _archived => allArchived(rooms);
 
   @override
   Widget build(BuildContext context) {
@@ -101,50 +109,9 @@ class ChatSwipeActions extends StatelessWidget {
     );
   }
 
-  Future<void> _toggleArchive(BuildContext context) async {
-    final archive = !_archived;
-    final rooms = _joined.toList();
-    await showFutureLoadingDialog(
-      context: context,
-      future: () async {
-        for (final room in rooms) {
-          if (archive && !isArchived(room)) {
-            await room.addTag(kArchiveTag);
-          } else if (!archive && isArchived(room)) {
-            await room.removeTag(kArchiveTag);
-          }
-        }
-      },
-    );
-  }
+  Future<void> _toggleArchive(BuildContext context) =>
+      toggleArchive(context, rooms);
 
-  Future<void> _delete(BuildContext context) async {
-    final rooms = _joined.toList();
-    final confirmed = await showOkCancelAlertDialog(
-      context: context,
-      title: rooms.length == 1
-          ? 'Chat löschen?'
-          : 'Alle ${rooms.length} Chats löschen?',
-      // Messenger: Verlässt man einen Mail-Chat, legt die Mail-Bridge alle
-      // Mails dieses Chats im Postfach in den Papierkorb (auch gesendete).
-      message: rooms.any(isEmailConversation)
-          ? 'Der Chat verschwindet aus der Liste. Alle Mails des Chats, auch '
-                'deine gesendeten, wandern im Postfach in den Papierkorb. Kommt '
-                'eine neue Nachricht, legt die Bridge den Chat neu an.'
-          : 'Der Chat verschwindet aus der Liste. Kommt eine neue Nachricht, '
-                'legt die Bridge ihn neu an.',
-      okLabel: 'Löschen',
-      cancelLabel: 'Abbrechen',
-      isDestructive: true,
-    );
-    if (confirmed != OkCancelResult.ok || !context.mounted) return;
-    await showFutureLoadingDialog(
-      context: context,
-      future: () async {
-        for (final room in rooms) {
-          await room.leave();
-        }
-      },
-    );
-  }
+  Future<void> _delete(BuildContext context) =>
+      deleteChats(context, rooms, name: name);
 }

@@ -283,6 +283,7 @@ class ChatListViewBody extends StatelessWidget {
                         return ChatSwipeActions(
                           key: Key('person_chat_swipe_${entry.key}'),
                           rooms: entry.rooms.toList(),
+                          name: entry.name,
                           child: PersonChatListItem(
                             entry,
                             key: Key('person_chat_item_${entry.key}'),
@@ -296,6 +297,7 @@ class ChatListViewBody extends StatelessWidget {
                                   context,
                                   null,
                                   entry.rooms.toList(),
+                                  entry.name,
                                 ),
                             activeChat:
                                 controller.activeChat ==
