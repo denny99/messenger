@@ -30,6 +30,12 @@ abstract final class ApnsPush {
   /// beantwortet ist; danach kommt sofort der gespeicherte Stand zurück.
   static Future<bool> requestSiri() async =>
       await _channel.invokeMethod<bool>('requestSiri') ?? false;
+
+  /// Zuordnung Geist → Person für Siri in die App Group
+  /// (lib/utils/siri_persons.dart, SiriConversations.swift).
+  static Future<void> setSiriPersons(
+    Map<String, Map<String, String>> mapping,
+  ) => _channel.invokeMethod<void>('setSiriPersons', mapping);
 }
 
 /// Macht aus dem Hex-Token von iOS den pushkey, den Sygnal versteht. Sygnal

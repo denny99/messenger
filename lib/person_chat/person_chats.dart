@@ -156,6 +156,38 @@ int? newestReadableIndex(List<Event?> lastEvents) {
   return best;
 }
 
+/// Messenger: Nur Nachrichten der Person zählen für die Kanalwahl, keine
+/// Änderungen der Bridge am Raum.
+bool isChannelMessage(Event e) =>
+    e.type == EventTypes.Message ||
+    e.type == EventTypes.Encrypted ||
+    e.type == EventTypes.Sticker;
+
+/// Standard-Kanal eines Personen-Chats ohne geladenen Verlauf: der Raum, dessen
+/// letzte Nachricht die neueste eingehende ist, sonst der mit der neuesten
+/// Aktivität. Gleiche Wahl im Personen-Chat (PersonChatPage, bevor der
+/// Verlauf da ist) und für Nachrichten von Siri (lib/utils/siri_persons.dart).
+Room defaultChannelRoom(Iterable<Room> rooms, String? me) {
+  final incoming = rooms
+      .where(
+        (r) =>
+            r.lastEvent != null &&
+            r.lastEvent!.senderId != me &&
+            isChannelMessage(r.lastEvent!),
+      )
+      .sorted(
+        (a, b) =>
+            b.lastEvent!.originServerTs.compareTo(a.lastEvent!.originServerTs),
+      )
+      .firstOrNull;
+  return incoming ??
+      rooms.reduce(
+        (a, b) => b.latestEventReceivedTime.isAfter(a.latestEventReceivedTime)
+            ? b
+            : a,
+      );
+}
+
 /// [networks] ohne [badge], das schon am Bild steht.
 List<ChatNetwork> withoutBadgeNetwork(
   List<ChatNetwork> networks,
@@ -406,6 +438,10 @@ class PersonChats {
   static PersonChats of(Client client) =>
       _instances[client] ??= PersonChats._(client);
 
+  /// Messenger: der Index, falls die App ihn für [client] schon baut; null in
+  /// einer Engine ohne Oberfläche (Siri, Antwort aus der Mitteilung).
+  static PersonChats? existing(Client client) => _instances[client];
+
   final Client client;
   final ValueNotifier<PersonChatIndex> index = ValueNotifier(
     PersonChatIndex.empty,
@@ -491,17 +527,23 @@ class PersonChats {
   void rebuild() {
     _knownRoomIds = {for (final room in client.rooms) room.id};
     if (_ready) _requestMissingPreviews();
-    final book = ContactBook.cached?.entries ?? const <ContactBookEntry>[];
-    index.value = PersonChatIndex.of(
-      buildContactIndex(
-        client,
-        book,
-        ContactMerges.of(client),
-        SteamFriends.pendingContacts(client),
-      ),
-      rooms: client.rooms,
-      ready: _ready,
-    );
+    index.value = buildPersonChatIndex(client, ready: _ready);
     _changes.add(true);
   }
+}
+
+/// Der Index aus den Räumen von [client], Zusammenführungen, Steam-Freunden
+/// und dem Adressbuch, soweit es schon geladen ist ([ContactBook.cached]).
+PersonChatIndex buildPersonChatIndex(Client client, {bool ready = true}) {
+  final book = ContactBook.cached?.entries ?? const <ContactBookEntry>[];
+  return PersonChatIndex.of(
+    buildContactIndex(
+      client,
+      book,
+      ContactMerges.of(client),
+      SteamFriends.pendingContacts(client),
+    ),
+    rooms: client.rooms,
+    ready: ready,
+  );
 }

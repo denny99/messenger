@@ -7,7 +7,10 @@
 //  Kommunikations-Mitteilung (INSendMessageIntent, eingehend) und merkt sich
 //  hier, zu welchem Konto ein Raum gehört und welcher Einzelchat zu welcher
 //  Person. Die App liest das, wenn Siri eine Antwort schickt
-//  (SiriMessageHandler in AppDelegate.swift).
+//  (SiriMessageHandler in AppDelegate.swift). Dazu schreibt die App, welche
+//  Geister der Bridges (eine MXID je Netz) zu einer Person gehören
+//  (`siri_persons`, lib/utils/siri_persons.dart), damit Siri jede Person
+//  nur einmal kennt.
 //
 //  Die Datei gehört zu beiden Targets (Runner und Notification Service
 //  Extension, project.pbxproj) und ist per Symlink im Swift-Paket
@@ -100,21 +103,113 @@ enum SiriConversations {
             .max { $0.time < $1.time }
     }
 
+    /// Wohin eine Nachricht von Siri geht: ein bekannter Raum oder eine Person,
+    /// deren Kanal die App wählt (wie im Personen-Chat).
+    enum Target: Equatable {
+        case room(Entry)
+        case person(PersonRef)
+
+        var clientName: String {
+            switch self {
+            case .room(let entry): return entry.clientName
+            case .person(let person): return person.clientName
+            }
+        }
+
+        /// Der Raum; nil bei einer Person (den wählt erst die App).
+        var roomId: String? {
+            if case .room(let entry) = self { return entry.roomId }
+            return nil
+        }
+
+        var replyPayload: String {
+            switch self {
+            case .room(let entry): return entry.replyPayload
+            case .person(let person): return person.replyPayload
+            }
+        }
+
+        /// `threadIdentifier` der Mitteilungen, die nach dem Senden weg
+        /// dürfen (wie in NotificationService.swift); nil bei einer Person.
+        var thread: String? {
+            if case .room(let entry) = self { return "\(entry.clientName)_\(entry.roomId)" }
+            return nil
+        }
+    }
+
     /// Wohin eine Nachricht von Siri geht: der Raum aus `conversationIdentifier`
-    /// (Antwort auf eine vorgelesene Mitteilung), sonst der Einzelchat der
-    /// einen Person, deren `customIdentifier` die Extension gesetzt hat (MXID).
+    /// (Antwort auf eine vorgelesene Mitteilung, gleicher Raum und gleiches
+    /// Netz), sonst die eine Person, deren `customIdentifier` die Extension
+    /// gesetzt hat: `person:<Schlüssel>` oder eine MXID, die die App einer
+    /// Person zuordnet ([persons]), sonst der neueste Einzelchat der MXID.
     /// nil, wenn nichts davon passt oder es mehrere Empfänger sind.
     static func target(
-        conversationIdentifier: String?, recipientIds: [String?], in stored: [String: Any]
-    ) -> Entry? {
+        conversationIdentifier: String?, recipientIds: [String?], in stored: [String: Any],
+        persons: [String: Any] = [:]
+    ) -> Target? {
         if let conversationIdentifier = conversationIdentifier, !conversationIdentifier.isEmpty,
             let entry = entry(roomId: conversationIdentifier, in: stored)
         {
-            return entry
+            return .room(entry)
         }
-        guard recipientIds.count == 1, let userId = recipientIds[0], !userId.isEmpty
+        guard recipientIds.count == 1, let id = recipientIds[0], !id.isEmpty
         else { return nil }
-        return directRoom(userId: userId, in: stored)
+        if id.hasPrefix(personPrefix) {
+            return personRef(identifier: id, in: persons).map { .person($0) }
+        }
+        if let person = personRef(userId: id, in: persons) { return .person(person) }
+        return directRoom(userId: id, in: stored).map { .room($0) }
+    }
+
+    // MARK: - Personen (lib/utils/siri_persons.dart)
+
+    /// Schlüssel der Zuordnung Geist-MXID → `{person, name, client}`, die die
+    /// App bei jeder Änderung der Personen-Chats schreibt.
+    static let personsKey = "siri_persons"
+    /// Kennung einer Person bei Siri; gleich `siriPersonPrefix` in Dart.
+    static let personPrefix = "person:"
+
+    /// Eine Person der App mit allen ihren Netzen.
+    struct PersonRef: Equatable {
+        /// Schlüssel des Personen-Chats (`personChatKey`).
+        let key: String
+        let name: String
+        let clientName: String
+
+        /// `customIdentifier` und `personHandle` bei Siri.
+        var identifier: String { SiriConversations.personPrefix + key }
+        /// Nutzlast für `notificationReplyMain`: der Raum-Teil ist die Person.
+        var replyPayload: String { "\(clientName)|\(identifier)|" }
+
+        fileprivate init?(value: Any?) {
+            guard let map = value as? [String: Any],
+                let key = map["person"] as? String, !key.isEmpty,
+                let clientName = map["client"] as? String, !clientName.isEmpty
+            else { return nil }
+            self.init(key: key, name: map["name"] as? String ?? "", clientName: clientName)
+        }
+
+        init(key: String, name: String, clientName: String) {
+            self.key = key
+            self.name = name
+            self.clientName = clientName
+        }
+    }
+
+    /// Die Person zum Geist [userId], nil, wenn die App ihn keiner zuordnet.
+    static func personRef(userId: String, in persons: [String: Any]) -> PersonRef? {
+        PersonRef(value: persons[userId])
+    }
+
+    /// Die Person zu `person:<Schlüssel>`; nil, wenn kein Geist mehr zu ihr
+    /// gehört (dann kennt die App das Konto nicht).
+    static func personRef(identifier: String, in persons: [String: Any]) -> PersonRef? {
+        guard identifier.hasPrefix(personPrefix) else { return nil }
+        let key = String(identifier.dropFirst(personPrefix.count))
+        return persons.values
+            .lazy
+            .compactMap { PersonRef(value: $0) }
+            .first { $0.key == key }
     }
 
     // MARK: - UserDefaults der App Group
@@ -130,12 +225,39 @@ enum SiriConversations {
         defaults.set(recording(entry, in: load(defaults: defaults)), forKey: storageKey)
     }
 
+    static func loadPersons(
+        defaults: UserDefaults? = UserDefaults(suiteName: appGroup)
+    ) -> [String: Any] {
+        defaults?.dictionary(forKey: personsKey) ?? [:]
+    }
+
+    static func storePersons(
+        _ persons: [String: Any], defaults: UserDefaults? = UserDefaults(suiteName: appGroup)
+    ) {
+        defaults?.set(persons, forKey: personsKey)
+    }
+
     // MARK: - Intent
 
-    /// Absender als INPerson; `customIdentifier` ist die MXID, damit eine
-    /// Nachricht von Siri an diese Person wieder in ihren Einzelchat findet.
-    static func person(userId: String, displayName: String, image: INImage?) -> INPerson {
-        INPerson(
+    /// Absender als INPerson. Ordnet die App den Geist [userId] einer Person
+    /// zu ([persons]), ist es die Person (`person:<Schlüssel>` als
+    /// `customIdentifier` und `personHandle`, ihr Name): Siri kennt sie dann
+    /// einmal, nicht je Netz. Sonst die MXID, damit eine Nachricht von Siri an
+    /// sie wieder in ihren Einzelchat findet.
+    static func person(
+        userId: String, displayName: String, image: INImage?, persons: [String: Any] = [:]
+    ) -> INPerson {
+        if let person = personRef(userId: userId, in: persons) {
+            return INPerson(
+                personHandle: INPersonHandle(value: person.identifier, type: .unknown),
+                nameComponents: nil,
+                displayName: person.name.isEmpty ? displayName : person.name,
+                image: image,
+                contactIdentifier: nil,
+                customIdentifier: person.identifier
+            )
+        }
+        return INPerson(
             personHandle: INPersonHandle(value: userId, type: .unknown),
             nameComponents: nil,
             displayName: displayName,

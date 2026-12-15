@@ -528,8 +528,11 @@ class NotificationService: UNNotificationServiceExtension {
         let senderImage = await loadAvatar(
             mxc: senderAvatar, containerPath: context.containerPath, client: client, hasTime: hasTime
         ).map { INImage(imageData: $0) }
+        // Messenger: ein Geist, den die App einer Person zuordnet, wird die
+        // Person (Siri kennt sie dann einmal, nicht je Netz).
         let person = SiriConversations.person(
-            userId: sender, displayName: senderName, image: senderImage
+            userId: sender, displayName: senderName, image: senderImage,
+            persons: SiriConversations.loadPersons()
         )
         let intent = SiriConversations.incomingMessage(
             sender: person, ownUserId: ownUserId, roomId: context.roomId,
