@@ -92,20 +92,6 @@ class PersonChatListItem extends StatelessWidget {
                     softWrap: false,
                   ),
                 ),
-                const SizedBox(width: 6),
-                for (final network in chat.networks)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 3),
-                    child: NetworkLogo(network, size: 16),
-                  ),
-                for (final network in chat.pendingNetworks)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 3),
-                    child: Opacity(
-                      opacity: 0.45,
-                      child: NetworkLogo(network, size: 16),
-                    ),
-                  ),
                 const Spacer(),
                 if (chat.isMuted)
                   const Padding(
@@ -154,6 +140,14 @@ class PersonChatListItem extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+                // Messenger: Netze als Stapel in der zweiten Zeile, damit der
+                // Name die ganze erste Zeile hat.
+                NetworkLogoStack(
+                  networks: chat.networks,
+                  faded: chat.pendingNetworks,
+                  ringColor: backgroundColor ?? theme.colorScheme.surface,
+                ),
+                if (unread || chat.hasNewMessages) const SizedBox(width: 6),
                 if (unread || chat.hasNewMessages)
                   _UnreadCount(
                     count: notifications,

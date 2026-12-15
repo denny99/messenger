@@ -61,6 +61,81 @@ class NetworkLogo extends StatelessWidget {
   }
 }
 
+/// Logos mehrerer Netze als Stapel, die sich überlappen: höchstens [max]
+/// Logos, der Rest als „+n“. [faded] sind Netze ohne Chat (blass). Der Ring
+/// in [ringColor] trennt die Logos voneinander.
+class NetworkLogoStack extends StatelessWidget {
+  final List<ChatNetwork> networks;
+  final List<ChatNetwork> faded;
+  final double size;
+  final int max;
+  final Color ringColor;
+
+  const NetworkLogoStack({
+    required this.networks,
+    this.faded = const [],
+    this.size = 16,
+    this.max = 3,
+    required this.ringColor,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final all = [
+      for (final n in networks) (n, false),
+      for (final n in faded) (n, true),
+    ];
+    if (all.isEmpty) return const SizedBox.shrink();
+    final shown = all.take(max).toList();
+    final rest = all.length - shown.length;
+    const ring = 1.5;
+    final outer = size + 2 * ring;
+    final step = size * 0.65;
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: outer + step * (shown.length - 1),
+          height: outer,
+          child: Stack(
+            children: [
+              for (var i = shown.length - 1; i >= 0; i--)
+                Positioned(
+                  left: step * i,
+                  child: Container(
+                    padding: const EdgeInsets.all(ring),
+                    decoration: BoxDecoration(
+                      color: ringColor,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Opacity(
+                      opacity: shown[i].$2 ? 0.45 : 1,
+                      child: NetworkLogo(shown[i].$1, size: size),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (rest > 0)
+          Padding(
+            padding: const EdgeInsets.only(left: 2),
+            child: Text(
+              '+$rest',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Eine Person mit Bild, Name und den Logos ihrer Netze; für Vorschläge und
 /// Auswahllisten.
 class PersonSummary extends StatelessWidget {
