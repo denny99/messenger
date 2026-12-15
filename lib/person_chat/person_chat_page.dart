@@ -19,7 +19,7 @@ import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/pages/chat/attachments/send_attachments.dart';
-import 'package:fluffychat/pages/chat/chat_input_row.dart';
+import 'package:fluffychat/pages/chat/composer_metrics.dart';
 import 'package:fluffychat/pages/chat/encryption_info.dart';
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
@@ -28,8 +28,8 @@ import 'package:fluffychat/pages/chat/recording_input_row.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/seen_by_row.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
-import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -1403,7 +1403,7 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   /// Höhe der Knöpfe neben dem Eingabefeld wie im normalen Chat, damit
   /// Kanal-Logo, ⊕, Eingabe und Senden auf einer Linie sitzen.
-  static const double _controlHeight = ChatInputRow.height;
+  static const double _controlHeight = composerControlHeight;
 
   void _addFiles(Iterable<XFile> files) {
     if (files.isEmpty || !mounted) return;

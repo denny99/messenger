@@ -1,10 +1,9 @@
 import 'dart:convert';
 
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
-
-import 'package:fluffychat/networks/room_display_name.dart';
 
 /// Ein ungelesener Chat im Menü am App-Symbol.
 class AppIconMenuRoom {

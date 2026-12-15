@@ -1,7 +1,6 @@
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/chat/chat_emoji_picker.dart' show NoRecent;
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/sticker_picker_dialog.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -77,7 +76,7 @@ class ComposerEmojiPicker extends StatelessWidget {
                           config: Config(
                             locale: Localizations.localeOf(context),
                             emojiViewConfig: EmojiViewConfig(
-                              noRecents: const NoRecent(),
+                              noRecents: const _NoRecent(),
                               backgroundColor:
                                   theme.colorScheme.onInverseSurface,
                             ),
@@ -189,6 +188,26 @@ class ComposerSendButton extends StatelessWidget {
       tooltip: L10n.of(context).send,
       onPressed: canSend ? onSend : null,
       style: canSend ? activeStyle : null,
+    );
+  }
+}
+
+/// Hinweis, wenn es noch keine zuletzt benutzten Emojis gibt (früher
+/// `NoRecent` im Einzelchat).
+class _NoRecent extends StatelessWidget {
+  const _NoRecent();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Text(
+          L10n.of(context).emoteKeyboardNoRecents,
+          style: Theme.of(context).textTheme.bodyLarge,
+          textAlign: TextAlign.center,
+        ),
+      ),
     );
   }
 }

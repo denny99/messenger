@@ -5,7 +5,7 @@
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/chat/chat_input_row.dart';
+import 'package:fluffychat/pages/chat/composer_metrics.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,7 +25,7 @@ class RecordingInputRow extends StatelessWidget {
     final time =
         '${state.duration.inMinutes.toString().padLeft(2, '0')}:${(state.duration.inSeconds % 60).toString().padLeft(2, '0')}';
     return SizedBox(
-      height: ChatInputRow.height,
+      height: composerControlHeight,
       child: Row(
         crossAxisAlignment: .center,
         mainAxisAlignment: .spaceBetween,
