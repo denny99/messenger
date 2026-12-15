@@ -177,6 +177,10 @@ class ApnsPushPlugin: NSObject, FlutterPlugin {
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
+    case "setSiriPersons":
+      // Messenger: Geist → Person für Siri (lib/utils/siri_persons.dart).
+      SiriConversations.storePersons(call.arguments as? [String: Any] ?? [:])
+      result(nil)
     case "getToken":
       if let token = token {
         result(token)
@@ -687,10 +691,11 @@ final class NotificationReply {
   /// Messenger: Nachricht von Siri (SiriMessageHandler) in dieselbe
   /// Warteschlange wie „Antworten“ aus der Mitteilung; `notificationReplyMain`
   /// schickt sie mit den Clients der App. Nur auf dem Hauptthread aufrufen.
-  func enqueueSiriReply(payload: String, text: String, thread: String) {
+  /// `thread` nil: an eine Person, deren Raum erst Dart wählt.
+  func enqueueSiriReply(payload: String, text: String, thread: String?) {
     queue.append(["action": Self.replyAction, "payload": payload, "input": text])
     startIfNeeded()
-    removeDelivered(thread: thread)
+    if let thread = thread { removeDelivered(thread: thread) }
   }
 
   /// Die übrigen Mitteilungen des Raums weg (gleiche threadIdentifier wie in
@@ -769,13 +774,17 @@ final class NotificationReply {
 /// der MXID, die die Notification Service Extension als `customIdentifier`
 /// des Absenders gesetzt hat (dessen Einzelchat). Beides hat die Extension in
 /// SiriConversations gespeichert; was dort fehlt, ist `.unsupported`.
+/// Eine Person der App (`person:<Schlüssel>`, alle Netze) geht als Nutzlast
+/// `client|person:<Schlüssel>|` an Dart, das den Kanal wie der Personen-Chat
+/// wählt (lib/utils/siri_persons.dart).
 final class SiriMessageHandler: NSObject, INSendMessageIntentHandling {
 
-  private func target(for intent: INSendMessageIntent) -> SiriConversations.Entry? {
+  private func target(for intent: INSendMessageIntent) -> SiriConversations.Target? {
     SiriConversations.target(
       conversationIdentifier: intent.conversationIdentifier,
       recipientIds: (intent.recipients ?? []).map { $0.customIdentifier },
-      in: SiriConversations.load()
+      in: SiriConversations.load(),
+      persons: SiriConversations.loadPersons()
     )
   }
 
@@ -829,8 +838,7 @@ final class SiriMessageHandler: NSObject, INSendMessageIntentHandling {
     // Hintergrund (höchstens 28 s, wie die Antwort aus der Mitteilung).
     DispatchQueue.main.async {
       NotificationReply.shared.enqueueSiriReply(
-        payload: target.replyPayload, text: text,
-        thread: "\(target.clientName)_\(target.roomId)")
+        payload: target.replyPayload, text: text, thread: target.thread)
       completion(INSendMessageIntentResponse(code: .success, userActivity: nil))
     }
   }

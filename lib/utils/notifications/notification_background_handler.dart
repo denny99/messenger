@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/messenger_keepalive.dart';
 import 'package:fluffychat/utils/notification_reply.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
+import 'package:fluffychat/utils/siri_persons.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 import 'package:go_router/go_router.dart';
@@ -170,7 +171,14 @@ Future<void> notificationTap(
       await client.roomsLoading;
       await client.accountDataLoading;
       await client.userDeviceKeysLoading;
-      final room = client.getRoomById(RoomId(roomId));
+      // Messenger: Siri schickt an eine Person (`person:<Schlüssel>`), der
+      // Kanal ist dann der Standard-Kanal ihres Personen-Chats.
+      final room = roomId.startsWith(siriPersonPrefix)
+          ? await resolveSiriPersonRoom(
+              client,
+              roomId.substring(siriPersonPrefix.length),
+            )
+          : client.getRoomById(RoomId(roomId));
       if (room == null) {
         throw Exception(
           'Selected notification with action but unknown room $roomId',

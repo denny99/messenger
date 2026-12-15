@@ -627,34 +627,17 @@ class _PersonChatPageState extends State<PersonChatPage>
       return;
     }
     final me = _client.userID;
-    var roomId = _items
+    final roomId = _items
         // Messenger (Verlauf): Statusereignisse der Bridge wählen keinen Kanal.
-        .firstWhereOrNull((i) => i.event.senderId != me && _isMessage(i.event))
+        .firstWhereOrNull(
+          (i) => i.event.senderId != me && isChannelMessage(i.event),
+        )
         ?.timeline
         .room
         .id;
-    roomId ??= chat.rooms
-        .where(
-          (r) =>
-              r.lastEvent != null &&
-              r.lastEvent!.senderId != me &&
-              _isMessage(r.lastEvent!),
-        )
-        .sorted(
-          (a, b) => b.lastEvent!.originServerTs.compareTo(
-            a.lastEvent!.originServerTs,
-          ),
-        )
-        .firstOrNull
-        ?.id;
-    _channelRoomId = roomId ?? chat.newestChat.room.id;
+    // Messenger: ohne geladenen Verlauf dieselbe Wahl wie für Siri.
+    _channelRoomId = roomId ?? defaultChannelRoom(chat.rooms, me).id;
   }
-
-  /// Nur Nachrichten der Person zählen, keine Änderungen der Bridge am Raum.
-  static bool _isMessage(Event e) =>
-      e.type == EventTypes.Message ||
-      e.type == EventTypes.Encrypted ||
-      e.type == EventTypes.Sticker;
 
   void _selectChannel(String roomId) {
     setState(() {

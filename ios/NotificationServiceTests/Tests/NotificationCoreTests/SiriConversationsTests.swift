@@ -106,4 +106,94 @@ final class SiriConversationsTests: XCTestCase {
         XCTAssertEqual(group.recipients?.count, 2)
         XCTAssertEqual(group.recipients?.first?.isMe, true)
     }
+
+    // MARK: - Personen (Geister mehrerer Netze)
+
+    private let persons: [String: Any] = [
+        "@signal_marvin:x": ["person": "S2V5", "name": "Marvin", "client": "konto"],
+        "@whatsapp_4917:x": ["person": "S2V5", "name": "Marvin", "client": "konto"],
+        "@anna:x": ["person": "QW5uYQ", "name": "Anna", "client": "konto"],
+    ]
+
+    func testPersonLookup() {
+        let marvin = SiriConversations.PersonRef(key: "S2V5", name: "Marvin", clientName: "konto")
+        XCTAssertEqual(SiriConversations.personRef(userId: "@signal_marvin:x", in: persons), marvin)
+        XCTAssertEqual(SiriConversations.personRef(userId: "@whatsapp_4917:x", in: persons), marvin)
+        XCTAssertNil(SiriConversations.personRef(userId: "@carl:x", in: persons))
+        XCTAssertEqual(SiriConversations.personRef(identifier: "person:S2V5", in: persons), marvin)
+        XCTAssertNil(SiriConversations.personRef(identifier: "person:unbekannt", in: persons))
+        XCTAssertNil(SiriConversations.personRef(identifier: "S2V5", in: persons))
+        XCTAssertEqual(marvin.identifier, "person:S2V5")
+        XCTAssertEqual(marvin.replyPayload, "konto|person:S2V5|")
+        // Kaputte Einträge zählen nicht.
+        XCTAssertNil(SiriConversations.personRef(
+            userId: "@x:x", in: ["@x:x": ["person": "", "client": "konto"]]))
+        XCTAssertNil(SiriConversations.personRef(userId: "@x:x", in: ["@x:x": "S2V5"]))
+    }
+
+    func testGhostBecomesOnePerson() {
+        let signal = SiriConversations.person(
+            userId: "@signal_marvin:x", displayName: "Marvin (Signal)", image: nil, persons: persons)
+        let whatsapp = SiriConversations.person(
+            userId: "@whatsapp_4917:x", displayName: "+49 17", image: nil, persons: persons)
+        for person in [signal, whatsapp] {
+            XCTAssertEqual(person.customIdentifier, "person:S2V5")
+            XCTAssertEqual(person.personHandle?.value, "person:S2V5")
+            XCTAssertEqual(person.displayName, "Marvin")
+        }
+        // Ohne Zuordnung bleibt es bei der MXID.
+        let carl = SiriConversations.person(
+            userId: "@carl:x", displayName: "Carl", image: nil, persons: persons)
+        XCTAssertEqual(carl.customIdentifier, "@carl:x")
+        XCTAssertEqual(carl.personHandle?.value, "@carl:x")
+        XCTAssertEqual(carl.displayName, "Carl")
+    }
+
+    func testPersonTarget() {
+        var stored: [String: Any] = [:]
+        stored = SiriConversations.recording(
+            entry("!signal:x", user: "@signal_marvin:x", time: 1), in: stored)
+        stored = SiriConversations.recording(
+            entry("!wa:x", user: "@whatsapp_4917:x", time: 2), in: stored)
+        let marvin = SiriConversations.Target.person(
+            SiriConversations.PersonRef(key: "S2V5", name: "Marvin", clientName: "konto"))
+
+        let byName = SiriConversations.target(
+            conversationIdentifier: nil, recipientIds: ["person:S2V5"], in: stored,
+            persons: persons)
+        XCTAssertEqual(byName, marvin)
+        XCTAssertEqual(byName?.replyPayload, "konto|person:S2V5|")
+        XCTAssertNil(byName?.thread)
+        XCTAssertNil(byName?.roomId)
+
+        // Ältere Spende mit MXID: auch die Person, nicht der Einzelchat.
+        XCTAssertEqual(
+            SiriConversations.target(
+                conversationIdentifier: nil, recipientIds: ["@signal_marvin:x"], in: stored,
+                persons: persons),
+            marvin)
+
+        // Antwort auf eine vorgelesene Mitteilung: derselbe Raum.
+        let reply = SiriConversations.target(
+            conversationIdentifier: "!signal:x", recipientIds: ["person:S2V5"], in: stored,
+            persons: persons)
+        XCTAssertEqual(reply?.roomId, "!signal:x")
+        XCTAssertEqual(reply?.replyPayload, "konto|!signal:x|$e")
+        XCTAssertEqual(reply?.thread, "konto_!signal:x")
+
+        // Unbekannte Person: nicht unterstützt.
+        XCTAssertNil(SiriConversations.target(
+            conversationIdentifier: nil, recipientIds: ["person:weg"], in: stored,
+            persons: persons))
+    }
+
+    func testPersonsSurviveUserDefaults() throws {
+        let suite = "SiriConversationsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        SiriConversations.storePersons(persons, defaults: defaults)
+        let loaded = SiriConversations.loadPersons(defaults: defaults)
+        XCTAssertEqual(
+            SiriConversations.personRef(identifier: "person:QW5uYQ", in: loaded)?.name, "Anna")
+    }
 }
