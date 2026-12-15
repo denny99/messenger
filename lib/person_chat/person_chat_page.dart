@@ -35,6 +35,7 @@ import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
@@ -589,17 +590,14 @@ class _PersonChatPageState extends State<PersonChatPage>
       final eventId = _readMarkerTarget(timeline);
       if (eventId == null || _readMarkerSent[room.id] == eventId) continue;
       _readMarkerSent[room.id] = eventId;
-      timeline
-          .setReadMarker(
-            eventId: EventId(eventId),
-            public: AppSettings.sendPublicReadReceipts.value,
-          )
-          .catchError((Object e, StackTrace s) {
-            Logs().w('Lesemarke für ${room.id} nicht gesetzt', e, s);
-            if (_readMarkerSent[room.id] == eventId) {
-              _readMarkerSent.remove(room.id);
-            }
-          });
+      // Messenger (#3764): Bestätigung auch über versteckte Ereignisse wie
+      // verschlüsselte Reaktionen, sonst bleibt der Raum ungelesen.
+      timeline.markAsRead().catchError((Object e, StackTrace s) {
+        Logs().w('Lesemarke für ${room.id} nicht gesetzt', e, s);
+        if (_readMarkerSent[room.id] == eventId) {
+          _readMarkerSent.remove(room.id);
+        }
+      });
     }
   }
 

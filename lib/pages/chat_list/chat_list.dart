@@ -22,6 +22,7 @@ import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/position_from_build_context.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
@@ -625,13 +626,13 @@ class ChatListController extends State<ChatList>
               mainAxisSize: .min,
               children: [
                 Icon(
-                  room.markedUnread
+                  room.isUnread
                       ? Icons.mark_as_unread
                       : Icons.mark_as_unread_outlined,
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  room.markedUnread
+                  room.isUnread
                       ? L10n.of(context).markAsRead
                       : L10n.of(context).markAsUnread,
                 ),
@@ -812,8 +813,10 @@ class ChatListController extends State<ChatList>
       case ChatContextAction.markUnread:
         await showFutureLoadingDialog(
           context: context,
+          // Messenger (#3764): „Gelesen“ setzt auch die Lesemarke.
           future: () => Future.wait([
-            for (final r in rooms) r.markUnread(!room.markedUnread),
+            for (final r in rooms)
+              room.isUnread ? r.markAsRead() : r.markUnread(true),
           ]),
         );
         return;

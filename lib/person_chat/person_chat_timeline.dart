@@ -335,25 +335,18 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
 
   bool get _mayReadMarkers => _initialPositioned && !_showUnreadBanner;
 
-  /// Wohin die Lesemarke eines Raums gehört (vgl. `setReadMarker` im
-  /// Einzelchat): die neueste Nachricht, die benachrichtigt hätte, sonst die
-  /// letzte des Raums. Nichts im Sprungmodus und wenn nichts ungelesen ist.
+  /// Ob ein Raum als gelesen markiert werden soll, und wenn ja das neueste
+  /// gesendete Ereignis (um dieselbe Marke nicht zweimal zu schicken). Nichts
+  /// im Sprungmodus und wenn nichts ungelesen ist. Wohin Lesemarke und
+  /// Bestätigung genau kommen, entscheidet `markAsRead` (#3764).
   String? _readMarkerTarget(Timeline timeline) {
     if (timeline.canRequestFuture || timeline.events.isEmpty) return null;
     final room = timeline.room;
     if (!room.hasNewMessages && room.notificationCount == 0) return null;
-    final evaluator = room.client.pushruleEvaluator;
-    var eventId = timeline.events.firstWhereOrNull((event) {
-      if (event.eventId == room.lastEvent?.eventId) return true;
-      if (evaluator.match(event).notify) return true;
-      final original = event.originalSource;
-      return original != null &&
-          evaluator.match(Event.fromMatrixEvent(original, room)).notify;
-    })?.eventId;
-    eventId ??= room.lastEvent?.eventId ?? timeline.events.first.eventId;
-    // Noch nicht gesendete Nachricht: noch keine Lesemarke.
-    if (!eventId.isValidMatrixIdStrict()) return null;
-    return eventId;
+    // Noch nicht gesendete Nachrichten bekommen keine Lesemarke.
+    return timeline.events
+        .firstWhereOrNull((event) => event.status.isSynced)
+        ?.eventId;
   }
 
   // ---------------------------------------------------------------------

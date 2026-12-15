@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
@@ -112,10 +113,11 @@ Future<int> markAllRoomsRead(Iterable<Room> rooms) async {
     if (room.isSpace || room.membership != Membership.join) continue;
     if (!room.isUnread) continue;
     try {
-      if (room.markedUnread) await room.markUnread(false);
-      final last = room.lastEvent;
-      if (room.notificationCount > 0 && last != null) {
-        await room.setReadMarker(last.eventId, mRead: last.eventId);
+      // Messenger (#3764): auch über versteckte Reaktionen hinweg.
+      if (room.notificationCount > 0 && room.lastEvent != null) {
+        await room.markAsRead();
+      } else if (room.markedUnread) {
+        await room.markUnread(false);
       }
       done++;
     } catch (e, s) {
