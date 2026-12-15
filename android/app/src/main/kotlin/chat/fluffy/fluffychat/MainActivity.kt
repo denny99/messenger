@@ -6,8 +6,15 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor.DartEntrypoint
 
 import android.content.Context
+import android.os.Build
+import android.view.WindowManager
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
+
+    // Upstream-PR #3063: App-Umschalter-Schutz (lib/utils/app_switcher_privacy.dart).
+    private var appSwitcherPrivacyEnabled = false
+    private var appSwitcherPrivacyForeground = true
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -19,7 +26,39 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        // do nothing, because the engine was been configured in provideEngine
+        // The engine was configured in provideEngine; only the
+        // activity-bound channel is registered here.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            APP_SWITCHER_PRIVACY_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setState" -> {
+                    appSwitcherPrivacyEnabled = call.argument<Boolean>("enabled") ?: false
+                    appSwitcherPrivacyForeground = call.argument<Boolean>("foreground") ?: true
+                    applyAppSwitcherPrivacy()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun applyAppSwitcherPrivacy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!appSwitcherPrivacyEnabled)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            return
+        }
+
+        if (appSwitcherPrivacyEnabled && !appSwitcherPrivacyForeground) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     // Prevent Flutter engine gets destroyed on back button close.
@@ -29,6 +68,9 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
     companion object {
+        private const val APP_SWITCHER_PRIVACY_CHANNEL =
+            "chat.fluffy/app_switcher_privacy"
+
         var engine: FlutterEngine? = null
         fun provideEngine(context: Context): FlutterEngine {
             val eng = engine ?: FlutterEngine(context, emptyArray(), true, false)

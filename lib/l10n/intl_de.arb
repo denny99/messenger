@@ -2853,5 +2853,10 @@
                 "type": "String"
             }
         }
-    }
+    },
+    "appSwitcherPrivacy": "Schutz im App-Umschalter",
+    "appSwitcherPrivacyDescription": "Inhalt der App im App-Umschalter verbergen",
+    "appSwitcherPrivacyOff": "Aus",
+    "appSwitcherPrivacyAppLock": "Wenn die App-Sperre an ist",
+    "appSwitcherPrivacyAlways": "Immer"
 }

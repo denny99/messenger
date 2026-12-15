@@ -3,6 +3,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
+import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/app_switcher_privacy.dart';
 import 'package:fluffychat/widgets/lock_screen.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -32,11 +36,42 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
   bool _useBiometrics = false;
   bool _triedAutoBiometrics = false;
   bool _paused = false;
-  bool get isActive =>
+  // Upstream-PR #3063: App-Umschalter-Schutz.
+  AppLifecycleState _lifecycleState =
+      WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+
+  bool get _hasPincode =>
       _pincode != null &&
       int.tryParse(_pincode!) != null &&
-      _pincode!.length >= 4 &&
-      !_paused;
+      _pincode!.length >= 4;
+
+  bool get isActive => _hasPincode && !_paused;
+
+  bool get _appSwitcherPrivacyEnabled {
+    if (!AppSwitcherPrivacy.isMobile) return false;
+    switch (AppSettings.appSwitcherPrivacy.appSwitcherPrivacyMode) {
+      case AppSwitcherPrivacyMode.off:
+        return false;
+      case AppSwitcherPrivacyMode.appLock:
+        return _hasPincode;
+      case AppSwitcherPrivacyMode.always:
+        return true;
+    }
+  }
+
+  bool get _isForeground => _lifecycleState == AppLifecycleState.resumed;
+
+  /// iOS (und andere Mobilgeräte außer Android): Das System fotografiert die
+  /// App für den App-Umschalter, wenn sie inaktiv wird; bis dahin liegt die
+  /// Abdeckung über dem Inhalt. Android nimmt die Plattform-API.
+  bool get _showAppSwitcherPrivacyCover =>
+      _appSwitcherPrivacyEnabled &&
+      !AppSwitcherPrivacy.isAndroid &&
+      {
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      }.contains(_lifecycleState);
   bool get useBiometrics => _useBiometrics;
 
   @override
@@ -48,6 +83,7 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback(_checkLoggedIn);
     if (isActive && useBiometrics) unlockWithBiometrics();
+    unawaited(syncAppSwitcherPrivacy());
   }
 
   Future<void> _checkLoggedIn(_) async {
@@ -61,6 +97,11 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    setState(() {
+      _lifecycleState = state;
+    });
+    unawaited(syncAppSwitcherPrivacy());
+
     if (isActive && state == AppLifecycleState.hidden && !_isLocked) {
       showLockScreen();
     }
@@ -89,6 +130,7 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
       value: pincode,
     );
     _pincode = pincode;
+    await syncAppSwitcherPrivacy();
     return;
   }
 
@@ -138,6 +180,18 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> syncAppSwitcherPrivacy() => AppSwitcherPrivacy.setState(
+    enabled: _appSwitcherPrivacyEnabled,
+    foreground: _isForeground,
+  );
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(AppSwitcherPrivacy.setState(enabled: false, foreground: true));
+    super.dispose();
+  }
+
   static AppLock of(BuildContext context) =>
       Provider.of<AppLock>(context, listen: false);
 
@@ -146,7 +200,31 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
     create: (_) => this,
     child: Stack(
       fit: StackFit.expand,
-      children: [widget.child, if (isLocked) const LockScreen()],
+      children: [
+        widget.child,
+        if (_showAppSwitcherPrivacyCover) const _AppSwitcherPrivacyCover(),
+        if (isLocked) const LockScreen(),
+      ],
     ),
   );
+}
+
+class _AppSwitcherPrivacyCover extends StatelessWidget {
+  const _AppSwitcherPrivacyCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ColoredBox(
+      key: const ValueKey('app_switcher_privacy_cover'),
+      color: theme.colorScheme.surface,
+      child: Center(
+        child: Icon(
+          Icons.lock_outline,
+          color: theme.colorScheme.onSurface.withAlpha(96),
+          size: 96,
+        ),
+      ),
+    );
+  }
 }
