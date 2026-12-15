@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -90,10 +91,14 @@ abstract final class AppIconMenu {
 /// markiert hat.
 @visibleForTesting
 List<AppIconMenuRoom> unreadMenuRooms(Iterable<Room> rooms) {
-  final unread = rooms.where((r) => !r.isSpace && r.isUnreadOrInvited).toList()
-    ..sort(
-      (a, b) => b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime),
-    );
+  final unread =
+      rooms
+          .where((r) => !r.isSpace && !isStickerRoom(r) && r.isUnreadOrInvited)
+          .toList()
+        ..sort(
+          (a, b) =>
+              b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime),
+        );
   return [
     for (final r in unread)
       AppIconMenuRoom(

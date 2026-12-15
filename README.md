@@ -60,6 +60,8 @@ itself, installation, translations, community, bug reports about the base app) p
 - Sent and read ticks on own messages; online status queried from the server.
 - **"An Claude"**: hand a message to Claude; it lands in an inbox the MCP server below can read, and a Claude Code
   session opens with the message prefilled.
+- Default sticker packs (Claude, deltastone, Fluent Emoji 3D, Noto Animated Emoji), uploaded once per account into a
+  hidden private room and offered in the sticker picker like any other Matrix image pack (MSC2545).
 
 ### Chat list
 
@@ -108,3 +110,8 @@ All credit for the client this is built on goes to Christian Kußowski and the F
 [Fabiyamada](https://github.com/fabiyamada) for the original artwork, to all FluffyChat translators, and to the
 Matrix Foundation for the [emoji translations](https://github.com/matrix-org/matrix-spec/blob/main/data-definitions/sas-emoji.json)
 used for emoji verification (Apache 2.0).
+
+Bundled sticker packs:
+
+- Fluent Emoji © Microsoft, MIT License
+- Noto Animated Emoji by Google, CC BY 4.0

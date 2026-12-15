@@ -10,6 +10,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/delete_on_read_watcher.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
@@ -348,7 +349,11 @@ class MatrixState extends State<Matrix> {
       0,
       (sum, client) =>
           sum +
-          client.rooms.where((r) => !r.isSpace && r.isUnreadOrInvited).length,
+          client.rooms
+              .where(
+                (r) => !r.isSpace && !isStickerRoom(r) && r.isUnreadOrInvited,
+              )
+              .length,
     );
     if (unread == _dockBadge) return;
     _dockBadge = unread;

@@ -17,6 +17,7 @@ import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_view.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
@@ -178,6 +179,8 @@ class ChatListController extends State<ChatList>
   // Messenger: Bot-Chats der Bridges nur, wenn darin etwas ungelesen ist,
   // sie gerade offen sind oder man sucht (etwa „Mail bridge bot“).
   List<Room> get filteredRooms => Matrix.of(context).client.rooms
+      // Messenger: der Raum der mitgelieferten Sticker steht nirgends.
+      .where((room) => !isStickerRoom(room))
       .where(getRoomFilterByActiveFilter(activeFilter))
       .where(
         (room) =>
@@ -986,6 +989,7 @@ class ChatListController extends State<ChatList>
   Future<void> _waitForFirstSync() async {
     final router = GoRouter.of(context);
     final client = Matrix.of(context).client;
+    final clients = Matrix.of(context).widget.clients;
     await client.roomsLoading;
     // Messenger: stehen gebliebene „Lade …“-Vorschauen nachladen.
     StaleLastEvents.watch(client);
@@ -1009,6 +1013,11 @@ class ChatListController extends State<ChatList>
     }
     // Messenger: Zähler alter Bridge-Einladungen in Räumen ohne Nachricht.
     unawaited(clearInviteOnlyNotifications(client));
+    // Messenger: mitgelieferte Sticker-Pakete in jedes Konto (einmal je
+    // Start, wartet selbst auf den ersten Sync des Kontos).
+    for (final c in clients) {
+      if (c.isLogged()) unawaited(ensureDefaultStickerPacks(c));
+    }
     if (!mounted) return;
     setState(() {
       waitForFirstSync = true;

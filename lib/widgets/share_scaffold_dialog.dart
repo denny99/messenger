@@ -8,6 +8,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -90,6 +91,8 @@ class _ShareScaffoldDialogState extends State<ShareScaffoldDialog> {
           (room) =>
               room.canSendDefaultMessages &&
               !room.isSpace &&
+              // Messenger: nicht in den Sticker-Raum teilen.
+              !isStickerRoom(room) &&
               room.membership == Membership.join,
         )
         .toList();

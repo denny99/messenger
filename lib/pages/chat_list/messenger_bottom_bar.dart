@@ -1,5 +1,6 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/app_shortcuts.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
@@ -41,6 +42,7 @@ class MessengerBottomBar extends StatelessWidget {
         // Wie das Abzeichen an „Chats“ in der Seitenleiste: ungelesene
         // Räume und Einladungen.
         final unread = client.rooms
+            .where((r) => !isStickerRoom(r))
             .where((r) => r.isUnread || r.membership == Membership.invite)
             .length;
         return NavigationBar(

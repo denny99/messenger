@@ -20,6 +20,7 @@ dependencies:
   chewie: ^1.18.1
   collection: ^1.18.0
   crop_image: ^1.0.17
+  crypto: ^3.0.7
   cross_file: ^0.3.5
   cupertino_ui: ^1.1.8
   desktop_drop: ^0.8.4
@@ -125,6 +126,11 @@ flutter:
     - assets/logo/mini/
     - assets/networks/
     - assets/sounds/
+    # Messenger: mitgelieferte Sticker-Pakete (je Paket ein Ordner).
+    - assets/stickers/claude/
+    - assets/stickers/deltastone/
+    - assets/stickers/fluent/
+    - assets/stickers/noto/
     - assets/vodozemac/0.10.0/
 
 hooks:
