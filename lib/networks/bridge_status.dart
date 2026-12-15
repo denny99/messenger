@@ -1,55 +1,37 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:fluffychat/networks/networks_page.dart';
-import 'package:fluffychat/widgets/matrix.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-/// Debug-Bereich „Bridge-Zustand“ unter Netze verbinden: angemeldet ja/nein,
-/// welches Konto, verbunden/getrennt/Fehler und wann zuletzt geprüft.
+/// Zustand der Bridges aus dem Bot-Chat, für die Bridges ohne
+/// Provisioning-API (Discord v0.7, Google Chat) und als Rückfall, wenn die
+/// API von hier aus nicht erreichbar ist. Die Seite „Netze verbinden“
+/// (`networks_page.dart`, Zustandslogik in `network_accounts.dart`) nutzt
+/// das; bridgev2-Bridges fragt sie sonst über die API.
 ///
 /// Zwei Quellen:
 /// * **Ohne Befehl:** bridgev2-Bridges schreiben bei Fehlern (abgemeldet,
 ///   Anmeldung abgelaufen, unbekannter Fehler, länger getrennt) und bei der
 ///   Erholung danach eine Meldung in den Bot-Chat, mit dem Zustand als JSON im
 ///   Feld `fi.mau.bridge_state` (`bridge.bridge_status_notices: errors`, der
-///   Standard). Die App liest nur, was schon in ihrer Datenbank liegt.
-/// * **Auf Tipp:** „Zustand prüfen“ schickt je Bridge genau einen Befehl an
-///   ihren Bot (`list-logins`, alte Bridges `ping`). Nie automatisch, nie
+///   Standard). [latestBridgeNotice] liest nur die lokale Datenbank.
+/// * **Auf Tipp:** [checkBridge] schickt genau einen Befehl an den Bot
+///   (`list-logins`, alte Bridges `ping`), stumm. Nie automatisch, nie
 ///   periodisch (am 15.12.2026 kamen sonst Dutzende Mitteilungen von Steam).
-///   Das Ergebnis bleibt mit Zeitstempel auf dem Gerät gespeichert.
 
-/// Eine Bridge, wie sie der Bereich zeigt.
+/// Eine Bridge und der eine Befehl, mit dem man sie im Bot-Chat prüft.
 class BridgeSpec {
   final String label;
   final String asset;
   final String botLocalpart;
 
-  /// Der eine Befehl, den „Zustand prüfen“ schickt.
+  /// Der eine Befehl, den die Prüfung schickt.
   final String command;
 
   const BridgeSpec(this.label, this.asset, this.botLocalpart, this.command);
 
   bool get isLegacy => command == 'ping';
 }
-
-/// Alle Bridges, die der Bereich kennt. Eine neue Bridge (etwa TeamSpeak)
-/// braucht hier nur eine Zeile; ohne Bot auf dem Server zeigt der Bereich
-/// „nicht eingerichtet“ und schickt nichts.
-const bridgeSpecs = [
-  BridgeSpec('WhatsApp', 'whatsapp', 'whatsappbot', 'list-logins'),
-  BridgeSpec('Signal', 'signal', 'signalbot', 'list-logins'),
-  BridgeSpec('Telegram', 'telegram', 'telegrambot', 'list-logins'),
-  BridgeSpec('Steam', 'steam', 'steambot', 'list-logins'),
-  BridgeSpec('E-Mail', 'email', 'emailbot', 'list-logins'),
-  BridgeSpec('Zuhause', 'zuhause', 'zuhausebot', 'list-logins'),
-  BridgeSpec('TeamSpeak', 'teamspeak', 'teamspeakbot', 'list-logins'),
-  // Discord (v0.7) und Google Chat (Python) sind keine bridgev2-Bridges:
-  // kein list-logins, keine Zustandsmeldungen im Bot-Chat.
-  BridgeSpec('Discord', 'discord', 'discordbot', 'ping'),
-  BridgeSpec('Google Chat', 'googlechat', 'googlechatbot', 'ping'),
-];
 
 /// Wie gut es einer Bridge geht, für Symbol und Farbe.
 enum BridgeHealth { ok, pending, warning, error, unknown }
@@ -403,8 +385,7 @@ Future<BridgeNotice?> latestBridgeNotice(Client client, String botId) async {
   return latest;
 }
 
-const _storeKey = 'messenger.bridge_status';
-const _lastRunKey = 'messenger.bridge_status.last_run';
+const bridgeStatusStoreKey = 'messenger.bridge_status';
 
 /// Obergrenze für eine ganze Prüfung (Chat suchen, stumm schalten, senden,
 /// Antwort abwarten): Hängt eine Bridge, bekommt sie trotzdem ein Ergebnis.
@@ -465,248 +446,6 @@ Future<BridgeCheck> checkBridge(Client client, BridgeSpec spec) async {
     return BridgeCheck(
       checkedAt: DateTime.now(),
       error: e is TimeoutException ? 'keine Antwort vom Bot' : '$e',
-    );
-  }
-}
-
-String _when(DateTime t) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  final now = DateTime.now();
-  final time = '${two(t.hour)}:${two(t.minute)}';
-  if (t.year == now.year && t.month == now.month && t.day == now.day) {
-    return 'heute $time';
-  }
-  final year = t.year == now.year ? '' : '${t.year}';
-  return '${two(t.day)}.${two(t.month)}.$year $time';
-}
-
-/// Der aufklappbare Bereich am Ende von Netze verbinden.
-class BridgeStatusSection extends StatefulWidget {
-  const BridgeStatusSection({super.key});
-
-  @override
-  State<BridgeStatusSection> createState() => _BridgeStatusSectionState();
-}
-
-class _BridgeStatusSectionState extends State<BridgeStatusSection> {
-  Map<String, BridgeCheck> _checks = {};
-  final Map<String, BridgeNotice?> _notices = {};
-  bool _loaded = false;
-
-  /// Bridges, deren Prüfung gerade läuft (Bot-Localpart).
-  final Set<String> _pending = {};
-
-  /// Beginn des letzten „Zustand prüfen“; ältere Ergebnisse sind veraltet.
-  DateTime? _lastRun;
-
-  Client get _client => Matrix.of(context).client;
-
-  bool _cacheRead = false;
-
-  /// Gespeicherte Prüfungen, gleich beim Öffnen der Seite (nur lokal).
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_cacheRead) return;
-    _cacheRead = true;
-    final store = Matrix.of(context).store;
-    final lastRun = store.getInt(_lastRunKey);
-    if (lastRun != null) {
-      _lastRun = DateTime.fromMillisecondsSinceEpoch(lastRun);
-    }
-    final raw = store.getString(_storeKey);
-    if (raw != null) {
-      try {
-        final json = (jsonDecode(raw) as Map).cast<String, Object?>();
-        _checks = {
-          for (final e in json.entries)
-            if (e.value is Map)
-              e.key: BridgeCheck.fromJson(
-                (e.value as Map).cast<String, Object?>(),
-              ),
-        };
-      } catch (e) {
-        Logs().w('Gespeicherter Bridge-Zustand unlesbar', e);
-      }
-    }
-  }
-
-  /// Beim Aufklappen: Zustandsmeldungen der Bridges aus der lokalen
-  /// Datenbank. Schickt nichts.
-  Future<void> _load() async {
-    if (_loaded) return;
-    _loaded = true;
-    final client = _client;
-    for (final spec in bridgeSpecs) {
-      if (spec.isLegacy) continue;
-      final botId = '@${spec.botLocalpart}:${client.userID!.domain}';
-      _notices[spec.botLocalpart] = await latestBridgeNotice(client, botId);
-    }
-    if (mounted) setState(() {});
-  }
-
-  /// Nur auf Tipp: je Bridge ein Befehl, alle gleichzeitig, jede mit eigener
-  /// Obergrenze. Eine hängende Bridge hält die anderen nicht auf, und jede
-  /// bekommt ein neues Ergebnis (auch „keine Antwort vom Bot“), statt das
-  /// alte stillschweigend zu behalten.
-  Future<void> _checkAll() async {
-    if (_pending.isNotEmpty) return;
-    final client = _client;
-    final store = Matrix.of(context).store;
-    final started = DateTime.now();
-    setState(() {
-      _lastRun = started;
-      _pending.addAll(bridgeSpecs.map((s) => s.botLocalpart));
-    });
-    await store.setInt(_lastRunKey, started.millisecondsSinceEpoch);
-    Future<void> save() => store.setString(
-      _storeKey,
-      jsonEncode({for (final e in _checks.entries) e.key: e.value.toJson()}),
-    );
-    await Future.wait([
-      for (final spec in bridgeSpecs)
-        checkBridgeGuarded(() => checkBridge(client, spec)).then((check) async {
-          _checks[spec.botLocalpart] = check;
-          if (mounted) {
-            setState(() => _pending.remove(spec.botLocalpart));
-          } else {
-            _pending.remove(spec.botLocalpart);
-          }
-          await save();
-        }),
-    ]);
-    // Neue Zustandsmeldungen, die während der Prüfung kamen, mitnehmen.
-    _loaded = false;
-    await _load();
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final checked = _checks.values
-        .map((c) => c.checkedAt)
-        .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
-    return ExpansionTile(
-      leading: const Icon(Icons.bug_report_outlined),
-      title: const Text('Bridge-Zustand (Debug)'),
-      subtitle: Text(
-        checked == null
-            ? 'Noch nicht geprüft'
-            : 'Zuletzt geprüft: ${_when(checked)}',
-      ),
-      onExpansionChanged: (open) {
-        if (open) _load();
-      },
-      children: [
-        for (final spec in bridgeSpecs) _bridgeTile(theme, spec),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text(
-            '„Zustand prüfen“ schickt jeder Bridge genau einen Befehl '
-            '(list-logins, bei Discord und Google Chat ping). Der Bot-Chat ist '
-            'dabei stumm. Die Meldungen darunter schreiben die Bridges von '
-            'sich aus bei Fehlern; die App liest sie nur.',
-            style: theme.textTheme.bodySmall,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              onPressed: _pending.isEmpty ? _checkAll : null,
-              icon: _pending.isEmpty
-                  ? const Icon(Icons.refresh_outlined)
-                  : const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-              label: Text(
-                _pending.isEmpty
-                    ? 'Zustand prüfen'
-                    : 'Prüfe ${_pending.length} Bridges …',
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _bridgeTile(ThemeData theme, BridgeSpec spec) {
-    final check = _checks[spec.botLocalpart];
-    final notice = _notices[spec.botLocalpart];
-    final lines = <String>[];
-    final pending = _pending.contains(spec.botLocalpart);
-    final stale = check != null && isStaleCheck(check, _lastRun);
-    if (pending) lines.add('Prüfe …');
-    if (check == null) {
-      if (!pending) lines.add('Noch nicht geprüft');
-    } else {
-      // Ein Ergebnis aus einem früheren Lauf als dem letzten ist sichtbar
-      // alt, nicht stillschweigend der aktuelle Stand.
-      final when = stale || pending
-          ? 'Veraltet (${_when(check.checkedAt)})'
-          : _when(check.checkedAt);
-      if (check.error != null) {
-        lines.add('$when: ${check.error}');
-      } else if (check.noBotChat) {
-        lines.add(
-          '$when: kein Bot-Chat (verlassen?) – Anmeldung unbekannt, '
-          'nichts gefragt',
-        );
-      } else if (check.notLoggedIn) {
-        lines.add('$when: nicht angemeldet');
-      } else if (check.logins.isNotEmpty) {
-        lines.add('$when: angemeldet');
-        lines.addAll(check.logins.map((l) => '• ${l.summary}'));
-      } else {
-        lines.add('$when: Antwort nicht verstanden: ${check.raw ?? ''}');
-      }
-    }
-    if (!spec.isLegacy && _loaded && check?.noBotChat != true) {
-      if (notice == null) {
-        lines.add('Keine Fehlermeldung der Bridge im Bot-Chat');
-      } else {
-        final state = describeBridgeState(notice.state).text;
-        final detail = [?notice.error, ?notice.message].join(': ');
-        lines.add(
-          'Letzte Meldung ${_when(notice.at)}: '
-          '${notice.account == null ? '' : '${notice.account} '}$state'
-          '${detail.isEmpty ? '' : ' ($detail)'}',
-        );
-      }
-    }
-    // Eine Meldung, die neuer ist als die letzte Prüfung, zählt mehr.
-    final health =
-        notice != null && (check == null || notice.at.isAfter(check.checkedAt))
-        ? describeBridgeState(notice.state).health
-        : pending
-        ? BridgeHealth.pending
-        : stale
-        ? BridgeHealth.unknown
-        : check?.health ?? BridgeHealth.unknown;
-    final (icon, color) = switch (health) {
-      BridgeHealth.ok => (Icons.check_circle_outline, Colors.green),
-      BridgeHealth.pending => (Icons.sync_outlined, theme.colorScheme.primary),
-      BridgeHealth.warning => (Icons.warning_amber_outlined, Colors.orange),
-      BridgeHealth.error => (Icons.error_outline, theme.colorScheme.error),
-      BridgeHealth.unknown => (
-        Icons.help_outline,
-        theme.colorScheme.onSurfaceVariant,
-      ),
-    };
-    return ListTile(
-      dense: true,
-      leading: CircleAvatar(
-        radius: 14,
-        backgroundImage: AssetImage('assets/networks/${spec.asset}.png'),
-      ),
-      title: Text(spec.label),
-      subtitle: Text(lines.join('\n')),
-      trailing: Icon(icon, color: color),
-      isThreeLine: lines.length > 1,
     );
   }
 }
