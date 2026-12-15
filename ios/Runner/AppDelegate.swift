@@ -28,7 +28,9 @@ import webview_flutter_wkwebview
   /// Mitteilung, auch in CarPlay) an die App selbst, ohne Intents-Extension.
   private let siriMessageHandler = SiriMessageHandler()
 
-  func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
+  // `override` nur, weil FlutterAppDelegate UIApplicationDelegate übernimmt;
+  // es implementiert die Methode nicht, daher kein Aufruf von super.
+  override func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
     intent is INSendMessageIntent ? siriMessageHandler : nil
   }
 
