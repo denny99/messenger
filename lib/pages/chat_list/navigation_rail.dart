@@ -12,11 +12,11 @@ import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
 import 'package:fluffychat/pages/chat_list/space_filter_chips.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
-import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:flutter/gestures.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -43,11 +43,12 @@ class _SpacesNavigationRailState extends State<SpacesNavigationRail> {
     moved.insert(to, moved.removeAt(from));
     final saved = showFutureLoadingDialog(
       context: context,
-      future: () => saveSpaceOrder(moved),
+      future: () => saveSpaceOrder(moved).whenComplete(() {
+        if (mounted) setState(() {});
+      }),
     );
     setState(() {});
     await saved;
-    if (mounted) setState(() {});
   }
 
   @override
@@ -131,12 +132,9 @@ class _SpacesNavigationRailState extends State<SpacesNavigationRail> {
                           MatrixLocals(L10n.of(context)),
                         );
                         final roomIds = roomsInSpace(space);
-                        // Mit der Maus ziehen; auf Touch scrollt dieselbe
-                        // Geste die Leiste.
-                        return ReorderableDragStartListener(
+                        return _SpaceDragListener(
                           key: ValueKey(space.id),
                           index: i,
-                          enabled: PlatformInfos.isDesktop,
                           child: NaviRailItem(
                             toolTip: displayname,
                             isSelected: widget.activeSpaceId == space.id,
@@ -213,4 +211,48 @@ class _SpacesNavigationRailState extends State<SpacesNavigationRail> {
       ),
     );
   }
+}
+
+/// Nur mit der Maus, weil auf Touch dieselbe Geste die Leiste scrollt. Flutter
+/// zieht mit der Maus schon ab 1 px, dann öffnet ein verwackelter Klick den
+/// Space nicht mehr.
+class _SpaceDragListener extends ReorderableDragStartListener {
+  const _SpaceDragListener({
+    required super.index,
+    required super.child,
+    super.key,
+  });
+
+  @override
+  MultiDragGestureRecognizer createRecognizer() =>
+      _SpaceDragRecognizer(debugOwner: this);
+}
+
+class _SpaceDragRecognizer extends MultiDragGestureRecognizer {
+  _SpaceDragRecognizer({required super.debugOwner})
+    : super(supportedDevices: {PointerDeviceKind.mouse});
+
+  @override
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) =>
+      _SpaceDragPointerState(event.position, event.kind, gestureSettings);
+
+  @override
+  String get debugDescription => 'space drag';
+}
+
+class _SpaceDragPointerState extends MultiDragPointerState {
+  _SpaceDragPointerState(
+    super.initialPosition,
+    super.kind,
+    super.gestureSettings,
+  );
+
+  @override
+  void checkForResolutionAfterMove() {
+    if (pendingDelta!.distance > 8) resolve(GestureDisposition.accepted);
+  }
+
+  @override
+  void accepted(GestureMultiDragStartCallback starter) =>
+      starter(initialPosition);
 }

@@ -85,6 +85,7 @@ void main() {
           stateKey: '',
         ),
       );
+      space.partial = false; // kein Nachladen aus der Datenbank beim Öffnen
       client.rooms.add(space);
       addTearDown(() => client.rooms.remove(space));
     }
@@ -94,8 +95,31 @@ void main() {
     expect(order(), ['!oben:x', '!unten:x']);
 
     await pumpApp(tester, const Size(1400, 900));
-    final from = tester.getCenter(find.byKey(const ValueKey('!unten:x')));
-    final to = tester.getCenter(find.byKey(const ValueKey('!oben:x')));
+    Offset position(String id) => tester.getCenter(
+      find.descendant(
+        of: find.byType(SpacesNavigationRail),
+        matching: find.byKey(ValueKey(id)),
+      ),
+    );
+    final from = position('!unten:x');
+
+    // Ein leicht verwackelter Klick öffnet den Space und zieht ihn nicht.
+    final click = await tester.startGesture(
+      from,
+      kind: PointerDeviceKind.mouse,
+    );
+    await click.moveBy(const Offset(0, -5));
+    await tester.pump(const Duration(milliseconds: 50));
+    await click.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      tester
+          .widget<SpacesNavigationRail>(find.byType(SpacesNavigationRail))
+          .activeSpaceId,
+      '!unten:x',
+    );
+
+    final to = position('!oben:x');
     final mouse = await tester.startGesture(
       from,
       kind: PointerDeviceKind.mouse,
@@ -109,10 +133,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(order(), ['!unten:x', '!oben:x']);
-    expect(
-      tester.getCenter(find.byKey(const ValueKey('!unten:x'))).dy,
-      lessThan(tester.getCenter(find.byKey(const ValueKey('!oben:x'))).dy),
-    );
+    expect(position('!unten:x').dy, lessThan(position('!oben:x').dy));
     await unpump(tester);
   });
 }

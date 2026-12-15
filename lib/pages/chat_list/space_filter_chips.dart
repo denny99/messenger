@@ -44,31 +44,36 @@ String? _spaceOrder(Room space) =>
 /// Speichert [spaces] in dieser Reihenfolge. Sie gilt sofort; was der Server
 /// nicht annimmt, wird zurückgenommen.
 Future<void> saveSpaceOrder(List<Room> spaces) async {
-  final unsaved = <Room, BasicEvent?>{};
+  final unsaved =
+      <Room, ({BasicEvent? before, Map<String, Object?> content})>{};
   for (final (i, space) in spaces.indexed) {
-    final order = '$i'.padLeft(3, '0');
-    if (_spaceOrder(space) == order) continue;
-    unsaved[space] = space.roomAccountData[_spaceOrderType];
+    final content = {'order': '$i'.padLeft(3, '0')};
+    if (_spaceOrder(space) == content['order']) continue;
+    unsaved[space] = (
+      before: space.roomAccountData[_spaceOrderType],
+      content: content,
+    );
     space.roomAccountData[_spaceOrderType] = BasicEvent(
       type: _spaceOrderType,
-      content: {'order': order},
+      content: content,
     );
   }
   try {
-    for (final space in unsaved.keys.toList()) {
+    for (final MapEntry(key: space, value: entry) in [...unsaved.entries]) {
       await space.client.setAccountDataPerRoom(
         space.client.userID!,
         space.id,
         _spaceOrderType,
-        space.roomAccountData[_spaceOrderType]!.content,
+        entry.content,
       );
       unsaved.remove(space);
     }
   } catch (_) {
-    unsaved.forEach((space, previous) {
-      previous == null
+    unsaved.forEach((space, entry) {
+      final before = entry.before;
+      before == null
           ? space.roomAccountData.remove(_spaceOrderType)
-          : space.roomAccountData[_spaceOrderType] = previous;
+          : space.roomAccountData[_spaceOrderType] = before;
     });
     rethrow;
   }
