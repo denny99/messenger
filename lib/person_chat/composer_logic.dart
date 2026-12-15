@@ -115,3 +115,36 @@ TextEditingValue deleteBeforeCursor(TextEditingValue value) {
     selection: TextSelection.collapsed(offset: kept.length),
   );
 }
+
+/// Markdown-Kürzel (Strg/⌘+B, Strg/⌘+I, nach krille-chan/fluffychat#2843):
+/// umschließt die Auswahl mit [marker]. Ohne Auswahl steht der Cursor danach
+/// zwischen den Zeichen, mit Auswahl bleibt der Text markiert. Ist die
+/// Auswahl schon so umschlossen, fallen die Zeichen wieder weg.
+TextEditingValue wrapSelection(TextEditingValue value, String marker) {
+  final selection = value.selection.isValid
+      ? value.selection
+      : TextSelection.collapsed(offset: value.text.length);
+  final text = value.text;
+  final inner = selection.textInside(text);
+  final start = selection.start;
+  final end = selection.end;
+  final m = marker.length;
+  if (inner.isNotEmpty &&
+      start >= m &&
+      end + m <= text.length &&
+      text.substring(start - m, start) == marker &&
+      text.substring(end, end + m) == marker &&
+      // `**fett**` nicht als `*` + `*fett*` + `*` lesen.
+      !(start - m - 1 >= 0 && text[start - m - 1] == marker[0] && m == 1)) {
+    return TextEditingValue(
+      text: text.replaceRange(start - m, end + m, inner),
+      selection: TextSelection(baseOffset: start - m, extentOffset: end - m),
+    );
+  }
+  return TextEditingValue(
+    text: text.replaceRange(start, end, '$marker$inner$marker'),
+    selection: inner.isEmpty
+        ? TextSelection.collapsed(offset: start + m)
+        : TextSelection(baseOffset: start + m, extentOffset: end + m),
+  );
+}

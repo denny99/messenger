@@ -1,4 +1,5 @@
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -99,10 +100,11 @@ class ChatSwipeActions extends StatelessWidget {
           return;
         }
         for (final room in rooms) {
-          if (room.markedUnread) await room.markUnread(false);
-          final last = room.lastEvent;
-          if (room.notificationCount > 0 && last != null) {
-            await room.setReadMarker(last.eventId, mRead: last.eventId);
+          // Messenger (#3764): auch über versteckte Reaktionen hinweg.
+          if (room.notificationCount > 0 && room.lastEvent != null) {
+            await room.markAsRead();
+          } else if (room.markedUnread) {
+            await room.markUnread(false);
           }
         }
       },

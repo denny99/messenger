@@ -13,6 +13,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/space_list_item.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/position_from_build_context.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
@@ -316,14 +317,14 @@ class _SpaceViewState extends State<SpaceView> {
             ),
           if (!room.isSpace)
             PopupMenuItem(
-              value: room.markedUnread
+              value: room.isUnread
                   ? SpaceChildAction.markAsRead
                   : SpaceChildAction.markAsUnread,
               child: Row(
                 mainAxisSize: .min,
                 children: [
                   Icon(
-                    room.markedUnread
+                    room.isUnread
                         ? Icons.mark_as_unread
                         : Icons.mark_as_unread_outlined,
                   ),
@@ -426,7 +427,7 @@ class _SpaceViewState extends State<SpaceView> {
       case SpaceChildAction.markAsRead:
         await showFutureLoadingDialog(
           context: context,
-          future: () => room!.markUnread(false),
+          future: () => room!.markAsRead(),
         );
       case SpaceChildAction.leave:
         await showFutureLoadingDialog(

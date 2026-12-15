@@ -9,6 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/bridge_invite_push_rules.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
@@ -523,12 +524,17 @@ class MessengerTools implements McpToolBackend {
     if (lastId == null) {
       throw const McpToolException('This room has no events yet.');
     }
-    await room.setReadMarker(
-      lastId,
-      mRead: lastId,
-      public: AppSettings.sendPublicReadReceipts.value,
-    );
-    if (room.markedUnread) await room.markUnread(false);
+    if (room.lastEvent != null) {
+      // Messenger (#3764): Bestätigung auch über versteckte Reaktionen.
+      await room.markAsRead();
+    } else {
+      await room.setReadMarker(
+        lastId,
+        mRead: lastId,
+        public: AppSettings.sendPublicReadReceipts.value,
+      );
+      if (room.markedUnread) await room.markUnread(false);
+    }
     return McpToolResult.json({
       'marked_read': true,
       'room_id': room.id,

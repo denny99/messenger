@@ -165,9 +165,12 @@ DisappearingPreset disappearingPreselection(
   return presets.last;
 }
 
-/// Kurzform für den Hinweis im Chatkopf: „90 T“, „24 Std“, „30 Min“.
+/// Kurzform für den Hinweis im Chatkopf: „90 Tage“, „24 Std“, „30 Min“.
+/// Tage ausgeschrieben, „90 T“ war nicht zu verstehen.
 String disappearingShortLabel(Duration timer) {
-  if (timer.inDays >= 2 && timer.inHours % 24 == 0) return '${timer.inDays} T';
+  if (timer.inDays >= 2 && timer.inHours % 24 == 0) {
+    return '${timer.inDays} Tage';
+  }
   if (timer.inHours >= 1 && timer.inMinutes % 60 == 0) {
     return '${timer.inHours} Std';
   }
@@ -175,6 +178,22 @@ String disappearingShortLabel(Duration timer) {
     return '${timer.inMinutes} Min';
   }
   return '${timer.inSeconds} s';
+}
+
+/// Tooltip zum Hinweis im Chatkopf: „Nachrichten verschwinden nach 90 Tagen“.
+String disappearingTooltip(Duration timer) {
+  String unit(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+  final String after;
+  if (timer.inDays >= 2 && timer.inHours % 24 == 0) {
+    after = unit(timer.inDays, 'Tag', 'Tagen');
+  } else if (timer.inHours >= 1 && timer.inMinutes % 60 == 0) {
+    after = unit(timer.inHours, 'Stunde', 'Stunden');
+  } else if (timer.inMinutes >= 1 && timer.inSeconds % 60 == 0) {
+    after = unit(timer.inMinutes, 'Minute', 'Minuten');
+  } else {
+    after = unit(timer.inSeconds, 'Sekunde', 'Sekunden');
+  }
+  return 'Nachrichten verschwinden nach $after';
 }
 
 /// Text der Rückfrage vor dem Umstellen: der Kontakt sieht die Änderung im Netz.

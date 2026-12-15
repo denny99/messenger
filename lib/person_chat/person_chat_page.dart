@@ -35,13 +35,15 @@ import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -589,17 +591,14 @@ class _PersonChatPageState extends State<PersonChatPage>
       final eventId = _readMarkerTarget(timeline);
       if (eventId == null || _readMarkerSent[room.id] == eventId) continue;
       _readMarkerSent[room.id] = eventId;
-      timeline
-          .setReadMarker(
-            eventId: EventId(eventId),
-            public: AppSettings.sendPublicReadReceipts.value,
-          )
-          .catchError((Object e, StackTrace s) {
-            Logs().w('Lesemarke für ${room.id} nicht gesetzt', e, s);
-            if (_readMarkerSent[room.id] == eventId) {
-              _readMarkerSent.remove(room.id);
-            }
-          });
+      // Messenger (#3764): Bestätigung auch über versteckte Ereignisse wie
+      // verschlüsselte Reaktionen, sonst bleibt der Raum ungelesen.
+      timeline.markAsRead().catchError((Object e, StackTrace s) {
+        Logs().w('Lesemarke für ${room.id} nicht gesetzt', e, s);
+        if (_readMarkerSent[room.id] == eventId) {
+          _readMarkerSent.remove(room.id);
+        }
+      });
     }
   }
 
@@ -1059,6 +1058,29 @@ class _PersonChatPageState extends State<PersonChatPage>
       final continued = continueMarkdownList(_input.value);
       if (continued != null) {
         _input.value = continued;
+        return KeyEventResult.handled;
+      }
+    }
+    // Messenger (#2843): Markdown-Kürzel am Desktop, ⌘ am Mac, sonst Strg.
+    final keyboard = HardwareKeyboard.instance;
+    final shortcutModifier = defaultTargetPlatform == TargetPlatform.macOS
+        ? keyboard.isMetaPressed && !keyboard.isControlPressed
+        : keyboard.isControlPressed && !keyboard.isMetaPressed;
+    if (event is KeyDownEvent &&
+        shortcutModifier &&
+        !keyboard.isShiftPressed &&
+        !keyboard.isAltPressed) {
+      final marker = switch (event.logicalKey) {
+        LogicalKeyboardKey.keyB => '**',
+        LogicalKeyboardKey.keyI => '*',
+        _ => null,
+      };
+      if (marker != null) {
+        _input.value = wrapSelection(_input.value, marker);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyE) {
+        _toggleEmojiPicker();
         return KeyEventResult.handled;
       }
     }

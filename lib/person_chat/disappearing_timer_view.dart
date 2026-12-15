@@ -198,7 +198,7 @@ class _DisappearingTimerHintState extends State<DisappearingTimerHint> {
     if (timer == null) return const SizedBox.shrink();
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
     return Tooltip(
-      message: 'Selbstlöschende Nachrichten: ${disappearingShortLabel(timer)}',
+      message: disappearingTooltip(timer),
       child: Padding(
         padding: const EdgeInsets.only(right: 4),
         child: Row(

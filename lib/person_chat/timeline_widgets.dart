@@ -70,9 +70,7 @@ class _TypingRow extends StatelessWidget {
       width: double.infinity,
       alignment: Alignment.center,
       child: AnimatedContainer(
-        constraints: const BoxConstraints(
-          maxWidth: FluffyThemes.maxTimelineWidth,
-        ),
+        // Messenger: volle Breite wie die Nachrichten (message.dart).
         height: typing.isEmpty ? 0 : avatarSize + 8,
         duration: FluffyThemes.animationDuration,
         curve: FluffyThemes.animationCurve,
