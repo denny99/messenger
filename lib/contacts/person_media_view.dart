@@ -1,0 +1,436 @@
+import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
+import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/foundation.dart' show setEquals;
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import 'contact_index.dart';
+import 'contact_widgets.dart';
+import 'person_media.dart';
+
+/// Bereich „Medien und Dateien“ in der Kontaktkarte: die neuesten Fotos und
+/// Videos als Streifen, darunter der Weg zur ganzen Sammlung. Lädt erst, wenn
+/// die Karte offen ist, und bricht beim Schließen ab.
+class PersonMediaSection extends StatefulWidget {
+  final ContactPerson person;
+
+  const PersonMediaSection(this.person, {super.key});
+
+  @override
+  State<PersonMediaSection> createState() => _PersonMediaSectionState();
+}
+
+class _PersonMediaSectionState extends State<PersonMediaSection> {
+  static const _previewCount = 8;
+  late PersonMediaLoader _loader;
+
+  /// Solange die Medienseite offen ist, benutzt sie [_loader]; ein Neustart
+  /// wartet bis danach.
+  bool _pageOpen = false;
+  bool _stale = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  void _start() {
+    _loader = PersonMediaLoader(widget.person.chats);
+    _loader.loadMore(count: _previewCount, visual: true);
+  }
+
+  @override
+  void didUpdateWidget(PersonMediaSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Die Karte baut bei jeder Änderung des Index neu; neu laden nur, wenn
+    // sich die Chats der Person geändert haben (z. B. nach Zusammenführen).
+    final rooms = {for (final c in widget.person.chats) c.room.id};
+    if (!setEquals(rooms, _loader.roomIds)) _restart();
+  }
+
+  void _restart() {
+    if (_pageOpen) {
+      _stale = true;
+      return;
+    }
+    _stale = false;
+    _loader.dispose();
+    _start();
+  }
+
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openAll() async {
+    _pageOpen = true;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PersonMediaPage(person: widget.person, loader: _loader),
+      ),
+    );
+    _pageOpen = false;
+    if (_stale && mounted) setState(_restart);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: _loader,
+      builder: (context, _) {
+        final visuals = _loader.visuals.take(_previewCount).toList();
+        final files = _loader.files;
+        final loading = _loader.isLoading;
+        final nothing = visuals.isEmpty && files.isEmpty && _loader.endReached;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (visuals.isNotEmpty)
+              SizedBox(
+                height: 88,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: visuals.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (context, i) => SizedBox.square(
+                    dimension: 88,
+                    child: SharedMediaTile(visuals[i]),
+                  ),
+                ),
+              ),
+            ListTile(
+              leading: CircleAvatar(
+                radius: 16,
+                backgroundColor: theme.colorScheme.secondaryContainer,
+                foregroundColor: theme.colorScheme.onSecondaryContainer,
+                child: loading && visuals.isEmpty
+                    ? const SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.perm_media_outlined, size: 18),
+              ),
+              title: Text(
+                nothing ? 'Noch nichts geteilt' : 'Alle Medien und Dateien',
+              ),
+              subtitle: Text(
+                loading && visuals.isEmpty
+                    ? 'Wird gesucht …'
+                    : 'Fotos, Videos, Sprachnachrichten und Dateien aus allen Chats',
+              ),
+              trailing: const Icon(Icons.chevron_right_outlined),
+              onTap: _openAll,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Alle Medien und Dateien einer Person: Fotos/Videos als Raster, Dateien
+/// und Sprachnachrichten als Liste; lädt beim Scrollen nach. Benutzt den
+/// Lader der Kontaktkarte weiter, damit nichts doppelt geladen wird.
+class PersonMediaPage extends StatelessWidget {
+  final ContactPerson person;
+  final PersonMediaLoader loader;
+
+  const PersonMediaPage({
+    required this.person,
+    required this.loader,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    child: Scaffold(
+      appBar: AppBar(
+        title: Text(person.name),
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: 'Fotos und Videos'),
+            Tab(text: 'Dateien'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        children: [
+          _MediaTab(loader: loader, visual: true),
+          _MediaTab(loader: loader, visual: false),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Ein Tab der Medienseite; lädt beim ersten Zeigen und wenn das Ende der
+/// Liste in Sicht kommt.
+class _MediaTab extends StatefulWidget {
+  final PersonMediaLoader loader;
+  final bool visual;
+
+  const _MediaTab({required this.loader, required this.visual});
+
+  @override
+  State<_MediaTab> createState() => _MediaTabState();
+}
+
+class _MediaTabState extends State<_MediaTab>
+    with AutomaticKeepAliveClientMixin {
+  /// Ob der letzte Lauf etwas gefunden hat; ohne Fund wird nicht von selbst
+  /// weitergesucht, sondern erst auf Tippen (schont lange Verläufe ohne
+  /// Medien).
+  bool _lastFound = true;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _more();
+  }
+
+  Future<void> _more() async {
+    final loader = widget.loader;
+    if (loader.isLoading || loader.endReached) return;
+    final added = await loader.loadMore(visual: widget.visual);
+    if (mounted) setState(() => _lastFound = added > 0);
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (_lastFound && n.metrics.extentAfter < 600) _more();
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return ListenableBuilder(
+      listenable: widget.loader,
+      builder: (context, _) {
+        final loader = widget.loader;
+        final items = widget.visual ? loader.visuals : loader.files;
+        final footer = _Footer(
+          isLoading: loader.isLoading,
+          endReached: loader.endReached,
+          searchedUntil: loader.searchedUntil,
+          empty: items.isEmpty,
+          emptyText: widget.visual
+              ? 'Keine Fotos und Videos'
+              : 'Keine Dateien und Sprachnachrichten',
+          onMore: _more,
+        );
+        return NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: CustomScrollView(
+            slivers: [
+              if (widget.visual)
+                SliverPadding(
+                  padding: const EdgeInsets.all(4),
+                  sliver: SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 140,
+                          mainAxisSpacing: 4,
+                          crossAxisSpacing: 4,
+                        ),
+                    itemCount: items.length,
+                    itemBuilder: (context, i) => SharedMediaTile(items[i]),
+                  ),
+                )
+              else
+                SliverList.builder(
+                  itemCount: items.length,
+                  itemBuilder: (context, i) => SharedFileTile(items[i]),
+                ),
+              SliverToBoxAdapter(child: footer),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Footer extends StatelessWidget {
+  final bool isLoading, endReached, empty;
+  final DateTime? searchedUntil;
+  final String emptyText;
+  final VoidCallback onMore;
+
+  const _Footer({
+    required this.isLoading,
+    required this.endReached,
+    required this.searchedUntil,
+    required this.empty,
+    required this.emptyText,
+    required this.onMore,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final until = searchedUntil;
+    final untilText = until == null
+        ? null
+        : 'Durchsucht bis ${DateFormat.yMMMd(Localizations.localeOf(context).languageCode).format(until)}';
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isLoading)
+            const CircularProgressIndicator.adaptive()
+          else if (endReached)
+            Text(
+              empty ? emptyText : 'Alles durchsucht',
+              style: theme.textTheme.bodySmall,
+            )
+          else
+            TextButton.icon(
+              onPressed: onMore,
+              icon: const Icon(Icons.manage_search_outlined),
+              label: const Text('Weiter suchen'),
+            ),
+          if (untilText != null && !endReached) ...[
+            const SizedBox(height: 4),
+            Text(untilText, style: theme.textTheme.labelSmall),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Vorschau eines Fotos oder Videos; Tippen öffnet die Vollansicht der App
+/// (Videos, wo es keinen Player gibt: speichern).
+class SharedMediaTile extends StatelessWidget {
+  final SharedMedia media;
+
+  const SharedMediaTile(this.media, {super.key});
+
+  void _open(BuildContext context) {
+    final event = media.event;
+    if (media.kind == SharedMediaKind.video &&
+        !PlatformInfos.supportsVideoPlayer) {
+      event.saveFile(context);
+      return;
+    }
+    showDialog(
+      context: context,
+      builder: (_) => ImageViewer(event, outerContext: context),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final event = media.event;
+    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(AppConfig.borderRadius / 2);
+    final isVideo = media.kind == SharedMediaKind.video;
+    return Material(
+      clipBehavior: Clip.hardEdge,
+      borderRadius: radius,
+      color: isVideo ? Colors.black : theme.colorScheme.surfaceContainerHigh,
+      child: InkWell(
+        onTap: () => _open(context),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (!isVideo || event.hasThumbnail)
+              MxcImage(
+                event: event,
+                cacheKey: event.eventId,
+                cacheName: event.room.id,
+                width: 140,
+                height: 140,
+                fit: BoxFit.cover,
+                isThumbnail: true,
+              ),
+            if (isVideo)
+              const Center(
+                child: CircleAvatar(
+                  radius: 16,
+                  child: Icon(Icons.play_arrow_outlined, size: 20),
+                ),
+              ),
+            if (media.network != ChatNetwork.matrix)
+              Positioned(
+                left: 4,
+                bottom: 4,
+                child: NetworkBadge(media.network, size: 14),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Eine Datei oder Sprachnachricht: Name, Größe, Netz und Datum; Tippen
+/// öffnet bzw. speichert sie.
+class SharedFileTile extends StatelessWidget {
+  final SharedMedia media;
+
+  const SharedFileTile(this.media, {super.key});
+
+  IconData get _icon {
+    final event = media.event;
+    if (media.kind == SharedMediaKind.audio) {
+      return event.content.containsKey('org.matrix.msc3245.voice')
+          ? Icons.mic_none_outlined
+          : Icons.audiotrack_outlined;
+    }
+    final name = sharedFileName(event).toLowerCase();
+    if (name.endsWith('.pdf')) return Icons.picture_as_pdf_outlined;
+    return Icons.insert_drive_file_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final event = media.event;
+    final theme = Theme.of(context);
+    final details = [
+      ?event.sizeString,
+      event.originServerTs.localizedTime(context),
+    ].join(' · ');
+    return ListTile(
+      leading: CircleAvatar(
+        radius: 20,
+        backgroundColor: theme.colorScheme.secondaryContainer,
+        foregroundColor: theme.colorScheme.onSecondaryContainer,
+        child: Icon(_icon, size: 20),
+      ),
+      title: Text(
+        sharedFileName(event),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: NetworkLogo(media.network, size: 20),
+      onTap: () => event.saveFile(context),
+    );
+  }
+}
+
+/// Anzeigename einer Datei: Dateiname, sonst der Text der Nachricht.
+String sharedFileName(Event event) {
+  final name =
+      event.content.tryGet<String>('filename') ??
+      event.content.tryGet<String>('body') ??
+      '';
+  if (name.trim().isNotEmpty) return name.trim();
+  return event.messageType == MessageTypes.Audio ? 'Sprachnachricht' : 'Datei';
+}
