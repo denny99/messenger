@@ -67,7 +67,13 @@ app_service_config_files:            # eine Zeile je Bridge, kommt in Schritt 3 
   - /data/appservices/doublepuppet.yaml
 ip_range_whitelist:                  # Synapse darf Sygnal im internen Netz erreichen (IP des Containers)
   - 172.16.0.0/12
+refreshable_access_token_lifetime: 7d # die App nutzt Refresh-Tokens; Vorgabe sind 5 Minuten, siehe unten
 ```
+
+`refreshable_access_token_lifetime` ist wichtig für den Text in Mitteilungen: Die App meldet sich mit
+Refresh-Token an, und Synapse lässt solche Zugangstokens nach der Vorgabe nur 5 Minuten leben. Die App erneuert
+sie, solange sie läuft; die Mitteilungs-Extension auf dem iPhone hat aber nur das zuletzt gespeicherte Token und
+bekommt danach `401`. Mit 7 Tagen klappt es, solange die App in der letzten Woche einmal offen war.
 
 Starten und das erste Konto anlegen:
 
