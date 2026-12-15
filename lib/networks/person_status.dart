@@ -44,9 +44,10 @@ class _PersonStatusState extends State<PersonStatus> {
     final ids = _userIds.toSet();
     for (final id in ids) {
       client.fetchCurrentPresence(id).then((p) {
-        if (mounted) setState(() => _presences[id] = p);
+        if (mounted) setState(() => _presences.putIfAbsent(id, () => p));
       });
     }
+    _refreshPresences();
     _presenceSub = client.onPresenceChanged.stream
         .where((p) => ids.contains(p.userid))
         .listen((p) {
@@ -61,6 +62,7 @@ class _PersonStatusState extends State<PersonStatus> {
     // „vor 3 Min.“ und das Ende von „online“ auch ohne neue Ereignisse.
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
+      _refreshPresences();
     });
     _announceViewing();
     _viewingTick = Timer.periodic(
@@ -71,6 +73,26 @@ class _PersonStatusState extends State<PersonStatus> {
 
   Timer? _viewingTick;
 
+  /// Fragt den Status beim Server ab. `fetchCurrentPresence` liefert, was
+  /// einmal im Speicher oder in der Datenbank steht (auch „nie gesehen“), und
+  /// fragt danach nie wieder; die Bridge setzt den Status aber oft erst, wenn
+  /// der Chat offen ist (WhatsApp nach „Chat geöffnet“).
+  Future<void> _refreshPresences() async {
+    final client = Matrix.of(context).client;
+    for (final id in _userIds.toSet()) {
+      try {
+        final result = await client.getPresence(id);
+        final p = CachedPresence.fromPresenceResponse(result, id);
+        // ignore: deprecated_member_use
+        client.presences[id] = p;
+        unawaited(client.database.storePresence(id, p));
+        if (mounted) setState(() => _presences[id] = p);
+      } catch (e) {
+        Logs().v('Status von $id nicht abgefragt', e);
+      }
+    }
+  }
+
   /// WhatsApp meldet den Status eines Kontakts nur, wenn die Bridge ihn
   /// abonniert hat; das tut sie beim Event „Chat geöffnet“ (Patch der Bridge,
   /// messenger_viewing.go). Nur im Vordergrund, damit WhatsApp einen nicht
@@ -79,6 +101,7 @@ class _PersonStatusState extends State<PersonStatus> {
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
+    var announced = false;
     for (final room in widget.rooms) {
       if (roomNetwork(room) != ChatNetwork.whatsapp ||
           room.directChatMatrixID == null ||
@@ -86,6 +109,13 @@ class _PersonStatusState extends State<PersonStatus> {
         continue;
       }
       unawaited(announceViewingChat(room));
+      announced = true;
+    }
+    // Die Bridge abonniert den Status und setzt ihn nach etwa einer Sekunde.
+    if (announced) {
+      Future.delayed(const Duration(seconds: 3), () {
+        if (mounted) _refreshPresences();
+      });
     }
   }
 
