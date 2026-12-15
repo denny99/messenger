@@ -87,7 +87,7 @@ Future<void> clearInviteOnlyNotifications(Client client) async {
 }
 
 /// Das neueste Ereignis eines Raums vom Server, auch ein Zustandsereignis.
-Future<String?> latestEventId(Client client, String roomId) async {
+Future<EventId?> latestEventId(Client client, RoomId roomId) async {
   final resp = await client.getRoomEvents(roomId, Direction.b, limit: 1);
   return resp.chunk.firstOrNull?.eventId;
 }
