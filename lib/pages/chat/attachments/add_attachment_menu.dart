@@ -19,6 +19,59 @@ enum AddPopupMenuActions {
   location,
 }
 
+/// Die Einträge des ⊕-Menüs (Messenger: auch für das kombinierte Menü mit
+/// der Kanalwahl auf schmalen Bildschirmen).
+List<PopupMenuEntry<AddPopupMenuActions>> addAttachmentMenuItems(
+  BuildContext context,
+) {
+  final theme = Theme.of(context);
+  final l10n = L10n.of(context);
+
+  PopupMenuItem<AddPopupMenuActions> item(
+    AddPopupMenuActions value,
+    IconData icon,
+    String label,
+  ) => PopupMenuItem(
+    value: value,
+    child: ListTile(
+      leading: CircleAvatar(
+        backgroundColor: theme.colorScheme.onPrimaryContainer,
+        foregroundColor: theme.colorScheme.primaryContainer,
+        child: Icon(icon),
+      ),
+      title: Text(label),
+      contentPadding: const EdgeInsets.all(0),
+    ),
+  );
+
+  return [
+    if (PlatformInfos.isMobile)
+      item(
+        AddPopupMenuActions.location,
+        Icons.gps_fixed_outlined,
+        l10n.shareLocation,
+      ),
+    item(AddPopupMenuActions.poll, Icons.poll_outlined, l10n.startPoll),
+    PopupMenuDivider(),
+    if (PlatformInfos.isMobile) ...[
+      item(
+        AddPopupMenuActions.videoCamera,
+        Icons.videocam_outlined,
+        l10n.recordAVideo,
+      ),
+      item(
+        AddPopupMenuActions.photoCamera,
+        Icons.camera_alt_outlined,
+        l10n.takeAPhoto,
+      ),
+      PopupMenuDivider(),
+    ],
+    item(AddPopupMenuActions.video, Icons.movie_outlined, l10n.sendVideo),
+    item(AddPopupMenuActions.image, Icons.image_outlined, l10n.sendImage),
+    item(AddPopupMenuActions.file, Icons.attachment_outlined, l10n.sendFile),
+  ];
+}
+
 /// The ⊕ next to the input, shared by the normal chat and the person chat:
 /// location (mobile only), poll, camera and video camera (mobile only),
 /// video, image and file.
@@ -28,64 +81,13 @@ class AddAttachmentMenuButton extends StatelessWidget {
   const AddAttachmentMenuButton({required this.onSelected, super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = L10n.of(context);
-
-    PopupMenuItem<AddPopupMenuActions> item(
-      AddPopupMenuActions value,
-      IconData icon,
-      String label,
-    ) => PopupMenuItem(
-      value: value,
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: theme.colorScheme.onPrimaryContainer,
-          foregroundColor: theme.colorScheme.primaryContainer,
-          child: Icon(icon),
-        ),
-        title: Text(label),
-        contentPadding: const EdgeInsets.all(0),
-      ),
-    );
-
-    return PopupMenuButton<AddPopupMenuActions>(
-      useRootNavigator: true,
-      icon: const Icon(Icons.add_circle_outline),
-      iconColor: theme.colorScheme.onPrimaryContainer,
-      onSelected: onSelected,
-      itemBuilder: (BuildContext context) => [
-        if (PlatformInfos.isMobile)
-          item(
-            AddPopupMenuActions.location,
-            Icons.gps_fixed_outlined,
-            l10n.shareLocation,
-          ),
-        item(AddPopupMenuActions.poll, Icons.poll_outlined, l10n.startPoll),
-        PopupMenuDivider(),
-        if (PlatformInfos.isMobile) ...[
-          item(
-            AddPopupMenuActions.videoCamera,
-            Icons.videocam_outlined,
-            l10n.recordAVideo,
-          ),
-          item(
-            AddPopupMenuActions.photoCamera,
-            Icons.camera_alt_outlined,
-            l10n.takeAPhoto,
-          ),
-          PopupMenuDivider(),
-        ],
-        item(AddPopupMenuActions.video, Icons.movie_outlined, l10n.sendVideo),
-        item(AddPopupMenuActions.image, Icons.image_outlined, l10n.sendImage),
-        item(
-          AddPopupMenuActions.file,
-          Icons.attachment_outlined,
-          l10n.sendFile,
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => PopupMenuButton<AddPopupMenuActions>(
+    useRootNavigator: true,
+    icon: const Icon(Icons.add_circle_outline),
+    iconColor: Theme.of(context).colorScheme.onPrimaryContainer,
+    onSelected: onSelected,
+    itemBuilder: addAttachmentMenuItems,
+  );
 }
 
 /// Runs [action] of the ⊕ menu for [room]. Poll and location act at once and
