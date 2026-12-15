@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'bridge_status.dart';
+import 'login_texts_de.dart';
 import 'provisioning.dart';
 
 /// Ein Netz unter „Netze verbinden“: welche Bridge, wie man sie erreicht und
@@ -78,14 +79,8 @@ const networkSpecs = [
 ];
 
 /// Deutscher Name eines Anmeldewegs; sonst der der Bridge.
-String loginFlowLabel(BridgeLoginFlow flow) => switch (flow.id) {
-  'qr' => 'QR-Code scannen',
-  'phone' => 'Kopplungscode per Telefonnummer',
-  'password' => 'Benutzername und Passwort',
-  'email-password' => 'Postfach mit Passwort (Strato und andere, IMAP)',
-  'email-oauth-gmail' => 'Gmail und Google Workspace (Google-Anmeldung)',
-  _ => flow.name.isEmpty ? flow.id : flow.name,
-};
+String loginFlowLabel(BridgeLoginFlow flow, {String? slug}) =>
+    loginFlowName(slug, flow);
 
 /// Ein verbundenes Konto, wie die Seite es zeigt.
 class NetworkAccount {
