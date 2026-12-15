@@ -1,0 +1,124 @@
+{
+  "id": "gaming",
+  "display_name": "Gaming",
+  "avatar": "lying.webp",
+  "attribution": null,
+  "license": "Eigene Grafik",
+  "stickers": [
+    {
+      "key": "lying",
+      "body": "Golden Retriever liegt vor drei Tannen",
+      "file": "lying.webp"
+    },
+    {
+      "key": "nat20",
+      "body": "Hund jubelt mit W20: Nat 20!",
+      "file": "nat20.webp"
+    },
+    {
+      "key": "nat1",
+      "body": "Hund macht Facepalm, W20 zeigt 1: Nat 1…",
+      "file": "nat1.webp"
+    },
+    {
+      "key": "initiative",
+      "body": "Hund wirft den W20: Würfelt Initiative!",
+      "file": "initiative.webp"
+    },
+    {
+      "key": "wizard",
+      "body": "Hund als Zauberer mit Hut und Stab",
+      "file": "wizard.webp"
+    },
+    {
+      "key": "knight",
+      "body": "Hund als Ritter mit Schild und Schwert",
+      "file": "knight.webp"
+    },
+    {
+      "key": "mimic",
+      "body": "Mimic-Truhe beißt dem Hund in den Schwanz",
+      "file": "mimic.webp"
+    },
+    {
+      "key": "loot",
+      "body": "Hund mit Schatztruhe voller Gold: Ich will das looten!",
+      "file": "loot.webp"
+    },
+    {
+      "key": "gm",
+      "body": "Hund grinst hinter dem Spielleiterschirm: Der Spielleiter lächelt…",
+      "file": "gm.webp"
+    },
+    {
+      "key": "crit",
+      "body": "Hund mit Schwert: Kritischer Treffer!",
+      "file": "crit.webp"
+    },
+    {
+      "key": "rest",
+      "body": "Hund am Lagerfeuer mit Marshmallow: Rasten?",
+      "file": "rest.webp"
+    },
+    {
+      "key": "gg",
+      "body": "Hund mit Controller: GG",
+      "file": "gg.webp"
+    },
+    {
+      "key": "afk",
+      "body": "Hund schläft auf dem Headset: AFK",
+      "file": "afk.webp"
+    },
+    {
+      "key": "lag",
+      "body": "Verpixelter Hund: Lag!",
+      "file": "lag.webp"
+    },
+    {
+      "key": "one_more",
+      "body": "Hund mit Hundeblick und Controller: Noch eine Runde?",
+      "file": "one_more.webp"
+    },
+    {
+      "key": "respawn",
+      "body": "Geisterhund mit Heiligenschein: Respawn…",
+      "file": "respawn.webp"
+    },
+    {
+      "key": "mic",
+      "body": "Hund mit Headset: Mic stumm?",
+      "file": "mic.webp"
+    },
+    {
+      "key": "ragequit",
+      "body": "Wütender Hund wirft den Controller: Rage Quit!",
+      "file": "ragequit.webp"
+    },
+    {
+      "key": "dabei",
+      "body": "Hund hebt die Pfote: Bin dabei!",
+      "file": "dabei.webp"
+    },
+    {
+      "key": "loading",
+      "body": "Hund wartet vor dem Ladebalken: Loading…",
+      "file": "loading.webp"
+    },
+    {
+      "key": "headshot",
+      "body": "Hund trifft die Zielscheibe: Headshot!",
+      "file": "headshot.webp"
+    },
+    {
+      "key": "levelup",
+      "body": "Hund springt jubelnd: Level Up!",
+      "file": "levelup.webp"
+    },
+    {
+      "key": "victory",
+      "body": "Hund mit Krone: Sieg!",
+      "file": "victory.webp"
+    }
+  ]
+}
