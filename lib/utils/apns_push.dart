@@ -30,6 +30,12 @@ abstract final class ApnsPush {
   /// beantwortet ist; danach kommt sofort der gespeicherte Stand zurück.
   static Future<bool> requestSiri() async =>
       await _channel.invokeMethod<bool>('requestSiri') ?? false;
+
+  /// Öffnet die Mitteilungs-Einstellungen dieser App in iOS. Dort lassen sich
+  /// „Mitteilungen ankündigen“ (Siri liest vor, CarPlay, AirPods) einschalten;
+  /// eine App darf das nicht selbst.
+  static Future<bool> openNotificationSettings() async =>
+      await _channel.invokeMethod<bool>('openNotificationSettings') ?? false;
 }
 
 /// Macht aus dem Hex-Token von iOS den pushkey, den Sygnal versteht. Sygnal

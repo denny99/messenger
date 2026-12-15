@@ -7,6 +7,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/settings_notifications/push_rule_extensions.dart';
+import 'package:fluffychat/utils/apns_push.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -77,6 +78,21 @@ class SettingsNotificationsView extends StatelessWidget {
                     ListTile(
                       title: Text('Last received push notification'),
                       subtitle: Text(lastReceivedPush.toIso8601String()),
+                    ),
+                  // Messenger: Siri-Ankündigungen (CarPlay, AirPods) kann nur
+                  // der Nutzer in iOS einschalten; der Eintrag springt hin.
+                  if (PlatformInfos.isIOS)
+                    ListTile(
+                      leading: const Icon(Icons.record_voice_over_outlined),
+                      title: const Text('Siri-Ankündigungen einrichten'),
+                      subtitle: const Text(
+                        'Siri liest Nachrichten in CarPlay und mit AirPods vor. '
+                        'Einmal unter Einstellungen → Mitteilungen → '
+                        '„Mitteilungen ankündigen“ einschalten, dann hier '
+                        'für den Messenger.',
+                      ),
+                      trailing: const Icon(Icons.open_in_new),
+                      onTap: ApnsPush.openNotificationSettings,
                     ),
                   if (kIsWeb)
                     SettingsSwitchListTile.adaptive(

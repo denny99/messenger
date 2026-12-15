@@ -186,6 +186,14 @@ class ApnsPushPlugin: NSObject, FlutterPlugin {
       DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
     case "environment":
       result(apnsEnvironment())
+    case "openNotificationSettings":
+      // Messenger: die Mitteilungs-Seite dieser App in den iOS-Einstellungen;
+      // dort steht „Mitteilungen ankündigen“, sobald es global an ist.
+      if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+        UIApplication.shared.open(url) { result($0) }
+      } else {
+        result(false)
+      }
     case "requestSiri":
       // Messenger: Siri darf Nachrichten vorlesen und Antworten senden. iOS
       // fragt nur, solange noch nicht entschieden ist; danach sofort zurück.
