@@ -12,10 +12,10 @@ index ba7fb17..e2bebda 100644
  }
 diff --git a/pkg/connector/messenger_left_groups.go b/pkg/connector/messenger_left_groups.go
 new file mode 100644
-index 0000000..eb7db80
+index 0000000..896042f
 --- /dev/null
 +++ b/pkg/connector/messenger_left_groups.go
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,84 @@
 +package connector
 +
 +import (
@@ -67,7 +67,13 @@ index 0000000..eb7db80
 +}
 +
 +// messengerLeftGroups: Gruppen mit Space oder Kanal dieses Logins, die Steam nicht mehr liefert.
++// Liefert Steam gar keine Gruppe, gilt keine als verlassen: Eine leere Antwort kann auch ein Aussetzer
++// sein, und dann wären alle Gruppen samt Verlauf weg. Wer aus seiner letzten Gruppe austritt, behält
++// deren Space, bis er wieder in einer Gruppe ist.
 +func messengerLeftGroups(userPortals []*database.UserPortal, groups []*steamapi.ChatGroup) []uint64 {
++	if len(groups) == 0 {
++		return nil
++	}
 +	current := make(map[uint64]bool, len(groups))
 +	for _, g := range groups {
 +		current[g.ChatGroupId] = true
@@ -96,10 +102,10 @@ index 0000000..eb7db80
 +}
 diff --git a/pkg/connector/messenger_left_groups_test.go b/pkg/connector/messenger_left_groups_test.go
 new file mode 100644
-index 0000000..da1c8fd
+index 0000000..ad8cc62
 --- /dev/null
 +++ b/pkg/connector/messenger_left_groups_test.go
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,45 @@
 +package connector
 +
 +import (
@@ -123,6 +129,9 @@ index 0000000..da1c8fd
 +	}
 +	if left := messengerLeftGroups(ups, []*steamapi.ChatGroup{{ChatGroupId: 1}, {ChatGroupId: 2}, {ChatGroupId: 3}}); len(left) != 0 {
 +		t.Fatalf("all groups current: got %v", left)
++	}
++	if left := messengerLeftGroups(ups, nil); len(left) != 0 {
++		t.Fatalf("empty group list must not count as leaving every group: got %v", left)
 +	}
 +}
 +
