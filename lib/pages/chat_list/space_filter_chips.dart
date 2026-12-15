@@ -36,10 +36,43 @@ List<Room> topLevelSpaces(Client client) {
 
 /// Feste Reihenfolge der Spaces wie in Element (MSC3230), als Raum-Einstellung
 /// auf allen Geräten gleich. Spaces ohne Wert stehen dahinter.
-String? _spaceOrder(Room space) => space
-    .roomAccountData['org.matrix.msc3230.space_order']
-    ?.content
-    .tryGet<String>('order');
+const _spaceOrderType = 'org.matrix.msc3230.space_order';
+
+String? _spaceOrder(Room space) =>
+    space.roomAccountData[_spaceOrderType]?.content.tryGet<String>('order');
+
+/// Speichert [spaces] in dieser Reihenfolge. Sie gilt sofort; was der Server
+/// nicht annimmt, wird zurückgenommen.
+Future<void> saveSpaceOrder(List<Room> spaces) async {
+  final unsaved = <Room, BasicEvent?>{};
+  for (final (i, space) in spaces.indexed) {
+    final order = '$i'.padLeft(3, '0');
+    if (_spaceOrder(space) == order) continue;
+    unsaved[space] = space.roomAccountData[_spaceOrderType];
+    space.roomAccountData[_spaceOrderType] = BasicEvent(
+      type: _spaceOrderType,
+      content: {'order': order},
+    );
+  }
+  try {
+    for (final space in unsaved.keys.toList()) {
+      await space.client.setAccountDataPerRoom(
+        space.client.userID!,
+        space.id,
+        _spaceOrderType,
+        space.roomAccountData[_spaceOrderType]!.content,
+      );
+      unsaved.remove(space);
+    }
+  } catch (_) {
+    unsaved.forEach((space, previous) {
+      previous == null
+          ? space.roomAccountData.remove(_spaceOrderType)
+          : space.roomAccountData[_spaceOrderType] = previous;
+    });
+    rethrow;
+  }
+}
 
 /// Alle Räume in [space], auch die in seinen Unter-Spaces.
 Set<String> roomsInSpace(Room space) {

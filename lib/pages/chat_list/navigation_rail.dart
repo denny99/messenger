@@ -12,14 +12,16 @@ import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
 import 'package:fluffychat/pages/chat_list/space_filter_chips.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-class SpacesNavigationRail extends StatelessWidget {
+class SpacesNavigationRail extends StatefulWidget {
   final String? activeSpaceId;
   final void Function() onGoToChats;
   final void Function(String) onGoToSpaceId;
@@ -30,6 +32,23 @@ class SpacesNavigationRail extends StatelessWidget {
     required this.onGoToSpaceId,
     super.key,
   });
+
+  @override
+  State<SpacesNavigationRail> createState() => _SpacesNavigationRailState();
+}
+
+class _SpacesNavigationRailState extends State<SpacesNavigationRail> {
+  Future<void> _moveSpace(List<Room> spaces, int from, int to) async {
+    final moved = [...spaces];
+    moved.insert(to, moved.removeAt(from));
+    final saved = showFutureLoadingDialog(
+      context: context,
+      future: () => saveSpaceOrder(moved),
+    );
+    setState(() {});
+    await saved;
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,18 +75,19 @@ class SpacesNavigationRail extends StatelessWidget {
               child: Column(
                 children: [
                   Expanded(
-                    child: ListView.builder(
+                    child: ReorderableListView.builder(
                       padding: EdgeInsets.symmetric(vertical: 4),
-                      scrollDirection: Axis.vertical,
-                      itemCount: allSpaces.length + 3,
-                      itemBuilder: (context, i) {
-                        if (i == 0) {
-                          return NaviRailItem(
+                      buildDefaultDragHandles: false,
+                      onReorderItem: (from, to) =>
+                          _moveSpace(allSpaces, from, to),
+                      header: Column(
+                        children: [
+                          NaviRailItem(
                             isSelected:
-                                activeSpaceId == null && !contactsActive,
+                                widget.activeSpaceId == null && !contactsActive,
                             onTap: () {
                               if (contactsActive) context.go('/rooms');
-                              onGoToChats();
+                              widget.onGoToChats();
                             },
                             icon: const Padding(
                               padding: EdgeInsets.all(12.0),
@@ -79,10 +99,8 @@ class SpacesNavigationRail extends StatelessWidget {
                             ),
                             toolTip: L10n.of(context).chats,
                             unreadBadgeFilter: (room) => true,
-                          );
-                        }
-                        if (i == 1) {
-                          return NaviRailItem(
+                          ),
+                          NaviRailItem(
                             isSelected: contactsActive,
                             onTap: () => context.go('/rooms/contacts'),
                             icon: const Padding(
@@ -94,47 +112,53 @@ class SpacesNavigationRail extends StatelessWidget {
                               child: Icon(Icons.contacts),
                             ),
                             toolTip: 'Kontakte',
-                          );
-                        }
-                        i -= 2;
-                        if (i == allSpaces.length) {
-                          return NaviRailItem(
-                            isSelected: false,
-                            onTap: () => context.go('/rooms/newspace'),
-                            icon: const Padding(
-                              padding: EdgeInsets.all(12.0),
-                              child: Icon(Icons.add),
-                            ),
-                            toolTip: L10n.of(context).createNewSpace,
-                          );
-                        }
+                          ),
+                        ],
+                      ),
+                      footer: NaviRailItem(
+                        isSelected: false,
+                        onTap: () => context.go('/rooms/newspace'),
+                        icon: const Padding(
+                          padding: EdgeInsets.all(12.0),
+                          child: Icon(Icons.add),
+                        ),
+                        toolTip: L10n.of(context).createNewSpace,
+                      ),
+                      itemCount: allSpaces.length,
+                      itemBuilder: (context, i) {
                         final space = allSpaces[i];
-                        final displayname = allSpaces[i]
-                            .getDisplayNameWithoutBots(
-                              MatrixLocals(L10n.of(context)),
-                            );
+                        final displayname = space.getDisplayNameWithoutBots(
+                          MatrixLocals(L10n.of(context)),
+                        );
                         final roomIds = roomsInSpace(space);
-                        return NaviRailItem(
-                          toolTip: displayname,
-                          isSelected: activeSpaceId == space.id,
-                          onTap: () => onGoToSpaceId(allSpaces[i].id),
-                          unreadBadgeFilter: (room) =>
-                              roomIds.contains(room.id),
-                          icon: Avatar(
-                            mxContent: allSpaces[i].avatar,
-                            name: displayname,
-                            //size: 36,
-                            shapeBorder: RoundedSuperellipseBorder(
-                              side: BorderSide(
-                                width: 1,
-                                color: Theme.of(context).dividerColor,
+                        // Mit der Maus ziehen; auf Touch scrollt dieselbe
+                        // Geste die Leiste.
+                        return ReorderableDragStartListener(
+                          key: ValueKey(space.id),
+                          index: i,
+                          enabled: PlatformInfos.isDesktop,
+                          child: NaviRailItem(
+                            toolTip: displayname,
+                            isSelected: widget.activeSpaceId == space.id,
+                            onTap: () => widget.onGoToSpaceId(space.id),
+                            unreadBadgeFilter: (room) =>
+                                roomIds.contains(room.id),
+                            icon: Avatar(
+                              mxContent: space.avatar,
+                              name: displayname,
+                              //size: 36,
+                              shapeBorder: RoundedSuperellipseBorder(
+                                side: BorderSide(
+                                  width: 1,
+                                  color: Theme.of(context).dividerColor,
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                  AppConfig.spaceBorderRadius,
+                                ),
                               ),
                               borderRadius: BorderRadius.circular(
                                 AppConfig.spaceBorderRadius,
                               ),
-                            ),
-                            borderRadius: BorderRadius.circular(
-                              AppConfig.spaceBorderRadius,
                             ),
                           ),
                         );

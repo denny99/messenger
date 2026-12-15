@@ -63,6 +63,15 @@ void main() {
     ]);
   });
 
+  test('Nimmt der Server die Reihenfolge nicht an, bleibt die alte', () async {
+    final a = space('!a:x', order: 'a');
+    final b = space('!b:x', order: 'b');
+    final neu = space('!neu:x');
+    // Nicht angemeldet: das Speichern schlägt fehl.
+    await expectLater(saveSpaceOrder([neu, b, a]), throwsA(anything));
+    expect(topLevelSpaces(client), [a, b, neu]);
+  });
+
   test('Ordner zählt die Chats seiner Unter-Spaces, auch bei Zyklen', () {
     final folder = space('!ordner:x', children: ['!steam:x', '!direkt:x']);
     space('!steam:x', children: ['!chat:x', '!ordner:x']);
