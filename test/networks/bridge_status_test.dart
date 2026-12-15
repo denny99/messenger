@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fluffychat/networks/bridge_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -84,6 +86,139 @@ void main() {
 
     test('nicht angemeldet', () {
       expect(parsePingReply("You're not logged in.", at).notLoggedIn, isTrue);
+    });
+  });
+
+  // Je Bridge die echte Antwort, aus dem Quelltext der laufenden Version
+  // (Stand 15.12.2026): bridgev2 v0.24.2 `fnListLogins` /
+  // `GetFormattedUserLogins` (Zuhause, TeamSpeak, WhatsApp …), Discord
+  // v0.7.7 `fnPing`, mautrix-googlechat `ping` und mautrix-python
+  // `get_permission_error`.
+  group('echte Antworten je Bridge', () {
+    test('Zuhause (bridgev2 v0.24.2): ein Konto', () {
+      // make([]string, len) + append: führende Leerzeile.
+      const reply =
+          '\n* `denny` (Home) - `CONNECTED`\n'
+          '<ul>\n<li><code>denny</code> (Home) - <code>CONNECTED</code></li>'
+          '\n</ul>';
+      final check = parseListLoginsReply(reply, at);
+      expect(check.notLoggedIn, isFalse);
+      expect(check.logins.single.id, 'denny');
+      expect(check.logins.single.name, 'Home');
+      expect(check.health, BridgeHealth.ok);
+    });
+
+    test('TeamSpeak (bridgev2 v0.24.2): nicht angemeldet', () {
+      final check = parseListLoginsReply(
+        "You're not logged in\n<p>You're not logged in</p>",
+        at,
+      );
+      expect(check.notLoggedIn, isTrue);
+    });
+
+    test('Discord v0.7.7: angemeldet', () {
+      final check = parsePingReply(
+        "You're logged in as @denny99 (`123456789012345678`)\n"
+        "<p>You're logged in as @denny99 (<code>123456789012345678</code>)"
+        '</p>',
+        at,
+      );
+      expect(check.notLoggedIn, isFalse);
+      expect(check.logins.single.name, '@denny99 (123456789012345678)');
+      expect(check.health, BridgeHealth.ok);
+    });
+
+    test('Discord v0.7.7: Verbindung tot', () {
+      final check = parsePingReply(
+        "You're logged in, but the Discord connection seems to be dead 💥",
+        at,
+      );
+      expect(check.notLoggedIn, isFalse);
+      expect(check.logins.single.state, 'TRANSIENT_DISCONNECT');
+      expect(check.logins.single.summary, 'Konto – getrennt');
+      expect(check.health, BridgeHealth.warning);
+    });
+
+    test('Discord v0.7.7: Token ohne Verbindung', () {
+      final check = parsePingReply(
+        'You have a Discord token stored, but are not connected for some '
+        'reason 🤔',
+        at,
+      );
+      expect(check.notLoggedIn, isFalse);
+      expect(check.health, BridgeHealth.warning);
+    });
+
+    test('Discord v0.7.7: nicht angemeldet', () {
+      expect(parsePingReply("You're not logged in", at).notLoggedIn, isTrue);
+    });
+
+    test('Google Chat: angemeldet, Adresse HTML-maskiert', () {
+      final check = parsePingReply(
+        "You're logged in as Denny Preis &lt;denny@family-price.de&gt; "
+        '(112233445566778899)\n<p>…</p>',
+        at,
+      );
+      expect(check.notLoggedIn, isFalse);
+      expect(
+        check.logins.single.name,
+        'Denny Preis <denny@family-price.de> (112233445566778899)',
+      );
+      expect(check.health, BridgeHealth.ok);
+    });
+
+    test('Google Chat: nicht angemeldet (needs_auth)', () {
+      final check = parsePingReply(
+        'That command requires you to be logged in.',
+        at,
+      );
+      expect(check.notLoggedIn, isTrue);
+    });
+
+    test('Google Chat: Befehl außerhalb des Verwaltungsraums', () {
+      final check = parsePingReply(
+        '`ping` is a restricted command: you may only run it in management '
+        'rooms.',
+        at,
+      );
+      expect(check.notLoggedIn, isFalse);
+      expect(check.error, isNotNull);
+      expect(check.health, BridgeHealth.error);
+    });
+  });
+
+  group('Prüflauf', () {
+    test('hängende Prüfung wird „keine Antwort vom Bot“', () async {
+      final check = await checkBridgeGuarded(
+        () => Completer<BridgeCheck>().future,
+        timeout: const Duration(milliseconds: 10),
+      );
+      expect(check.error, 'keine Antwort vom Bot');
+      expect(check.health, BridgeHealth.error);
+    });
+
+    test('Fehler wird zum Ergebnis, nicht zur Ausnahme', () async {
+      final check = await checkBridgeGuarded(
+        () async => throw Exception('kaputt'),
+      );
+      expect(check.error, contains('kaputt'));
+    });
+
+    test('ohne Bot-Chat: unbekannt, nicht „nicht angemeldet“', () {
+      final check = BridgeCheck(checkedAt: at, noBotChat: true);
+      expect(check.notLoggedIn, isFalse);
+      expect(check.health, BridgeHealth.unknown);
+      expect(BridgeCheck.fromJson(check.toJson()).noBotChat, isTrue);
+    });
+
+    test('Ergebnis vor dem letzten Lauf ist veraltet', () {
+      final check = BridgeCheck(checkedAt: at, notLoggedIn: true);
+      expect(isStaleCheck(check, null), isFalse);
+      expect(
+        isStaleCheck(check, at.subtract(const Duration(minutes: 1))),
+        isFalse,
+      );
+      expect(isStaleCheck(check, at.add(const Duration(hours: 21))), isTrue);
     });
   });
 

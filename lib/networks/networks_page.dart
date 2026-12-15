@@ -362,34 +362,48 @@ Future<void> _leaveDeadBotChats(Client client, String botId) async {
   }
 }
 
+/// Bot-Chats einer Bridge, in denen man selbst ist: höchstens zwei
+/// Mitglieder, der Bot ist drin, kein Space und kein Portal (Räume mit
+/// `m.bridge`, etwa ein TeamSpeak-Kanal ohne Geisternutzer). Nur dort nimmt
+/// eine Bridge Befehle ohne Präfix an. Der Chat mit der neuesten Nachricht
+/// zuerst: Verlassene Chats (auch wenn m.direct noch auf sie zeigt) zählen
+/// nicht.
+List<Room> bridgeBotChats(Client client, String botId) {
+  bool botJoined(Room r) {
+    final membership = r
+        .getState(EventTypes.RoomMember, botId)
+        ?.content['membership'];
+    // Mit lazy loading fehlt der Bot manchmal im lokalen Zustand; dann
+    // reicht, dass der Server ihn als Mitglied nennt.
+    if (membership != null) return membership == 'join';
+    return r.summary.mHeroes?.contains(botId) ?? false;
+  }
+
+  return client.rooms
+      .where(
+        (r) =>
+            r.membership == Membership.join &&
+            !r.isSpace &&
+            !r.states.containsKey('m.bridge') &&
+            !r.states.containsKey('uk.half-shot.bridge') &&
+            (r.summary.mJoinedMemberCount ?? 0) <= 2 &&
+            botJoined(r),
+      )
+      .toList()
+    ..sort(
+      (a, b) => (b.lastEvent?.originServerTs ?? DateTime(0)).compareTo(
+        a.lastEvent?.originServerTs ?? DateTime(0),
+      ),
+    );
+}
+
 /// Der Direktchat mit dem Bot, sobald der Bot drin ist: Sonst bekäme er den
 /// Schlüssel der verschlüsselten Nachricht nicht. Nimmt einen vorhandenen
-/// Chat nur mit dem Bot, auch wenn er nicht als m.direct markiert ist (etwa
-/// der aus der Anmeldung per QR); sonst legte jeder Befehl einen neuen an.
+/// Chat nur mit dem Bot (siehe [bridgeBotChats]), auch wenn er nicht als
+/// m.direct markiert ist (etwa der aus der Anmeldung per QR); sonst legte
+/// jeder Befehl einen neuen an.
 Future<Room> _botDirectChat(Client client, String botId) async {
-  final directId = client.getDirectChatFromUserId(botId);
-  var room = directId == null ? null : client.getRoomById(directId);
-  if (room == null) {
-    final candidates =
-        client.rooms
-            .where(
-              (r) =>
-                  r.membership == Membership.join &&
-                  !r.isSpace &&
-                  (r.summary.mJoinedMemberCount ?? 0) <= 2 &&
-                  ((r.summary.mHeroes?.contains(botId) ?? false) ||
-                      r
-                          .getParticipants([Membership.join])
-                          .any((u) => u.id == botId)),
-            )
-            .toList()
-          ..sort(
-            (a, b) => (b.lastEvent?.originServerTs ?? DateTime(0)).compareTo(
-              a.lastEvent?.originServerTs ?? DateTime(0),
-            ),
-          );
-    room = candidates.firstOrNull;
-  }
+  var room = bridgeBotChats(client, botId).firstOrNull;
   if (room == null) {
     // Ohne Bridge auf dem Server gäbe es den Bot nicht; dann keinen Raum mit
     // einem Nutzer anlegen, den es nicht gibt.
