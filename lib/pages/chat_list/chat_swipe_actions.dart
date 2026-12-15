@@ -1,3 +1,4 @@
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -124,9 +125,14 @@ class ChatSwipeActions extends StatelessWidget {
       title: rooms.length == 1
           ? 'Chat löschen?'
           : 'Alle ${rooms.length} Chats löschen?',
-      message:
-          'Der Chat verschwindet aus der Liste. Kommt eine neue Nachricht, '
-          'legt die Bridge ihn neu an. Mails bleiben im Postfach.',
+      // Messenger: Verlässt man einen Mail-Chat, legt die Mail-Bridge alle
+      // Mails dieses Chats im Postfach in den Papierkorb (auch gesendete).
+      message: rooms.any(isEmailConversation)
+          ? 'Der Chat verschwindet aus der Liste. Alle Mails des Chats, auch '
+                'deine gesendeten, wandern im Postfach in den Papierkorb. Kommt '
+                'eine neue Nachricht, legt die Bridge den Chat neu an.'
+          : 'Der Chat verschwindet aus der Liste. Kommt eine neue Nachricht, '
+                'legt die Bridge ihn neu an.',
       okLabel: 'Löschen',
       cancelLabel: 'Abbrechen',
       isDestructive: true,
