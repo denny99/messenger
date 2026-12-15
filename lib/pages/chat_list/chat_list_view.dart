@@ -3,10 +3,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:fluffychat/config/app_config.dart';
-import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
+import 'package:fluffychat/pages/chat_list/messenger_bottom_bar.dart';
 import 'package:fluffychat/pages/chat_list/navigation_rail.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,9 +19,10 @@ class ChatListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final oneColumnSpacesMode =
-        !FluffyThemes.isColumnMode(context) &&
-        AppSettings.displayNavigationRail.value;
+    // Messenger: auf dem Handy (kein Spaltenmodus) ersetzt die untere
+    // Leiste die Seitenleiste; displayNavigationRail blendet sie dort nicht
+    // mehr ein.
+    final isColumnMode = FluffyThemes.isColumnMode(context);
     return PopScope(
       canPop: !controller.isSearchMode && controller.activeSpaceId == null,
       onPopInvokedWithResult: (pop, _) {
@@ -38,70 +38,40 @@ class ChatListView extends StatelessWidget {
       },
       child: Row(
         children: [
-          Material(
-            color: Theme.of(context).colorScheme.surface,
-            child: AnimatedSize(
-              duration: FluffyThemes.animationDuration,
-              curve: FluffyThemes.animationCurve,
-              child:
-                  (FluffyThemes.isColumnMode(context) ||
-                      AppSettings.displayNavigationRail.value)
-                  ? SpacesNavigationRail(
-                      activeSpaceId: controller.activeSpaceId,
-                      onGoToChats: controller.clearActiveSpace,
-                      onGoToSpaceId: controller.setActiveSpace,
-                    )
-                  : SizedBox(
-                      width: 0,
-                      height: MediaQuery.sizeOf(context).height,
-                    ),
+          if (isColumnMode) ...[
+            Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: SpacesNavigationRail(
+                activeSpaceId: controller.activeSpaceId,
+                onGoToChats: controller.clearActiveSpace,
+                onGoToSpaceId: controller.setActiveSpace,
+              ),
             ),
-          ),
-          if (FluffyThemes.isColumnMode(context) ||
-              AppSettings.displayNavigationRail.value)
-            if (FluffyThemes.isColumnMode(context))
-              Container(width: 1, color: Theme.of(context).dividerColor),
-
+            Container(width: 1, color: Theme.of(context).dividerColor),
+          ],
           Expanded(
             child: GestureDetector(
               onTap: FocusManager.instance.primaryFocus?.unfocus,
               excludeFromSemantics: true,
               behavior: HitTestBehavior.translucent,
               child: Scaffold(
-                backgroundColor: oneColumnSpacesMode
-                    ? Theme.of(context).colorScheme.surfaceContainer
+                body: Material(child: ChatListViewBody(controller)),
+                // Messenger: untere Leiste auf dem Handy, nicht während der
+                // Suche (dort ist ohnehin die Tastatur offen).
+                bottomNavigationBar: !isColumnMode && !controller.isSearchMode
+                    ? MessengerBottomBar(
+                        selected: MessengerTab.chats,
+                        onReselectChats: controller.clearActiveSpace,
+                      )
                     : null,
-                body: SafeArea(
-                  top: oneColumnSpacesMode,
-                  bottom: false,
-                  left: false,
-                  right: false,
-                  child: Material(
-                    clipBehavior: oneColumnSpacesMode
-                        ? Clip.hardEdge
-                        : Clip.none,
-                    borderRadius: oneColumnSpacesMode
-                        ? BorderRadius.only(
-                            topLeft: Radius.circular(AppConfig.borderRadius),
-                          )
-                        : null,
-                    color: oneColumnSpacesMode
-                        ? Theme.of(context).colorScheme.surface
-                        : null,
-                    child: ChatListViewBody(controller),
-                  ),
-                ),
                 floatingActionButton:
                     !controller.isSearchMode &&
                         controller.activeSpaceId == null &&
-                        !FluffyThemes.isColumnMode(context)
+                        !isColumnMode
                     ? ValueListenableBuilder(
                         valueListenable: controller.scrolledToTop,
-                        builder: (context, scrolledToTop, _) => StartChatFab(
-                          extended:
-                              scrolledToTop &&
-                              !AppSettings.displayNavigationRail.value,
-                        ),
+                        builder: (context, scrolledToTop, _) =>
+                            StartChatFab(extended: scrolledToTop),
                       )
                     : const SizedBox.shrink(),
               ),

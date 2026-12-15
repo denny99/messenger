@@ -241,7 +241,9 @@ abstract class AppRoutes {
             GoRoute(
               path: 'contacts',
               redirect: loggedOutRedirect,
-              pageBuilder: (context, state) => defaultPageBuilder(
+              // Messenger: Kontakte ist ein Ziel der unteren Leiste, daher
+              // ohne Übergang wie ein Tab-Wechsel.
+              pageBuilder: (context, state) => noTransitionPageBuilder(
                 context,
                 state,
                 ContactsPage(

@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/networks/person_status.dart';
+import 'package:fluffychat/pages/chat_list/messenger_bottom_bar.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
@@ -229,15 +230,8 @@ class _ContactsPageState extends State<ContactsPage> {
     final suggestions = _index.suggestions.length;
     return Scaffold(
       appBar: AppBar(
+        // Kein Zurück: auf dem Handy führt die untere Leiste zu den Chats.
         automaticallyImplyLeading: false,
-        leading: FluffyThemes.isColumnMode(context)
-            ? null
-            : Center(
-                child: BackButton(
-                  onPressed: () =>
-                      context.canPop() ? context.pop() : context.go('/rooms'),
-                ),
-              ),
         title: const Text('Kontakte'),
         actions: [
           PopupMenuButton<_MenuAction>(
@@ -363,6 +357,10 @@ class _ContactsPageState extends State<ContactsPage> {
           ),
         ],
       ),
+      // Handy: Kontakte ist ein Ziel der unteren Leiste, keine Unterseite.
+      bottomNavigationBar: FluffyThemes.isColumnMode(context)
+          ? null
+          : const MessengerBottomBar(selected: MessengerTab.contacts),
     );
   }
 
