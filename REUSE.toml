@@ -47,20 +47,23 @@ path = [
 SPDX-FileCopyrightText = "Matrix Foundation"
 SPDX-License-Identifier = "Apache-2.0"
 
-# App Logo
+# App Logo (Omnigram, eigener Entwurf; ersetzt das FluffyChat-Logo von Fabiyamada)
 [[annotations]]
 path = [
     "assets/logo/*/logo**",
     "android/app/src/main/res/mipmap**/**",
+    "android/app/src/main/res/drawable-*dpi/**",
+    "android/fastlane/metadata/android/*/images/logo.png",
     "ios/Runner/Assets.xcassets/AppIcon.appiconset/**",
     "macos/Runner/Assets.xcassets/AppIcon.appiconset/**",
     "web/icons/**",
+    "web/favicon.png",
     "web/splash/**",
     "snap/gui/*.png",
     "windows/runner/resources/app_icon.ico",
 ]
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2017-Present Fabiyamada"
+SPDX-FileCopyrightText = "2026-Present Denny Preis"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 # Artwork
