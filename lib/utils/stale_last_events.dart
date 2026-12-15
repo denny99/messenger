@@ -38,7 +38,10 @@ class StaleLastEvents {
 
   /// Wie viele Nachrichten vor einer Bearbeitung nach der neuesten echten
   /// Nachricht gesucht wird.
-  static const _searchLimit = 20;
+  static const _searchLimit = 50;
+
+  /// Höchstens so viele Seiten vom Server (je [_searchLimit] Ereignisse).
+  static const _maxPages = 6;
 
   /// Ob [event] der Platzhalter des SDK ist.
   static bool isPlaceholder(Event? event) =>
@@ -95,30 +98,48 @@ class StaleLastEvents {
   static Future<void> _replaceEdit(Room room, Event edit) async {
     _triedEdits.add(edit.eventId);
     final client = room.client;
-    final filter = StateFilter(types: client.roomPreviewLastEvents.toList());
-    final response = await client.getRoomEvents(
-      room.id,
-      Direction.b,
-      limit: _searchLimit,
-      filter: jsonEncode(filter.toJson()),
-    );
     // Verschlüsselt sieht „Chat geöffnet“ wie eine Nachricht aus: erst
-    // entschlüsseln, dann Bearbeitungen und Versteckte überspringen.
+    // entschlüsseln, dann Bearbeitungen und Versteckte überspringen. Ein
+    // offener Chat schickt es alle drei Minuten, es können viele in Folge
+    // sein: erst die lokale Datenbank, dann seitenweise den Server.
+    bool usable(Event e) =>
+        client.roomPreviewLastEvents.contains(e.type) &&
+        !_isEdit(e.content) &&
+        !hiddenPreviewTypes.contains(e.type) &&
+        e.originServerTs.isBefore(edit.originServerTs);
     Event? newest;
-    for (final raw in response.chunk) {
-      final event = Event.fromMatrixEvent(
-        raw,
-        room,
-        status: EventStatus.synced,
-      );
-      final decrypted =
-          await client.encryption?.decryptRoomEvent(event) ?? event;
-      if (_isEdit(decrypted.content) ||
-          hiddenPreviewTypes.contains(decrypted.type)) {
-        continue;
+    final local = await client.database.getEventList(room, limit: 200);
+    for (final event in local) {
+      if (event.status.isSent && usable(event)) {
+        newest = event;
+        break;
       }
-      newest = decrypted;
-      break;
+    }
+    final filter = StateFilter(types: client.roomPreviewLastEvents.toList());
+    String? from;
+    for (var page = 0; newest == null && page < _maxPages; page++) {
+      final response = await client.getRoomEvents(
+        room.id,
+        Direction.b,
+        from: from,
+        limit: _searchLimit,
+        filter: jsonEncode(filter.toJson()),
+      );
+      for (final raw in response.chunk) {
+        final event = Event.fromMatrixEvent(
+          raw,
+          room,
+          status: EventStatus.synced,
+        );
+        final decrypted =
+            await client.encryption?.decryptRoomEvent(event) ?? event;
+        if (usable(decrypted)) {
+          newest = decrypted;
+          break;
+        }
+      }
+      from = response.end;
+      if (from == null || response.chunk.isEmpty) break;
     }
     if (newest == null ||
         !newest.originServerTs.isBefore(edit.originServerTs) ||
