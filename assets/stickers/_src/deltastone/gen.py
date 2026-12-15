@@ -149,6 +149,96 @@ S['review'] = (signet() + f'<ellipse cx="264" cy="220" rx="78" ry="88" fill="#ff
                f'<ellipse cx="736" cy="300" rx="150" ry="170" fill="#fff"/><circle cx="756" cy="320" r="78" fill="{INK}"/><circle cx="786" cy="290" r="22" fill="#fff"/>'
                + mouth('flat') + glass + text(500, 1200, 'Code Review', 180))
 
+# ---------------------------------------------------------------- second batch
+RED = '#E5484D'
+
+
+def sad_face():
+    out = ''
+    for cx, sgn in ((264, 1), (736, -1)):
+        out += (f'<ellipse cx="{cx}" cy="230" rx="74" ry="82" fill="#fff"/>'
+                f'<circle cx="{cx}" cy="262" r="38" fill="{INK}"/><circle cx="{cx + 12}" cy="248" r="11" fill="#fff"/>'
+                f'<path d="M{cx - 80 * sgn},{100} L{cx + 70 * sgn},{50}" stroke="{INK}" stroke-width="30" stroke-linecap="round"/>')
+    return (out + f'<path d="M400,640 Q476,560 552,640" fill="none" stroke="{INK}" stroke-width="34" stroke-linecap="round"/>'
+            '<path d="M200,330 Q160,410 200,440 Q240,410 200,330 Z" fill="#8FD3F4"/>')
+
+
+def note(x, y, rot, col, s=1.0):
+    return (f'<g transform="translate({x},{y}) rotate({rot}) scale({s})">'
+            f'<rect x="-150" y="-150" width="300" height="300" rx="14" fill="{col}"/>'
+            f'<rect x="-150" y="-150" width="300" height="60" rx="14" fill="#000" opacity="0.08"/>'
+            f'<path d="M-100,-30 L100,-30 M-100,30 L100,30 M-100,90 L40,90" stroke="{G}" stroke-width="24" stroke-linecap="round"/></g>')
+
+
+# Sprint Planning: sticky notes all around
+S['sprint_planning'] = (note(-130, -70, -12, '#FFE066', 1.1) + note(1110, -30, 10, '#FF9EBB', 1.1) + note(1150, 470, -8, '#8FD3F4')
+                        + note(-150, 520, 8, '#B8E986')
+                        + signet() + eyes('dot', 24, -24) + mouth('smile') + text(500, 1230, 'Sprint Planning', 168))
+
+# Hotfix: band-aid on the signet, wrench in hand
+bandaid = ('<g transform="translate(419,735) rotate(22)">'
+           '<rect x="-230" y="-72" width="460" height="144" rx="72" fill="#F2C49B"/>'
+           '<rect x="-74" y="-72" width="148" height="144" fill="#DDA273"/>'
+           + ''.join(f'<circle cx="{x}" cy="{y}" r="10" fill="#C98B55"/>' for x in (-160, -120, 120, 160) for y in (-26, 26))
+           + '</g>')
+wrench = ('<g transform="translate(1170,330) rotate(35)">'
+          '<path d="M0,90 L0,560" stroke="#9AA3AD" stroke-width="90" stroke-linecap="round"/>'
+          '<path d="M-62,-48 A100,100 0 1,0 62,-48" fill="none" stroke="#9AA3AD" stroke-width="90" stroke-linecap="round"/>'
+          '<path d="M-20,180 L-20,500" stroke="#C4CBD3" stroke-width="22" stroke-linecap="round"/></g>')
+S['hotfix'] = (wrench + arm([(930, 600), (1110, 520), (1160, 470)], w=80) + signet() + eyes('dot', -10, 10)
+               + f'<path d="M180,100 L340,140 M660,140 L820,100" stroke="{INK}" stroke-width="30" stroke-linecap="round"/>'
+               + mouth('flat') + bandaid + text(500, 1230, 'Hotfix', 220, RED))
+
+# Kaffee leer: empty cup upside down, sad
+empty_cup = ('<g transform="translate(1010,760) rotate(-12)">'
+             f'<path d="M120,-60 Q230,-70 226,20 Q222,100 120,90" fill="none" stroke="{G}" stroke-width="40" stroke-linecap="round"/>'
+             f'<path d="M-140,-140 L130,-140 L110,180 Q106,210 76,210 L-86,210 Q-116,210 -120,180 Z" fill="#fff" stroke="{G}" stroke-width="30" stroke-linejoin="round"/>'
+             f'<ellipse cx="-5" cy="-136" rx="128" ry="44" fill="#D9D9D8"/><ellipse cx="-5" cy="-120" rx="70" ry="16" fill="#6B3E26" opacity="0.5"/></g>'
+             + ''.join(f'<path d="M{x},{y} l{dx},{dy}" stroke="{G}" stroke-width="22" stroke-linecap="round"/>' for x, y, dx, dy in ((880, 470, -30, -70), (1000, 440, 0, -80), (1120, 470, 30, -70))))
+S['coffee_empty'] = (arm([(930, 640), (1040, 760)], w=80) + empty_cup
+                     + signet() + sad_face() + text(500, 1230, 'Kaffee leer', 200))
+
+# Release Day: party hat, confetti, arms up
+import random
+random.seed(11)
+conf = ''
+for i, (x, y) in enumerate([(-180, -160), (-20, -250), (1060, -240), (1200, -40), (-260, 80), (1250, 300), (-240, 560), (1180, 640), (220, -260), (940, -330)]):
+    c = ['#F7C548', '#5BB8E8', RED, '#7BC67B', '#B48BE0', L][i % 6]
+    conf += (f'<circle cx="{x}" cy="{y}" r="34" fill="{c}"/>' if i % 3 == 0 else
+             f'<rect x="{x - 24}" y="{y - 50}" width="48" height="100" rx="12" fill="{c}" transform="rotate({random.randint(-60, 60)} {x} {y})"/>')
+phat = ('<g transform="rotate(18 690 60)">'
+        '<path d="M560,80 L700,-300 L830,80 Z" fill="#5BB8E8"/>'
+        '<path d="M625,-90 L770,-90 L790,-30 L605,-30 Z M582,20 L812,20 L826,70 L566,70 Z" fill="#F7C548"/>'
+        f'<circle cx="700" cy="-300" r="46" fill="{RED}"/></g>')
+S['release_day'] = (conf + arm([(70, 560), (-130, 380), (-170, 220)], w=80) + arm([(930, 560), (1130, 380), (1170, 220)], w=80)
+                    + signet() + eyes('happy') + mouth('open') + phat + text(500, 1230, 'Release Day', 200))
+
+# Läuft bei mir: shades + thumbs up
+thumbup = (arm([(930, 600), (1120, 560)], w=80)
+           + f'<rect x="1040" y="400" width="240" height="230" rx="80" fill="{G}"/>'
+           f'<rect x="1046" y="220" width="110" height="260" rx="55" fill="{G}" transform="rotate(-10 1100 400)"/>'
+           f'<path d="M1170,470 L1260,470 M1170,530 L1260,530 M1170,590 L1250,590" stroke="#4E4E4D" stroke-width="20" stroke-linecap="round"/>')
+star = lambda x, y, r: (f'<path d="M{x},{y - r} Q{x + r * .28},{y - r * .28} {x + r},{y} Q{x + r * .28},{y + r * .28} {x},{y + r} '
+                        f'Q{x - r * .28},{y + r * .28} {x - r},{y} Q{x - r * .28},{y - r * .28} {x},{y - r} Z" fill="{L}"/>')
+S['laeuft'] = (signet() + shades + mouth('open') + thumbup + star(1250, 120, 90) + star(-180, 60, 60)
+               + text(500, 1230, 'Läuft bei mir', 190))
+
+# Urlaub: beach, palm tree, sun
+sun = ('<circle cx="-80" cy="-120" r="130" fill="#FFD24D"/>'
+       + ''.join(f'<path d="M-170,-340 L-170,-400" stroke="#FFD24D" stroke-width="40" stroke-linecap="round" transform="translate(90,50) rotate({a} -170 -170)"/>' for a in range(0, 360, 45)))
+fronds = ''.join(f'<path d="M0,0 Q{dx * 0.5},{-120} {dx},{dy} Q{dx * 0.45},{-40} 0,0 Z" fill="{c}"/>'
+                 for dx, dy, c in ((-360, 80, '#3FA34D'), (-300, -200, '#57BF5F'), (40, -340, '#3FA34D'), (330, -160, '#57BF5F'), (380, 120, '#3FA34D')))
+palm = ('<path d="M1210,1000 Q1240,560 1080,180" fill="none" stroke="#B07A4A" stroke-width="80" stroke-linecap="round"/>'
+        + ''.join(f'<path d="M{1180 + (1000 - y) * -0.12},{y} l70,-20" stroke="#8C5E34" stroke-width="16" stroke-linecap="round"/>' for y in range(880, 300, -110))
+        + f'<g transform="translate(1080,180)">{fronds}</g>'
+        + '<circle cx="1050" cy="230" r="44" fill="#8C5E34"/><circle cx="1120" cy="240" r="40" fill="#8C5E34"/>')
+sand = ('<ellipse cx="520" cy="1010" rx="860" ry="110" fill="#F5D99A"/>'
+        '<path d="M-300,1110 Q-200,1060 -100,1110 Q0,1160 100,1110 Q200,1060 300,1110 Q400,1160 500,1110 Q600,1060 700,1110 Q800,1160 900,1110 Q1000,1060 1100,1110 Q1200,1160 1300,1110" '
+        'fill="none" stroke="#5BB8E8" stroke-width="40" stroke-linecap="round"/>')
+S['urlaub'] = (sun + sand + palm + signet(40, 60, 0.88) + f'<g transform="translate(40,60) scale(0.88)">{eyes("happy")}{mouth("open")}</g>'
+               + text(500, 1340, 'Urlaub', 220))
+
+
 if __name__ == '__main__':
     for k, v in S.items():
         inner, vb = v if isinstance(v, tuple) else (v, '-420 -420 1860 1920')

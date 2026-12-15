@@ -54,6 +54,36 @@
       "key": "logo",
       "body": "deltastone digital solutions Logo",
       "file": "logo.webp"
+    },
+    {
+      "key": "sprint_planning",
+      "body": "Sprint Planning",
+      "file": "sprint_planning.webp"
+    },
+    {
+      "key": "hotfix",
+      "body": "Hotfix",
+      "file": "hotfix.webp"
+    },
+    {
+      "key": "coffee_empty",
+      "body": "Kaffee leer",
+      "file": "coffee_empty.webp"
+    },
+    {
+      "key": "release_day",
+      "body": "Release Day",
+      "file": "release_day.webp"
+    },
+    {
+      "key": "laeuft",
+      "body": "Läuft bei mir",
+      "file": "laeuft.webp"
+    },
+    {
+      "key": "urlaub",
+      "body": "Urlaub",
+      "file": "urlaub.webp"
     }
   ]
 }

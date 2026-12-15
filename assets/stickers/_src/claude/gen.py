@@ -273,6 +273,101 @@ S['facepalm'] = char(mouth('wavy') + f'<path d="M386,178 Q372,202 386,210 Q400,2
                      back=limb([(146, 292), (112, 342)]),
                      front=limb([(366, 300), (372, 280), (330, 260)]) + palm)
 
+# ---------------------------------------------------------------- poses, second batch
+def hand(x, y, r=22):
+    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>'
+
+
+GREEN, GREEND = '#3CC274', '#2E9E5B'
+
+
+def check(x, y, s=1.0, w=14):
+    d = f'M{x - 14 * s},{y} L{x - 3 * s},{y + 11 * s} L{x + 16 * s},{y - 12 * s}'
+    return (f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="{w + 10}" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<path d="{d}" fill="none" stroke="{GREEN}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+# Tests grün: clipboard with three green checks
+board = (f'<rect x="150" y="262" width="212" height="182" rx="18" fill="#C98B55" stroke="{INK}" stroke-width="{SW}"/>'
+         f'<rect x="168" y="284" width="176" height="146" rx="8" fill="#fff" stroke="{INK}" stroke-width="6"/>'
+         f'<rect x="222" y="248" width="68" height="30" rx="10" fill="#8E9AAB" stroke="{INK}" stroke-width="8"/>'
+         + ''.join(check(196, y, 0.9, 11) + f'<path d="M232,{y} L322,{y}" stroke="#B9AFA4" stroke-width="10" stroke-linecap="round"/>'
+                   for y in (318, 358, 398)))
+S['tests_green'] = char(eyes('happy') + mouth('grin') + cheeks(), belly=False,
+                        front=board + hand(152, 330) + hand(360, 330) + sparkle(452, 214, 26) + sparkle(76, 236, 18)
+                        + text(256, 512, 'Tests grün', 70, GREEN))
+
+# Rebase…: juggling three commits
+def commit(x, y, col):
+    return (f'<circle cx="{x}" cy="{y}" r="34" fill="{col}" stroke="{INK}" stroke-width="{SW}"/>'
+            f'<circle cx="{x}" cy="{y}" r="11" fill="#fff" stroke="{INK}" stroke-width="6"/>')
+
+
+arc = (f'<path d="M110,170 Q120,40 236,26 M286,26 Q392,40 402,170" fill="none" stroke="{INK}" stroke-width="7" '
+       f'stroke-linecap="round" stroke-dasharray="4 18"/>')
+S['rebase'] = (arc + limb([(150, 280), (112, 214), (104, 186)]) + limb([(362, 280), (400, 214), (408, 186)])
+               + feet() + antenna() + body() + eyes('dot', 0, -12) + mouth('o') + cheeks()
+               + hand(104, 184) + hand(408, 184)
+               + commit(100, 124, '#5BB8E8') + commit(261, 14, '#B48BE0') + commit(414, 124, '#7BC67B')
+               + text(256, 500, 'Rebase…', 74, '#B48BE0'))
+
+# Rate Limit: out of breath, sweating
+pant = (f'<path d="M234,262 Q256,256 278,262 Q276,296 256,296 Q236,296 234,262 Z" fill="#7A2E22" stroke="{INK}" stroke-width="7" stroke-linejoin="round"/>'
+        f'<path d="M244,284 Q256,280 268,284 L268,306 Q268,318 256,318 Q244,318 244,306 Z" fill="#E8776B" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>')
+def drop(x, y, s=1.0):
+    return (f'<path d="M{x},{y} Q{x - 16 * s},{y + 26 * s} {x},{y + 34 * s} Q{x + 16 * s},{y + 26 * s} {x},{y} Z" '
+            f'fill="#8FD3F4" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>')
+tired = ''.join(f'<path d="M{x - 16},{230} Q{x},{246} {x + 16},{230}" fill="none" stroke="{INK}" stroke-width="9" stroke-linecap="round"/>'
+                f'<path d="M{x - 18},{212} L{x + 14},{220}" stroke="{INK}" stroke-width="7" stroke-linecap="round" transform="{"" if x < 256 else f"scale(-1,1) translate(-{2 * x},0)"}"/>'
+                for x in (214, 298))
+S['rate_limit'] = ('<g transform="rotate(-6 256 300)">'
+                   + char(tired + pant + cheeks(1.0), belly=False, back=limb([(146, 300), (124, 356)]) + limb([(366, 300), (388, 356)]), bulb='#E5484D')
+                   + '</g>' + drop(116, 168) + drop(392, 150, 1.2) + drop(424, 214, 0.8) + drop(86, 236, 0.8)
+                   + f'<path d="M296,96 Q316,74 300,52 M330,108 Q356,90 346,62" fill="none" stroke="#B9AFA4" stroke-width="9" stroke-linecap="round"/>'
+                   + text(256, 500, 'Rate Limit', 72, '#E5484D'))
+
+# Kontext voll: head bursting with papers
+def paper(x, y, rot, s=1.0):
+    return (f'<g transform="translate({x},{y}) rotate({rot}) scale({s})">'
+            f'<rect x="-30" y="-38" width="60" height="76" rx="6" fill="#fff" stroke="{INK}" stroke-width="7"/>'
+            f'<path d="M-16,-20 L16,-20 M-16,-6 L16,-6 M-16,8 L10,8 M-16,22 L14,22" stroke="#B9AFA4" stroke-width="5" stroke-linecap="round"/></g>')
+burst = (f'<path d="M256,70 L286,120 L344,84 L338,144 L408,140 L362,186 L236,186 L150,186 L104,140 L174,144 L168,84 L226,120 Z" '
+         f'fill="#F7C548" stroke="{INK}" stroke-width="8" stroke-linejoin="round"/>')
+swirl = ''.join(f'<path d="M{x},{236} m-4,0 a4,4 0 1,1 8,0 a9,9 0 1,1 -18,0 a14,14 0 1,1 28,0" fill="none" stroke="{INK}" stroke-width="6" stroke-linecap="round"/>' for x in (214, 298))
+S['context_full'] = (burst + paper(110, 70, -28) + paper(200, 20, -10, 1.1) + paper(316, 16, 14, 1.1) + paper(412, 66, 30)
+                     + paper(462, 168, 50, 0.85) + paper(52, 170, -48, 0.85)
+                     + feet() + body() + swirl + mouth('wavy') + cheeks()
+                     + limb([(146, 292), (100, 250), (96, 214)], 30) + limb([(366, 292), (412, 250), (416, 214)])
+                     + hand(96, 214) + hand(416, 214)
+                     + text(256, 500, 'Kontext voll', 70, '#F7C548'))
+
+# Ich prüf das: magnifying glass over one eye
+lens = (f'<path d="M340,280 L410,352" stroke="{INK}" stroke-width="{26 + 2 * SW}" stroke-linecap="round"/>'
+        f'<path d="M340,280 L410,352" stroke="#6B3E26" stroke-width="26" stroke-linecap="round"/>'
+        f'<circle cx="300" cy="234" r="62" fill="#fff" stroke="{INK}" stroke-width="{SW + 6}"/>'
+        f'<circle cx="300" cy="234" r="62" fill="none" stroke="#8E9AAB" stroke-width="8"/>'
+        f'<ellipse cx="300" cy="236" rx="26" ry="32" fill="{INK}"/><circle cx="309" cy="224" r="9" fill="#fff"/>'
+        f'<path d="M262,206 Q272,190 290,186" fill="none" stroke="#C8D6E5" stroke-width="8" stroke-linecap="round"/>')
+S['inspect'] = char(f'<path d="M196,238 L232,238" stroke="{INK}" stroke-width="9" stroke-linecap="round"/>'
+                    f'<path d="M192,212 L232,222" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>' + mouth('hmm') + cheeks(0.6),
+                    back=limb([(146, 292), (112, 342)]),
+                    front=lens + limb([(366, 300), (404, 350)]) + hand(406, 352)
+                    + text(256, 500, 'Ich prüf das', 68, '#5BB8E8'))
+
+# Gute Nacht: nightcap, moon, stars
+cap = (f'<path d="M168,204 Q176,110 262,100 Q356,92 410,160 Q440,200 436,250 Q414,206 386,190 Q362,178 348,204 Z" '
+       f'fill="#3E5BA9" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
+       + ''.join(f'<circle cx="{x}" cy="{y}" r="6" fill="#F7C548"/>' for x, y in ((222, 152), (290, 130), (352, 150), (264, 178), (400, 196)))
+       + f'<path d="M160,212 Q256,168 352,212" fill="none" stroke="{INK}" stroke-width="{30 + 2 * SW}" stroke-linecap="round"/>'
+       f'<path d="M160,212 Q256,168 352,212" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round"/>'
+       f'<circle cx="438" cy="258" r="26" fill="#fff" stroke="{INK}" stroke-width="{SW}"/>')
+moon = (f'<path d="M96,40 A62,62 0 1,0 150,140 A48,48 0 1,1 96,40 Z" fill="#F7C548" stroke="{INK}" stroke-width="8" stroke-linejoin="round"/>'
+        + sparkle(176, 50, 16, '#fff') + sparkle(40, 190, 13, '#fff'))
+S['goodnight'] = (moon + limb([(146, 300), (130, 352)]) + limb([(366, 300), (382, 352)])
+                  + feet() + body() + eyes('closed', 0, 8) + mouth('smile') + cheeks(1.0) + cap
+                  + text(256, 500, 'Gute Nacht', 70, '#3E5BA9', stroke=INK))
+
+
 if __name__ == '__main__':
     for k, v in S.items():
         with open(os.path.join(HERE, f'{k}.svg'), 'w') as f:

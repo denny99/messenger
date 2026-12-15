@@ -74,6 +74,36 @@
       "key": "facepalm",
       "body": "Claude: Facepalm",
       "file": "facepalm.webp"
+    },
+    {
+      "key": "tests_green",
+      "body": "Claude: Tests grün",
+      "file": "tests_green.webp"
+    },
+    {
+      "key": "rebase",
+      "body": "Claude jongliert Commits: Rebase…",
+      "file": "rebase.webp"
+    },
+    {
+      "key": "rate_limit",
+      "body": "Claude ist außer Atem: Rate Limit",
+      "file": "rate_limit.webp"
+    },
+    {
+      "key": "context_full",
+      "body": "Claude: Kontext voll",
+      "file": "context_full.webp"
+    },
+    {
+      "key": "inspect",
+      "body": "Claude: Ich prüf das",
+      "file": "inspect.webp"
+    },
+    {
+      "key": "goodnight",
+      "body": "Claude: Gute Nacht",
+      "file": "goodnight.webp"
     }
   ]
 }

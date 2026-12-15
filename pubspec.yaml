@@ -127,6 +127,7 @@ flutter:
     - assets/networks/
     - assets/sounds/
     # Messenger: mitgelieferte Sticker-Pakete (je Paket ein Ordner).
+    - assets/stickers/cats/
     - assets/stickers/claude/
     - assets/stickers/deltastone/
     - assets/stickers/fluent/

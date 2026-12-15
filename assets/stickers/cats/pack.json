@@ -1,0 +1,89 @@
+{
+  "id": "cats",
+  "display_name": "Katzen",
+  "avatar": "box.webp",
+  "attribution": null,
+  "license": "Eigene Grafik",
+  "stickers": [
+    {
+      "key": "hallo",
+      "body": "Katze winkt: Hallo!",
+      "file": "hallo.webp"
+    },
+    {
+      "key": "box",
+      "body": "Katze sitzt im Karton",
+      "file": "box.webp"
+    },
+    {
+      "key": "keyboard",
+      "body": "Katze schläft auf der Tastatur",
+      "file": "keyboard.webp"
+    },
+    {
+      "key": "cup",
+      "body": "Katze schubst die Tasse vom Tisch",
+      "file": "cup.webp"
+    },
+    {
+      "key": "nein",
+      "body": "Katze: Nein.",
+      "file": "nein.webp"
+    },
+    {
+      "key": "purr",
+      "body": "Katze schnurrt mit Herz",
+      "file": "purr.webp"
+    },
+    {
+      "key": "offended",
+      "body": "Katze ist beleidigt",
+      "file": "offended.webp"
+    },
+    {
+      "key": "bug",
+      "body": "Katze jagt einen Bug",
+      "file": "bug.webp"
+    },
+    {
+      "key": "hiss",
+      "body": "Katze faucht",
+      "file": "hiss.webp"
+    },
+    {
+      "key": "feed",
+      "body": "Katze: Feed me",
+      "file": "feed.webp"
+    },
+    {
+      "key": "loaf",
+      "body": "Katze in Brotlaib-Position",
+      "file": "loaf.webp"
+    },
+    {
+      "key": "stretch",
+      "body": "Katze streckt sich",
+      "file": "stretch.webp"
+    },
+    {
+      "key": "montag",
+      "body": "Katze: Montag",
+      "file": "montag.webp"
+    },
+    {
+      "key": "stare",
+      "body": "Katze starrt …",
+      "file": "stare.webp"
+    },
+    {
+      "key": "laptop",
+      "body": "Katze sitzt auf dem Laptop",
+      "file": "laptop.webp"
+    },
+    {
+      "key": "feierabend",
+      "body": "Katze: Feierabend",
+      "file": "feierabend.webp"
+    }
+  ]
+}
