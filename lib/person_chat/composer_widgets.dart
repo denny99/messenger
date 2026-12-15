@@ -12,6 +12,8 @@ import 'package:matrix/matrix.dart';
 
 import 'composer_actions.dart';
 import 'composer_logic.dart';
+import 'gif_picker.dart';
+import 'giphy.dart';
 import 'scheduled_messages.dart';
 import 'scheduled_messages_bar.dart';
 
@@ -50,13 +52,15 @@ class ComposerEmojiPicker extends StatelessWidget {
       height: visible ? MediaQuery.sizeOf(context).height / 2 : 0,
       child: visible
           ? DefaultTabController(
-              length: 2,
+              length: 3,
               child: Column(
                 children: [
                   TabBar(
                     tabs: [
                       Tab(text: L10n.of(context).emojis),
                       Tab(text: L10n.of(context).stickers),
+                      // Messenger (GIFs): Suche über Giphy.
+                      const Tab(text: 'GIFs'),
                     ],
                   ),
                   Expanded(
@@ -99,6 +103,28 @@ class ComposerEmojiPicker extends StatelessWidget {
                                   (Object e, StackTrace s) =>
                                       Logs().w('Sticker nicht gesendet', e, s),
                                 );
+                          },
+                        ),
+                        GifPicker(
+                          client: room.client,
+                          onSelected: (gif) {
+                            final store = Matrix.of(context).store;
+                            final key = GiphyClient.apiKeyOf(room.client);
+                            if (key == null) return;
+                            onStickerSent();
+                            final giphy = GiphyClient(key);
+                            sendGif(context, room, gif, giphy)
+                                .then((sent) async {
+                                  if (sent) {
+                                    await addRecentGif(store, room.client, gif);
+                                  }
+                                })
+                                .catchError(
+                                  (Object e) => Logs().w(
+                                    'GIF nicht gesendet: ${e.runtimeType}',
+                                  ),
+                                )
+                                .whenComplete(giphy.close);
                           },
                         ),
                       ],
