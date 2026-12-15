@@ -272,7 +272,7 @@ BridgeProvisioning provisioningFor(Client client, NetworkSpec spec) =>
       homeserver: client.homeserver!,
       slug: spec.slug!,
       userId: client.userID!,
-      accessToken: client.accessToken!,
+      accessToken: () => client.accessToken!,
     );
 
 bool _isUnavailable(Object e) =>
