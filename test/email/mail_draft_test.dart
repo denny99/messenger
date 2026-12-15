@@ -21,7 +21,7 @@ void main() {
   });
 
   Room room(String id, List<String> heroes) => Room(
-    id: id,
+    id: RoomId(id),
     client: client,
     summary: RoomSummary.fromJson({'m.heroes': heroes}),
   );
@@ -29,8 +29,8 @@ void main() {
   Event mail(Room r, String id) => Event(
     type: EventTypes.Message,
     content: {'msgtype': 'm.text', 'body': 'x'},
-    eventId: id,
-    senderId: '@email_alice:x',
+    eventId: EventId(id),
+    senderId: UserId('@email_alice:x'),
     originServerTs: DateTime(2026, 12, 15),
     room: r,
   );

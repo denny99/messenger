@@ -51,8 +51,7 @@ def setup_signing()
 end
 
 def prepare_flutter()
-    sh("flutter", "pub", "add", "fcm_shared_isolate:4.0.0")
-    sh("sed", "-i", "", "s,//<GOOGLE_SERVICES>,,g", "../../lib/utils/background_push.dart")
+    sh("../../scripts/add-firebase-messaging.sh")
     sh("flutter", "clean")
     sh("flutter", "pub", "get")
     sh("flutter", "build", "ios", "--config-only", "--no-codesign", "--release")
@@ -77,6 +76,7 @@ platform :ios do
     )
     upload_to_testflight(
       distribute_external: true,
+      reject_build_waiting_for_review: true,
       groups: "Beta",
       changelog: "Please search for regressions and report them on: https://github.com/krille-chan/fluffychat/issues"
     )

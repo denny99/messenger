@@ -60,7 +60,7 @@ Future<String> startEmailChat(
   if (roomId == null) {
     throw Exception(reply.split('\n').first.trim());
   }
-  Room? room() => client.getRoomById(roomId);
+  Room? room() => client.getRoomById(RoomId(roomId));
   if (room() == null) {
     await client.onSync.stream
         .firstWhere((_) => room() != null)

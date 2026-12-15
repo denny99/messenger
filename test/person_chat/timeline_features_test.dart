@@ -145,10 +145,10 @@ void main() {
     Event event(String type) => Event(
       type: type,
       content: const {},
-      eventId: r'$e',
-      senderId: '@a:x',
+      eventId: EventId(r'$e'),
+      senderId: UserId('@a:x'),
       originServerTs: t(0),
-      room: Room(id: '!r:x', client: client),
+      room: Room(id: RoomId('!r:x'), client: client),
     );
 
     test('Nachrichten, Statusereignisse und Verschlüsseltes ja', () {

@@ -480,11 +480,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Tiesioginiai pokalbiai",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "encrypted": "Užšifruotas",
     "@encrypted": {
         "type": "String",
@@ -1000,11 +995,6 @@
         "placeholders": {}
     },
     "openGallery": "Atverti galeriją",
-    "unknownDevice": "Nežinomas įrenginys",
-    "@unknownDevice": {
-        "type": "String",
-        "placeholders": {}
-    },
     "voiceMessage": "Balso žinutė",
     "@voiceMessage": {
         "type": "String",

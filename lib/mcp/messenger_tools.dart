@@ -489,7 +489,7 @@ class MessengerTools implements McpToolBackend {
     final replyId = _optionalString(args, 'reply_to_event_id');
     Event? replyTo;
     if (replyId != null && replyId.isNotEmpty) {
-      replyTo = await room.getEventById(replyId);
+      replyTo = await room.getEventById(EventId(replyId));
       if (replyTo == null) {
         throw McpToolException('Event $replyId not found in this room.');
       }
@@ -534,7 +534,7 @@ class MessengerTools implements McpToolBackend {
 
   static Room _room(Client client, Map<String, Object?> args) {
     final roomId = _string(args, 'room_id');
-    final room = client.getRoomById(roomId);
+    final room = client.getRoomById(RoomId(roomId));
     if (room == null) {
       throw McpToolException(
         'Unknown room_id $roomId. Use list_chats or find_contact to get one.',

@@ -24,7 +24,7 @@ void main() {
   });
 
   Room room([String id = '!a:x']) =>
-      Room(id: id, client: client, membership: Membership.join);
+      Room(id: RoomId(id), client: client, membership: Membership.join);
 
   var counter = 0;
   Event event({
@@ -40,8 +40,8 @@ void main() {
     return Event(
       type: EventTypes.Message,
       content: {'msgtype': msgtype, 'body': body},
-      eventId: '\$e$counter',
-      senderId: sender,
+      eventId: EventId('\$e$counter'),
+      senderId: UserId(sender),
       originServerTs: DateTime.fromMillisecondsSinceEpoch(at),
       room: inRoom ?? room(),
       status: status,
@@ -193,7 +193,7 @@ void main() {
           content: {
             'pinned': [e.eventId],
           },
-          senderId: me,
+          senderId: UserId(me),
           stateKey: '',
         ),
       );
@@ -204,7 +204,7 @@ void main() {
         StrippedStateEvent(
           type: EventTypes.RoomPowerLevels,
           content: {'state_default': 50},
-          senderId: other,
+          senderId: UserId(other),
           stateKey: '',
         ),
       );

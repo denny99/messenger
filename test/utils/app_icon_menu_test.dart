@@ -26,7 +26,7 @@ void main() {
     int? at,
   }) {
     final r = Room(
-      id: id,
+      id: RoomId(id),
       client: client,
       notificationCount: count,
       membership: membership,
@@ -35,8 +35,8 @@ void main() {
       r.lastEvent = Event(
         type: EventTypes.Message,
         content: {'msgtype': 'm.text', 'body': 'x'},
-        eventId: '\$$id',
-        senderId: '@a:x',
+        eventId: EventId('\$$id'),
+        senderId: UserId('@a:x'),
         originServerTs: DateTime.fromMillisecondsSinceEpoch(at),
         room: r,
       );
@@ -60,7 +60,7 @@ void main() {
         StrippedStateEvent(
           type: EventTypes.RoomName,
           content: {'name': 'Einladung'},
-          senderId: '@a:x',
+          senderId: UserId('@a:x'),
           stateKey: '',
         ),
       );

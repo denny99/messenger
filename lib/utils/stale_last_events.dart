@@ -152,13 +152,17 @@ class StaleLastEvents {
       return;
     }
 
+    // Messenger: der Setter ist seit SDK 18 @internal; wir setzen die
+    // Vorschau bewusst selbst wie Room.refreshLastEvent.
     if (newest.eventId == edit.relationshipEventId) {
+      // ignore: invalid_use_of_internal_member
       room.lastEvent = Event.fromJson({
         ...edit.toJson(),
         'origin_server_ts': newest.originServerTs.millisecondsSinceEpoch,
         'unsigned': {...?edit.unsigned, _retimedKey: true},
       }, room);
     } else {
+      // ignore: invalid_use_of_internal_member
       room.lastEvent = newest;
     }
 

@@ -558,11 +558,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Rektaj babiloj",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "displaynameHasBeenChanged": "Prezenta nomo ŝanĝiĝis",
     "@displaynameHasBeenChanged": {
         "type": "String",
@@ -1438,11 +1433,6 @@
     },
     "unblockDevice": "Malbloki aparaton",
     "@unblockDevice": {
-        "type": "String",
-        "placeholders": {}
-    },
-    "unknownDevice": "Nekonata aparato",
-    "@unknownDevice": {
         "type": "String",
         "placeholders": {}
     },

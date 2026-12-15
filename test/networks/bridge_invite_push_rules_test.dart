@@ -8,7 +8,7 @@ class _Client extends Client {
   _Client(super.name, {required super.database});
 
   @override
-  String? get userID => '@denny:family-price.de';
+  UserId? get userID => UserId('@denny:family-price.de');
 }
 
 void main() {
@@ -24,7 +24,7 @@ void main() {
         sqfliteFactory: databaseFactoryFfi,
       ),
     );
-    room = Room(id: '!r:family-price.de', client: client);
+    room = Room(id: RoomId('!r:family-price.de'), client: client);
   });
 
   PushRuleSet ruleset() => PushRuleSet(
@@ -63,9 +63,9 @@ void main() {
   Event invite(String sender, {String stateKey = me}) => Event(
     type: EventTypes.RoomMember,
     content: const {'membership': 'invite'},
-    senderId: sender,
+    senderId: UserId(sender),
     stateKey: stateKey,
-    eventId: '\$e',
+    eventId: EventId('\$e'),
     originServerTs: DateTime(2026),
     room: room,
   );

@@ -470,7 +470,7 @@ Future<String> bridgeCommandReply(
       parseCommands: false,
     );
     if (eventId == null) throw Exception('Befehl an $botId nicht gesendet');
-    final own = await client.getOneRoomEvent(room.id, eventId);
+    final own = await client.getOneRoomEvent(room.id, EventId(eventId));
     commandAt = own.originServerTs;
     candidates.forEach(consider);
     final event = await completer.future.timeout(timeout);
@@ -613,7 +613,7 @@ Future<Room> _botDirectChat(Client client, String botId) async {
         'eingerichtet.',
       );
     }
-    final roomId = await client.startDirectChat(botId);
+    final roomId = await client.startDirectChat(UserId(botId));
     room = client.getRoomById(roomId)!;
   }
   final r = room;

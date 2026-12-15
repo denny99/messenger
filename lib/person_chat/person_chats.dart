@@ -266,7 +266,7 @@ class PersonChatIndex {
     if (roomId != null) {
       final indexed = byRoomId[roomId];
       if (indexed != null) return indexed;
-      final room = client?.getRoomById(roomId);
+      final room = client?.getRoomById(RoomId(roomId));
       // Messenger (Raum): auch Einladungen in Spaces (Annehmen im
       // Personen-Chat, danach geht es zum Space).
       if (room == null ||

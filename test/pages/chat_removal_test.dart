@@ -24,7 +24,7 @@ void main() {
     Membership membership = Membership.join,
     bool archived = false,
   }) {
-    final r = Room(id: id, client: client, membership: membership);
+    final r = Room(id: RoomId(id), client: client, membership: membership);
     if (archived) {
       r.roomAccountData['m.tag'] = BasicEvent(
         type: 'm.tag',

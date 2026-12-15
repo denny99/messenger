@@ -7,6 +7,8 @@ import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'person_chats.dart';
@@ -25,8 +27,10 @@ class PersonChatListItem extends StatelessWidget {
   final void Function() onTap;
 
   /// Messenger: Langes Drücken und Rechtsklick, das Kontextmenü der Chatliste
-  /// (ChatListController.chatContextAction).
-  final void Function(BuildContext context)? onLongPress;
+  /// (ChatListController.chatContextAction), wie bei ChatListItem an der
+  /// Stelle des Fingers bzw. Mauszeigers.
+  final void Function(BuildContext context, [Offset? globalPosition])?
+  onLongPress;
 
   const PersonChatListItem(
     this.chat, {
@@ -39,6 +43,7 @@ class PersonChatListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onLongPress = this.onLongPress;
     final filter = this.filter;
     if (filter != null && filter.isNotEmpty && !chat.matches(filter)) {
       return const SizedBox.shrink();
@@ -77,12 +82,20 @@ class PersonChatListItem extends StatelessWidget {
         clipBehavior: Clip.hardEdge,
         color: backgroundColor,
         child: GestureDetector(
-          onSecondaryTap: () => onLongPress?.call(context),
+          onLongPressStart: onLongPress == null
+              ? null
+              : (details) {
+                  HapticFeedback.heavyImpact();
+                  onLongPress.call(context, details.globalPosition);
+                },
+          // Web context menu conflicts with native one
+          onSecondaryTapDown: kIsWeb || onLongPress == null
+              ? null
+              : (details) => onLongPress.call(context, details.globalPosition),
           child: ListTile(
             minVerticalPadding: 16,
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             onTap: onTap,
-            onLongPress: () => onLongPress?.call(context),
             leading: WithNetworkBadge(
               network: lastEvent == null ? null : newest.network,
               borderColor: backgroundColor,

@@ -102,8 +102,12 @@ Future<void> sendAttachments({
           ...?extraContent,
           if (label != null && label.isNotEmpty) 'body': label,
         },
-        threadRootEventId: threadRootEventId,
-        threadLastEventId: threadLastEventId,
+        threadRootEventId: threadRootEventId == null
+            ? null
+            : EventId(threadRootEventId),
+        threadLastEventId: threadLastEventId == null
+            ? null
+            : EventId(threadLastEventId),
       );
 
       try {

@@ -43,7 +43,7 @@ class _PersonStatusState extends State<PersonStatus> {
     final client = Matrix.of(context).client;
     final ids = _userIds.toSet();
     for (final id in ids) {
-      client.fetchCurrentPresence(id).then((p) {
+      client.fetchCurrentPresence(UserId(id)).then((p) {
         if (mounted) setState(() => _presences.putIfAbsent(id, () => p));
       });
     }
@@ -81,11 +81,11 @@ class _PersonStatusState extends State<PersonStatus> {
     final client = Matrix.of(context).client;
     for (final id in _userIds.toSet()) {
       try {
-        final result = await client.getPresence(id);
-        final p = CachedPresence.fromPresenceResponse(result, id);
+        final result = await client.getPresence(UserId(id));
+        final p = CachedPresence.fromPresenceResponse(result, UserId(id));
         // ignore: deprecated_member_use
         client.presences[id] = p;
-        unawaited(client.database.storePresence(id, p));
+        unawaited(client.database.storePresence(UserId(id), p));
         if (mounted) setState(() => _presences[id] = p);
       } catch (e) {
         Logs().v('Status von $id nicht abgefragt', e);

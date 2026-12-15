@@ -720,7 +720,7 @@ bool _hasProfile(ContactBookEntry? entry, ContactSocialProfile profile) =>
 /// Der Einzelchat mit einem Nutzer, auch wenn die Bridge ihn nicht als
 /// m.direct markiert hat. Für die Links „Messenger“ aus dem Adressbuch.
 Room? findDirectChat(Client client, String userId) {
-  final direct = client.getDirectChatFromUserId(userId);
+  final direct = client.getDirectChatFromUserId(UserId(userId));
   if (direct != null) return client.getRoomById(direct);
   for (final room in client.rooms) {
     if (room.membership == Membership.join &&

@@ -250,12 +250,12 @@ void main() {
     ]) => StrippedStateEvent(
       type: type,
       content: content,
-      senderId: '@whatsappbot:x',
+      senderId: UserId('@whatsappbot:x'),
       stateKey: stateKey,
     );
 
     test('Raumfunktionen je Bridge-Schlüssel und Timer', () {
-      final room = Room(id: '!wa:x', client: client)
+      final room = Room(id: RoomId('!wa:x'), client: client)
         ..setState(state(roomFeaturesStateType, _whatsappDm, 'x/whatsapp'))
         ..setState(
           state(disappearingTimerStateType, const {
@@ -268,7 +268,7 @@ void main() {
     });
 
     test('Mail-Raum: keine Fähigkeit, kein Timer', () {
-      final room = Room(id: '!mail:x', client: client)
+      final room = Room(id: RoomId('!mail:x'), client: client)
         ..setState(state(roomFeaturesStateType, _mail, 'x/matrimail'));
       expect(disappearingCapabilityOf(room), isNull);
       expect(disappearingTimerOf(room), isNull);

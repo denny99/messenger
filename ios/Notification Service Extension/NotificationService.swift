@@ -37,12 +37,30 @@ class NotificationService: UNNotificationServiceExtension {
         // Messenger: Inhalt der Push-Nachricht nie loggen (keine Inhalte, keine Schlüssel).
         os_log("[FluffyChatPushHelper] New message received")
 
+        // Messenger: der eigene Sygnal schickt `unread_count` als Zahl und
+        // `client_name` aus dem default_payload des Pushers; push.fluffychat.im
+        // schickte `counts` und `devices` als JSON-Strings.
+        var unread = bestAttemptContent.userInfo["unread_count"] as? Int
+        if unread == nil, let countsJson = bestAttemptContent.userInfo["counts"] as? String,
+            let counts = try? JSONDecoder().decode(
+                NotificationCounts.self,
+                from: countsJson.data(using: .utf8)!
+            )
+        {
+            unread = counts.unread
+        }
+
+        if let unread = unread {
+            bestAttemptContent.badge = NSNumber(integerLiteral: unread)
+        }
+
         // Check if notification contains room ID and event ID:
         guard let roomId = bestAttemptContent.userInfo["room_id"] as? String,
             let eventId = bestAttemptContent.userInfo["event_id"] as? String
         else {
             os_log("[FluffyChatPushHelper] Room ID or Event ID is missing!")
             let emptyContent = UNMutableNotificationContent()
+            emptyContent.badge = bestAttemptContent.badge
             contentHandler(emptyContent)
             return
         }
@@ -57,27 +75,11 @@ class NotificationService: UNNotificationServiceExtension {
             comment: "Default notification body"
         )
 
-        // Messenger: der eigene Sygnal schickt `unread_count` als Zahl und
-        // `client_name` aus dem default_payload des Pushers; push.fluffychat.im
-        // schickte `counts` und `devices` als JSON-Strings.
-        var unread = bestAttemptContent.userInfo["unread_count"] as? Int
-        if unread == nil, let countsJson = bestAttemptContent.userInfo["counts"] as? String,
-            let counts = try? JSONDecoder().decode(
-                NotificationCounts.self,
-                from: countsJson.data(using: .utf8)!
-            )
-        {
-            unread = counts.unread
-        }
-
         // Set badge and fallback title:
         bestAttemptContent.title = String(
             localized: "\(unread ?? 1) unread messages",
             comment: "Default notification title"
         )
-        if let unread = unread {
-            bestAttemptContent.badge = NSNumber(integerLiteral: unread)
-        }
 
         // Fetch the client_name:
         var clientName = bestAttemptContent.userInfo["client_name"] as? String
@@ -98,6 +100,21 @@ class NotificationService: UNNotificationServiceExtension {
         }
 
         bestAttemptContent.threadIdentifier = "\(clientName)_\(roomId)"
+
+        // Same keys flutter_local_notifications sets, so Dart can find and cancel this notification.
+        // The identifier is the apns-collapse-id FluffyGate sets to the Dart notification id.
+        // Messenger: der eigene Sygnal setzt keine collapse-id, dann eine
+        // stabile Zahl aus Raum und Event; das Plugin braucht irgendeine.
+        bestAttemptContent.userInfo["NotificationId"] =
+            Int(request.identifier) ?? Self.stableId("\(clientName)_\(roomId)_\(eventId)")
+        bestAttemptContent.userInfo["payload"] = "\(clientName)|\(roomId)|\(eventId)"
+        // flutter_local_notifications forwards taps and actions only with these keys. All false
+        // because in foreground the Dart push helper shows the notification itself.
+        // Messenger: „Antworten“ und „Als gelesen markieren“ übernimmt trotzdem
+        // NotificationReply in ios/Runner/AppDelegate.swift (ohne die App zu öffnen).
+        for key in ["presentAlert", "presentSound", "presentBadge"] {
+            bestAttemptContent.userInfo[key] = false
+        }
 
         // Create database path:
         guard let containerPath = FileManager.default.containerURL(
@@ -147,11 +164,11 @@ class NotificationService: UNNotificationServiceExtension {
                         }.joined(separator: ", ")
                     roomAvatarUrl = roomAvatarUrl ?? heroes.first?.content.avatar_url
                 } else {
-                    roomName = roomName ?? String(localized: "Empty chat")
+                    roomName = roomName ?? String(localized: "emptyChat", defaultValue: "Empty chat")
                 }
             } else {
                 roomKnown = roomName != nil
-                roomName = roomName ?? String(localized: "New chat")
+                roomName = roomName ?? String(localized: "newChat", defaultValue: "New chat")
             }
         }
 
@@ -174,6 +191,7 @@ class NotificationService: UNNotificationServiceExtension {
 
         // Messenger: Absender und Text entschlüsseln, fehlende Namen vom Server.
         let context = PushContext(
+            clientName: clientName,
             roomId: roomId,
             eventId: eventId,
             roomName: roomKnown ? roomName : nil,
@@ -225,6 +243,7 @@ class NotificationService: UNNotificationServiceExtension {
     // MARK: - Messenger: Anreichern
 
     struct PushContext {
+        let clientName: String
         let roomId: String
         let eventId: String
         /// Name aus der Datenbank; nil, wenn der Raum dort fehlt.
@@ -239,7 +258,7 @@ class NotificationService: UNNotificationServiceExtension {
         let started = Date()
         let hasTime = { Date().timeIntervalSince(started) < 15 }
 
-        guard let credentials = getCredentialsFromDatabase(database: database) else {
+        guard let credentials = await getMatrixClient(clientName: context.clientName, database: database) else {
             os_log("[FluffyChatPushHelper] No credentials in database")
             logFailure("keine Zugangsdaten")
             return
@@ -342,6 +361,15 @@ class NotificationService: UNNotificationServiceExtension {
             }
         } else {
             payload = MatrixEventPayload(type: type, content: content)
+        }
+
+        // Pass the event to the Dart SDK so it does not download it again.
+        if let contentData = try? JSONSerialization.data(withJSONObject: payload.content) {
+            update { notification in
+                notification.userInfo["content"] = String(decoding: contentData, as: UTF8.self)
+                notification.userInfo["type"] = payload.type
+                notification.userInfo["sender"] = sender
+            }
         }
 
         let ownMemberContent = await ownMember
@@ -453,6 +481,8 @@ class NotificationService: UNNotificationServiceExtension {
         case let error as MegolmDecryptor.Failure: return "vodozemac \(error)"
         case let error as PendingRoomKeys.Failure: return "ausstehend \(error)"
         case let error as URLError: return "url \(error.code.rawValue)"
+        case let error as DatabaseKeyError: return "keychain \(error)"
+        case let error as HttpRequestError: return "\(error)"
         default: return String(describing: type(of: error))
         }
     }
@@ -474,6 +504,7 @@ class NotificationService: UNNotificationServiceExtension {
     }
 
     /// Zugangsdaten aus `box_client` (Strings werden dort roh gespeichert).
+    /// Messenger: nur noch Ersatz, falls der Keychain-Eintrag fehlt.
     func getCredentialsFromDatabase(database: SqlCipherDatabase) -> MatrixCredentials? {
         guard let rows = try? database.execute(
                 query: "SELECT k, v FROM box_client WHERE k IN ('homeserver_url', 'token', 'user_id')"
@@ -503,26 +534,144 @@ class NotificationService: UNNotificationServiceExtension {
     }
 
     func getDatabase(path: String) throws -> SqlCipherDatabase {
-        // Fetch database key
-        let query: [String: Any] = [
+        return try SqlCipherDatabase.open(path: path, key: readSecureStorage(key: "database_password"))
+    }
+
+    /// Same keychain item flutter_secure_storage uses with `groupId: group.com.deltastone.chat-dev`.
+    func secureStorageQuery(key: String) -> [String: Any] {
+        return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "flutter_secure_storage_service",
-            kSecAttrAccount as String: "database_password",
-            kSecReturnData as String: true,
+            kSecAttrAccount as String: key,
             kSecAttrAccessGroup as String: "group.com.deltastone.chat-dev",
         ]
+    }
+
+    func readSecureStorage(key: String) throws -> String {
+        var query = secureStorageQuery(key: key)
+        query[kSecReturnData as String] = true
 
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
 
         guard status == errSecSuccess,
             let data = item as? Data,
-            let key = String(data: data, encoding: .utf8)
+            let value = String(data: data, encoding: .utf8)
         else {
             throw DatabaseKeyError.keychain(status)
         }
-        
-        return try SqlCipherDatabase.open(path: path, key: key)
+        return value
+    }
+
+    /// HTTP request which throws on non-2xx responses and returns the body.
+    func httpRequest(
+        _ url: URL,
+        method: String = "GET",
+        headers: [String: String] = [:],
+        body: Data? = nil
+    ) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.allHTTPHeaderFields = headers
+        request.timeoutInterval = 5
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200..<300).contains(status) else {
+            throw HttpRequestError.unexpectedStatus(status)
+        }
+        return data
+    }
+
+    /// Loads homeserver and access token which the Dart SDK stores in the secure
+    /// storage (`client_data_<clientName>`). With Matrix native OIDC, the token
+    /// gets refreshed if it expires in under 5s (the app itself refreshes 30s+
+    /// before, so we do not race it) and written back for the app.
+    /// Messenger: fehlt der Keychain-Eintrag (App noch nicht mit SDK 20
+    /// gestartet), die Zugangsdaten aus `box_client`; nil, wenn beides fehlt.
+    @MainActor func getMatrixClient(clientName: String, database: SqlCipherDatabase) async -> MatrixCredentials? {
+        // Chain calls of parallel notifications, so they don't refresh with the same refresh token:
+        let task = Task { [previous = Self.lastMatrixClientTask] in
+            _ = try? await previous?.value
+            return try await self.loadMatrixClient(clientName: clientName)
+        }
+        Self.lastMatrixClientTask = task
+        do {
+            return try await task.value
+        } catch {
+            os_log("[FluffyChatPushHelper] No credentials in keychain: %{public}@", Self.describe(error))
+            return getCredentialsFromDatabase(database: database)
+        }
+    }
+
+    @MainActor private static var lastMatrixClientTask: Task<MatrixCredentials, Error>?
+
+    private func loadMatrixClient(clientName: String) async throws -> MatrixCredentials {
+        let storageKey = "client_data_\(clientName)"
+        var client = try JSONDecoder().decode(
+            [String: String].self,
+            from: Data(readSecureStorage(key: storageKey).utf8)
+        )
+        guard let accessToken = client["token"],
+            let userId = client["user_id"],
+            let homeserver = client["homeserver_url"].flatMap(URL.init(string:))
+        else {
+            throw DatabaseKeyError.invalidData
+        }
+
+        guard let oidcClientId = client["oidc_client_id"],
+            let refreshToken = client["refresh_token"],
+            let expiresAtMs = client["token_expires_at"].flatMap(Double.init),
+            Date(timeIntervalSince1970: expiresAtMs / 1000).timeIntervalSinceNow <= 5
+        else {
+            return MatrixCredentials(homeserver: homeserver, accessToken: accessToken, userId: userId)
+        }
+
+        os_log("[FluffyChatPushHelper] Refreshing access token...")
+
+        let authMetadata = try JSONDecoder().decode(
+            AuthMetadataJson.self,
+            from: await httpRequest(homeserver.appendingPathComponent("_matrix/client/v1/auth_metadata"))
+        )
+        // shortcut: URLComponents does not escape "+" (means space in forms), fine for MAS tokens; encode manually if a server issues tokens with "+".
+        var form = URLComponents()
+        form.queryItems = [
+            URLQueryItem(name: "grant_type", value: "refresh_token"),
+            URLQueryItem(name: "refresh_token", value: refreshToken),
+            URLQueryItem(name: "client_id", value: oidcClientId),
+        ]
+        let tokenResponse = try JSONDecoder().decode(
+            OidcTokenResponseJson.self,
+            from: await httpRequest(
+                authMetadata.token_endpoint,
+                method: "POST",
+                headers: ["Content-Type": "application/x-www-form-urlencoded"],
+                body: Data((form.percentEncodedQuery ?? "").utf8)
+            )
+        )
+
+        // Same fields as MatrixSdkDatabase.storeClient(); nil removes the key like the SDK does.
+        client["token"] = tokenResponse.access_token
+        client["refresh_token"] = tokenResponse.refresh_token
+        client["token_expires_at"] = tokenResponse.expires_in.map {
+            String(Int64((Date().timeIntervalSince1970 + $0) * 1000))
+        }
+        let status = SecItemUpdate(
+            secureStorageQuery(key: storageKey) as CFDictionary,
+            [kSecValueData as String: try JSONEncoder().encode(client)] as CFDictionary
+        )
+        guard status == errSecSuccess else { throw DatabaseKeyError.keychain(status) }
+        return MatrixCredentials(homeserver: homeserver, accessToken: tokenResponse.access_token, userId: userId)
+    }
+
+    /// Messenger: stabile Zahl für die NotificationId (Swifts hashValue
+    /// ändert sich je Prozess), FNV-1a auf 31 Bit.
+    static func stableId(_ text: String) -> Int {
+        var hash: UInt32 = 2_166_136_261
+        for byte in text.utf8 {
+            hash = (hash ^ UInt32(byte)) &* 16_777_619
+        }
+        return Int(hash & 0x7fff_ffff)
     }
 
     func getUserFromDatabase(
@@ -625,10 +774,15 @@ class NotificationService: UNNotificationServiceExtension {
         
         let host = String(mxcComponents[0]).replacingOccurrences(of: ".", with: "_")
         let mediaId = String(mxcComponents[1])
-        let fileName = "notification_\(host)_\(mediaId).jpg"
+        let fileName = "notification_\(host)_\(mediaId).png"
         let fileUrl = downloadDirectory.appendingPathComponent(fileName)
-        
-        return try UNNotificationAttachment(identifier: "image", url: fileUrl, options: nil)
+
+        // UNNotificationAttachment moves the file, so attach a copy to keep the cache:
+        let tmpUrl = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString).png")
+        try FileManager.default.copyItem(at: fileUrl, to: tmpUrl)
+
+        return try UNNotificationAttachment(identifier: "image", url: tmpUrl, options: nil)
     }
 }
 
@@ -674,4 +828,15 @@ struct NotificationCounts: Decodable {
     let unread: Int?
 }
 
+struct AuthMetadataJson: Decodable {
+    let token_endpoint: URL
+}
+
+struct OidcTokenResponseJson: Decodable {
+    let access_token: String
+    let refresh_token: String?
+    let expires_in: Double?
+}
+
 enum DatabaseKeyError: Error { case keychain(OSStatus), invalidData }
+enum HttpRequestError: Error { case unexpectedStatus(Int) }

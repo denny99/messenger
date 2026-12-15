@@ -569,11 +569,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Přímé chatování",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "displaynameHasBeenChanged": "Přezdívka byla změněna",
     "@displaynameHasBeenChanged": {
         "type": "String",
@@ -1483,11 +1478,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "unknownDevice": "Neznámé zařízení",
-    "@unknownDevice": {
-        "type": "String",
-        "placeholders": {}
-    },
     "unknownEncryptionAlgorithm": "Neznámý šifrovací algoritmus",
     "@unknownEncryptionAlgorithm": {
         "type": "String",
@@ -2017,7 +2007,6 @@
     "searchChatsRooms": "Vyhledat #konverzace, @uživatele...",
     "nothingFound": "Nic nenalezeno...",
     "groupName": "Název skupiny",
-    "createGroupAndInviteUsers": "Vytvořit skupinu a pozvat uživatele",
     "groupCanBeFoundViaSearch": "Skupinu naleznete vyhledávním",
     "commandHint_sendraw": "Odeslat soubor json",
     "databaseMigrationTitle": "Databáze je optimalizována",

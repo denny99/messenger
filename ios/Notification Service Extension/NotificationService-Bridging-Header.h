@@ -1,13 +1,19 @@
-// Messenger: C-Typen für ios_decrypt_event aus flutter_vodozemac
-// (rust/src/ios_ffi_bindings.rs). Die Funktionen selbst holt
-// MegolmDecryptor.swift zur Laufzeit per dlsym aus der Bibliothek der App.
+// Types of flutter_vodozemac's ios/README_NOTIFICATION_DECRYPT.md, as function
+// pointers because the library is loaded via dlopen from the app bundle.
+// Messenger: MegolmDecryptor.swift holt ios_decrypt_event zur Laufzeit per
+// dlsym aus der Bibliothek der App (rust/src/ios_ffi_bindings.rs).
 #ifndef NotificationService_Bridging_Header_h
 #define NotificationService_Bridging_Header_h
 
+#include <stdint.h>
+
 typedef struct {
-    char *plaintext;
-    char *error;
+    char* plaintext;
+    char* error;
 } IOSDecryptResult;
+
+typedef IOSDecryptResult (*IOSDecryptEventFn)(const char* pickled_session, const uint8_t* pickle_key, const char* ciphertext);
+typedef void (*IOSFreeResultFn)(IOSDecryptResult result);
 
 // Messenger: ausstehende Raumschlüssel (ios/NotificationCrypto, statisch
 // gelinkt): Olm-Nachrichten mit dem Konto des Geräts, Megolm mit dem

@@ -25,7 +25,7 @@ void main() {
   });
 
   Room room(String id, {Membership membership = Membership.join}) =>
-      Room(id: id, client: client, membership: membership);
+      Room(id: RoomId(id), client: client, membership: membership);
 
   group('Leiste je Raum-Zustand', () {
     test('beigetreten: keine', () {
@@ -51,7 +51,7 @@ void main() {
       StrippedStateEvent tombstone() => StrippedStateEvent(
         type: EventTypes.RoomTombstone,
         content: {'body': 'umgezogen', 'replacement_room': '!neu:x'},
-        senderId: '@a:x',
+        senderId: UserId('@a:x'),
         stateKey: '',
       );
       final joined = room('!e:x')..setState(tombstone());
@@ -98,8 +98,8 @@ void main() {
         if (threadRoot != null)
           'm.relates_to': {'rel_type': 'm.thread', 'event_id': threadRoot},
       },
-      eventId: id,
-      senderId: '@a:x',
+      eventId: EventId(id),
+      senderId: UserId('@a:x'),
       originServerTs: DateTime.fromMillisecondsSinceEpoch(at),
       room: r,
     );

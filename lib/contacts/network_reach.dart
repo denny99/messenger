@@ -321,12 +321,12 @@ Future<String> startBridgeChat(
   }
   // Die Bridge lädt einen in den neuen Chat ein (oder tritt per
   // Double-Puppeting selbst bei); beides abwarten, eine Einladung annehmen.
-  var room = client.getRoomById(roomId);
+  var room = client.getRoomById(RoomId(roomId));
   if (room == null) {
     await client
-        .waitForRoomInSync(roomId, join: true, invite: true)
+        .waitForRoomInSync(RoomId(roomId), join: true, invite: true)
         .timeout(const Duration(seconds: 30));
-    room = client.getRoomById(roomId);
+    room = client.getRoomById(RoomId(roomId));
   }
   if (room != null && room.membership == Membership.invite) {
     await room.join();

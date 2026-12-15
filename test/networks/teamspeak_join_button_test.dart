@@ -1,7 +1,7 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'package:fluffychat/networks/teamspeak_join_button.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -25,13 +25,17 @@ void main() {
     String sender = '@teamspeakbot:x',
     int channelId = 7,
   }) {
-    final r = Room(id: '!ts:x', client: client, membership: Membership.join);
+    final r = Room(
+      id: RoomId('!ts:x'),
+      client: client,
+      membership: Membership.join,
+    );
     if (url != null) {
       r.setState(
         StrippedStateEvent(
           type: teamspeakChannelStateType,
           content: {'url': url, 'channel_id': channelId},
-          senderId: sender,
+          senderId: UserId(sender),
           stateKey: '',
         ),
       );

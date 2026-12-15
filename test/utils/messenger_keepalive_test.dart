@@ -9,10 +9,9 @@ void main() {
       DateTime(2027, 1, 1, 19),
     ]);
     // Am fälligen Tag vor 19 Uhr: heute.
-    expect(
-      MessengerKeepalive.nextDates(DateTime(2026, 12, 23, 8), count: 1),
-      [DateTime(2026, 12, 23, 19)],
-    );
+    expect(MessengerKeepalive.nextDates(DateTime(2026, 12, 23, 8), count: 1), [
+      DateTime(2026, 12, 23, 19),
+    ]);
     // Danach: der nächste.
     expect(
       MessengerKeepalive.nextDates(DateTime(2026, 12, 23, 19, 30), count: 1),

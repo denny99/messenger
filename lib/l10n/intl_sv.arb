@@ -422,11 +422,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Direkt chatt",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "displaynameHasBeenChanged": "Visningsnamn har ändrats",
     "@displaynameHasBeenChanged": {
         "type": "String",
@@ -1221,11 +1216,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "unknownDevice": "Okänd enhet",
-    "@unknownDevice": {
-        "type": "String",
-        "placeholders": {}
-    },
     "unknownEncryptionAlgorithm": "Okänd krypteringsalgoritm",
     "@unknownEncryptionAlgorithm": {
         "type": "String",
@@ -1962,7 +1952,6 @@
     "importNow": "Importera nu",
     "invite": "Bjud in",
     "blockListDescription": "Du kan blockera användare som stör dig. Du kommer inte få några meddelanden eller rum-inbjudningar från användarna på din personliga blocklista.",
-    "createGroupAndInviteUsers": "Skapa en grupp och bjud in användare",
     "initAppError": "Ett problem skedde när appen initierades",
     "thisDevice": "Denna enhet:",
     "publicSpaces": "Offentliga utrymmen",
@@ -2001,7 +1990,6 @@
     },
     "pleaseChooseAStrongPassword": "Vänligen välj ett starkt lösenord",
     "blockUsername": "Ignorera användarnamn",
-    "addChatOrSubSpace": "Lägg till chatt eller underutrymme",
     "groupName": "Gruppnamn",
     "leaveEmptyToClearStatus": "Lämna tom för att ta bort din status.",
     "joinSpace": "Gå med i utrymme",
@@ -2188,11 +2176,6 @@
     "@thereAreCountUsersBlocked": {
         "type": "String",
         "count": {}
-    },
-    "goToSpace": "Gå till utrymme:{space}",
-    "@goToSpace": {
-        "type": "String",
-        "space": {}
     },
     "markAsUnread": "Markera oläst",
     "userLevel": "{level} - Användare",
@@ -2462,7 +2445,6 @@
     "signUpGreeting": "FluffyChat är decentraliserad! Välj en server där du vill skapa ditt konto och kom igång!",
     "signInGreeting": "Har du redan ett konto i Matrix? Välkommen tillbaka! Välj din hemserver och logga in.",
     "theProcessWasCanceled": "Processen blev avbruten.",
-    "join": "Gå med",
     "searchOrEnterHomeserverAddress": "Sök eller ange hemserver-adress",
     "matrixId": "Matrix-ID",
     "setPowerLevel": "Ange styrkenivå",

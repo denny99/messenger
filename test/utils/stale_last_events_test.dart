@@ -40,7 +40,11 @@ void main() {
     Map<String, Object?> edit,
     List<Map<String, Object?>> history,
   ) {
-    final room = Room(id: id, client: client, membership: Membership.join);
+    final room = Room(
+      id: RoomId(id),
+      client: client,
+      membership: Membership.join,
+    );
     client.rooms.add(room);
     room.lastEvent = Event.fromJson(edit, room);
     final filter = jsonEncode(

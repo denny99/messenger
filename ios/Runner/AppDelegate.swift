@@ -620,11 +620,14 @@ final class NotificationReply {
     let actionId = response.actionIdentifier
     guard actionId == Self.replyAction || actionId == Self.markAsReadAction else { return false }
     let info = response.notification.request.content.userInfo
-    // Eigene Mitteilungen der App tragen `payload`, die gehören dem Plugin.
-    guard info["payload"] == nil,
-      let roomId = info["room_id"] as? String,
+    // Push-Mitteilungen tragen `room_id` und `event_id` vom Pusher; eigene
+    // Mitteilungen der App nur `payload`, die gehören dem Plugin. Die
+    // Extension setzt seit upstream auch `payload` (Tippen öffnet den Chat),
+    // der Client-Name steht dort vorne.
+    guard let roomId = info["room_id"] as? String,
       let eventId = info["event_id"] as? String,
       let clientName = info["client_name"] as? String
+        ?? (info["payload"] as? String)?.split(separator: "|").first.map(String.init)
     else { return false }
     var action: [String: Any] = [
       "action": actionId,

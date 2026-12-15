@@ -95,14 +95,18 @@ void main() {
         sqfliteFactory: databaseFactoryFfi,
       ),
     );
-    room = Room(id: '!a:x', client: client, membership: Membership.join);
+    room = Room(
+      id: RoomId('!a:x'),
+      client: client,
+      membership: Membership.join,
+    );
   });
 
   Event message() => Event(
     type: EventTypes.Message,
     content: {'msgtype': MessageTypes.Text, 'body': 'Hallo Welt'},
-    eventId: '\$m1',
-    senderId: other,
+    eventId: EventId('\$m1'),
+    senderId: UserId(other),
     originServerTs: DateTime(2026, 12, 15, 10, 30),
     room: room,
     status: EventStatus.synced,

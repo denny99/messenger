@@ -530,11 +530,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Директна ћаскања",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "displaynameHasBeenChanged": "Име за приказ је измењено",
     "@displaynameHasBeenChanged": {
         "type": "String",
@@ -1371,11 +1366,6 @@
     },
     "unblockDevice": "Одблокирај уређај",
     "@unblockDevice": {
-        "type": "String",
-        "placeholders": {}
-    },
-    "unknownDevice": "Непознат уређај",
-    "@unknownDevice": {
         "type": "String",
         "placeholders": {}
     },

@@ -89,6 +89,7 @@ enum AppSettings<T> {
   checkForUpdates<bool>('chat.fluffy.check_for_updates', true),
   lastUpdateCheckDate<String>('chat.fluffy.last_update_check_date', ''),
   fallbackLiveKitInstance<String>('chat.fluffy.fallback_live_kit_instance', ''),
+  roomCreationMaxInvite<int>('chat.fluffy.room_creation_max_invite', 10),
   // Messenger: Vorauswahl für selbstlöschende Nachrichten in Tagen (0 = aus,
   // 1 = 24 Stunden), siehe lib/person_chat/disappearing_timer.dart.
   disappearingTimerDefaultDays<int>(

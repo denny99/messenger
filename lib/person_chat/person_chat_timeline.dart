@@ -152,7 +152,7 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
 
   /// Lädt den Raum um [eventId] herum (wie `scrollToEventId` im Einzelchat).
   Future<bool> _loadEventContext(String roomId, String eventId) async {
-    final room = _page._client.getRoomById(roomId);
+    final room = _page._client.getRoomById(RoomId(roomId));
     if (room == null || !isJumpableEventId(eventId)) return false;
     setState(() => _jumping = true);
     final Timeline timeline;
@@ -160,7 +160,7 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
       timeline = await room.getTimeline(
         onUpdate: () => _page._onUpdate(roomId),
         onInsert: (i) => _onInsert(roomId, i),
-        eventContextId: eventId,
+        eventContextId: EventId(eventId),
       );
     } catch (e, s) {
       Logs().w('Zeitleiste um $eventId nicht geladen', e, s);

@@ -114,11 +114,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Comhráite Díreacha",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "deleteMessage": "Scrios an teachtaireacht",
     "@deleteMessage": {
         "type": "String",
@@ -780,11 +775,6 @@
     },
     "hideUnknownEvents": "Folaigh imeachtaí anaithnide",
     "@hideUnknownEvents": {
-        "type": "String",
-        "placeholders": {}
-    },
-    "unknownDevice": "Gléas anaithnid",
-    "@unknownDevice": {
         "type": "String",
         "placeholders": {}
     },
@@ -1706,7 +1696,6 @@
     "noOtherDevicesFound": "Níor aimsíodh aon ghléas eile",
     "inviteGroupChat": "📨 Cuireadh chuig comhrá grúpa",
     "knocking": "Cnagadh",
-    "addChatOrSubSpace": "Cuir comhrá nó fo-spás leis",
     "thisDevice": "An gléas seo:",
     "formattedMessages": "Teachtaireachtaí formáidithe",
     "verifyOtherDevice": "🔐 Fíoraigh gléas eile",
@@ -1803,7 +1792,7 @@
     "commandHint_markasgroup": "Marcáil mar ghrúpa",
     "newSpace": "Spás nua",
     "confirmMatrixId": "Deimhnigh d’ID Maitrís chun do chuntas a scriosadh.",
-    "confirmEventUnpin": "An bhfuil tú cinnte an t-imeacht a dhíphionnáil go buan?",
+    "confirmEventUnpin": "An bhfuil tú cinnte gur mian leat an imeacht a dhíphionáil go buan?",
     "hugContent": "Tugann {senderName} barróg duit",
     "@hugContent": {
         "type": "String",
@@ -1884,7 +1873,6 @@
         }
     },
     "searchChatsRooms": "Cuardaigh #chats, @users...",
-    "createGroupAndInviteUsers": "Cruthaigh grúpa agus tabhair cuireadh d'úsáideoirí",
     "groupCanBeFoundViaSearch": "Is féidir teacht ar ghrúpa trí chuardach",
     "wrongRecoveryKey": "Tá brón orm... Ní cosúil gurb é seo an eochair aisghabhála ceart.",
     "databaseMigrationBody": "Fan, le do thoil. B'fhéidir go dtógfaidh sé seo nóiméad.",
@@ -1947,11 +1935,6 @@
         }
     },
     "commandHint_unignore": "Unignore an ID maitrís tugtha",
-    "goToSpace": "Téigh go dtí an spás: {space}",
-    "@goToSpace": {
-        "type": "String",
-        "space": {}
-    },
     "markAsUnread": "Marcáil mar gan léamh",
     "moderatorLevel": "{level} - Modhnóir",
     "@moderatorLevel": {
@@ -2480,7 +2463,6 @@
     "signUpGreeting": "Tá FluffyChat díláraithe! Roghnaigh freastalaí inar mian leat do chuntas a chruthú agus déanaimis é!",
     "signInGreeting": "An bhfuil cuntas agat i Matrix cheana féin? Fáilte ar ais! Roghnaigh do fhreastalaí baile agus sínigh isteach.",
     "theProcessWasCanceled": "Cuireadh an próiseas ar ceal.",
-    "join": "Téigh i",
     "searchOrEnterHomeserverAddress": "Cuardaigh nó cuir isteach seoladh an fhreastalaí baile",
     "matrixId": "Aitheantas Maitrís",
     "setPowerLevel": "Socraigh leibhéal cumhachta",
@@ -2866,6 +2848,17 @@
                 "type": "String"
             },
             "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
                 "type": "String"
             }
         }

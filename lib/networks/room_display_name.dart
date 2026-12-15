@@ -49,8 +49,9 @@ extension RoomDisplayNameWithoutBots on Room {
     if (others.isEmpty) return getLocalizedDisplayname(i18n);
     final names = others
         .map(
-          (id) =>
-              unsafeGetUserFromMemoryOrFallback(id).calcDisplayname(i18n: i18n),
+          (id) => unsafeGetUserFromMemoryOrFallback(
+            UserId(id),
+          ).calcDisplayname(i18n: i18n),
         )
         .join(', ');
     if (isAbandonedDMRoom) return i18n.wasDirectChatDisplayName(names);

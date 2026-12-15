@@ -91,8 +91,12 @@ class PinnedEventsBar extends StatelessWidget {
                   ),
                   Expanded(
                     child: Text(
+                      // Wie upstream (pinned_events.dart): nicht ewig
+                      // „Lädt …“, wenn das Event nicht zu holen ist.
                       event == null
-                          ? l10n.loadingPleaseWait
+                          ? snapshot.connectionState == ConnectionState.done
+                                ? l10n.oopsSomethingWentWrong
+                                : l10n.loadingPleaseWait
                           : _label(l10n, event),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

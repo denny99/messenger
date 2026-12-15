@@ -61,7 +61,7 @@ void main() {
     );
     client.homeserver = Uri.parse('https://matrix.example.org');
     client.accessToken = 'test';
-    room = Room(id: '!r:x', client: client);
+    room = Room(id: RoomId('!r:x'), client: client);
     service = ScheduledMessagesService(
       client,
       await SharedPreferences.getInstance(),

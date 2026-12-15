@@ -2,26 +2,31 @@
 
 import 'dart:isolate';
 
-import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/notification_reply.dart';
-import 'package:fluffychat/utils/push_helper.dart';
+import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
+import 'package:fluffychat/utils/notifications/push_helper.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Kategorie', () {
-    test('Aktionen heißen wie FluffyChatNotificationActions', () {
-      final category = messageNotificationCategories.single;
+    test('Aktionen heißen wie FluffyChatNotificationActions', () async {
+      // Mac: upstreams Kategorie; das iPhone registriert dieselben IDs in
+      // AppDelegate.swift (NotificationReply).
+      final category = messageNotificationCategory(
+        await lookupL10n(const Locale('de')),
+      );
       expect(category.identifier, messageNotificationCategoryId);
-      // Dieselben IDs prüft AppDelegate.swift (NotificationReply).
       expect(category.identifier, 'message');
-      expect(category.actions.map((a) => a.identifier), [
+      expect(category.actions.map((a) => a.identifier).take(2), [
         FluffyChatNotificationActions.reply.name,
         FluffyChatNotificationActions.markAsRead.name,
       ]);
       // Antworten mit Eingabefeld, Als gelesen markieren als Knopf.
-      expect(category.actions.first.buttonTitle, 'Senden');
-      expect(category.actions.last.buttonTitle, isNull);
+      expect(category.actions.first.buttonTitle, isNotNull);
+      expect(category.actions[1].buttonTitle, isNull);
     });
   });
 

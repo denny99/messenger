@@ -14,10 +14,12 @@ import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
-import 'package:fluffychat/utils/notification_background_handler.dart';
-import 'package:fluffychat/utils/notification_reply.dart';
+import 'package:fluffychat/utils/notifications/background_push.dart';
+import 'package:fluffychat/utils/notifications/cancel_notifications_on_sync.dart';
+import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
+import 'package:fluffychat/utils/notifications/push_helper.dart';
+import 'package:fluffychat/utils/notifications/show_local_notification.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
-import 'package:fluffychat/utils/push_helper.dart';
 import 'package:fluffychat/utils/uia_request_manager.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
@@ -37,8 +39,6 @@ import '../config/setting_keys.dart';
 import '../mcp/mcp_controller.dart';
 import '../pages/key_verification/key_verification_dialog.dart';
 import '../utils/account_bundles.dart';
-import '../utils/background_push.dart';
-import 'local_notifications_extension.dart';
 
 class Matrix extends StatefulWidget {
   final Widget? child;
@@ -311,7 +311,13 @@ class MatrixState extends State<Matrix> {
           WebFlutterLocalNotificationsPlugin().requestNotificationsPermission();
         }
         onNotification[name] ??= c.onNotification.stream.listen(
-          showLocalNotification,
+          (event) => showLocalNotification(
+            event,
+            // ignore: use_build_context_synchronously
+            context: context,
+            activeRoomIds: activeRoomIds,
+            setActiveClient: setActiveClient,
+          ),
         );
       });
     }
@@ -402,9 +408,12 @@ class MatrixState extends State<Matrix> {
             defaultActionName: FluffyChatNotificationActions.open.name,
           ),
           windows: ClientManager.windowsNotificationSettings,
-          // Messenger: Antworten und Als gelesen markieren in der Mitteilung.
           macOS: DarwinInitializationSettings(
-            notificationCategories: messageNotificationCategories,
+            notificationCategories: [
+              messageNotificationCategory(
+                await lookupL10n(PlatformDispatcher.instance.locale),
+              ),
+            ],
           ),
           iOS: const DarwinInitializationSettings(),
           android: const AndroidInitializationSettings('notifications_icon'),
@@ -416,24 +425,24 @@ class MatrixState extends State<Matrix> {
           l10n: null,
         ),
       );
-      // Messenger: Hat eine Antwort aus der Mitteilung die App am Mac erst
-      // gestartet, die Aktion jetzt ausführen (ein Tipp öffnet wie bisher
-      // nur die App).
-      if (PlatformInfos.isMacOS) {
-        final launch = await plugin.getNotificationAppLaunchDetails();
-        final response = launch?.notificationResponse;
-        if (launch?.didNotificationLaunchApp == true &&
-            response?.notificationResponseType ==
-                NotificationResponseType.selectedNotificationAction) {
-          notificationTap(
-            response!,
-            clients: widget.clients,
-            router: FluffyChatApp.router,
-          ).catchError((Object e, StackTrace s) {
-            Logs().w('Aktion aus der Mitteilung fehlgeschlagen', e, s);
-          });
-        }
-      }
+      // A tap or action on a notification may have launched the app:
+      FlutterLocalNotificationsPlugin()
+          .getNotificationAppLaunchDetails()
+          .then((details) {
+            final response = details?.notificationResponse;
+            if (details?.didNotificationLaunchApp != true || response == null) {
+              return null;
+            }
+            return notificationTap(
+              response,
+              clients: widget.clients,
+              router: FluffyChatApp.router,
+              l10n: null,
+            );
+          })
+          .catchError(
+            (e, s) => Logs().w('Unable to handle launch notification', e, s),
+          );
     }
 
     for (final c in widget.clients) {

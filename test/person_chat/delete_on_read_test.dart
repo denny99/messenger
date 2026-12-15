@@ -115,15 +115,15 @@ void main() {
     final state = LatestReceiptState(
       global: LatestReceiptStateForTimeline(
         ownPrivate: null,
-        ownPublic: LatestReceiptStateData(r'$eigen', 5),
-        latestOwnReceipt: LatestReceiptStateData(r'$eigen', 5),
-        otherUsers: {ghost: LatestReceiptStateData(r'$a', 10)},
+        ownPublic: LatestReceiptStateData(EventId(r'$eigen'), 5),
+        latestOwnReceipt: LatestReceiptStateData(EventId(r'$eigen'), 5),
+        otherUsers: {ghost: LatestReceiptStateData(EventId(r'$a'), 10)},
       ),
       mainThread: LatestReceiptStateForTimeline(
         ownPrivate: null,
         ownPublic: null,
         latestOwnReceipt: null,
-        otherUsers: {'@b:x': LatestReceiptStateData(r'$b', 20)},
+        otherUsers: {'@b:x': LatestReceiptStateData(EventId(r'$b'), 20)},
       ),
     );
     expect(receiptEventIdsOf(state), {r'$a', r'$b'});
@@ -159,7 +159,7 @@ void main() {
     );
     expect(watcher.list.contains('!a:x', r'$1'), isTrue);
 
-    final room = Room(id: '!a:x', client: client);
+    final room = Room(id: RoomId('!a:x'), client: client);
     Event message({Map<String, Object?>? unsigned}) => Event(
       type: EventTypes.Message,
       content: {
@@ -167,8 +167,8 @@ void main() {
         'body': 'geheim',
         deleteOnReadContentKey: true,
       },
-      senderId: me,
-      eventId: r'$1',
+      senderId: UserId(me),
+      eventId: EventId(r'$1'),
       originServerTs: DateTime.fromMillisecondsSinceEpoch(7),
       room: room,
       unsigned: unsigned,

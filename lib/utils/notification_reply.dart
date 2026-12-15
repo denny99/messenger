@@ -3,7 +3,7 @@ import 'dart:isolate';
 import 'dart:ui';
 
 import 'package:fluffychat/config/setting_keys.dart';
-import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -13,9 +13,10 @@ import 'package:matrix/matrix.dart';
 /// Mitteilung einer neuen Nachricht, auf dem Mac und auf dem iPhone.
 ///
 /// - Mac: Die App zeigt ihre Mitteilungen selbst
-///   (lib/widgets/local_notifications_extension.dart) mit der Kategorie
-///   [messageNotificationCategoryId]; flutter_local_notifications gibt die
-///   Aktion an `notificationTap` im laufenden Programm.
+///   (lib/utils/notifications/show_local_notification.dart) mit der Kategorie
+///   [messageNotificationCategoryId] (registriert in lib/widgets/matrix.dart
+///   über upstreams `messageNotificationCategory`); flutter_local_notifications
+///   gibt die Aktion an `notificationTap` im laufenden Programm.
 /// - iPhone: Die Mitteilung kommt per APNs, die Notification Service
 ///   Extension setzt dieselbe Kategorie. flutter_local_notifications kümmert
 ///   sich nur um eigene Mitteilungen, deshalb nimmt `ios/Runner/AppDelegate.swift`
@@ -33,26 +34,6 @@ const _channelName = 'com.deltastone.chat/notification_reply';
 /// Name des Ports, über den die Engine der Mitteilung eine Aktion an die
 /// laufende App gibt (nur iPhone; Android nutzt `main_isolate`).
 const notificationReplyPortName = 'notification_reply';
-
-/// Die Kategorie für die Mitteilungen am Mac (am iPhone registriert sie
-/// AppDelegate.swift selbst, damit sie auch beim Start im Hintergrund da ist).
-final messageNotificationCategories = [
-  DarwinNotificationCategory(
-    messageNotificationCategoryId,
-    actions: [
-      DarwinNotificationAction.text(
-        FluffyChatNotificationActions.reply.name,
-        'Antworten',
-        buttonTitle: 'Senden',
-        placeholder: 'Nachricht',
-      ),
-      DarwinNotificationAction.plain(
-        FluffyChatNotificationActions.markAsRead.name,
-        'Als gelesen markieren',
-      ),
-    ],
-  ),
-];
 
 /// Macht aus dem, was AppDelegate.swift über den Kanal schickt
 /// (`action`, `input`, `payload`), die Antwort, die `notificationTap` kennt.
@@ -82,7 +63,7 @@ Future<void> sendReplyFromNotification(Room room, String text) async {
   final readUpTo = eventId ?? room.lastEvent?.eventId;
   if (readUpTo == null) return;
   await room.setReadMarker(
-    readUpTo,
+    EventId(readUpTo),
     mRead: readUpTo,
     public: AppSettings.sendPublicReadReceipts.value,
   );

@@ -300,7 +300,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     final roomId = widget.roomId;
     final items = roomId == null ? null : PendingShare.take(roomId);
     if (items != null) {
-      final room = _client.getRoomById(roomId!);
+      final room = _client.getRoomById(RoomId(roomId!));
       for (final item in items) {
         if (item is TextShareItem) texts.add(item.value);
         if (item is FileShareItem) _attachments.add(item.value);
@@ -591,7 +591,7 @@ class _PersonChatPageState extends State<PersonChatPage>
       _readMarkerSent[room.id] = eventId;
       timeline
           .setReadMarker(
-            eventId: eventId,
+            eventId: EventId(eventId),
             public: AppSettings.sendPublicReadReceipts.value,
           )
           .catchError((Object e, StackTrace s) {
@@ -977,8 +977,12 @@ class _PersonChatPageState extends State<PersonChatPage>
         : room.sendTextEvent(
             text,
             inReplyTo: replyTo,
-            threadRootEventId: thread?.rootEventId,
-            threadLastEventId: threadLastEventId,
+            threadRootEventId: thread == null
+                ? null
+                : EventId(thread.rootEventId),
+            threadLastEventId: threadLastEventId == null
+                ? null
+                : EventId(threadLastEventId),
             parseCommands: parseCommands,
           );
     if (files.isEmpty) {

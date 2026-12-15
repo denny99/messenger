@@ -569,11 +569,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "directChats": "Directe chats",
-    "@directChats": {
-        "type": "String",
-        "placeholders": {}
-    },
     "displaynameHasBeenChanged": "De naam is gewijzigd",
     "@displaynameHasBeenChanged": {
         "type": "String",
@@ -1483,11 +1478,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "unknownDevice": "Onbekend apparaat",
-    "@unknownDevice": {
-        "type": "String",
-        "placeholders": {}
-    },
     "unknownEncryptionAlgorithm": "Onbekend versleutelingsalgoritme",
     "@unknownEncryptionAlgorithm": {
         "type": "String",
@@ -2095,7 +2085,6 @@
             }
         }
     },
-    "createGroupAndInviteUsers": "Maak groep en nodig personen uit",
     "chatCanBeDiscoveredViaSearchOnServer": "Chat kan worden gevonden via een zoekopdracht op {server}",
     "@chatCanBeDiscoveredViaSearchOnServer": {
         "type": "String",
@@ -2123,7 +2112,6 @@
     "pleaseChooseAStrongPassword": "Kies a.j.b. een sterk wachtwoord",
     "select": "Selecteer",
     "leaveEmptyToClearStatus": "Laat leeg om jouw status te herstellen.",
-    "addChatOrSubSpace": "Voeg chat of subspace toe",
     "pleaseEnterYourCurrentPassword": "Vul je huidige wachtwoord in",
     "passwordsDoNotMatch": "Wachtwoorden komen niet overeen",
     "thisDevice": "Dit apparaat:",
@@ -2217,11 +2205,6 @@
                 "type": "String"
             }
         }
-    },
-    "goToSpace": "Ga naar space: {space}",
-    "@goToSpace": {
-        "type": "String",
-        "space": {}
     },
     "contactServerSecurity": "Contact opnemen met serverbeveiliger",
     "newChatRequest": "📩 Nieuw chat verzoek",
@@ -2473,7 +2456,6 @@
     "signUpGreeting": "FluffyChat is decentraal! Kies een server waar je wil voor jouw account en laten we gaan!",
     "signInGreeting": "Heb je al een Matrix account? Welkom terug! Kies jouw server en log in.",
     "theProcessWasCanceled": "Het proces is geannuleerd.",
-    "join": "Deelnemen",
     "searchOrEnterHomeserverAddress": "Zoek of voer serveradres in",
     "matrixId": "Matrix-ID",
     "setPowerLevel": "Rechtenniveau instellen",
@@ -2836,5 +2818,42 @@
         }
     },
     "download": "Downloaden",
-    "sharedLocation": "Gedeelde locatie"
+    "sharedLocation": "Gedeelde locatie",
+    "pasteImage": "Afbeelding plakken",
+    "noImageInClipboard": "Geen afbeelding op het klembord",
+    "doYouAlsoWantToBlock": "Wil je deze persoon ook blokkeren?",
+    "declineAndBlock": "Afwijzen en blokkeren",
+    "senderHasInvitedYouToTheChat": "{sender} heeft je uitgenodigd voor de chat '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheChat": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderHasInvitedYouToTheSpace": "{sender} heeft je uitgenodigd voor de space '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheSpace": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
+                "type": "String"
+            }
+        }
+    }
 }

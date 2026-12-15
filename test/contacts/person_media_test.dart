@@ -21,7 +21,7 @@ void main() {
           sqfliteFactory: databaseFactoryFfi,
         ),
       );
-      room = Room(id: '!r:x', client: client);
+      room = Room(id: RoomId('!r:x'), client: client);
     });
 
     var n = 0;
@@ -31,8 +31,8 @@ void main() {
     }) => Event(
       type: type,
       content: content,
-      eventId: '\$e${n++}',
-      senderId: '@a:x',
+      eventId: EventId('\$e${n++}'),
+      senderId: UserId('@a:x'),
       originServerTs: DateTime(2026),
       room: room,
     );
@@ -267,8 +267,8 @@ void main() {
           sqfliteFactory: databaseFactoryFfi,
         ),
       );
-      roomA = Room(id: '!a:x', client: client);
-      roomB = Room(id: '!b:x', client: client);
+      roomA = Room(id: RoomId('!a:x'), client: client);
+      roomB = Room(id: RoomId('!b:x'), client: client);
     });
 
     /// Ein Fund: [kind] image/video/file, [ts] Zeit, Raum A oder B.
@@ -286,8 +286,8 @@ void main() {
       final event = Event(
         type: EventTypes.Message,
         content: {'msgtype': msgtype, 'body': id, 'url': 'mxc://x/$id'},
-        eventId: '\$$id',
-        senderId: '@a:x',
+        eventId: EventId('\$$id'),
+        senderId: UserId('@a:x'),
         originServerTs: DateTime.fromMillisecondsSinceEpoch(ts),
         room: a ? roomA : roomB,
       );

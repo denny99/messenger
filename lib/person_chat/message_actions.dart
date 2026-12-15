@@ -283,7 +283,8 @@ Future<void> forwardMessages(
 
   final items = [
     for (final e in events.sortedBy((e) => e.originServerTs))
-      ContentShareItem(display(e).content.copy()),
+      // Wie upstream (chat.dart): Antworten und Threads nicht mitnehmen.
+      ContentShareItem(display(e).content.copy()..remove('m.relates_to')),
   ];
   if (items.isEmpty) return;
   await showScaffoldDialog(

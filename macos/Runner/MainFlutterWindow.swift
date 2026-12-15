@@ -27,7 +27,7 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
-/// Zahl am Dock-Symbol (lib/utils/push_helper.dart). Eine Mitteilung mit
+/// Zahl am Dock-Symbol (lib/utils/notifications/push_helper.dart). Eine Mitteilung mit
 /// badgeNumber setzt sie über das Mitteilungssystem; dockTile.badgeLabel allein
 /// räumt die dann nicht immer weg. Deshalb beides setzen.
 func registerBadgeChannel(messenger: FlutterBinaryMessenger) {

@@ -145,7 +145,7 @@ class DeleteOnReadWatcher {
     final me = client.userID;
     if (me == null) return;
     for (final entry in list.rooms.entries) {
-      final room = client.getRoomById(entry.key);
+      final room = client.getRoomById(RoomId(entry.key));
       if (room == null) continue;
       final pending = entry.value;
       for (final eventId in receiptEventIdsOf(room.receiptState)) {
@@ -156,7 +156,7 @@ class DeleteOnReadWatcher {
           continue;
         }
         try {
-          final event = await room.getEventById(eventId);
+          final event = await room.getEventById(EventId(eventId));
           if (event != null) {
             _eventTs[eventId] = event.originServerTs.millisecondsSinceEpoch;
           }
@@ -182,9 +182,9 @@ class DeleteOnReadWatcher {
     // Ein anderes Gerät kann es inzwischen erledigt haben.
     if (!list.contains(room.id, eventId)) return;
     try {
-      final event = await room.getEventById(eventId);
+      final event = await room.getEventById(EventId(eventId));
       if (event != null && !event.redacted) {
-        await room.redactEvent(eventId);
+        await room.redactEvent(EventId(eventId));
         Logs().i('Nach dem Lesen löschen: $eventId in ${room.id} gelöscht');
       }
     } on MatrixException catch (e) {
@@ -259,8 +259,12 @@ Future<String?> sendDeleteOnReadText(
   final eventId = await room.sendEvent(
     content,
     inReplyTo: inReplyTo,
-    threadRootEventId: threadRootEventId,
-    threadLastEventId: threadLastEventId,
+    threadRootEventId: threadRootEventId == null
+        ? null
+        : EventId(threadRootEventId),
+    threadLastEventId: threadLastEventId == null
+        ? null
+        : EventId(threadLastEventId),
   );
   if (eventId != null) {
     await DeleteOnReadWatcher.of(

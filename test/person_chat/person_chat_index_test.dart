@@ -21,7 +21,7 @@ void main() {
   });
 
   Room room(String id, List<String> heroes) => Room(
-    id: id,
+    id: RoomId(id),
     client: client,
     membership: Membership.join,
     summary: RoomSummary.fromJson({
