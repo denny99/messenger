@@ -42,11 +42,14 @@ abstract class AppConfig {
   static const String windowsNotificationGuid =
       '4894dfda-c70a-4ebc-b139-acae55f3988d';
 
-  static const String sourceCodeUrl =
-      'https://github.com/krille-chan/fluffychat';
+  // Messenger: Quellcode (AGPL), Fehlerberichte und Änderungen dieses Forks;
+  // das Original nennt der Über-Dialog mit `upstreamUrl`.
+  static const String sourceCodeUrl = 'https://github.com/denny99/messenger';
+  static const String upstreamUrl = 'https://github.com/krille-chan/fluffychat';
   static const String supportUrl =
-      'https://github.com/krille-chan/fluffychat/issues';
-  static const String changelogUrl = 'https://fluffychat.im/changelog/';
+      'https://github.com/denny99/messenger/issues';
+  static const String changelogUrl =
+      'https://github.com/denny99/messenger/commits/main/';
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/krille-chan/fluffychat/releases/latest';
   static const String helpUrl =
@@ -57,7 +60,7 @@ abstract class AppConfig {
   static final Uri newIssueUrl = Uri(
     scheme: 'https',
     host: 'github.com',
-    path: '/krille-chan/fluffychat/issues/new',
+    path: '/denny99/messenger/issues/new',
   );
 
   static final Uri homeserverList = Uri(

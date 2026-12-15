@@ -84,6 +84,12 @@ abstract class PlatformInfos {
           icon: const Icon(Icons.source_outlined),
           label: Text(l10n.sourceCode),
         ),
+        // Messenger: Herkunft des Forks.
+        TextButton.icon(
+          onPressed: () => launchUrlString(AppConfig.upstreamUrl),
+          icon: const Icon(Icons.favorite_outline),
+          label: Text(l10n.basedOnFluffyChat, textAlign: TextAlign.start),
+        ),
         Builder(
           builder: (innerContext) {
             return TextButton.icon(

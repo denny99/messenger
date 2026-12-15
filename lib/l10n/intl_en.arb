@@ -2899,5 +2899,27 @@
     "@appSwitcherPrivacyAlways": {
         "type": "String",
         "placeholders": {}
+    },
+    "updateThanks": "Omnigram is up to date. The changelog shows what's new.",
+    "@updateThanks": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "matrixInviteText": "{username} wants to chat with you. Open the link in a Matrix app, for example Element or FluffyChat:\n{link}",
+    "@matrixInviteText": {
+        "type": "String",
+        "placeholders": {
+            "username": {
+                "type": "String"
+            },
+            "link": {
+                "type": "String"
+            }
+        }
+    },
+    "basedOnFluffyChat": "Based on FluffyChat by Christian Kußowski and contributors",
+    "@basedOnFluffyChat": {
+        "type": "String",
+        "placeholders": {}
     }
 }

@@ -2858,5 +2858,8 @@
     "appSwitcherPrivacyDescription": "Inhalt der App im App-Umschalter verbergen",
     "appSwitcherPrivacyOff": "Aus",
     "appSwitcherPrivacyAppLock": "Wenn die App-Sperre an ist",
-    "appSwitcherPrivacyAlways": "Immer"
+    "appSwitcherPrivacyAlways": "Immer",
+    "updateThanks": "Omnigram ist auf dem neuesten Stand. Was sich geändert hat, steht im Änderungsprotokoll.",
+    "matrixInviteText": "{username} möchte mit dir chatten. Öffne den Link in einer Matrix-App, zum Beispiel Element oder FluffyChat:\n{link}",
+    "basedOnFluffyChat": "Basiert auf FluffyChat von Christian Kußowski und Mitwirkenden"
 }

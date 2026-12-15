@@ -44,9 +44,9 @@ abstract class FluffyShare {
     final ownProfile = await client.fetchOwnProfile();
     if (!context.mounted) return;
     await FluffyShare.share(
-      l10n.inviteText(
+      l10n.matrixInviteText(
         ownProfile.displayName ?? client.userID!,
-        'https://matrix.to/#/${client.userID}?client=im.fluffychat',
+        'https://matrix.to/#/${client.userID}',
       ),
       context,
     );
