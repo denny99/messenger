@@ -1,7 +1,7 @@
 {
   "id": "cats",
   "display_name": "Katzen",
-  "avatar": "box.webp",
+  "avatar": "box_anim.webp",
   "attribution": null,
   "license": "Eigene Grafik",
   "stickers": [
@@ -13,17 +13,17 @@
     {
       "key": "box",
       "body": "Katze sitzt im Karton",
-      "file": "box.webp"
+      "file": "box_anim.webp"
     },
     {
       "key": "keyboard",
       "body": "Katze schläft auf der Tastatur",
-      "file": "keyboard.webp"
+      "file": "keyboard_anim.webp"
     },
     {
       "key": "cup",
       "body": "Katze schubst die Tasse vom Tisch",
-      "file": "cup.webp"
+      "file": "cup_anim.webp"
     },
     {
       "key": "nein",
@@ -33,7 +33,7 @@
     {
       "key": "purr",
       "body": "Katze schnurrt mit Herz",
-      "file": "purr.webp"
+      "file": "purr_anim.webp"
     },
     {
       "key": "offended",
@@ -58,7 +58,7 @@
     {
       "key": "loaf",
       "body": "Katze in Brotlaib-Position",
-      "file": "loaf.webp"
+      "file": "loaf_anim.webp"
     },
     {
       "key": "stretch",
@@ -68,7 +68,7 @@
     {
       "key": "montag",
       "body": "Katze: Montag",
-      "file": "montag.webp"
+      "file": "montag_anim.webp"
     },
     {
       "key": "stare",
@@ -88,12 +88,12 @@
     {
       "key": "weihnachten",
       "body": "Katze: Frohe Weihnachten",
-      "file": "weihnachten.webp"
+      "file": "weihnachten_anim.webp"
     },
     {
       "key": "weihnachtsbaum",
       "body": "Katze klettert in den Weihnachtsbaum",
-      "file": "weihnachtsbaum.webp"
+      "file": "weihnachtsbaum_anim.webp"
     },
     {
       "key": "guten_rutsch",
@@ -103,7 +103,7 @@
     {
       "key": "neujahr",
       "body": "Katze: Frohes neues Jahr!",
-      "file": "neujahr.webp"
+      "file": "neujahr_anim.webp"
     },
     {
       "key": "ostern",
@@ -113,82 +113,22 @@
     {
       "key": "osterkorb",
       "body": "Katze versteckt sich im Osterkorb",
-      "file": "osterkorb.webp"
+      "file": "osterkorb_anim.webp"
     },
     {
       "key": "geburtstag",
       "body": "Katze: Alles Gute!",
-      "file": "geburtstag.webp"
+      "file": "geburtstag_anim.webp"
     },
     {
       "key": "halloween",
       "body": "Katze mit Kürbis: Buh!",
-      "file": "halloween.webp"
-    },
-    {
-      "key": "tail_anim",
-      "body": "Katze schwingt den Schwanz (animiert)",
-      "file": "tail_anim.webp"
-    },
-    {
-      "key": "purr_anim",
-      "body": "Katze schnurrt mit Herzen (animiert)",
-      "file": "purr_anim.webp"
-    },
-    {
-      "key": "cup_anim",
-      "body": "Katze schubst die Tasse vom Tisch (animiert)",
-      "file": "cup_anim.webp"
-    },
-    {
-      "key": "keyboard_anim",
-      "body": "Katze schläft auf der Tastatur (animiert)",
-      "file": "keyboard_anim.webp"
-    },
-    {
-      "key": "loaf_anim",
-      "body": "Katze in Brotlaib-Position atmet (animiert)",
-      "file": "loaf_anim.webp"
-    },
-    {
-      "key": "weihnachten_anim",
-      "body": "Katze: Frohe Weihnachten (animiert)",
-      "file": "weihnachten_anim.webp"
-    },
-    {
-      "key": "weihnachtsbaum_anim",
-      "body": "Katze klettert in den Weihnachtsbaum (animiert)",
-      "file": "weihnachtsbaum_anim.webp"
-    },
-    {
-      "key": "neujahr_anim",
-      "body": "Katze: Frohes neues Jahr! (animiert)",
-      "file": "neujahr_anim.webp"
-    },
-    {
-      "key": "osterkorb_anim",
-      "body": "Katze versteckt sich im Osterkorb (animiert)",
-      "file": "osterkorb_anim.webp"
-    },
-    {
-      "key": "geburtstag_anim",
-      "body": "Katze: Alles Gute! (animiert)",
-      "file": "geburtstag_anim.webp"
-    },
-    {
-      "key": "halloween_anim",
-      "body": "Katze mit Kürbis: Buh! (animiert)",
       "file": "halloween_anim.webp"
     },
     {
-      "key": "box_anim",
-      "body": "Katze sitzt im Karton (animiert)",
-      "file": "box_anim.webp"
-    },
-    {
-      "key": "montag_anim",
-      "body": "Katze: Montag (animiert)",
-      "file": "montag_anim.webp"
+      "key": "tail_anim",
+      "body": "Katze schwingt den Schwanz",
+      "file": "tail_anim.webp"
     }
   ]
 }

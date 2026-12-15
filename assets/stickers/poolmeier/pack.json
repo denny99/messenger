@@ -1,19 +1,19 @@
 {
   "id": "poolmeier",
   "display_name": "Poolmeier",
-  "avatar": "huepfen.webp",
+  "avatar": "huepfen_anim.webp",
   "attribution": null,
   "license": "Logo und Signet © deltastone, alle Rechte vorbehalten",
   "stickers": [
     {
       "key": "servus",
       "body": "Servus!",
-      "file": "servus.webp"
+      "file": "servus_anim.webp"
     },
     {
       "key": "huepfen",
       "body": "Poolmeier hüpft vor Freude",
-      "file": "huepfen.webp"
+      "file": "huepfen_anim.webp"
     },
     {
       "key": "runde",
@@ -23,7 +23,7 @@
     {
       "key": "prost",
       "body": "Prost!",
-      "file": "prost.webp"
+      "file": "prost_anim.webp"
     },
     {
       "key": "striche",
@@ -33,7 +33,7 @@
     {
       "key": "noch_eins",
       "body": "Noch eins?",
-      "file": "noch_eins.webp"
+      "file": "noch_eins_anim.webp"
     },
     {
       "key": "gezahlt",
@@ -43,7 +43,7 @@
     {
       "key": "beleg",
       "body": "Beleg hochladen",
-      "file": "beleg.webp"
+      "file": "beleg_anim.webp"
     },
     {
       "key": "kasse",
@@ -53,12 +53,12 @@
     {
       "key": "pegel",
       "body": "Poolpegel niedrig…",
-      "file": "pegel.webp"
+      "file": "pegel_anim.webp"
     },
     {
       "key": "poolparty",
       "body": "Poolparty!",
-      "file": "poolparty.webp"
+      "file": "poolparty_anim.webp"
     },
     {
       "key": "beigetreten",
@@ -78,17 +78,17 @@
     {
       "key": "weihnachten",
       "body": "Frohe Weihnachten",
-      "file": "weihnachten.webp"
+      "file": "weihnachten_anim.webp"
     },
     {
       "key": "gluehwein",
       "body": "Glühwein-Runde",
-      "file": "gluehwein.webp"
+      "file": "gluehwein_anim.webp"
     },
     {
       "key": "silvester",
       "body": "Guten Rutsch!",
-      "file": "silvester.webp"
+      "file": "silvester_anim.webp"
     },
     {
       "key": "neujahr",
@@ -103,82 +103,17 @@
     {
       "key": "osterhase",
       "body": "Osterhase",
-      "file": "osterhase.webp"
+      "file": "osterhase_anim.webp"
     },
     {
       "key": "geburtstag",
       "body": "Alles Gute!",
-      "file": "geburtstag.webp"
+      "file": "geburtstag_anim.webp"
     },
     {
       "key": "halloween",
       "body": "Buh!",
-      "file": "halloween.webp"
-    },
-    {
-      "key": "servus_anim",
-      "body": "Servus! (animiert)",
-      "file": "servus_anim.webp"
-    },
-    {
-      "key": "huepfen_anim",
-      "body": "Poolmeier hüpft vor Freude (animiert)",
-      "file": "huepfen_anim.webp"
-    },
-    {
-      "key": "prost_anim",
-      "body": "Prost! (animiert)",
-      "file": "prost_anim.webp"
-    },
-    {
-      "key": "poolparty_anim",
-      "body": "Poolparty! (animiert)",
-      "file": "poolparty_anim.webp"
-    },
-    {
-      "key": "pegel_anim",
-      "body": "Poolpegel sinkt… (animiert)",
-      "file": "pegel_anim.webp"
-    },
-    {
-      "key": "weihnachten_anim",
-      "body": "Frohe Weihnachten (animiert)",
-      "file": "weihnachten_anim.webp"
-    },
-    {
-      "key": "gluehwein_anim",
-      "body": "Glühwein-Runde (animiert)",
-      "file": "gluehwein_anim.webp"
-    },
-    {
-      "key": "silvester_anim",
-      "body": "Guten Rutsch! (animiert)",
-      "file": "silvester_anim.webp"
-    },
-    {
-      "key": "osterhase_anim",
-      "body": "Osterhase (animiert)",
-      "file": "osterhase_anim.webp"
-    },
-    {
-      "key": "geburtstag_anim",
-      "body": "Alles Gute! (animiert)",
-      "file": "geburtstag_anim.webp"
-    },
-    {
-      "key": "halloween_anim",
-      "body": "Buh! (animiert)",
       "file": "halloween_anim.webp"
-    },
-    {
-      "key": "noch_eins_anim",
-      "body": "Noch eins? (animiert)",
-      "file": "noch_eins_anim.webp"
-    },
-    {
-      "key": "beleg_anim",
-      "body": "Beleg hochladen (animiert)",
-      "file": "beleg_anim.webp"
     }
   ]
 }

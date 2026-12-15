@@ -13,12 +13,12 @@
     {
       "key": "nat20",
       "body": "Hund jubelt mit W20: Nat 20!",
-      "file": "nat20.webp"
+      "file": "nat20_anim.webp"
     },
     {
       "key": "nat1",
       "body": "Hund macht Facepalm, W20 zeigt 1: Nat 1…",
-      "file": "nat1.webp"
+      "file": "nat1_anim.webp"
     },
     {
       "key": "initiative",
@@ -58,7 +58,7 @@
     {
       "key": "rest",
       "body": "Hund am Lagerfeuer mit Marshmallow: Rasten?",
-      "file": "rest.webp"
+      "file": "rest_anim.webp"
     },
     {
       "key": "gg",
@@ -68,12 +68,12 @@
     {
       "key": "afk",
       "body": "Hund schläft auf dem Headset: AFK",
-      "file": "afk.webp"
+      "file": "afk_anim.webp"
     },
     {
       "key": "lag",
       "body": "Verpixelter Hund: Lag!",
-      "file": "lag.webp"
+      "file": "lag_anim.webp"
     },
     {
       "key": "one_more",
@@ -93,7 +93,7 @@
     {
       "key": "ragequit",
       "body": "Wütender Hund wirft den Controller: Rage Quit!",
-      "file": "ragequit.webp"
+      "file": "ragequit_anim.webp"
     },
     {
       "key": "dabei",
@@ -103,7 +103,7 @@
     {
       "key": "loading",
       "body": "Hund wartet vor dem Ladebalken: Loading…",
-      "file": "loading.webp"
+      "file": "loading_anim.webp"
     },
     {
       "key": "headshot",
@@ -113,56 +113,11 @@
     {
       "key": "levelup",
       "body": "Hund springt jubelnd: Level Up!",
-      "file": "levelup.webp"
+      "file": "levelup_anim.webp"
     },
     {
       "key": "victory",
       "body": "Hund mit Krone: Sieg!",
-      "file": "victory.webp"
-    },
-    {
-      "key": "nat20_anim",
-      "body": "W20 kullert, landet auf 20 und der Hund jubelt (animiert)",
-      "file": "nat20_anim.webp"
-    },
-    {
-      "key": "nat1_anim",
-      "body": "W20 kullert, landet auf 1 und der Hund macht Facepalm (animiert)",
-      "file": "nat1_anim.webp"
-    },
-    {
-      "key": "lag_anim",
-      "body": "Hund flackert mit Glitch und Farbversatz: Lag! (animiert)",
-      "file": "lag_anim.webp"
-    },
-    {
-      "key": "loading_anim",
-      "body": "Ladebalken füllt sich, der Hund wartet: Loading… (animiert)",
-      "file": "loading_anim.webp"
-    },
-    {
-      "key": "rest_anim",
-      "body": "Lagerfeuer flackert, Funken steigen: Rasten? (animiert)",
-      "file": "rest_anim.webp"
-    },
-    {
-      "key": "afk_anim",
-      "body": "Hund schläft auf dem Headset, Zzz steigen auf: AFK (animiert)",
-      "file": "afk_anim.webp"
-    },
-    {
-      "key": "levelup_anim",
-      "body": "Hund hüpft, Pfeile steigen: Level Up! (animiert)",
-      "file": "levelup_anim.webp"
-    },
-    {
-      "key": "ragequit_anim",
-      "body": "Hund schleudert den Controller weg: Rage Quit! (animiert)",
-      "file": "ragequit_anim.webp"
-    },
-    {
-      "key": "victory_anim",
-      "body": "Hund mit funkelnder Krone und Konfetti: Sieg! (animiert)",
       "file": "victory_anim.webp"
     }
   ]

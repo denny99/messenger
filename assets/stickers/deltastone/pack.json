@@ -1,14 +1,14 @@
 {
   "id": "deltastone",
   "display_name": "deltastone",
-  "avatar": "hello.webp",
+  "avatar": "hello_anim.webp",
   "attribution": "deltastone digital solutions",
   "license": "© deltastone digital solutions. Logo and signet are trademarks of deltastone; all rights reserved.",
   "stickers": [
     {
       "key": "hello",
       "body": "deltastone winkt",
-      "file": "hello.webp"
+      "file": "hello_anim.webp"
     },
     {
       "key": "hug",
@@ -23,12 +23,12 @@
     {
       "key": "deploy",
       "body": "Deploy läuft…",
-      "file": "deploy.webp"
+      "file": "deploy_anim.webp"
     },
     {
       "key": "meeting",
       "body": "Meeting? Erst Kaffee",
-      "file": "meeting.webp"
+      "file": "meeting_anim.webp"
     },
     {
       "key": "done",
@@ -73,42 +73,42 @@
     {
       "key": "release_day",
       "body": "Release Day",
-      "file": "release_day.webp"
+      "file": "release_day_anim.webp"
     },
     {
       "key": "laeuft",
       "body": "Läuft bei mir",
-      "file": "laeuft.webp"
+      "file": "laeuft_anim.webp"
     },
     {
       "key": "urlaub",
       "body": "Urlaub",
-      "file": "urlaub.webp"
+      "file": "urlaub_anim.webp"
     },
     {
       "key": "weihnachten",
       "body": "deltastone: Frohe Weihnachten",
-      "file": "weihnachten.webp"
+      "file": "weihnachten_anim.webp"
     },
     {
       "key": "weihnachtsbaum",
       "body": "deltastone als Stern auf dem Weihnachtsbaum",
-      "file": "weihnachtsbaum.webp"
+      "file": "weihnachtsbaum_anim.webp"
     },
     {
       "key": "guten_rutsch",
       "body": "deltastone: Guten Rutsch!",
-      "file": "guten_rutsch.webp"
+      "file": "guten_rutsch_anim.webp"
     },
     {
       "key": "neujahr",
       "body": "deltastone: Frohes neues Jahr!",
-      "file": "neujahr.webp"
+      "file": "neujahr_anim.webp"
     },
     {
       "key": "ostern",
       "body": "deltastone: Frohe Ostern",
-      "file": "ostern.webp"
+      "file": "ostern_anim.webp"
     },
     {
       "key": "osterei",
@@ -118,77 +118,12 @@
     {
       "key": "geburtstag",
       "body": "deltastone: Alles Gute!",
-      "file": "geburtstag.webp"
+      "file": "geburtstag_anim.webp"
     },
     {
       "key": "halloween",
       "body": "deltastone mit Kürbis: Buh!",
-      "file": "halloween.webp"
-    },
-    {
-      "key": "hello_anim",
-      "body": "deltastone winkt (animiert)",
-      "file": "hello_anim.webp"
-    },
-    {
-      "key": "release_day_anim",
-      "body": "Release Day (animiert)",
-      "file": "release_day_anim.webp"
-    },
-    {
-      "key": "meeting_anim",
-      "body": "Meeting? Erst Kaffee (animiert)",
-      "file": "meeting_anim.webp"
-    },
-    {
-      "key": "laeuft_anim",
-      "body": "Läuft bei mir (animiert)",
-      "file": "laeuft_anim.webp"
-    },
-    {
-      "key": "deploy_anim",
-      "body": "Deploy läuft… (animiert)",
-      "file": "deploy_anim.webp"
-    },
-    {
-      "key": "weihnachten_anim",
-      "body": "deltastone: Frohe Weihnachten (animiert)",
-      "file": "weihnachten_anim.webp"
-    },
-    {
-      "key": "weihnachtsbaum_anim",
-      "body": "deltastone als Stern auf dem Weihnachtsbaum (animiert)",
-      "file": "weihnachtsbaum_anim.webp"
-    },
-    {
-      "key": "guten_rutsch_anim",
-      "body": "deltastone: Guten Rutsch! (animiert)",
-      "file": "guten_rutsch_anim.webp"
-    },
-    {
-      "key": "neujahr_anim",
-      "body": "deltastone: Frohes neues Jahr! (animiert)",
-      "file": "neujahr_anim.webp"
-    },
-    {
-      "key": "ostern_anim",
-      "body": "deltastone: Frohe Ostern (animiert)",
-      "file": "ostern_anim.webp"
-    },
-    {
-      "key": "geburtstag_anim",
-      "body": "deltastone: Alles Gute! (animiert)",
-      "file": "geburtstag_anim.webp"
-    },
-    {
-      "key": "halloween_anim",
-      "body": "deltastone mit Kürbis: Buh! (animiert)",
       "file": "halloween_anim.webp"
-    },
-    {
-      "key": "urlaub_anim",
-      "body": "Urlaub (animiert)",
-      "file": "urlaub_anim.webp"
     }
   ]
 }

@@ -32,7 +32,18 @@ if __name__ == '__main__':
     src, dst = sys.argv[1], sys.argv[2]
     os.makedirs(dst, exist_ok=True)
     keys = sys.argv[3:] or sorted(f[:-4] for f in os.listdir(src) if f.endswith('.svg'))
+    # Steht ein Sticker im pack.json als animierte Datei (<key>_anim.webp, aus
+    # anim.py), ersetzt sie das Standbild: kein statisches Duplikat erzeugen.
+    animated = set()
+    pack = os.path.join(dst, 'pack.json')
+    if os.path.exists(pack):
+        import json
+        animated = {s['key'] for s in json.load(open(pack))['stickers']
+                    if s['file'] == s['key'] + '_anim.webp'}
     for k in keys:
+        if k in animated:
+            print(k, 'animiert, übersprungen')
+            continue
         out = os.path.join(dst, k + '.webp')
         render(os.path.join(src, k + '.svg'), out)
         print(k, os.path.getsize(out) // 1024, 'KB')

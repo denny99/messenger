@@ -1,14 +1,14 @@
 {
   "id": "claude",
   "display_name": "Claude",
-  "avatar": "wave.webp",
+  "avatar": "wave_anim.webp",
   "attribution": null,
   "license": "Original artwork for this app, same license as the repository. Not affiliated with or endorsed by Anthropic.",
   "stickers": [
     {
       "key": "wave",
       "body": "Claude winkt",
-      "file": "wave.webp"
+      "file": "wave_anim.webp"
     },
     {
       "key": "thinking",
@@ -23,7 +23,7 @@
     {
       "key": "laptop",
       "body": "Claude tippt am Laptop",
-      "file": "laptop.webp"
+      "file": "laptop_anim.webp"
     },
     {
       "key": "party",
@@ -78,7 +78,7 @@
     {
       "key": "tests_green",
       "body": "Claude: Tests grün",
-      "file": "tests_green.webp"
+      "file": "tests_green_anim.webp"
     },
     {
       "key": "rebase",
@@ -93,22 +93,22 @@
     {
       "key": "context_full",
       "body": "Claude: Kontext voll",
-      "file": "context_full.webp"
+      "file": "context_full_anim.webp"
     },
     {
       "key": "inspect",
       "body": "Claude: Ich prüf das",
-      "file": "inspect.webp"
+      "file": "inspect_anim.webp"
     },
     {
       "key": "goodnight",
       "body": "Claude: Gute Nacht",
-      "file": "goodnight.webp"
+      "file": "goodnight_anim.webp"
     },
     {
       "key": "weihnachten",
       "body": "Claude: Frohe Weihnachten",
-      "file": "weihnachten.webp"
+      "file": "weihnachten_anim.webp"
     },
     {
       "key": "weihnachtsbaum",
@@ -118,12 +118,12 @@
     {
       "key": "guten_rutsch",
       "body": "Claude: Guten Rutsch!",
-      "file": "guten_rutsch.webp"
+      "file": "guten_rutsch_anim.webp"
     },
     {
       "key": "neujahr",
       "body": "Claude: Frohes neues Jahr!",
-      "file": "neujahr.webp"
+      "file": "neujahr_anim.webp"
     },
     {
       "key": "ostern",
@@ -133,82 +133,22 @@
     {
       "key": "osterhase",
       "body": "Claude mit Hasenohren",
-      "file": "osterhase.webp"
+      "file": "osterhase_anim.webp"
     },
     {
       "key": "geburtstag",
       "body": "Claude: Alles Gute!",
-      "file": "geburtstag.webp"
+      "file": "geburtstag_anim.webp"
     },
     {
       "key": "halloween",
       "body": "Claude als Gespenst: Buh!",
-      "file": "halloween.webp"
-    },
-    {
-      "key": "wave_anim",
-      "body": "Claude winkt (animiert)",
-      "file": "wave_anim.webp"
-    },
-    {
-      "key": "huepfen_anim",
-      "body": "Claude hüpft vor Freude (animiert)",
-      "file": "huepfen_anim.webp"
-    },
-    {
-      "key": "tests_green_anim",
-      "body": "Claude: Tests grün (animiert)",
-      "file": "tests_green_anim.webp"
-    },
-    {
-      "key": "laptop_anim",
-      "body": "Claude tippt am Laptop (animiert)",
-      "file": "laptop_anim.webp"
-    },
-    {
-      "key": "inspect_anim",
-      "body": "Claude: Ich prüf das (animiert)",
-      "file": "inspect_anim.webp"
-    },
-    {
-      "key": "weihnachten_anim",
-      "body": "Claude: Frohe Weihnachten (animiert)",
-      "file": "weihnachten_anim.webp"
-    },
-    {
-      "key": "guten_rutsch_anim",
-      "body": "Claude: Guten Rutsch! (animiert)",
-      "file": "guten_rutsch_anim.webp"
-    },
-    {
-      "key": "neujahr_anim",
-      "body": "Claude: Frohes neues Jahr! (animiert)",
-      "file": "neujahr_anim.webp"
-    },
-    {
-      "key": "osterhase_anim",
-      "body": "Claude mit Hasenohren (animiert)",
-      "file": "osterhase_anim.webp"
-    },
-    {
-      "key": "geburtstag_anim",
-      "body": "Claude: Alles Gute! (animiert)",
-      "file": "geburtstag_anim.webp"
-    },
-    {
-      "key": "halloween_anim",
-      "body": "Claude als Gespenst: Buh! (animiert)",
       "file": "halloween_anim.webp"
     },
     {
-      "key": "context_full_anim",
-      "body": "Claude: Kontext voll (animiert)",
-      "file": "context_full_anim.webp"
-    },
-    {
-      "key": "goodnight_anim",
-      "body": "Claude: Gute Nacht (animiert)",
-      "file": "goodnight_anim.webp"
+      "key": "huepfen_anim",
+      "body": "Claude hüpft vor Freude",
+      "file": "huepfen_anim.webp"
     }
   ]
 }
