@@ -1,6 +1,6 @@
 diff --git a/bridgev2/messenger.go b/bridgev2/messenger.go
 new file mode 100644
-index 0000000..4e56fe7
+index 00000000..73c62773
 --- /dev/null
 +++ b/bridgev2/messenger.go
 @@ -0,0 +1,64 @@
@@ -12,10 +12,10 @@ index 0000000..4e56fe7
 +//
 +// Das Zurückholen selbst kann bridgev2 schon: Verlässt der Nutzer den Raum, löscht handleMatrixMembership
 +// das Portal aus inPortalCache (auch mit bridge_matrix_leave: false). Beim nächsten Ereignis aus dem Netz
-+// ruft QueueRemoteEvent MarkInPortal auf; das lässt das Double Puppet wieder beitreten (EnsureJoined:
++// ruft QueueRemoteEvent (bei Gruppenänderungen ProcessChatInfoChange) MarkInPortal auf; das lässt das Double Puppet wieder beitreten (EnsureJoined:
 +// Beitritt verboten → der Bot lädt ein → Beitritt), bevor das Ereignis in den Raum geht.
 +//
-+// Nur kann das jedes Ereignis sein: „tippt“, Lese- und Zustellbestätigungen, Reaktionen. Der gelöschte
++// Nur kann das fast jedes Ereignis sein: „tippt“, Lese- und Zustellbestätigungen, Reaktionen, Beitritte. Der gelöschte
 +// Chat käme dann schon zurück, wenn die Person die letzte Nachricht liest, ohne dass etwas Neues darin
 +// steht. Darum holt den Nutzer nur eine neue Nachricht zurück (auch eine eigene, vom Handy geschrieben).
 +// Andere Ereignisse in einem verlassenen Raum laufen weiter wie bisher, nur ohne Beitritt.
@@ -51,7 +51,7 @@ index 0000000..4e56fe7
 +		(member.Membership == event.MembershipLeave || member.Membership == event.MembershipBan)
 +}
 +
-+// messengerMarkInPortalFor ersetzt in QueueRemoteEvent den Aufruf von MarkInPortal. Ist das Portal im
++// messengerMarkInPortalFor ersetzt dort den Aufruf von MarkInPortal. Ist das Portal im
 +// Cache (Nutzer ist drin), kostet es nichts. Hat der Nutzer den Raum verlassen, lässt ein Ereignis ohne
 +// neue Nachricht ihn draußen, und das Portal bleibt aus dem Cache, damit die nächste Nachricht ihn
 +// zurückholt.
@@ -70,10 +70,10 @@ index 0000000..4e56fe7
 +}
 diff --git a/bridgev2/messenger_test.go b/bridgev2/messenger_test.go
 new file mode 100644
-index 0000000..928160a
+index 00000000..5464d264
 --- /dev/null
 +++ b/bridgev2/messenger_test.go
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
 +package bridgev2
 +
 +import (
@@ -108,6 +108,7 @@ index 0000000..928160a
 +		{"Lesebestätigung im verlassenen Chat", RemoteEventReadReceipt, true, member(event.MembershipLeave), true},
 +		{"Zustellbestätigung im verlassenen Chat", RemoteEventDeliveryReceipt, true, member(event.MembershipLeave), true},
 +		{"Reaktion im verlassenen Chat", RemoteEventReaction, true, member(event.MembershipLeave), true},
++		{"Gruppenänderung im verlassenen Chat", RemoteEventChatInfoChange, true, member(event.MembershipLeave), true},
 +		{"gebannt", RemoteEventTyping, true, member(event.MembershipBan), true},
 +		{"beigetreten", RemoteEventTyping, true, member(event.MembershipJoin), false},
 +		{"eingeladen", RemoteEventReadReceipt, true, member(event.MembershipInvite), false},
@@ -121,17 +122,31 @@ index 0000000..928160a
 +		})
 +	}
 +}
+diff --git a/bridgev2/portal.go b/bridgev2/portal.go
+index f21c6555..cdc8c2f3 100644
+--- a/bridgev2/portal.go
++++ b/bridgev2/portal.go
+@@ -4530,7 +4530,8 @@ func (portal *Portal) ProcessChatInfoChange(ctx context.Context, sender EventSen
+ 	if change.ChatInfo != nil {
+ 		portal.UpdateInfo(ctx, change.ChatInfo, source, intent, ts)
+ 	} else if source != nil {
+-		source.MarkInPortal(ctx, portal)
++		// Messenger-Patch: wie in queue.go, siehe messenger.go.
++		source.messengerMarkInPortalFor(ctx, portal, RemoteEventChatInfoChange)
+ 	}
+ 	if change.MemberChanges != nil {
+ 		err := portal.syncParticipants(ctx, change.MemberChanges, source, intent, ts)
 diff --git a/bridgev2/queue.go b/bridgev2/queue.go
-index f8e144f..aad88ad 100644
+index 62c05934..db4a07a5 100644
 --- a/bridgev2/queue.go
 +++ b/bridgev2/queue.go
-@@ -267,7 +267,8 @@ func (br *Bridge) QueueRemoteEvent(login *UserLogin, evt RemoteEvent) EventHandl
- 		return EventHandlingResultIgnored
+@@ -273,7 +273,8 @@ func (br *Bridge) QueueRemoteEvent(login *UserLogin, evt RemoteEvent) EventHandl
+ 	switch evt.GetType() {
+ 	case RemoteEventUnknown, RemoteEventChatInfoChange, RemoteEventChatDelete:
+ 	default:
+-		login.MarkInPortal(ctx, portal)
++		// Messenger-Patch: Einen verlassenen Chat holt nur eine neue Nachricht zurück, siehe messenger.go.
++		login.messengerMarkInPortalFor(ctx, portal, evt.GetType())
  	}
- 	// TODO put this in a better place, and maybe cache to avoid constant db queries
--	login.MarkInPortal(ctx, portal)
-+	// Messenger-Patch: Einen verlassenen Chat holt nur eine neue Nachricht zurück, siehe messenger.go.
-+	login.messengerMarkInPortalFor(ctx, portal, evt.GetType())
  	return portal.queueEvent(ctx, &portalRemoteEvent{
  		evt:    evt,
- 		source: login,

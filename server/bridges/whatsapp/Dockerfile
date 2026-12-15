@@ -1,13 +1,14 @@
-# mautrix-whatsapp v0.2611.0 mit Messenger-Patch (Online-Status der Kontakte nach Matrix, auch beim bloßen Öffnen eines Chats in der App), siehe
+# mautrix-whatsapp (Commit d99c7933 = v0.2611.0+66) mit Messenger-Patch (Online-Status der Kontakte nach Matrix, auch beim bloßen Öffnen eines Chats in der App), siehe
 # messenger-presence.patch. Quelltext mit dem Patch als Commit: ~/IdeaProjects/privat/mautrix-whatsapp,
 # Branch messenger-presence. Dazu der Messenger-Patch für mautrix-go (messenger-chat-zurueck.patch, gleich bei
 # Signal): einen mit „Chat löschen“ verlassenen Chat holt nur eine neue Nachricht zurück, nicht Tippen oder
-# Lesebestätigungen. Quelltext: ~/IdeaProjects/privat/mautrix-go, Branch messenger (auf v0.33.0). Sonst wie das
-# Upstream-Dockerfile.
+# Lesebestätigungen. Quelltext: ~/IdeaProjects/privat/mautrix-go, Branch messenger (auf v0.33.0), hier
+# angepasst an die mautrix-go-Version des Commits. Sonst wie das Upstream-Dockerfile. Gepinnt auf
+# den Commit statt auf v0.2611.0, weil `latest` schon darüber liegt.
 FROM golang:1-alpine3.24 AS builder
 
 RUN apk add --no-cache git ca-certificates build-base olm-dev
-RUN git clone --branch v0.2611.0 --depth 1 https://github.com/mautrix/whatsapp /build
+RUN git clone https://github.com/mautrix/whatsapp /build && git -C /build checkout d99c7933011ffa7e804b41d0f0fae8a97e2df1bc
 WORKDIR /build
 COPY messenger-presence.patch /tmp/
 COPY messenger-chat-zurueck.patch /tmp/

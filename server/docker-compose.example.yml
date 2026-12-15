@@ -40,14 +40,14 @@ services:
 
   mautrix-whatsapp:            # mit Online-Status-Patch und „gelöschter Chat kommt zurück“
     build: ./bridges/whatsapp
-    image: local/mautrix-whatsapp:v0.2611.0-presence
+    image: local/mautrix-whatsapp:d99c7933-presence
     restart: unless-stopped
     volumes: [./data/whatsapp:/data]
     networks: [matrix]
 
   mautrix-signal:              # mit „gelöschter Chat kommt zurück“ (baut libsignal mit, dauert)
     build: ./bridges/signal
-    image: local/mautrix-signal:v0.2611.0-chat-zurueck
+    image: local/mautrix-signal:c5115117-chat-zurueck
     restart: unless-stopped
     volumes: [./data/signal:/data]
     networks: [matrix]
