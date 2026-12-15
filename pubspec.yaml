@@ -132,6 +132,7 @@ flutter:
     - assets/stickers/deltastone/
     - assets/stickers/fluent/
     - assets/stickers/noto/
+    - assets/stickers/poolmeier/
     - assets/vodozemac/0.10.0/
 
 hooks:

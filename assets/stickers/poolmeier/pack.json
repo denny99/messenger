@@ -1,0 +1,79 @@
+{
+  "id": "poolmeier",
+  "display_name": "Poolmeier",
+  "avatar": "huepfen.webp",
+  "attribution": null,
+  "license": "Logo und Signet © deltastone, alle Rechte vorbehalten",
+  "stickers": [
+    {
+      "key": "servus",
+      "body": "Servus!",
+      "file": "servus.webp"
+    },
+    {
+      "key": "huepfen",
+      "body": "Poolmeier hüpft vor Freude",
+      "file": "huepfen.webp"
+    },
+    {
+      "key": "runde",
+      "body": "Eine Runde!",
+      "file": "runde.webp"
+    },
+    {
+      "key": "prost",
+      "body": "Prost!",
+      "file": "prost.webp"
+    },
+    {
+      "key": "striche",
+      "body": "Striche machen",
+      "file": "striche.webp"
+    },
+    {
+      "key": "noch_eins",
+      "body": "Noch eins?",
+      "file": "noch_eins.webp"
+    },
+    {
+      "key": "gezahlt",
+      "body": "Gezahlt ✓",
+      "file": "gezahlt.webp"
+    },
+    {
+      "key": "beleg",
+      "body": "Beleg hochladen",
+      "file": "beleg.webp"
+    },
+    {
+      "key": "kasse",
+      "body": "Kasse stimmt",
+      "file": "kasse.webp"
+    },
+    {
+      "key": "pegel",
+      "body": "Poolpegel niedrig…",
+      "file": "pegel.webp"
+    },
+    {
+      "key": "poolparty",
+      "body": "Poolparty!",
+      "file": "poolparty.webp"
+    },
+    {
+      "key": "beigetreten",
+      "body": "Pool beigetreten",
+      "file": "beigetreten.webp"
+    },
+    {
+      "key": "meier_nein",
+      "body": "Der Meier sagt nein",
+      "file": "meier_nein.webp"
+    },
+    {
+      "key": "logo",
+      "body": "Poolmeier Logo",
+      "file": "logo.webp"
+    }
+  ]
+}
