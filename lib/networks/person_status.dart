@@ -10,9 +10,9 @@ import 'package:matrix/matrix.dart';
 /// Was die Bridges über eine Person melden: online, zuletzt online, das
 /// laufende Spiel.
 ///
-/// - WhatsApp (eigener Patch der Bridge): Status des Ghosts; offline mit
-///   `last_seen:<Unix-Sekunden>` als Statusnachricht.
-/// - Telegram und echte Matrix-Nutzer: Status und letzte Aktivität.
+/// - WhatsApp und Telegram (eigene Patches der Bridges): Status des Ghosts;
+///   offline mit `last_seen:<Unix-Sekunden>` als Statusnachricht.
+/// - Echte Matrix-Nutzer: Status und letzte Aktivität.
 /// - Steam: Das Spiel steht im Thema des Chats (presence_topic der Bridge).
 /// - Signal, Discord, Google Chat, Mail: nichts.
 class PersonStatus extends StatefulWidget {
@@ -194,12 +194,10 @@ String? personStatusText({
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
-/// Nur bei Telegram und echten Matrix-Nutzern ist die letzte Aktivität des
-/// Status die der Person; bei den anderen Bridges die des Ghosts.
-bool _tracksActivity(String userId) => switch (ChatNetwork.ofUserId(userId)) {
-  ChatNetwork.telegram || ChatNetwork.matrix => true,
-  _ => false,
-};
+/// Nur bei echten Matrix-Nutzern ist die letzte Aktivität des Status die der
+/// Person; bei Bridges die des Ghosts.
+bool _tracksActivity(String userId) =>
+    ChatNetwork.ofUserId(userId) == ChatNetwork.matrix;
 
 /// „gerade eben“, „vor 5 Min.“, „heute 21:40“, „gestern 21:40“,
 /// „12.12. 21:40“, „12.12.2025“.

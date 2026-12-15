@@ -47,7 +47,11 @@ void main() {
   test('Ghosts anderer Bridges zählen nicht als zuletzt online', () {
     expect(
       personStatusText(
-        presences: [_p('@discord_1:x', 'offline', at: now)],
+        presences: [
+          _p('@discord_1:x', 'offline', at: now),
+          // Telegram ohne last_seen: Der Kontakt verbirgt „zuletzt online“.
+          _p('@telegram_1:x', 'offline', at: now),
+        ],
         games: const [],
         now: now,
       ),

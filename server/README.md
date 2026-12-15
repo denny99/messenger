@@ -123,7 +123,7 @@ Namen von Bot und Ghosts je Netz:
 |---|---|---|---|
 | WhatsApp | `@whatsappbot` | `@whatsapp_…` | `mautrix-whatsapp` (mit Patch) |
 | Signal | `@signalbot` | `@signal_…` | `mautrix-signal` |
-| Telegram | `@telegrambot` | `@telegram_…` | `mautrix-telegram` (nicht im Beispiel) |
+| Telegram | `@telegrambot` | `@telegram_…` | `mautrix-telegram` (mit Patch, nicht im Beispiel) |
 | Discord | `@discordbot` | `@discord_…` | `mautrix-discord` |
 | Google Chat | `@googlechatbot` | `@googlechat_…` | `mautrix-googlechat` (mit Fix) |
 | Steam | `@steambot` | `@steam_…` | `matrix-steam-bridge` (mit Patch) |
@@ -142,6 +142,8 @@ docker compose logs -f mautrix-whatsapp       # „Bridge started“, keine Fehl
 
 Besonderheiten:
 
+- **Telegram** (`mautrix-telegram`): Image aus `bridges/telegram` bauen. `network.contact_avatars: true`,
+  sonst fehlen die Profilbilder vieler Kontakte (upstream nimmt nur Bilder, die Telegram für alle freigibt).
 - **Steam** (`matrix-steam-bridge`): Beispiel-Config mit `docker run --rm --entrypoint /app/steam -v "$PWD/data/steam/config:/w" ghcr.io/jasonlaguidice/matrix-steam-bridge:1.5.0 -e -c /w/config.yaml`,
   Registrierung mit `-g -c … -r …`. `network.steam_bridge_path` muss der **Ordner** `/app` sein (nicht das
   Programm), `network.presence_topic.enabled: true` (das laufende Spiel wird zum Thema des Chats, die App zeigt
@@ -198,6 +200,7 @@ prüfen, ob der Patch noch passt (`git apply --check`).
 | Bridge | Patch | Was er tut |
 |---|---|---|
 | WhatsApp | `messenger-presence.patch` | **Online-Status:** Liest oder tippt man in einem Einzelchat, gilt man 90 s als online und abonniert den Status des Kontakts (WhatsApp meldet ihn nur dann). Die Bridge setzt ihn als Matrix-Presence auf den Ghost: online oder offline mit `last_seen:<Unix-Sekunden>` als Statusnachricht |
+| Telegram | `messenger-presence.patch` | **Online-Status:** Die Bridge setzt den Telegram-Status der Kontakte als Matrix-Presence auf den Ghost: online oder offline mit `last_seen:<Unix-Sekunden>` als Statusnachricht (ohne, wenn der Kontakt ihn verbirgt). Liest oder tippt man in einem Einzelchat, gilt man 90 s als online und die Bridge holt den Status des Kontakts. Verbirgt man selbst „zuletzt online“, meldet Telegram ohne Premium von niemandem eine Zeit |
 | Steam | `messenger-left-portals.patch` | **Verlassene Chats bleiben verlassen:** upstream tritt man ihnen bei jedem Neustart wieder bei; eine neue Nachricht holt einen weiterhin zurück |
 | Mail | `strato.patch`, `login.patch`, `sentfolder.patch`, `body.patch`, `kontakte.patch` | Strato-Server erkennen, Login in einer Zeile, Gesendet-Ordner suchen, HTML-Mails richtig dekodieren, **ein Chat je Kontakt** statt je Mail-Verlauf (Betreff in jeder Nachricht, Antworten werden Mail-Antworten, gelesen/gelöscht wird per IMAP oder bei Gmail-OAuth-Konten per Gmail-API abgeglichen, Anhänge auch bei Gmail-API-Konten), verlassene Räume wie bei Steam; **Chat verlassen legt alle Mails des Chats in den Papierkorb** (setzt `bridge_matrix_leave` fest an) |
 | Google Chat | `fix_world_sections.py`, `retry_initial_backfill.py` | Fix für [mautrix/googlechat#119](https://github.com/mautrix/googlechat/issues/119) (keine Räume nach Neustart) und erneuter Versuch, wenn der erste Abruf des Verlaufs scheitert |
@@ -206,4 +209,4 @@ prüfen, ob der Patch noch passt (`git apply --check`).
 
 - Personen-Chats, Kontakte, Zusammenführen, Filter: alles in der App (Kontodaten `com.deltastone.contacts`).
 - Telegram: in der App vorbereitet, Bridge `mautrix-telegram` mit Bot `telegrambot` genügt.
-- Status: Telegram und Matrix-Nutzer liefern ihn von selbst; Signal, Discord, Google Chat und Mail gar nicht.
+- Status: Matrix-Nutzer liefern ihn von selbst, WhatsApp und Telegram mit Patch; Signal, Discord, Google Chat und Mail gar nicht.
