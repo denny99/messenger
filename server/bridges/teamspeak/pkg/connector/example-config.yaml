@@ -24,3 +24,6 @@ max_channels: 25
 command_gap_ms: 350
 # Ausgehende Nachrichten mit "Name: " beginnen (die Query schreibt sonst nur unter ihrem Nickname).
 prefix_name: true
+# Logo für Space und Kanalräume (mxc auf dem eigenen Homeserver). Leer = das Logo auf family-price.de,
+# das ohne Föderation nicht lädt.
+logo_mxc: ""

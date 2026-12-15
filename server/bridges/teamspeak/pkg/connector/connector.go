@@ -37,23 +37,24 @@ type UserLoginMetadata struct {
 	HostKeys map[string]string `json:"host_keys,omitempty"`
 }
 
-// logoMXC: TeamSpeak-Logo (assets/networks/teamspeak.png der App, als @teamspeakbot hochgeladen).
+// defaultLogoMXC: TeamSpeak-Logo (assets/networks/teamspeak.png der App, als @teamspeakbot hochgeladen).
 // Symbol des Space und Avatar der Kanal- und Server-Chat-Räume; Direktchats zeigen die Person.
-const logoMXC id.ContentURIString = "mxc://family-price.de/TlWAbuwWGPoiSenNIWVEhwVb"
+// Ohne Föderation lädt ein anderer Homeserver diese mxc nicht: dann network.logo_mxc setzen.
+const defaultLogoMXC id.ContentURIString = "mxc://family-price.de/TlWAbuwWGPoiSenNIWVEhwVb"
 
 // logoAvatar: fertige mxc, nichts hochzuladen. Die ID ändert sich mit der mxc, damit ein neues Logo
 // beim nächsten Resync in alle Räume geht. Der Hash darf nicht leer sein: bridgev2 hält einen leeren
 // Hash für "unverändert", wenn der Raum noch keinen Avatar hat, und sendet dann kein m.room.avatar.
-func logoAvatar() *bridgev2.Avatar {
-	hash := sha256.Sum256([]byte(logoMXC))
-	return &bridgev2.Avatar{ID: networkid.AvatarID("logo-" + hex.EncodeToString(hash[:8])), MXC: logoMXC, Hash: hash}
+func logoAvatar(mxc id.ContentURIString) *bridgev2.Avatar {
+	hash := sha256.Sum256([]byte(mxc))
+	return &bridgev2.Avatar{ID: networkid.AvatarID("logo-" + hex.EncodeToString(hash[:8])), MXC: mxc, Hash: hash}
 }
 
 func (tc *TeamSpeakConnector) GetName() bridgev2.BridgeName {
 	return bridgev2.BridgeName{
 		DisplayName:          "TeamSpeak",
 		NetworkURL:           "https://teamspeak.com",
-		NetworkIcon:          logoMXC,
+		NetworkIcon:          tc.Config.logo(),
 		NetworkID:            "teamspeak",
 		BeeperBridgeType:     "teamspeak",
 		DefaultPort:          29341,

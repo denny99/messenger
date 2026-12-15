@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	up "go.mau.fi/util/configupgrade"
+	"maunium.net/go/mautrix/id"
 )
 
 //go:embed example-config.yaml
@@ -35,6 +36,15 @@ type Config struct {
 	CommandGapMS int `yaml:"command_gap_ms"`
 	// PrefixName: ausgehende Nachrichten beginnen mit "Name: ".
 	PrefixName bool `yaml:"prefix_name"`
+	// LogoMXC: Logo für Space und Kanalräume. Leer = defaultLogoMXC.
+	LogoMXC id.ContentURIString `yaml:"logo_mxc"`
+}
+
+func (c *Config) logo() id.ContentURIString {
+	if c.LogoMXC == "" {
+		return defaultLogoMXC
+	}
+	return c.LogoMXC
 }
 
 func upgradeConfig(helper up.Helper) {
@@ -49,6 +59,7 @@ func upgradeConfig(helper up.Helper) {
 	helper.Copy(up.Int, "max_channels")
 	helper.Copy(up.Int, "command_gap_ms")
 	helper.Copy(up.Bool, "prefix_name")
+	helper.Copy(up.Str, "logo_mxc")
 }
 
 func (tc *TeamSpeakConnector) GetConfig() (string, any, up.Upgrader) {

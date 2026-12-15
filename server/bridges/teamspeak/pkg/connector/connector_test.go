@@ -206,7 +206,7 @@ func TestRoomAvatars(t *testing.T) {
 	}
 	for _, id := range []networkid.PortalID{portalServer, channelPortalID(2)} {
 		info, err := c.chatInfo(id)
-		if err != nil || info.Avatar == nil || info.Avatar.MXC != logoMXC || info.Avatar.ID == "" ||
+		if err != nil || info.Avatar == nil || info.Avatar.MXC != defaultLogoMXC || info.Avatar.ID == "" ||
 			info.Avatar.Hash == [32]byte{} {
 			t.Fatalf("%s: %+v %v", id, info, err)
 		}
@@ -214,7 +214,7 @@ func TestRoomAvatars(t *testing.T) {
 	if dm, err := c.chatInfo(dmPortalID(GhostID("AAAA"))); err != nil || dm.Avatar != nil {
 		t.Fatalf("Direktchat ohne Raum-Avatar: %+v %v", dm, err)
 	}
-	if (&TeamSpeakConnector{}).GetName().NetworkIcon != logoMXC {
+	if (&TeamSpeakConnector{}).GetName().NetworkIcon != defaultLogoMXC {
 		t.Fatal("NetworkIcon")
 	}
 }
@@ -348,5 +348,21 @@ func TestSetNicknameCountsPastTaken(t *testing.T) {
 	defer mu.Unlock()
 	if len(tried) != 12 || tried[11] != `mrvn\s(Matrix)\s(12)` {
 		t.Fatalf("tried = %q", tried)
+	}
+}
+
+func TestLogoFromConfig(t *testing.T) {
+	var c Config
+	if c.logo() != defaultLogoMXC {
+		t.Fatalf("logo() = %q", c.logo())
+	}
+	c.LogoMXC = "mxc://klnmrvn.de/eigenes"
+	if c.logo() != "mxc://klnmrvn.de/eigenes" {
+		t.Fatalf("logo() = %q", c.logo())
+	}
+	// Neue mxc, neue Avatar-ID: sonst hält bridgev2 den alten Avatar für aktuell.
+	old, cur := logoAvatar(defaultLogoMXC), logoAvatar(c.logo())
+	if old.ID == cur.ID || cur.MXC != c.logo() {
+		t.Fatalf("old=%+v cur=%+v", old, cur)
 	}
 }
