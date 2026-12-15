@@ -191,7 +191,29 @@ String disappearingConfirmText({
         'ausgeschaltet hast. Neue Nachrichten bleiben dann wieder erhalten.';
   }
   return '$who $sees in $network, dass du selbstlöschende Nachrichten '
-      'eingeschaltet hast (${choice.label}). Neue Nachrichten in diesem Chat '
-      'verschwinden dann nach ${choice.dativeLabel} – auch bei '
+      'eingeschaltet hast (${choice.label}). Neue Nachrichten verschwinden '
+      'dann nach ${choice.dativeLabel} – auch bei '
       '${isDirect ? name : 'den anderen'}.';
+}
+
+/// „WhatsApp“, „WhatsApp und Signal“, „WhatsApp, Signal und Telegram“.
+String joinGermanList(List<String> items) => switch (items) {
+  [] => '',
+  [final one] => one,
+  _ => '${items.sublist(0, items.length - 1).join(', ')} und ${items.last}',
+};
+
+/// Die Dauern, die jeder der Kanäle kann (Reihenfolge wie [DisappearingPreset]).
+List<DisappearingPreset> commonDisappearingPresets(
+  List<DisappearingCapability> caps,
+) => [
+  for (final p in DisappearingPreset.values)
+    if (caps.every((c) => c.presets.contains(p))) p,
+];
+
+/// Der gemeinsame Timer aller Kanäle; null, wenn er sich unterscheidet.
+/// Aus zählt als [Duration.zero].
+Duration? commonDisappearingTimer(List<Duration?> timers) {
+  final all = {for (final t in timers) t ?? Duration.zero};
+  return all.length == 1 ? all.single : null;
 }

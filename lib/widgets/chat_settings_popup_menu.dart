@@ -29,7 +29,16 @@ class ChatSettingsPopupMenu extends StatefulWidget {
   final Room room;
   final bool displayChatDetails;
 
-  const ChatSettingsPopupMenu(this.room, this.displayChatDetails, {super.key});
+  /// Messenger: alle Chats der Person; selbstlöschende Nachrichten gelten für
+  /// jeden, der sie kann. Ohne: nur [room].
+  final List<Room>? personRooms;
+
+  const ChatSettingsPopupMenu(
+    this.room,
+    this.displayChatDetails, {
+    this.personRooms,
+    super.key,
+  });
 
   @override
   ChatSettingsPopupMenuState createState() => ChatSettingsPopupMenuState();
@@ -37,6 +46,11 @@ class ChatSettingsPopupMenu extends StatefulWidget {
 
 class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
   StreamSubscription? notificationChangeSub;
+
+  List<Room> get _timerRooms => [
+    for (final r in widget.personRooms ?? [widget.room])
+      if (editableDisappearingCapability(r) != null) r,
+  ];
 
   @override
   void dispose() {
@@ -95,7 +109,7 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                 context.go('/rooms/${widget.room.id}/encryption');
                 break;
               case ChatPopupMenuActions.disappearing:
-                await showDisappearingTimerDialog(context, widget.room);
+                await showDisappearingTimerDialog(context, _timerRooms);
                 break;
             }
           },
@@ -134,7 +148,7 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                 ),
               ),
             // Messenger: selbstlöschende Nachrichten, mit dem aktuellen Wert.
-            if (editableDisappearingCapability(widget.room) != null)
+            if (_timerRooms.isNotEmpty)
               PopupMenuItem<ChatPopupMenuActions>(
                 value: ChatPopupMenuActions.disappearing,
                 child: Row(
@@ -142,8 +156,10 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                     const Icon(Icons.timer_outlined),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(switch (disappearingTimerOf(widget.room)) {
-                        null => 'Selbstlöschende Nachrichten',
+                      child: Text(switch (commonDisappearingTimer([
+                        for (final r in _timerRooms) disappearingTimerOf(r),
+                      ])) {
+                        null || Duration.zero => 'Selbstlöschende Nachrichten',
                         final timer =>
                           'Selbstlöschende Nachrichten '
                               '(${disappearingShortLabel(timer)})',
@@ -152,6 +168,23 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                   ],
                 ),
               ),
+            PopupMenuItem<ChatPopupMenuActions>(
+              value: ChatPopupMenuActions.disappearing,
+              child: Row(
+                children: [
+                  const Icon(Icons.timer_outlined),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(switch (disappearingTimerOf(widget.room)) {
+                      null => 'Selbstlöschende Nachrichten',
+                      final timer =>
+                        'Selbstlöschende Nachrichten '
+                            '(${disappearingShortLabel(timer)})',
+                    }),
+                  ),
+                ],
+              ),
+            ),
             PopupMenuItem<ChatPopupMenuActions>(
               value: ChatPopupMenuActions.leave,
               child: Row(

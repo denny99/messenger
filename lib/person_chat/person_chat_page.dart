@@ -1346,7 +1346,12 @@ class _PersonChatPageState extends State<PersonChatPage>
       // Raums.
       if ((_channel ?? chat.newestChat).room case final room
           when room.membership == Membership.join)
-        ChatSettingsPopupMenu(room, false, key: ValueKey('menu_${room.id}')),
+        ChatSettingsPopupMenu(
+          room,
+          false,
+          personRooms: [for (final c in chat.chats) c.room],
+          key: ValueKey('menu_${room.id}'),
+        ),
     ],
   );
 

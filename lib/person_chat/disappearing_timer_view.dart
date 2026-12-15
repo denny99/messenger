@@ -21,24 +21,35 @@ DisappearingCapability? editableDisappearingCapability(Room room) {
   return disappearingCapabilityOf(room);
 }
 
-/// Auswahl Aus / 24 Stunden / 7 Tage / 90 Tage, Rückfrage, dann der Zustand
-/// `com.beeper.disappearing_timer`; die Bridge stellt den Chat im Netz um.
+/// Auswahl Aus / 24 Stunden / 7 Tage / 90 Tage für alle [rooms] einer Person,
+/// in denen die Bridge das kann; Rückfrage mit jedem Netz, dann der Zustand
+/// `com.beeper.disappearing_timer` je Raum. Die Bridge stellt den Chat im Netz
+/// um.
 Future<void> showDisappearingTimerDialog(
   BuildContext context,
-  Room room,
+  List<Room> rooms,
 ) async {
-  await room.postLoad();
-  final cap = disappearingCapabilityOf(room);
-  if (cap == null || !context.mounted) return;
-  final current = disappearingTimerOf(room);
-  final presets = cap.presets;
+  await Future.wait(rooms.map((r) => r.postLoad()));
+  final targets = <(Room, DisappearingCapability)>[
+    for (final room in rooms)
+      if (editableDisappearingCapability(room) case final cap?) (room, cap),
+  ];
+  if (targets.isEmpty || !context.mounted) return;
+  final presets = commonDisappearingPresets([for (final t in targets) t.$2]);
+  if (presets.isEmpty) return;
+  final current = commonDisappearingTimer([
+    for (final t in targets) disappearingTimerOf(t.$1),
+  ]);
   var selected = disappearingPreselection(
     presets,
-    current: current,
+    current: current == Duration.zero ? null : current,
     standard: DisappearingPreset.ofDays(
       AppSettings.disappearingTimerDefaultDays.value,
     ),
   );
+  final currentPreset = current == null
+      ? null
+      : DisappearingPreset.ofDuration(current) ?? DisappearingPreset.off;
   final choice = await showDialog<DisappearingPreset>(
     context: context,
     useRootNavigator: true,
@@ -46,25 +57,36 @@ Future<void> showDisappearingTimerDialog(
       builder: (context, setState) => AlertDialog(
         title: const Text('Selbstlöschende Nachrichten'),
         content: SingleChildScrollView(
-          child: RadioGroup<DisappearingPreset>(
-            groupValue: selected,
-            onChanged: (p) => setState(() => selected = p ?? selected),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final p in presets)
-                  RadioListTile<DisappearingPreset>.adaptive(
-                    value: p,
-                    title: Text(p.label),
-                    subtitle:
-                        p ==
-                            (DisappearingPreset.ofDuration(current) ??
-                                DisappearingPreset.off)
-                        ? const Text('Aktuell')
-                        : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (targets.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Gilt für ${joinGermanList([for (final t in targets) _networkOf(t.$1)])}.'
+                    '${current == null ? ' Bisher ist es unterschiedlich eingestellt.' : ''}',
                   ),
-              ],
-            ),
+                ),
+              RadioGroup<DisappearingPreset>(
+                groupValue: selected,
+                onChanged: (p) => setState(() => selected = p ?? selected),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final p in presets)
+                      RadioListTile<DisappearingPreset>.adaptive(
+                        value: p,
+                        title: Text(p.label),
+                        subtitle: p == currentPreset
+                            ? const Text('Aktuell')
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
@@ -81,18 +103,22 @@ Future<void> showDisappearingTimerDialog(
     ),
   );
   if (choice == null || !context.mounted) return;
-  if (choice.duration == (current ?? Duration.zero)) return;
+  final changing = [
+    for (final t in targets)
+      if ((disappearingTimerOf(t.$1) ?? Duration.zero) != choice.duration) t,
+  ];
+  if (changing.isEmpty) return;
 
-  final network = ContactChat.fromRoom(room)?.network.label ?? 'dem Netz';
+  final first = changing.first.$1;
   final confirmed = await showOkCancelAlertDialog(
     context: context,
     title: choice == DisappearingPreset.off
         ? 'Selbstlöschende Nachrichten ausschalten?'
         : 'Selbstlöschende Nachrichten einschalten?',
     message: disappearingConfirmText(
-      name: room.getLocalizedDisplayname(MatrixLocals(L10n.of(context))),
-      network: network,
-      isDirect: cap.isDirect,
+      name: first.getLocalizedDisplayname(MatrixLocals(L10n.of(context))),
+      network: joinGermanList([for (final t in changing) _networkOf(t.$1)]),
+      isDirect: changing.every((t) => t.$2.isDirect),
       choice: choice,
     ),
     okLabel: choice == DisappearingPreset.off ? 'Ausschalten' : 'Einschalten',
@@ -101,14 +127,20 @@ Future<void> showDisappearingTimerDialog(
   if (confirmed != OkCancelResult.ok || !context.mounted) return;
   await showFutureLoadingDialog(
     context: context,
-    future: () => room.client.setRoomStateWithKey(
-      room.id,
-      disappearingTimerStateType,
-      '',
-      buildDisappearingTimerContent(cap, choice.duration),
-    ),
+    future: () => Future.wait([
+      for (final (room, cap) in changing)
+        room.client.setRoomStateWithKey(
+          room.id,
+          disappearingTimerStateType,
+          '',
+          buildDisappearingTimerContent(cap, choice.duration),
+        ),
+    ]),
   );
 }
+
+String _networkOf(Room room) =>
+    ContactChat.fromRoom(room)?.network.label ?? 'dem Netz';
 
 /// Kleiner Hinweis „⏱ 90 T“, solange im Raum ein Timer läuft.
 class DisappearingTimerHint extends StatefulWidget {

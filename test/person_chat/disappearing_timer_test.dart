@@ -170,6 +170,43 @@ void main() {
       expect(disappearingShortLabel(const Duration(seconds: 10)), '10 s');
     });
 
+    test('mehrere Netze: Liste, gemeinsame Dauern, gemeinsamer Timer', () {
+      expect(joinGermanList(['WhatsApp']), 'WhatsApp');
+      expect(joinGermanList(['WhatsApp', 'Signal']), 'WhatsApp und Signal');
+      expect(
+        joinGermanList(['WhatsApp', 'Signal', 'Telegram']),
+        'WhatsApp, Signal und Telegram',
+      );
+      final wa = DisappearingCapability.fromRoomFeatures({
+        'disappearing_timer': {
+          'types': ['after_send'],
+          'timers': [86400000, 604800000, 7776000000],
+        },
+      })!;
+      final signal = DisappearingCapability.fromRoomFeatures({
+        'disappearing_timer': {
+          'types': ['after_read'],
+        },
+      })!;
+      expect(commonDisappearingPresets([wa, signal]), wa.presets);
+      expect(
+        commonDisappearingTimer([
+          const Duration(days: 90),
+          const Duration(days: 90),
+        ]),
+        const Duration(days: 90),
+      );
+      expect(commonDisappearingTimer([null, Duration.zero]), Duration.zero);
+      expect(commonDisappearingTimer([const Duration(days: 90), null]), isNull);
+      final both = disappearingConfirmText(
+        name: 'Marvin',
+        network: joinGermanList(['WhatsApp', 'Signal']),
+        isDirect: true,
+        choice: DisappearingPreset.days90,
+      );
+      expect(both, startsWith('Marvin sieht in WhatsApp und Signal'));
+    });
+
     test('Rückfrage sagt, dass der Kontakt es sieht', () {
       final on = disappearingConfirmText(
         name: 'Anna',
