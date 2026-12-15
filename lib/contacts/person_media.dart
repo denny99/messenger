@@ -300,6 +300,9 @@ class PersonMediaLoader extends ChangeNotifier {
   /// Lädt [count] weitere Funde, nur Fotos/Videos ([visual] true), nur
   /// Dateien ([visual] false) oder alles. Gibt zurück, wie viele dazukamen.
   Future<int> loadMore({int count = 30, bool? visual}) async {
+    // Eine noch offene Vollansicht kann nach einem Neustart den alten Lader
+    // fragen.
+    if (_disposed) return 0;
     final future = _merger.loadMore(
       count: count,
       where: visual == null ? null : (m) => m.kind.isVisual == visual,
@@ -317,5 +320,93 @@ class PersonMediaLoader extends ChangeNotifier {
     _disposed = true;
     _merger.dispose();
     super.dispose();
+  }
+}
+
+/// Reihenfolge und Nachladen der Vollansicht über die ganze Sammlung einer
+/// Person: dieselbe Reihenfolge wie das Raster (neueste zuerst, über alle
+/// Räume), nur was die Vollansicht zeigen kann (Fotos, Videos nur mit
+/// Player). Kommt die Ansicht ans Ende, lädt sie über denselben Lader nach.
+class MediaGallery {
+  final List<SharedMedia> Function() _visuals;
+  final Future<int> Function() _loadMore;
+  final bool Function() _endReached;
+
+  /// Ob Videos mit in die Ansicht kommen (nur wo es einen Player gibt).
+  final bool videos;
+
+  /// So viele Seiten vor dem Ende wird nachgeladen.
+  static const preloadDistance = 3;
+
+  /// Höchstens so viele Läufe je [more], wenn ein Lauf nur Unzeigbares
+  /// findet (z. B. Videos ohne Player).
+  static const _maxRuns = 3;
+
+  bool _loading = false;
+
+  /// Ob der letzte Lauf etwas Zeigbares gefunden hat. Ohne Fund wird erst
+  /// wieder gesucht, wenn die Ansicht ganz am Ende steht (schont lange
+  /// Verläufe ohne Medien beim Hin- und Herwischen).
+  bool _lastFound = true;
+
+  MediaGallery({
+    required List<SharedMedia> Function() visuals,
+    required Future<int> Function() loadMore,
+    required bool Function() endReached,
+    required this.videos,
+  }) : _visuals = visuals,
+       _loadMore = loadMore,
+       _endReached = endReached;
+
+  MediaGallery.ofLoader(PersonMediaLoader loader, {required bool videos})
+    : this(
+        visuals: () => loader.visuals,
+        loadMore: () => loader.loadMore(visual: true),
+        endReached: () => loader.endReached,
+        videos: videos,
+      );
+
+  bool _shows(SharedMedia m) =>
+      m.kind == SharedMediaKind.image ||
+      (videos && m.kind == SharedMediaKind.video);
+
+  /// Was die Ansicht zeigt, in der Reihenfolge des Rasters.
+  List<Event> get events => [
+    for (final m in _visuals())
+      if (_shows(m)) m.event,
+  ];
+
+  bool get isLoading => _loading;
+
+  /// Ob an Stelle [index] einer Liste mit [length] Einträgen nachzuladen ist.
+  bool shouldLoadMore(int index, int length) {
+    if (_loading || _endReached()) return false;
+    if (index < length - 1 - preloadDistance) return false;
+    return _lastFound || index >= length - 1;
+  }
+
+  /// Lädt nach, wenn [shouldLoadMore]; gibt dann die neue Liste zurück,
+  /// sonst null.
+  Future<List<Event>?> maybeLoadMore(int index, int length) async {
+    if (!shouldLoadMore(index, length)) return null;
+    return more();
+  }
+
+  /// Lädt weiter, bis neue zeigbare Funde da sind, nichts mehr kommt oder
+  /// alles durchsucht ist, und gibt die neue Liste zurück.
+  Future<List<Event>> more() async {
+    _loading = true;
+    try {
+      final before = events.length;
+      for (var run = 0; run < _maxRuns && !_endReached(); run++) {
+        final added = await _loadMore();
+        if (events.length > before || added == 0) break;
+      }
+      final list = events;
+      _lastFound = list.length > before;
+      return list;
+    } finally {
+      _loading = false;
+    }
   }
 }

@@ -19,10 +19,22 @@ class ImageViewer extends StatefulWidget {
   final Timeline? timeline;
   final BuildContext outerContext;
 
+  /// Messenger: feste Liste zum Durchwischen statt der Timeline eines Raums,
+  /// z. B. alle Medien einer Person über alle Räume. Ohne sie bleibt alles
+  /// wie bisher (Timeline bzw. nur [event]).
+  final List<Event>? events;
+
+  /// Messenger: lädt weitere Einträge für [events] nach. Bekommt die
+  /// gezeigte Stelle und die Länge der Liste; liefert die neue Liste oder
+  /// null, wenn (noch) nichts nachzuladen ist.
+  final Future<List<Event>?> Function(int index, int length)? loadMore;
+
   const ImageViewer(
     this.event, {
     required this.outerContext,
     this.timeline,
+    this.events,
+    this.loadMore,
     super.key,
   });
 
@@ -36,29 +48,66 @@ class ImageViewerController extends State<ImageViewer> {
   @override
   void initState() {
     super.initState();
-    allEvents =
-        widget.timeline?.events
-            .where(
-              (event) => {
-                MessageTypes.Image,
-                MessageTypes.Sticker,
-                if (PlatformInfos.supportsVideoPlayer) MessageTypes.Video,
-              }.contains(event.messageType),
-            )
-            .toList()
-            .reversed
-            .toList() ??
-        [widget.event];
+    // Messenger: eine feste Liste geht vor der Timeline.
+    final events = widget.events;
+    allEvents = events != null && events.isNotEmpty
+        ? List.of(events)
+        : widget.timeline?.events
+                  .where(
+                    (event) => {
+                      MessageTypes.Image,
+                      MessageTypes.Sticker,
+                      if (PlatformInfos.supportsVideoPlayer) MessageTypes.Video,
+                    }.contains(event.messageType),
+                  )
+                  .toList()
+                  .reversed
+                  .toList() ??
+              [widget.event];
     var index = allEvents.indexWhere(
       (event) => event.eventId == widget.event.eventId,
     );
     if (index < 0) index = 0;
     pageController = PageController(initialPage: index);
+    // Messenger: nicht während des Bauens nachladen (der Lader meldet sich
+    // sofort bei seinen Zuhörern).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeLoadMore(index);
+    });
   }
 
   late final PageController pageController;
 
-  late final List<Event> allEvents;
+  // Messenger: nicht final, damit [ImageViewer.loadMore] die Liste verlängern
+  // kann.
+  late List<Event> allEvents;
+
+  /// Messenger: beim Blättern nachladen, wenn [ImageViewer.loadMore] da ist.
+  void onPageChanged(int index) {
+    setState(() {});
+    _maybeLoadMore(index);
+  }
+
+  Future<void> _maybeLoadMore(int index) async {
+    final loadMore = widget.loadMore;
+    if (loadMore == null) return;
+    final List<Event>? more;
+    try {
+      more = await loadMore(index, allEvents.length);
+    } catch (e, s) {
+      Logs().w('Bildansicht: Nachladen fehlgeschlagen', e, s);
+      return;
+    }
+    if (more == null || more.isEmpty || !mounted) return;
+    // Die gezeigte Stelle behalten, auch wenn sich die Liste davor ändert.
+    final shown = pageController.hasClients ? _index : index;
+    final currentId = allEvents[shown.clamp(0, allEvents.length - 1)].eventId;
+    setState(() => allEvents = List.of(more!));
+    final newIndex = allEvents.indexWhere((e) => e.eventId == currentId);
+    if (newIndex >= 0 && newIndex != shown && pageController.hasClients) {
+      pageController.jumpToPage(newIndex);
+    }
+  }
 
   void onKeyEvent(KeyEvent event) {
     switch (event.logicalKey) {

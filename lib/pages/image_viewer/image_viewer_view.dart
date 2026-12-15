@@ -78,6 +78,9 @@ class ImageViewerView extends StatelessWidget {
             children: [
               KeyboardListener(
                 focusNode: controller.focusNode,
+                // Messenger: Fokus gleich beim Öffnen, sonst kommen die
+                // Pfeiltasten nicht an.
+                autofocus: true,
                 onKeyEvent: controller.onKeyEvent,
                 child: PointersListener(
                   builder: (context, moreThanOnePointer) => PageView.builder(
@@ -86,6 +89,8 @@ class ImageViewerView extends StatelessWidget {
                         : NeverScrollableScrollPhysics(),
                     scrollDirection: Axis.horizontal,
                     controller: controller.pageController,
+                    // Messenger: Pfeile aktualisieren und nachladen.
+                    onPageChanged: controller.onPageChanged,
                     itemCount: controller.allEvents.length,
                     itemBuilder: (context, i) {
                       final event = controller.allEvents[i];
