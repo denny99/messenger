@@ -1,109 +1,110 @@
 <!--
 SPDX-FileCopyrightText: 2019-Present Christian Kußowski
 SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+SPDX-FileCopyrightText: 2026-Present Denny Preis
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<img src="https://raw.githubusercontent.com/krille-chan/fluffychat/refs/heads/main/assets/logo/img/banner.png">
+# Messenger
 
-[FluffyChat](https://fluffychat.im) is an open source, nonprofit and cute [[matrix](https://matrix.org)] client written in [Flutter](https://flutter.dev). The goal of the app is to create an easy to use instant messenger which is open source and accessible for everyone.
+A personal fork of [FluffyChat](https://github.com/krille-chan/fluffychat) by Christian Kußowski and contributors.
 
-### Links:
+FluffyChat is a great Matrix client. This fork bends it towards one specific idea: **one chat per person, no matter
+which network they write on.** WhatsApp, Signal, Telegram, Discord, Google Chat, Steam, e-mail and TeamSpeak come
+in through [mautrix](https://github.com/mautrix)-style bridges on your own Matrix server, and the app puts them
+back together around the people.
 
-- 🌐 [[Weblate] Translate FluffyChat into your language](https://hosted.weblate.org/projects/fluffychat/)
-- 🌍 [[m] Join the community](https://matrix.to/#/#fluffy-space:matrix.org)
-- 📰 [[Mastodon] Get updates on social media](https://troet.cafe/@krille)
-- 💝 [[Liberapay] Support FluffyChat development](https://de.liberapay.com/KrilleChritzelius)
+It is built for one household's setup and is opinionated about it: German UI texts in many places, iOS and macOS
+as the main platforms, and features that assume the bridges in [`server/`](server/README.md).
 
-<a href='https://ko-fi.com/krille' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi5.png?v=3' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
+**This is not FluffyChat and not affiliated with it.** For everything that is not listed below (the Matrix client
+itself, installation, translations, community, bug reports about the base app) please go to the original:
 
-### Screenshots:
+- Code and issues: https://github.com/krille-chan/fluffychat
+- Website and downloads: https://fluffychat.im
+- Translate: https://hosted.weblate.org/projects/fluffychat/
+- Community: https://matrix.to/#/#fluffy-space:matrix.org
+- Support the original developer: https://de.liberapay.com/KrilleChritzelius
 
-<img src="https://github.com/krille-chan/fluffychat-website/blob/main/public/img/screenshot_mobile.png?raw=true" height="300">
-<img src="https://github.com/krille-chan/fluffychat-website/blob/main/public/img/screenshot_desktop.png?raw=true" height="300">
+## What this fork changes
 
-# Features
+### One chat per person
 
-- 📩 Send all kinds of messages, images and files
-- 🤙 Video calls with Matrix RTC
-- 🎙️ Voice messages
-- 📍 Location sharing
-- 🔔 Push notifications
-- 💬 Unlimited private and public group chats
-- 📣 Public channels with thousands of participants
-- 🛠️ Feature rich group moderation including all matrix features
-- 🔍 Discover and join public groups
-- 🎨 Material You design
-- 😄 Custom emotes and stickers
-- 🌌 Spaces
-- 🔐 End to end encryption
-- 🔒 Encrypted chat backup
-- 😀 Emoji verification & cross signing
-... and much more.
+- **Person chat** replaces the single-room chat: all rooms of one person (across networks and bridges) show as one
+  conversation, each message marked with its network.
+- **Channel picker in the composer** decides which network a message goes out on; networks without a chat yet show
+  as faded logos and start one on demand.
+- **Contact card** above the chat: networks, phone numbers and e-mail addresses (merged with the device address
+  book), online status, "last seen", the Steam game being played, and media and files from all of the person's chats.
+- **Contacts tab** with filters per network; start chats by phone number (WhatsApp) or e-mail address (mail bridge),
+  Steam friends without a chat included.
+- Calls and SMS through the phone from the chat header (iPhone).
 
+### Networks and bridges
 
-# Server for this fork (bridges)
+- **Connect networks in the app** through the bridges' provisioning API, with readable German login texts; a
+  bridge health view for debugging.
+- Additional networks beyond the usual mautrix bridges: **Steam**, **TeamSpeak**, **e-mail / Gmail** (mail
+  cards with "view e-mail", drafts into the mailbox, leaving a chat moves its mails to the trash) and **Zuhause**,
+  a Home Assistant bridge.
+- Bridge bots and puppets stay out of the way: no notifications for their invites, not counted as unverified devices
+  or members, bot chats only shown while unread.
+- Display names without network suffixes like "(WA)" or "(Signal)".
 
-WhatsApp, Signal, Telegram, Discord, Google Chat, Steam, mail and TeamSpeak come in through bridges on your own
-Matrix server. How to set that up, including the bridge patches this app relies on, the Home Assistant bridge
-„Zuhause“ and the Rust prerequisite for the iPhone build: [server/README.md](server/README.md) (German).
+### Messaging
 
-# Installation
+- Message menu on long press, like WhatsApp, Signal and Telegram, instead of tap-to-select.
+- **Schedule send** (MSC4140 delayed events), **delete after read**, and disappearing messages per person across all
+  networks that support it.
+- Sent and read ticks on own messages; online status queried from the server.
+- **"An Claude"**: hand a message to Claude; it lands in an inbox the MCP server below can read, and a Claude Code
+  session opens with the message prefilled.
 
-Please visit the website for installation instructions:
+### Chat list
 
-- https://fluffychat.im
+- Network logos on avatars and as a stack per person; previews skip bridge noise such as "chat opened" events.
+- Swipe for read, archive and delete; archive and delete instead of "leave" in the context menu.
+- Search also finds contacts that have no chat yet.
 
-# Configuration and Mobile Device Management (MDM)
+### Notifications
 
-FluffyChat supports configuration via MDM on Android&iOS (since v2.10.0) and via a config.json file on web. You can see the populated configuration for MDM on Android in this file under `/android/app/src/main/res/xml/app_restrictions.xml`.
-An example configuration can be found in the `config.sample.json` file.
+- **iPhone push through your own Sygnal**, without Firebase.
+- **Decrypted on the device**: the notification service extension shows sender and text. It fetches room keys that
+  arrived after the message itself and decrypts them with [vodozemac](https://github.com/matrix-org/vodozemac)
+  in a small Rust library (`ios/NotificationCrypto`).
+- Reply and mark as read straight from the notification.
+- App badge counts unread chats only (spaces and old bridge invites do not count).
 
-# How to build
+### macOS
 
-1. To build FluffyChat you need [Flutter](https://flutter.dev) and [Rust](https://www.rust-lang.org/tools/install)
+- Dock badge and an app icon menu (mark all read, unread chats).
+- **MCP server for Claude** (local, off by default, token protected): list and read chats, find contacts, send
+  messages, mark as read, and the "An Claude" inbox.
 
-2. Clone the repo:
-```
-git clone https://github.com/krille-chan/fluffychat.git
-cd fluffychat
-```
-3. Debug on your platform with: `flutter run`
+### Server
 
-### Web
+[`server/`](server/README.md) (German) describes the Synapse, Sygnal and bridge setup this app expects, including
+the patches applied to the upstream bridges and the bridges written for this fork.
 
-* Execute once before run or build:
-```bash
-./scripts/prepare-web.sh # To install Vodozemac
-```
+## Building
 
-* Optionally configure by serving a `config.json` at the same path as fluffychat.
-  An example can be found at `config.sample.json`. All values there are optional.
-  **Please only the values, you really need**. If you e.g. only want
-  to change the default homeserver, then only modify the `defaultHomeserver` key.
+> [!IMPORTANT]
+> The app identifier (`com.deltastone.chat-dev`), the Apple team, the App Group and the push settings committed
+> here belong to deltastone. **They only work for local developer builds by Denny and other deltastone
+> developers.** Everyone else has to register their own identifiers and run their own push gateway first:
+> **[docs/BUILD_YOUR_OWN.md](docs/BUILD_YOUR_OWN.md)**.
 
-## How to run integration tests
+As for FluffyChat (see its README), plus:
 
-You need to have docker installed locally! Run the preparation script before every test run:
+- Flutter through [fvm](https://fvm.app) (`.fvmrc`).
+- For the iPhone build, Rust with the iOS targets: the build compiles `ios/NotificationCrypto` for the notification
+  service extension.
 
-```sh
-./scripts/prepare_integration_test.sh
-```
+## License and credits
 
-Then run all tests with:
-
-```sh
-flutter test integration_test/mobile_test.dart
-```
-
-
-# Special thanks
-
-* <a href="https://github.com/fabiyamada">Fabiyamada</a> is a graphics designer and has made the fluffychat logo and the banner. Big thanks for her great designs.
-
-* Also thanks to all translators and testers! With your help, fluffychat is now available in more than 12 languages.
-
-* The Matrix Foundation for making and maintaining the [emoji translations](https://github.com/matrix-org/matrix-spec/blob/main/data-definitions/sas-emoji.json) used for emoji verification, licensed Apache 2.0
-
-* Special thanks to MTRNord, Sorunome and Advocatux.
+Like FluffyChat, this fork is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE).
+All credit for the client this is built on goes to Christian Kußowski and the FluffyChat contributors, to
+[Fabiyamada](https://github.com/fabiyamada) for the original artwork, to all FluffyChat translators, and to the
+Matrix Foundation for the [emoji translations](https://github.com/matrix-org/matrix-spec/blob/main/data-definitions/sas-emoji.json)
+used for emoji verification (Apache 2.0).

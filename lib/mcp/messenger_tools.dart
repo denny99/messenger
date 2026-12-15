@@ -6,6 +6,7 @@ import 'package:fluffychat/contacts/contact_book.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/bridge_invite_push_rules.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
@@ -515,20 +516,23 @@ class MessengerTools implements McpToolBackend {
     Map<String, Object?> args,
   ) async {
     final room = _room(client, args);
-    final last = room.lastEvent;
-    if (last == null) {
-      throw const McpToolException('This room has no messages yet.');
+    // Ohne Nachricht (nur Zustand, etwa die Einladung der Bridge) das
+    // neueste Ereignis vom Server, sonst bliebe dessen Zähler stehen.
+    final lastId =
+        room.lastEvent?.eventId ?? await latestEventId(client, room.id);
+    if (lastId == null) {
+      throw const McpToolException('This room has no events yet.');
     }
     await room.setReadMarker(
-      last.eventId,
-      mRead: last.eventId,
+      lastId,
+      mRead: lastId,
       public: AppSettings.sendPublicReadReceipts.value,
     );
     if (room.markedUnread) await room.markUnread(false);
     return McpToolResult.json({
       'marked_read': true,
       'room_id': room.id,
-      'event_id': last.eventId,
+      'event_id': lastId,
     });
   }
 
