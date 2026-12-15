@@ -1,8 +1,21 @@
 diff --git a/pkg/connector/client.go b/pkg/connector/client.go
-index e47f09f..05931d7 100644
+index e47f09f..e05ee47 100644
 --- a/pkg/connector/client.go
 +++ b/pkg/connector/client.go
-@@ -102,6 +102,12 @@ type EmailClient struct {
+@@ -69,6 +69,12 @@ type EmailClient struct {
+ 	// running (the poller's own ticker handles ongoing health).
+ 	GmailAPIInbound bool
+ 
++	// gmailOps (Patch "kontakte"): Gmail-API-Zugriff für Konten mit
++	// GmailAPIInbound (kein IMAP): Lesebestätigung entfernt UNREAD, Löschen
++	// legt die Mail in den Gmail-Papierkorb (imap_sync.go). Nil sonst.
++	gmailOps    gmailMailOps
++	gmailReadMu sync.Mutex
++
+ 	// Sender drives outbound email (SMTP or Gmail API). Populated by
+ 	// LoadUserLogin via email.PickSender; consulted by HandleMatrixMessage.
+ 	Sender email.Sender
+@@ -102,6 +108,12 @@ type EmailClient struct {
  	// Synchronization
  	historySyncMutex sync.Mutex
  	lastSyncTime     time.Time
@@ -15,7 +28,15 @@ index e47f09f..05931d7 100644
  }
  
  var (
-@@ -601,6 +607,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
+@@ -330,6 +342,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
+ 		return err
+ 	}
+ 	emailClient.GmailAPIInbound = true
++	emailClient.gmailOps = email.NewGmailAPI(ts)
+ 	return nil
+ }
+ 
+@@ -601,6 +614,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
  
  	// Start background loops now that IDLE is running and baseline/backfill are done
  	ec.startLoops()
@@ -23,7 +44,7 @@ index e47f09f..05931d7 100644
  
  	// Report successful IDLE startup - the coordinator will promote to CONNECTED
  	ec.stateCoordinator.ReportSimpleEvent("inbox", "idle_started", true, "", nil)
-@@ -871,15 +878,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
+@@ -871,15 +885,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
  // msgtypes that aren't declared here, so all four (image/file/video/audio)
  // must appear or media simply won't reach the connector.
  //
@@ -44,7 +65,7 @@ index e47f09f..05931d7 100644
  		Formatting: event.FormattingFeatureMap{
  			event.FmtBold:           event.CapLevelFullySupported,
  			event.FmtItalic:         event.CapLevelFullySupported,
-@@ -919,7 +928,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
+@@ -919,7 +935,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
  		},
  		Reply:           event.CapLevelFullySupported,
  		Edit:            event.CapLevelRejected,
@@ -1177,10 +1198,53 @@ index da580c6..f9dd279 100644
  }
  
 diff --git a/pkg/connector/gmail_inbound.go b/pkg/connector/gmail_inbound.go
-index 7da014c..94df27c 100644
+index 7da014c..8794e2b 100644
 --- a/pkg/connector/gmail_inbound.go
 +++ b/pkg/connector/gmail_inbound.go
-@@ -196,6 +196,7 @@ func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2
+@@ -62,6 +62,9 @@ func (m *GmailInboundManager) Start(ctx context.Context, login *bridgev2.UserLog
+ 	logger := m.connector.Bridge.Log.With().Str("component", "gmail_inbound").Str("email", emailAddr).Logger()
+ 	userMXID := login.UserMXID.String()
+ 
++	// Patch "kontakte": Anhänge nachladen, die Gmail nicht inline mitliefert.
++	api := email.NewGmailAPI(ts)
++
+ 	poller := &email.GmailHistoryPoller{
+ 		UserMXID:          userMXID,
+ 		Email:             emailAddr,
+@@ -74,7 +77,7 @@ func (m *GmailInboundManager) Start(ctx context.Context, login *bridgev2.UserLog
+ 			return m.connector.DB.SetGmailHistoryID(ctx, userMXID, emailAddr, historyID)
+ 		},
+ 		OnMessage: func(ctx context.Context, msg *gmail.Message, mailbox string) error {
+-			return m.handleMessage(ctx, login, emailAddr, msg, mailbox)
++			return m.handleMessage(ctx, login, emailAddr, msg, mailbox, api.FetchAttachment)
+ 		},
+ 		Log: &logger,
+ 	}
+@@ -164,7 +167,7 @@ func (m *GmailInboundManager) StopAll() {
+ //
+ // Mirrors pkg/imap/client.go's post-process path: portal lookup → portal
+ // creation if missing → ensure room → QueueRemoteEvent.
+-func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2.UserLogin, emailAddr string, msg *gmail.Message, mailbox string) error {
++func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2.UserLogin, emailAddr string, msg *gmail.Message, mailbox string, fetch email.GmailAttachmentFetcher) error {
+ 	parsed, err := email.ParseGmailAPIMessage(msg)
+ 	if err != nil {
+ 		return fmt.Errorf("parse gmail message %s: %w", msg.Id, err)
+@@ -178,6 +181,14 @@ func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2
+ 		return nil
+ 	}
+ 
++	// Patch "kontakte": Anhang-Bytes erst nach dem Dedup holen; ohne sie
++	// lud convertAttachmentToMatrix leere Medien hoch.
++	if len(parsed.Attachments) > 0 {
++		log := m.connector.Bridge.Log.With().Str("component", "gmail_inbound").Str("gmail_msg_id", msg.Id).Logger()
++		parsed.Attachments = email.FillGmailAttachmentData(ctx, msg.Id, parsed.Attachments, fetch,
++			int64(m.connector.Processor.MaxUploadBytes), &log)
++	}
++
+ 	matrixEvent := m.connector.Processor.ToMatrixEvent(ctx, emailMsg, login)
+ 
+ 	portal, err := login.Bridge.GetExistingPortalByKey(ctx, emailMsg.PortalKey)
+@@ -196,6 +207,7 @@ func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2
  		}
  	}
  
@@ -1190,14 +1254,15 @@ index 7da014c..94df27c 100644
  	}
 diff --git a/pkg/connector/imap_sync.go b/pkg/connector/imap_sync.go
 new file mode 100644
-index 0000000..15f2ce9
+index 0000000..dc10631
 --- /dev/null
 +++ b/pkg/connector/imap_sync.go
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,306 @@
 +package connector
 +
 +// Matrix -> IMAP: Lesebestätigungen setzen \Seen, gelöschte Mails wandern in
-+// den Papierkorb. Die IMAP-Arbeit steckt in pkg/imap/imap_sync.go.
++// den Papierkorb. Die IMAP-Arbeit steckt in pkg/imap/imap_sync.go; Konten
++// ohne IMAP (Gmail-API, scope_mode=modify) gehen über pkg/email/gmail_api_ops.go.
 +//
 +// Diese Datei hängt nicht vom Aufbau der Portal-IDs ab: sie arbeitet nur mit
 +// dem PortalKey aus dem Event und mit den Message-IDs ("email:<Message-ID>").
@@ -1217,6 +1282,7 @@ index 0000000..15f2ce9
 +	"maunium.net/go/mautrix/bridgev2/database"
 +	"maunium.net/go/mautrix/bridgev2/networkid"
 +
++	"github.com/Leicas/matrimail/pkg/email"
 +	"github.com/Leicas/matrimail/pkg/imap"
 +)
 +
@@ -1232,13 +1298,26 @@ index 0000000..15f2ce9
 +	maxReceiptMails = 500
 +	// trashTimeout bounds the IMAP work behind one Matrix redaction.
 +	trashTimeout = 90 * time.Second
++	// maxGmailReceiptMails: in Gmail kostet jede Mail eine Suche
++	// (messages.list), daher weniger als auf IMAP (Patch "kontakte").
++	maxGmailReceiptMails = 100
++	// gmailReadTimeout bounds the Gmail API work behind one read receipt.
++	gmailReadTimeout = 90 * time.Second
 +)
 +
++// gmailMailOps (Patch "kontakte") ist der Gmail-API-Zugriff für Konten ohne
++// IMAP (scope_mode=modify); erfüllt von *email.GmailAPI, in Tests ein Fake.
++type gmailMailOps interface {
++	MarkRead(ctx context.Context, messageIDs []string) (int, error)
++	Trash(ctx context.Context, messageID string) (int, error)
++}
++
 +// HandleMatrixReadReceipt marks the receipted mail and all earlier mails in
-+// the portal since the previous receipt as \Seen on IMAP. Own outbound mails
-+// are skipped. Runs in the background; errors are only logged.
++// the portal since the previous receipt as \Seen on IMAP (Gmail-API accounts:
++// label UNREAD removed). Own outbound mails are skipped. Runs in the
++// background; errors are only logged.
 +func (ec *EmailClient) HandleMatrixReadReceipt(ctx context.Context, msg *bridgev2.MatrixReadReceipt) error {
-+	if msg == nil || msg.Portal == nil || ec.IMAPClient == nil {
++	if msg == nil || msg.Portal == nil || (ec.IMAPClient == nil && ec.gmailOps == nil) {
 +		return nil
 +	}
 +	log := zerolog.Ctx(ctx)
@@ -1271,8 +1350,16 @@ index 0000000..15f2ce9
 +		msgs = append(msgs, msg.ExactMessage)
 +	}
 +
-+	refs := selectReadTargets(msgs, ec.isOwnMail, maxReceiptMails)
++	limit := maxReceiptMails
++	if ec.IMAPClient == nil {
++		limit = maxGmailReceiptMails
++	}
++	refs := selectReadTargets(msgs, ec.isOwnMail, limit)
 +	if len(refs) == 0 {
++		return nil
++	}
++	if ec.IMAPClient == nil {
++		ec.markReadInGmail(log, refs)
 +		return nil
 +	}
 +	log.Debug().Int("mails", len(refs)).Msg("Read receipt: queueing mails to mark as read on IMAP")
@@ -1299,7 +1386,10 @@ index 0000000..15f2ce9
 +		return nil
 +	}
 +	if ec.IMAPClient == nil {
-+		log.Info().Msg("Redaction: account has no IMAP connection (Gmail API inbound), mail stays in place")
++		if ec.gmailOps != nil {
++			return ec.trashInGmail(ctx, log, ref, ec.isOwnMail(target))
++		}
++		log.Info().Msg("Redaction: account has no IMAP connection, mail stays in place")
 +		return nil
 +	}
 +
@@ -1316,6 +1406,47 @@ index 0000000..15f2ce9
 +		return err
 +	}
 +	log.Info().Bool("own", own).Msg("Redaction: mail moved to trash on IMAP")
++	return nil
++}
++
++// markReadInGmail (Patch "kontakte") entfernt UNREAD in Gmail, im
++// Hintergrund wie die IMAP-Warteschlange; Lesebestätigungen eines Kontos
++// laufen nacheinander (gmailReadMu), damit sich die Suchen nicht stapeln.
++func (ec *EmailClient) markReadInGmail(log *zerolog.Logger, refs []imap.MailRef) {
++	ids := make([]string, 0, len(refs))
++	for _, ref := range refs {
++		ids = append(ids, ref.MessageID)
++	}
++	ops := ec.gmailOps
++	go func() {
++		ec.gmailReadMu.Lock()
++		defer ec.gmailReadMu.Unlock()
++		ctx, cancel := context.WithTimeout(context.Background(), gmailReadTimeout)
++		defer cancel()
++		n, err := ops.MarkRead(ctx, ids)
++		if err != nil {
++			log.Warn().Err(err).Int("mails", len(ids)).Int("marked", n).Msg("Marking mails as read in Gmail failed")
++			return
++		}
++		log.Info().Int("mails", len(ids)).Int("marked", n).Msg("Marked mails as read in Gmail")
++	}()
++}
++
++// trashInGmail (Patch "kontakte") legt eine gelöschte Mail in den
++// Gmail-Papierkorb; eigene Mails genauso (die Suche findet auch "Gesendet").
++func (ec *EmailClient) trashInGmail(ctx context.Context, log *zerolog.Logger, ref imap.MailRef, own bool) error {
++	tctx, cancel := context.WithTimeout(ctx, trashTimeout)
++	defer cancel()
++	n, err := ec.gmailOps.Trash(tctx, ref.MessageID)
++	switch {
++	case errors.Is(err, email.ErrGmailMailNotFound):
++		log.Info().Bool("own", own).Msg("Redaction: mail not found in Gmail (already moved or deleted?)")
++		return nil
++	case err != nil:
++		log.Err(err).Bool("own", own).Msg("Redaction: moving mail to Gmail trash failed")
++		return err
++	}
++	log.Info().Bool("own", own).Int("gmail_messages", n).Msg("Redaction: mail moved to trash in Gmail")
 +	return nil
 +}
 +
@@ -1435,10 +1566,10 @@ index 0000000..15f2ce9
 +}
 diff --git a/pkg/connector/imap_sync_test.go b/pkg/connector/imap_sync_test.go
 new file mode 100644
-index 0000000..754e4ad
+index 0000000..a7efc5f
 --- /dev/null
 +++ b/pkg/connector/imap_sync_test.go
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,227 @@
 +package connector
 +
 +import (
@@ -1583,6 +1714,87 @@ index 0000000..754e4ad
 +	rm := &bridgev2.MatrixMessageRemove{TargetMessage: dbMsg("email:a@x", "body", 1, "email:bob@example.org", nil)}
 +	if err := ec.HandleMatrixMessageRemove(ctx, rm); err != nil {
 +		t.Fatal(err)
++	}
++}
++
++// fakeGmailOps records the Gmail API calls of a Gmail-API account (Patch "kontakte").
++type fakeGmailOps struct {
++	marked   chan []string
++	trashed  []string
++	trashErr error
++}
++
++func (f *fakeGmailOps) MarkRead(_ context.Context, ids []string) (int, error) {
++	f.marked <- ids
++	return len(ids), nil
++}
++
++func (f *fakeGmailOps) Trash(_ context.Context, id string) (int, error) {
++	f.trashed = append(f.trashed, id)
++	return 1, f.trashErr
++}
++
++func TestHandleMatrixReadReceipt_GmailAPI(t *testing.T) {
++	ec := testEmailClient()
++	ops := &fakeGmailOps{marked: make(chan []string, 1)}
++	ec.gmailOps = ops
++	ec.GmailAPIInbound = true
++
++	read := dbMsg("email:a@x", "body", 10, "email:bob@example.org", nil)
++	receipt := &bridgev2.MatrixReadReceipt{
++		Portal:       &bridgev2.Portal{},
++		EventID:      "$read",
++		ExactMessage: read,
++		LastRead:     read.Timestamp, // no range query, only the receipted mail
++	}
++	if err := ec.HandleMatrixReadReceipt(context.Background(), receipt); err != nil {
++		t.Fatal(err)
++	}
++	select {
++	case ids := <-ops.marked:
++		if len(ids) != 1 || ids[0] != "a@x" {
++			t.Fatalf("MarkRead ids = %v, want [a@x]", ids)
++		}
++	case <-time.After(2 * time.Second):
++		t.Fatal("MarkRead not called")
++	}
++
++	// Own mail: nothing to mark.
++	own := dbMsg("email:own@x", "", 20, MakeUserID(ec.Email), nil)
++	receipt = &bridgev2.MatrixReadReceipt{Portal: &bridgev2.Portal{}, EventID: "$own", ExactMessage: own, LastRead: own.Timestamp}
++	if err := ec.HandleMatrixReadReceipt(context.Background(), receipt); err != nil {
++		t.Fatal(err)
++	}
++	select {
++	case ids := <-ops.marked:
++		t.Fatalf("own mail marked as read: %v", ids)
++	case <-time.After(100 * time.Millisecond):
++	}
++}
++
++func TestHandleMatrixMessageRemove_GmailAPI(t *testing.T) {
++	ec := testEmailClient()
++	ops := &fakeGmailOps{}
++	ec.gmailOps = ops
++
++	remove := func(m *database.Message) error {
++		return ec.HandleMatrixMessageRemove(context.Background(), &bridgev2.MatrixMessageRemove{TargetMessage: m})
++	}
++	if err := remove(dbMsg("email:a@x", "att-1-file.pdf", 1, "email:bob@example.org", nil)); err != nil {
++		t.Fatal(err)
++	}
++	if len(ops.trashed) != 0 {
++		t.Fatalf("attachment part redaction trashed the mail: %v", ops.trashed)
++	}
++	if err := remove(dbMsg("email:a@x", "body", 1, "email:bob@example.org", nil)); err != nil {
++		t.Fatal(err)
++	}
++	if len(ops.trashed) != 1 || ops.trashed[0] != "a@x" {
++		t.Fatalf("trashed = %v, want [a@x]", ops.trashed)
++	}
++	ops.trashErr = email.ErrGmailMailNotFound
++	if err := remove(dbMsg("email:gone@x", "body", 1, "email:bob@example.org", nil)); err != nil {
++		t.Fatalf("not found must not be an error: %v", err)
 +	}
 +}
 diff --git a/pkg/connector/migrate_threads.go b/pkg/connector/migrate_threads.go
@@ -3126,6 +3338,491 @@ index 0000000..22ba2c5
 +		t.Errorf("metadata = %+v", meta)
 +	}
 +}
+diff --git a/pkg/email/gmail_api_ops.go b/pkg/email/gmail_api_ops.go
+new file mode 100644
+index 0000000..3fa90af
+--- /dev/null
++++ b/pkg/email/gmail_api_ops.go
+@@ -0,0 +1,227 @@
++package email
++
++// Patch "kontakte": Gmail-API-Zugriffe für Konten mit scope_mode=modify, die
++// keine IMAP-Verbindung haben (GmailHistoryPoller). Anhänge nachladen,
++// gelesene Mails als gelesen markieren (Label UNREAD entfernen) und gelöschte
++// Mails in den Gmail-Papierkorb legen. Alle drei brauchen nur gmail.modify.
++
++import (
++	"context"
++	"encoding/base64"
++	"errors"
++	"fmt"
++	"strconv"
++	"strings"
++
++	"github.com/rs/zerolog"
++	"golang.org/x/oauth2"
++	"google.golang.org/api/option"
++
++	gmail "google.golang.org/api/gmail/v1"
++)
++
++// ErrGmailMailNotFound: zu der Message-ID gibt es in Gmail keine Mail (schon
++// gelöscht oder im Papierkorb).
++var ErrGmailMailNotFound = errors.New("mail not found in Gmail")
++
++// gmailAPIFallbackPrefix ist die Message-ID, die ParseGmailAPIMessage einer
++// Mail ohne Message-ID-Header gibt ("gmail-api-<Gmail-ID>").
++const gmailAPIFallbackPrefix = "gmail-api-"
++
++// gmailBatchModifyMax ist Gmails Obergrenze für ids in messages.batchModify.
++const gmailBatchModifyMax = 1000
++
++// GmailAPI bündelt die Gmail-API-Aufrufe eines Kontos.
++type GmailAPI struct {
++	newService func(ctx context.Context) (*gmail.Service, error)
++}
++
++// NewGmailAPI baut den Zugriff aus der (re-auth-fähigen) TokenSource des Kontos.
++func NewGmailAPI(ts oauth2.TokenSource) *GmailAPI {
++	return NewGmailAPIWithOptions(option.WithTokenSource(ts))
++}
++
++// NewGmailAPIWithOptions erlaubt eigene Client-Optionen (Tests: httptest-Endpoint).
++func NewGmailAPIWithOptions(opts ...option.ClientOption) *GmailAPI {
++	return &GmailAPI{newService: func(ctx context.Context) (*gmail.Service, error) {
++		svc, err := gmail.NewService(ctx, opts...)
++		if err != nil {
++			return nil, fmt.Errorf("gmail.NewService: %w", err)
++		}
++		return svc, nil
++	}}
++}
++
++// FetchAttachment lädt die Bytes eines Anhangs (users.messages.attachments.get).
++func (g *GmailAPI) FetchAttachment(ctx context.Context, gmailMsgID, attachmentID string) ([]byte, error) {
++	svc, err := g.newService(ctx)
++	if err != nil {
++		return nil, err
++	}
++	body, err := svc.Users.Messages.Attachments.Get("me", gmailMsgID, attachmentID).Context(ctx).Do()
++	if err != nil {
++		return nil, fmt.Errorf("attachments.get: %w", err)
++	}
++	data, err := base64.URLEncoding.DecodeString(padBase64URL(body.Data))
++	if err != nil {
++		return nil, fmt.Errorf("decode attachment: %w", err)
++	}
++	return data, nil
++}
++
++// MarkRead entfernt das Label UNREAD von den Mails mit diesen RFC-Message-IDs.
++// Mails, die Gmail nicht findet, werden übersprungen. Gibt die Zahl der
++// geänderten Gmail-Nachrichten zurück; bei einem Fehler zählt, was bis dahin
++// geschafft war.
++func (g *GmailAPI) MarkRead(ctx context.Context, messageIDs []string) (int, error) {
++	if len(messageIDs) == 0 {
++		return 0, nil
++	}
++	svc, err := g.newService(ctx)
++	if err != nil {
++		return 0, err
++	}
++	var ids []string
++	seen := make(map[string]bool)
++	for _, mid := range messageIDs {
++		found, err := lookupGmailIDs(ctx, svc, mid, "is:unread")
++		if err != nil {
++			return 0, err
++		}
++		for _, id := range found {
++			if !seen[id] {
++				seen[id] = true
++				ids = append(ids, id)
++			}
++		}
++	}
++	done := 0
++	for len(ids) > 0 {
++		chunk := ids
++		if len(chunk) > gmailBatchModifyMax {
++			chunk = chunk[:gmailBatchModifyMax]
++		}
++		req := &gmail.BatchModifyMessagesRequest{Ids: chunk, RemoveLabelIds: []string{"UNREAD"}}
++		if err := svc.Users.Messages.BatchModify("me", req).Context(ctx).Do(); err != nil {
++			return done, fmt.Errorf("messages.batchModify: %w", err)
++		}
++		done += len(chunk)
++		ids = ids[len(chunk):]
++	}
++	return done, nil
++}
++
++// Trash legt die Mail mit dieser RFC-Message-ID in den Gmail-Papierkorb
++// (alle Gmail-Nachrichten mit der ID, also auch die eigene Kopie in
++// "Gesendet"). ErrGmailMailNotFound, wenn Gmail keine findet.
++func (g *GmailAPI) Trash(ctx context.Context, messageID string) (int, error) {
++	svc, err := g.newService(ctx)
++	if err != nil {
++		return 0, err
++	}
++	ids, err := lookupGmailIDs(ctx, svc, messageID, "")
++	if err != nil {
++		return 0, err
++	}
++	if len(ids) == 0 {
++		return 0, ErrGmailMailNotFound
++	}
++	for i, id := range ids {
++		if _, err := svc.Users.Messages.Trash("me", id).Context(ctx).Do(); err != nil {
++			return i, fmt.Errorf("messages.trash: %w", err)
++		}
++	}
++	return len(ids), nil
++}
++
++// lookupGmailIDs findet die Gmail-IDs zu einer RFC-Message-ID über die Suche
++// rfc822msgid:. Spam und Papierkorb bleiben außen vor. Eine Fallback-ID
++// "gmail-api-<id>" ist schon die Gmail-ID.
++func lookupGmailIDs(ctx context.Context, svc *gmail.Service, messageID, extraQuery string) ([]string, error) {
++	id := strings.TrimSpace(messageID)
++	id = strings.TrimSuffix(strings.TrimPrefix(id, "<"), ">")
++	if rest, ok := strings.CutPrefix(id, gmailAPIFallbackPrefix); ok && rest != "" {
++		return []string{rest}, nil
++	}
++	if !GmailSearchableMessageID(id) {
++		return nil, nil
++	}
++	q := "rfc822msgid:" + id
++	if extraQuery != "" {
++		q += " " + extraQuery
++	}
++	var out []string
++	err := svc.Users.Messages.List("me").Q(q).Fields("messages/id", "nextPageToken").
++		Pages(ctx, func(resp *gmail.ListMessagesResponse) error {
++			for _, m := range resp.Messages {
++				if m != nil && m.Id != "" {
++					out = append(out, m.Id)
++				}
++			}
++			return nil
++		})
++	if err != nil {
++		return nil, fmt.Errorf("messages.list rfc822msgid: %w", err)
++	}
++	return out, nil
++}
++
++// GmailSearchableMessageID: taugt die (von <> befreite) Message-ID für eine
++// rfc822msgid:-Suche? Keine Leer- und Steuerzeichen, keine Anführungszeichen
++// oder Klammern, die die Suchsyntax brechen; synthetische IMAP-IDs
++// ("uid-123") gibt es in Gmail nicht.
++func GmailSearchableMessageID(id string) bool {
++	if id == "" || strings.ContainsAny(id, " \t\r\n\x00\"<>(){}") {
++		return false
++	}
++	if rest, ok := strings.CutPrefix(id, "uid-"); ok {
++		if _, err := strconv.ParseUint(rest, 10, 32); err == nil {
++			return false
++		}
++	}
++	return true
++}
++
++// GmailAttachmentFetcher lädt die Bytes eines Anhangs; GmailAPI.FetchAttachment
++// erfüllt die Signatur, Tests geben eine Fake-Funktion.
++type GmailAttachmentFetcher func(ctx context.Context, gmailMsgID, attachmentID string) ([]byte, error)
++
++// minInlineImageBytes: kleinere Inline-Bilder mit Content-ID/-Location sind
++// Tracking-Pixel; gleiche Schwelle wie im IMAP-Pfad (processor.go).
++const minInlineImageBytes = 256
++
++// FillGmailAttachmentData lädt fehlende Anhang-Daten über fetch nach und gibt
++// die Anhänge zurück, ohne Tracking-Pixel. Anhänge über maxBytes (0 = ohne
++// Grenze) werden nicht geladen; die Matrix-Seite meldet sie dann als zu groß.
++// Schlägt ein Abruf fehl, bleibt Data leer und der Anhang wird beim Hochladen
++// übersprungen (convertAttachmentToMatrix); die Mail selbst kommt trotzdem an.
++func FillGmailAttachmentData(ctx context.Context, gmailMsgID string, atts []*EmailAttachment, fetch GmailAttachmentFetcher, maxBytes int64, log *zerolog.Logger) []*EmailAttachment {
++	if log == nil {
++		nop := zerolog.Nop()
++		log = &nop
++	}
++	out := atts[:0]
++	for _, att := range atts {
++		if att == nil {
++			continue
++		}
++		if len(att.Data) == 0 && att.GmailAttachmentID != "" && fetch != nil {
++			if maxBytes > 0 && att.Size > maxBytes {
++				log.Info().Str("filename", att.Filename).Int64("size", att.Size).Msg("Gmail attachment over the upload limit, not fetched")
++			} else if data, err := fetch(ctx, gmailMsgID, att.GmailAttachmentID); err != nil {
++				log.Warn().Err(err).Str("filename", att.Filename).Msg("Fetching Gmail attachment failed")
++			} else {
++				att.Data = data
++				att.Size = int64(len(data))
++			}
++		}
++		if (att.ContentID != "" || att.ContentLocation != "") &&
++			strings.HasPrefix(strings.ToLower(att.ContentType), "image/") &&
++			len(att.Data) > 0 && len(att.Data) < minInlineImageBytes {
++			log.Debug().Str("cid", att.ContentID).Int("size", len(att.Data)).Msg("Filtered out tracking-pixel-sized image (< 256B)")
++			continue
++		}
++		out = append(out, att)
++	}
++	return out
++}
+diff --git a/pkg/email/gmail_api_ops_test.go b/pkg/email/gmail_api_ops_test.go
+new file mode 100644
+index 0000000..611b8d2
+--- /dev/null
++++ b/pkg/email/gmail_api_ops_test.go
+@@ -0,0 +1,246 @@
++package email
++
++import (
++	"bytes"
++	"context"
++	"encoding/base64"
++	"encoding/json"
++	"errors"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"sync"
++	"testing"
++
++	"github.com/rs/zerolog"
++	"google.golang.org/api/option"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
++
++	gmail "google.golang.org/api/gmail/v1"
++)
++
++func b64url(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
++
++func hdr(name, value string) *gmail.MessagePartHeader {
++	return &gmail.MessagePartHeader{Name: name, Value: value}
++}
++
++func TestParseGmailAPIMessage_AttachmentData(t *testing.T) {
++	logo := bytes.Repeat([]byte{0x89}, 400)
++	msg := &gmail.Message{
++		Id: "m1",
++		Payload: &gmail.MessagePart{
++			MimeType: "multipart/mixed",
++			Headers:  []*gmail.MessagePartHeader{hdr("From", "bob@example.org"), hdr("Message-ID", "<a@x>")},
++			Parts: []*gmail.MessagePart{
++				{
++					MimeType: "multipart/related",
++					Parts: []*gmail.MessagePart{
++						{MimeType: "text/html", Body: &gmail.MessagePartBody{Data: b64url([]byte(`<img src="cid:Logo@x">`))}},
++						// Inline image without filename, data delivered inline by Gmail.
++						{
++							MimeType: "image/png",
++							Headers:  []*gmail.MessagePartHeader{hdr("Content-ID", "<Logo@x>"), hdr("Content-Disposition", "inline")},
++							Body:     &gmail.MessagePartBody{Data: b64url(logo), Size: int64(len(logo))},
++						},
++					},
++				},
++				// Large attachment: only an AttachmentId.
++				{
++					MimeType: "application/pdf",
++					Filename: "rechnung.pdf",
++					Headers:  []*gmail.MessagePartHeader{hdr("Content-Disposition", `attachment; filename="rechnung.pdf"`)},
++					Body:     &gmail.MessagePartBody{AttachmentId: "ATT1", Size: 123456},
++				},
++			},
++		},
++	}
++	parsed, err := ParseGmailAPIMessage(msg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !strings.Contains(parsed.HTMLContent, "cid:Logo@x") {
++		t.Fatalf("html body lost: %q", parsed.HTMLContent)
++	}
++	if len(parsed.Attachments) != 2 {
++		t.Fatalf("attachments = %d, want 2", len(parsed.Attachments))
++	}
++	img, pdf := parsed.Attachments[0], parsed.Attachments[1]
++	if !bytes.Equal(img.Data, logo) || img.Size != int64(len(logo)) {
++		t.Errorf("inline image data not decoded: %d bytes", len(img.Data))
++	}
++	if img.ContentID != "logo@x" || !img.IsInline || img.Disposition != "inline" || img.Filename != "attachment" {
++		t.Errorf("inline image metadata: %+v", img)
++	}
++	if pdf.GmailAttachmentID != "ATT1" || len(pdf.Data) != 0 || pdf.Disposition != "attachment" || pdf.IsInline {
++		t.Errorf("pdf metadata: %+v", pdf)
++	}
++	if idx := findAttachmentByCID(parsed.Attachments, normalizeCIDRef("cid:Logo@x")); idx != 0 {
++		t.Errorf("cid lookup = %d, want 0", idx)
++	}
++}
++
++func TestFillGmailAttachmentData(t *testing.T) {
++	pdf := bytes.Repeat([]byte("p"), 1000)
++	var calls []string
++	fetch := func(_ context.Context, msgID, attID string) ([]byte, error) {
++		calls = append(calls, msgID+"/"+attID)
++		switch attID {
++		case "PDF":
++			return pdf, nil
++		case "PIXEL":
++			return []byte("GIF89a"), nil
++		default:
++			return nil, errors.New("boom")
++		}
++	}
++	inline := &EmailAttachment{Filename: "a.png", ContentType: "image/png", Data: bytes.Repeat([]byte{1}, 300), GmailAttachmentID: "INLINE"}
++	atts := []*EmailAttachment{
++		{Filename: "r.pdf", ContentType: "application/pdf", Size: 1000, GmailAttachmentID: "PDF"},
++		inline, // has data already: no fetch
++		{Filename: "p.gif", ContentType: "image/gif", ContentID: "px@x", Size: 6, GmailAttachmentID: "PIXEL"},
++		{Filename: "huge.zip", ContentType: "application/zip", Size: 5000, GmailAttachmentID: "HUGE"},
++		{Filename: "broken.txt", ContentType: "text/plain", Size: 10, GmailAttachmentID: "ERR"},
++	}
++	out := FillGmailAttachmentData(context.Background(), "m1", atts, fetch, 2000, nil)
++
++	if got := strings.Join(calls, ","); got != "m1/PDF,m1/PIXEL,m1/ERR" {
++		t.Errorf("fetch calls = %s", got)
++	}
++	var names []string
++	for _, a := range out {
++		names = append(names, a.Filename)
++	}
++	if got := strings.Join(names, ","); got != "r.pdf,a.png,huge.zip,broken.txt" {
++		t.Fatalf("kept attachments = %s (tracking pixel must be dropped)", got)
++	}
++	if !bytes.Equal(out[0].Data, pdf) || out[0].Size != 1000 {
++		t.Errorf("pdf data not filled")
++	}
++	if len(out[2].Data) != 0 || len(out[3].Data) != 0 {
++		t.Errorf("over-limit / failed attachments must stay empty")
++	}
++}
++
++// fakeIntent records uploads; every other MatrixAPI method panics (nil embed).
++type fakeIntent struct {
++	bridgev2.MatrixAPI
++	uploads int
++}
++
++func (f *fakeIntent) UploadMedia(_ context.Context, _ id.RoomID, _ []byte, _, _ string) (id.ContentURIString, *event.EncryptedFileInfo, error) {
++	f.uploads++
++	return "mxc://hs/x", nil, nil
++}
++
++func TestConvertAttachmentToMatrix_SkipsEmptyData(t *testing.T) {
++	log := zerolog.Nop()
++	e := &EmailMatrixEvent{processor: &Processor{log: &log}}
++	intent := &fakeIntent{}
++
++	_, err := e.convertAttachmentToMatrix(context.Background(), &EmailAttachment{Filename: "x.png", ContentType: "image/png"}, intent)
++	if !errors.Is(err, ErrEmptyAttachment) {
++		t.Fatalf("err = %v, want ErrEmptyAttachment", err)
++	}
++	if intent.uploads != 0 {
++		t.Fatalf("empty attachment was uploaded")
++	}
++
++	part, err := e.convertAttachmentToMatrix(context.Background(), &EmailAttachment{Filename: "x.png", ContentType: "image/png", Data: []byte("png"), Size: 3}, intent)
++	if err != nil || part == nil || intent.uploads != 1 {
++		t.Fatalf("non-empty attachment: part=%v err=%v uploads=%d", part, err, intent.uploads)
++	}
++}
++
++// fakeGmailServer serves the few Gmail endpoints GmailAPI uses, locally.
++type fakeGmailServer struct {
++	mu       sync.Mutex
++	byQuery  map[string][]string // q -> gmail ids
++	queries  []string
++	modified [][]string
++	removed  []string
++	trashed  []string
++}
++
++func (f *fakeGmailServer) handler(t *testing.T) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		f.mu.Lock()
++		defer f.mu.Unlock()
++		p := r.URL.Path
++		switch {
++		case r.Method == http.MethodGet && strings.HasSuffix(p, "/users/me/messages"):
++			q := r.URL.Query().Get("q")
++			f.queries = append(f.queries, q)
++			var msgs []map[string]string
++			for _, id := range f.byQuery[q] {
++				msgs = append(msgs, map[string]string{"id": id})
++			}
++			_ = json.NewEncoder(w).Encode(map[string]any{"messages": msgs})
++		case r.Method == http.MethodPost && strings.HasSuffix(p, "/users/me/messages/batchModify"):
++			body, _ := io.ReadAll(r.Body)
++			var req gmail.BatchModifyMessagesRequest
++			if err := json.Unmarshal(body, &req); err != nil {
++				t.Errorf("batchModify body: %v", err)
++			}
++			f.modified = append(f.modified, req.Ids)
++			f.removed = append(f.removed, req.RemoveLabelIds...)
++			w.WriteHeader(http.StatusNoContent)
++		case r.Method == http.MethodPost && strings.HasSuffix(p, "/trash"):
++			parts := strings.Split(p, "/")
++			f.trashed = append(f.trashed, parts[len(parts)-2])
++			_ = json.NewEncoder(w).Encode(map[string]any{"id": parts[len(parts)-2]})
++		case r.Method == http.MethodGet && strings.Contains(p, "/attachments/"):
++			_ = json.NewEncoder(w).Encode(map[string]any{"data": b64url([]byte("hello attachment")), "size": 16})
++		default:
++			t.Errorf("unexpected request %s %s", r.Method, p)
++			w.WriteHeader(http.StatusNotFound)
++		}
++	})
++}
++
++func newFakeGmailAPI(t *testing.T, f *fakeGmailServer) *GmailAPI {
++	srv := httptest.NewServer(f.handler(t))
++	t.Cleanup(srv.Close)
++	return NewGmailAPIWithOptions(option.WithEndpoint(srv.URL+"/"), option.WithHTTPClient(srv.Client()), option.WithoutAuthentication())
++}
++
++func TestGmailAPI_MarkRead(t *testing.T) {
++	f := &fakeGmailServer{byQuery: map[string][]string{
++		"rfc822msgid:a@x is:unread": {"g1"},
++		"rfc822msgid:b@x is:unread": {"g2", "g1"},
++	}}
++	api := newFakeGmailAPI(t, f)
++	n, err := api.MarkRead(context.Background(), []string{"<a@x>", "b@x", "gone@x", "uid-42", "gmail-api-g9"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if n != 3 {
++		t.Errorf("marked = %d, want 3", n)
++	}
++	if got := strings.Join(f.queries, "|"); got != "rfc822msgid:a@x is:unread|rfc822msgid:b@x is:unread|rfc822msgid:gone@x is:unread" {
++		t.Errorf("queries = %s", got)
++	}
++	if len(f.modified) != 1 || strings.Join(f.modified[0], ",") != "g1,g2,g9" || strings.Join(f.removed, ",") != "UNREAD" {
++		t.Errorf("batchModify = %v remove %v", f.modified, f.removed)
++	}
++}
++
++func TestGmailAPI_TrashAndFetch(t *testing.T) {
++	f := &fakeGmailServer{byQuery: map[string][]string{"rfc822msgid:a@x": {"g1", "g7"}}}
++	api := newFakeGmailAPI(t, f)
++
++	n, err := api.Trash(context.Background(), "a@x")
++	if err != nil || n != 2 || strings.Join(f.trashed, ",") != "g1,g7" {
++		t.Fatalf("trash: n=%d err=%v trashed=%v", n, err, f.trashed)
++	}
++	if _, err := api.Trash(context.Background(), "missing@x"); !errors.Is(err, ErrGmailMailNotFound) {
++		t.Fatalf("missing mail: err = %v", err)
++	}
++	data, err := api.FetchAttachment(context.Background(), "g1", "ATT")
++	if err != nil || string(data) != "hello attachment" {
++		t.Fatalf("fetch: %q %v", data, err)
++	}
++}
 diff --git a/pkg/email/inbound_gmail_api.go b/pkg/email/inbound_gmail_api.go
 index e140671..6228c18 100644
 --- a/pkg/email/inbound_gmail_api.go
@@ -3164,11 +3861,141 @@ index e140671..6228c18 100644
  				lbl := primaryLabel(ma.Message.LabelIds, g.MonitoredLabelIDs)
  				newMsgIDs[ma.Message.Id] = lbl
  			}
+diff --git a/pkg/email/parse_gmail_api.go b/pkg/email/parse_gmail_api.go
+index 1dbdd1b..e426c49 100644
+--- a/pkg/email/parse_gmail_api.go
++++ b/pkg/email/parse_gmail_api.go
+@@ -17,10 +17,10 @@ import (
+ // Gmail's payload tree is recursive: a top-level part can be multipart with
+ // children that are themselves multipart, and so on. This function walks the
+ // tree to find the first text/plain and text/html bodies and surfaces
+-// attachments by metadata only — actual attachment bytes require a separate
+-// users.messages.attachments.get call per part and are deferred to the
+-// connector's bridge-side ingestion path so we don't pull megabytes of
+-// attachment data on every poll iteration.
++// attachments. Patch "kontakte": kleine Teile liefert Gmail direkt im Body
++// (part.Body.Data), die werden hier schon dekodiert; große Teile stehen nur
++// als part.Body.AttachmentId da und werden von FillGmailAttachmentData
++// (gmail_api_ops.go) nachgeladen. Die Funktion selbst bleibt ohne Netz.
+ func ParseGmailAPIMessage(msg *gmail.Message) (*ParsedEmail, error) {
+ 	if msg == nil {
+ 		return nil, fmt.Errorf("ParseGmailAPIMessage: nil message")
+@@ -89,22 +89,21 @@ func walkGmailPayload(part *gmail.MessagePart, out *ParsedEmail) {
+ 
+ 	mimeType := strings.ToLower(part.MimeType)
+ 	disposition := strings.ToLower(headerValue(part.Headers, "Content-Disposition"))
+-	isAttachment := strings.HasPrefix(disposition, "attachment") ||
+-		(part.Filename != "" && !strings.HasPrefix(mimeType, "multipart/"))
++	// Patch "kontakte": Content-ID/Content-Location wie im IMAP-Pfad
++	// (processor.go parseMultipartAttachments), damit cid:-Bilder im HTML
++	// aufgelöst werden. Inline-Bilder ohne Dateinamen zählen ebenfalls als
++	// Anhang; Text-Teile nur mit Dateiname oder attachment-Disposition.
++	contentID := normalizeCIDHeader(headerValue(part.Headers, "Content-ID"))
++	contentLocation := strings.TrimSpace(headerValue(part.Headers, "Content-Location"))
++	isInlineReference := contentID != "" || contentLocation != ""
++	isMultipart := strings.HasPrefix(mimeType, "multipart/")
++	isAttachment := !isMultipart && (strings.HasPrefix(disposition, "attachment") ||
++		part.Filename != "" ||
++		(isInlineReference && !strings.HasPrefix(mimeType, "text/")))
+ 
+ 	switch {
+ 	case isAttachment:
+-		// Surface metadata only; the attachment bytes live behind a separate
+-		// users.messages.attachments.get call (part.Body.AttachmentId). We
+-		// record enough for downstream code to fetch them on demand if it
+-		// chooses; v1 of the Gmail-API inbound path skips actually attaching
+-		// files to keep poll cost low — IMAP mode already covers attachment
+-		// fidelity when users need it.
+-		out.Attachments = append(out.Attachments, &EmailAttachment{
+-			Filename:    part.Filename,
+-			ContentType: part.MimeType,
+-			Size:        part.Body.Size,
+-		})
++		out.Attachments = append(out.Attachments, gmailPartAttachment(part, disposition, contentID, contentLocation))
+ 	case strings.HasPrefix(mimeType, "multipart/"):
+ 		for _, child := range part.Parts {
+ 			walkGmailPayload(child, out)
+@@ -129,6 +128,39 @@ func walkGmailPayload(part *gmail.MessagePart, out *ParsedEmail) {
+ 	}
+ }
+ 
++// gmailPartAttachment builds the EmailAttachment for one Gmail payload part.
++// Patch "kontakte": Daten, die Gmail inline mitliefert, werden dekodiert;
++// sonst bleibt GmailAttachmentID für FillGmailAttachmentData stehen.
++func gmailPartAttachment(part *gmail.MessagePart, disposition, contentID, contentLocation string) *EmailAttachment {
++	filename := part.Filename
++	if filename == "" {
++		filename = "attachment"
++	}
++	ct := part.MimeType
++	if ct == "" {
++		ct = "application/octet-stream"
++	}
++	att := &EmailAttachment{
++		Filename:        filename,
++		ContentType:     ct,
++		ContentID:       contentID,
++		ContentLocation: normalizeContentLocation(contentLocation),
++		Disposition:     strings.TrimSpace(strings.Split(disposition, ";")[0]),
++		IsInline:        strings.Contains(disposition, "inline") || contentID != "" || contentLocation != "",
++	}
++	if part.Body != nil {
++		att.Size = part.Body.Size
++		att.GmailAttachmentID = part.Body.AttachmentId
++		if part.Body.Data != "" {
++			if decoded, err := base64.URLEncoding.DecodeString(padBase64URL(part.Body.Data)); err == nil {
++				att.Data = decoded
++				att.Size = int64(len(decoded))
++			}
++		}
++	}
++	return att
++}
++
+ // padBase64URL adds the missing '=' padding that base64.URLEncoding requires
+ // but Gmail's API omits. RawURLEncoding would be the right decoder, but the
+ // rest of the codebase uses URLEncoding consistently, so we pad here.
+diff --git a/pkg/email/personal_photo_test.go b/pkg/email/personal_photo_test.go
+new file mode 100644
+index 0000000..ae7dfaf
+--- /dev/null
++++ b/pkg/email/personal_photo_test.go
+@@ -0,0 +1,22 @@
++package email
++
++import "testing"
++
++func TestIsPersonalPhoto(t *testing.T) {
++	cases := []struct {
++		name string
++		att  *EmailAttachment
++		want bool
++	}{
++		{"iPhone-Foto", &EmailAttachment{ContentType: "image/jpeg", Size: 2_000_000}, true},
++		{"HEIC", &EmailAttachment{ContentType: "image/heic; name=IMG.heic", Size: 900_000}, true},
++		{"Logo PNG", &EmailAttachment{ContentType: "image/png", Size: 400_000}, false},
++		{"kleines JPEG", &EmailAttachment{ContentType: "image/jpeg", Size: 30_000}, false},
++		{"nil", nil, false},
++	}
++	for _, c := range cases {
++		if got := isPersonalPhoto(c.att); got != c.want {
++			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
++		}
++	}
++}
 diff --git a/pkg/email/processor.go b/pkg/email/processor.go
-index e549da1..557359a 100644
+index e549da1..0d308a3 100644
 --- a/pkg/email/processor.go
 +++ b/pkg/email/processor.go
-@@ -102,8 +102,16 @@ type Processor struct {
+@@ -7,6 +7,7 @@ import (
+ 	"context"
+ 	"encoding/base64"
+ 	"encoding/json"
++	"errors"
+ 	"fmt"
+ 	"html"
+ 	"io"
+@@ -102,8 +103,16 @@ type Processor struct {
  	// errorNotifier surfaces user-visible processing errors back into the
  	// affected Matrix room. nil-tolerant.
  	errorNotifier ErrorNotifier
@@ -3185,7 +4012,7 @@ index e549da1..557359a 100644
  // SetDedupChecker wires a DedupChecker into the processor. Called once at
  // startup from EmailConnector.Init.
  func (p *Processor) SetDedupChecker(d DedupChecker) { p.dedupChecker = d }
-@@ -159,6 +167,7 @@ return &Processor{
+@@ -159,6 +168,7 @@ return &Processor{
  		secret:       secret,
  		MaxUploadBytes: 0, // set by connector; 0 means unlimited unless overridden
  		GzipLargeBodies: true,
@@ -3193,7 +4020,7 @@ index e549da1..557359a 100644
  	}
  }
  
-@@ -171,6 +180,8 @@ type EmailMessage struct {
+@@ -171,6 +181,8 @@ type EmailMessage struct {
  	Timestamp   time.Time
  	IsOutbound  bool // True if this email was sent by the bridge user
  	Attachments []*EmailAttachment
@@ -3202,7 +4029,7 @@ index e549da1..557359a 100644
  }
  
  // ProcessIMAPMessage processes an IMAP FetchMessageData and converts it to Matrix events
-@@ -259,9 +270,12 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+@@ -259,9 +271,12 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
  	// Resolve DeliveredTo (which alias this inbound was addressed to) before
  	// threading so the resulting thread sticks the alias for outbound use.
  	receiver := string(userLogin.ID)
@@ -3215,7 +4042,7 @@ index e549da1..557359a 100644
  		}
  	}
  
-@@ -272,17 +286,32 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+@@ -272,17 +287,32 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
  		return nil, fmt.Errorf("failed to determine thread for message %s", parsedEmail.MessageID)
  	}
  
@@ -3250,7 +4077,7 @@ index e549da1..557359a 100644
  
  	if p.sanitized {
  		p.log.Debug().
-@@ -307,6 +336,7 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+@@ -307,6 +337,7 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
  		MessageID:   networkMessageID,
  		Timestamp:   parsedEmail.Date,
  		IsOutbound:  isOutbound,
@@ -3258,7 +4085,7 @@ index e549da1..557359a 100644
  	}
  
  	if p.sanitized {
-@@ -339,6 +369,7 @@ func (p *Processor) parseIMAPFetchData(fetchData *imapclient.FetchMessageData) (
+@@ -339,6 +370,7 @@ func (p *Processor) parseIMAPFetchData(fetchData *imapclient.FetchMessageData) (
  	parsedEmail := &ParsedEmail{
  		MessageID: fmt.Sprintf("uid-%d", buf.UID), // Fallback if no Message-ID found
  		Date:     time.Now(), // Fallback if no date found
@@ -3266,7 +4093,57 @@ index e549da1..557359a 100644
  	}
  
  	// Surface the \Draft flag so ProcessIMAPMessage can drop drafts before
-@@ -1255,6 +1286,10 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1026,6 +1058,9 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+ 	// Pre-size maps based on typical attachment counts to reduce allocations
+ 	attachmentCount := len(e.emailMessage.Attachments)
+ 	usedInline := make(map[int]bool, attachmentCount)
++	// Patch "kontakte": hochgeladene Inline-Bilder je Anhang, damit ein
++	// eingebettetes Foto zusätzlich als eigenes Bild kommen kann (isPersonalPhoto).
++	inlineMXC := make(map[int]id.ContentURIString, attachmentCount)
+ 	// For CSS url(cid:...) rewriting later
+ 	cidToMXC := make(map[string]string, attachmentCount)
+ 	locToMXC := make(map[string]string, attachmentCount)
+@@ -1121,10 +1156,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+ 					if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
+ 						return "[Image omitted: too large]"
+ 					}
++					if len(att.Data) == 0 { // Patch "kontakte": nie leere Medien hochladen
++						return "[Image]"
++					}
+ 					mxc, _, err := intent.UploadMedia(ctx, "", att.Data, bestFilename(att, cid), att.ContentType)
+ 					if err == nil {
+ 						cidToMXC[cid] = string(mxc)
+ 						usedInline[idx] = true
++						inlineMXC[idx] = mxc
+ 						return add(mxc, att.ContentType, int(att.Size), bestFilename(att, cid))
+ 					}
+ 				}
+@@ -1139,10 +1178,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+ 					if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
+ 						return "[Image omitted: too large]"
+ 					}
++					if len(att.Data) == 0 { // Patch "kontakte": nie leere Medien hochladen
++						return "[Image]"
++					}
+ 					mxc, _, err := intent.UploadMedia(ctx, "", att.Data, bestFilename(att, key), att.ContentType)
+ 					if err == nil {
+ 						locToMXC[key] = string(mxc)
+ 						usedInline[idx] = true
++						inlineMXC[idx] = mxc
+ 						return add(mxc, att.ContentType, int(att.Size), bestFilename(att, key))
+ 					}
+ 				}
+@@ -1168,6 +1211,9 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+ 			if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
+ 				return "", ""
+ 			}
++			if len(att.Data) == 0 { // Patch "kontakte": nie leere Medien hochladen
++				return "", ""
++			}
+ 			mxc, _, err := intent.UploadMedia(ctx, "", att.Data, bestFilename(att, cid), att.ContentType)
+ 			if err != nil {
+ 				e.processor.log.Warn().Err(err).Str("cid", cid).Msg("Failed to upload cid background image")
+@@ -1255,6 +1301,10 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  		content.Body = "[No text content]"
  	}
  
@@ -3277,7 +4154,7 @@ index e549da1..557359a 100644
  	// htmlAttachedAsFile tracks whether the original HTML ends up uploaded as
  	// a sidecar file (because it was either too large to ship as
  	// formatted_body or detected as marketing-heavy and intentionally
-@@ -1391,10 +1426,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1391,10 +1441,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  		content.FormattedBody = ""
  	}
  
@@ -3295,7 +4172,29 @@ index e549da1..557359a 100644
  		// Clear the changes after processing
  		e.emailMessage.Thread.ClearParticipantChanges()
  	}
-@@ -1493,6 +1532,7 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
+@@ -1479,6 +1533,21 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
+ // Process attachments and upload them to Matrix (skip those used inline)
+ 	for idx, attachment := range e.emailMessage.Attachments {
+ 		if usedInline[idx] {
++			// Patch "kontakte": Deko im HTML (Logos, Grafiken eines
++			// Newsletters) bleibt in der Mail-Ansicht. Ein eingebettetes Foto
++			// (so schickt die iPhone-Mail Bilder) kommt zusätzlich als Bild.
++			if mxc, ok := inlineMXC[idx]; ok && isPersonalPhoto(attachment) {
++				parts = append(parts, &bridgev2.ConvertedMessagePart{
++					ID:   networkid.PartID(fmt.Sprintf("att-%d-%s", idx+1, sanitizeFilename(attachment.Filename))),
++					Type: event.EventMessage,
++					Content: &event.MessageEventContent{
++						MsgType: event.MsgImage,
++						Body:    attachment.Filename,
++						URL:     mxc,
++						Info:    &event.FileInfo{MimeType: attachment.ContentType, Size: int(attachment.Size)},
++					},
++				})
++			}
+ 			continue
+ 		}
+ 		if attachmentPart, err := e.convertAttachmentToMatrix(ctx, attachment, intent); err == nil {
+@@ -1493,6 +1562,7 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
  		}
  	}
  
@@ -3303,6 +4202,54 @@ index e549da1..557359a 100644
  	return &bridgev2.ConvertedMessage{Parts: parts}, nil
  }
  
+@@ -1651,6 +1721,10 @@ func truncateUTF8PreserveWords(s string, maxBytes int) (string, bool) {
+ }
+ 
+ 
++// ErrEmptyAttachment (Patch "kontakte"): der Anhang hat keine Daten und wird
++// nicht hochgeladen.
++var ErrEmptyAttachment = errors.New("attachment has no data")
++
+ // convertAttachmentToMatrix uploads an email attachment to Matrix and returns a ConvertedMessagePart
+ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attachment *EmailAttachment, intent bridgev2.MatrixAPI) (*bridgev2.ConvertedMessagePart, error) {
+ 	e.processor.log.Debug().
+@@ -1663,6 +1737,12 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
+ 	if e.processor.MaxUploadBytes > 0 && attachment.Size > int64(e.processor.MaxUploadBytes) {
+ 		return nil, fmt.Errorf("attachment exceeds upload limit (%d bytes > %d bytes)", attachment.Size, e.processor.MaxUploadBytes)
+ 	}
++	// Patch "kontakte": ohne Daten nichts hochladen. mautrix lädt sonst "{}"
++	// (2 Byte application/json) hoch und das Bild lädt nie (Gmail-API-Pfad,
++	// wenn der Anhang nicht geladen werden konnte).
++	if len(attachment.Data) == 0 {
++		return nil, ErrEmptyAttachment
++	}
+ 
+ 	// Sanitize filename for upload
+ 	safeName := sanitizeFilename(attachment.Filename)
+@@ -1707,6 +1787,23 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
+ 	}, nil
+ }
+ 
++// personalPhotoMinBytes: ab dieser Größe gilt ein eingebettetes JPEG/HEIC als
++// Foto und nicht als Deko (Logos, Icons und Grafiken sind meist PNG/GIF oder klein).
++const personalPhotoMinBytes = 100 * 1024
++
++// isPersonalPhoto (Patch "kontakte") erkennt ein Foto, das im HTML eingebettet
++// ist, aber eigentlich gezielt verschickt wurde.
++func isPersonalPhoto(att *EmailAttachment) bool {
++	if att == nil || att.Size < personalPhotoMinBytes {
++		return false
++	}
++	switch strings.ToLower(strings.TrimSpace(strings.Split(att.ContentType, ";")[0])) {
++	case "image/jpeg", "image/jpg", "image/pjpeg", "image/heic", "image/heif":
++		return true
++	}
++	return false
++}
++
+ // getMessageTypeForAttachment determines the appropriate Matrix message type for an attachment
+ func (e *EmailMatrixEvent) getMessageTypeForAttachment(contentType string) event.MessageType {
+ 	switch {
 diff --git a/pkg/email/rejoin.go b/pkg/email/rejoin.go
 new file mode 100644
 index 0000000..61f3df2
@@ -3339,10 +4286,21 @@ index 0000000..61f3df2
 +	})
 +}
 diff --git a/pkg/email/threading.go b/pkg/email/threading.go
-index c4c3adf..6a3a0ec 100644
+index c4c3adf..23c950e 100644
 --- a/pkg/email/threading.go
 +++ b/pkg/email/threading.go
-@@ -248,6 +248,9 @@ type ParsedEmail struct {
+@@ -20,6 +20,10 @@ type EmailAttachment struct {
+ 	ContentLocation string // as in MIME header, normalized path-like string
+ 	Disposition     string // inline or attachment
+ 	IsInline        bool   // derived: Disposition == inline or referenced in HTML
++	// GmailAttachmentID (Patch "kontakte"): part.Body.AttachmentId aus der
++	// Gmail-API; Data wird dann per users.messages.attachments.get geladen
++	// (FillGmailAttachmentData). Leer im IMAP-Pfad.
++	GmailAttachmentID string
+ }
+ 
+ // EmailThread represents an email conversation thread
+@@ -248,6 +252,9 @@ type ParsedEmail struct {
  	// to (matched against the user's send-as aliases). Empty if no match.
  	// Used so replies preserve the alias as the From header.
  	DeliveredTo string
