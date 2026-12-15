@@ -15,10 +15,10 @@ const roomId = '!raum:example.org';
 
 void main() {
   test('Testvektoren erzeugen', () async {
-    final home = Platform.environment['HOME']!;
+    // Seit flutter_vodozemac 0.10 die Bibliothek aus dem Mac-Build.
     await vod.init(
       libraryPath:
-          '$home/.pub-cache/hosted/pub.dev/flutter_vodozemac-0.9.0/macos/flutter_vodozemac/flutter_vodozemac.xcframework/macos-arm64_x86_64/',
+          '${Directory.current.path}/build/macos/dd-release/Build/Products/Release/',
       stem: 'flutter_vodozemac',
     );
 

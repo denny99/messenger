@@ -22,9 +22,15 @@ final class MegolmDecryptorTests: XCTestCase {
 
     static var libraryPath: String {
         if let path = ProcessInfo.processInfo.environment["VODOZEMAC_DYLIB"] { return path }
-        return NSHomeDirectory()
-            + "/.pub-cache/hosted/pub.dev/flutter_vodozemac-0.9.0/macos/flutter_vodozemac/"
-            + "flutter_vodozemac.xcframework/macos-arm64_x86_64/libflutter_vodozemac.dylib"
+        // Seit flutter_vodozemac 0.10 liegt keine fertige macOS-Bibliothek mehr
+        // im pub-Cache; der Mac-Build (Codemap) legt sie hier ab.
+        let repo = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return repo.appendingPathComponent(
+            "build/macos/dd-release/Build/Products/Release/libflutter_vodozemac.dylib"
+        ).path
     }
 
     var vectors: Vectors!
