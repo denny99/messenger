@@ -139,6 +139,46 @@
       "key": "pegel_anim",
       "body": "Poolpegel sinkt… (animiert)",
       "file": "pegel_anim.webp"
+    },
+    {
+      "key": "weihnachten_anim",
+      "body": "Frohe Weihnachten (animiert)",
+      "file": "weihnachten_anim.webp"
+    },
+    {
+      "key": "gluehwein_anim",
+      "body": "Glühwein-Runde (animiert)",
+      "file": "gluehwein_anim.webp"
+    },
+    {
+      "key": "silvester_anim",
+      "body": "Guten Rutsch! (animiert)",
+      "file": "silvester_anim.webp"
+    },
+    {
+      "key": "osterhase_anim",
+      "body": "Osterhase (animiert)",
+      "file": "osterhase_anim.webp"
+    },
+    {
+      "key": "geburtstag_anim",
+      "body": "Alles Gute! (animiert)",
+      "file": "geburtstag_anim.webp"
+    },
+    {
+      "key": "halloween_anim",
+      "body": "Buh! (animiert)",
+      "file": "halloween_anim.webp"
+    },
+    {
+      "key": "noch_eins_anim",
+      "body": "Noch eins? (animiert)",
+      "file": "noch_eins_anim.webp"
+    },
+    {
+      "key": "beleg_anim",
+      "body": "Beleg hochladen (animiert)",
+      "file": "beleg_anim.webp"
     }
   ]
 }

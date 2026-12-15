@@ -169,6 +169,46 @@
       "key": "inspect_anim",
       "body": "Claude: Ich prüf das (animiert)",
       "file": "inspect_anim.webp"
+    },
+    {
+      "key": "weihnachten_anim",
+      "body": "Claude: Frohe Weihnachten (animiert)",
+      "file": "weihnachten_anim.webp"
+    },
+    {
+      "key": "guten_rutsch_anim",
+      "body": "Claude: Guten Rutsch! (animiert)",
+      "file": "guten_rutsch_anim.webp"
+    },
+    {
+      "key": "neujahr_anim",
+      "body": "Claude: Frohes neues Jahr! (animiert)",
+      "file": "neujahr_anim.webp"
+    },
+    {
+      "key": "osterhase_anim",
+      "body": "Claude mit Hasenohren (animiert)",
+      "file": "osterhase_anim.webp"
+    },
+    {
+      "key": "geburtstag_anim",
+      "body": "Claude: Alles Gute! (animiert)",
+      "file": "geburtstag_anim.webp"
+    },
+    {
+      "key": "halloween_anim",
+      "body": "Claude als Gespenst: Buh! (animiert)",
+      "file": "halloween_anim.webp"
+    },
+    {
+      "key": "context_full_anim",
+      "body": "Claude: Kontext voll (animiert)",
+      "file": "context_full_anim.webp"
+    },
+    {
+      "key": "goodnight_anim",
+      "body": "Claude: Gute Nacht (animiert)",
+      "file": "goodnight_anim.webp"
     }
   ]
 }

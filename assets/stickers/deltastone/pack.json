@@ -149,6 +149,46 @@
       "key": "deploy_anim",
       "body": "Deploy läuft… (animiert)",
       "file": "deploy_anim.webp"
+    },
+    {
+      "key": "weihnachten_anim",
+      "body": "deltastone: Frohe Weihnachten (animiert)",
+      "file": "weihnachten_anim.webp"
+    },
+    {
+      "key": "weihnachtsbaum_anim",
+      "body": "deltastone als Stern auf dem Weihnachtsbaum (animiert)",
+      "file": "weihnachtsbaum_anim.webp"
+    },
+    {
+      "key": "guten_rutsch_anim",
+      "body": "deltastone: Guten Rutsch! (animiert)",
+      "file": "guten_rutsch_anim.webp"
+    },
+    {
+      "key": "neujahr_anim",
+      "body": "deltastone: Frohes neues Jahr! (animiert)",
+      "file": "neujahr_anim.webp"
+    },
+    {
+      "key": "ostern_anim",
+      "body": "deltastone: Frohe Ostern (animiert)",
+      "file": "ostern_anim.webp"
+    },
+    {
+      "key": "geburtstag_anim",
+      "body": "deltastone: Alles Gute! (animiert)",
+      "file": "geburtstag_anim.webp"
+    },
+    {
+      "key": "halloween_anim",
+      "body": "deltastone mit Kürbis: Buh! (animiert)",
+      "file": "halloween_anim.webp"
+    },
+    {
+      "key": "urlaub_anim",
+      "body": "Urlaub (animiert)",
+      "file": "urlaub_anim.webp"
     }
   ]
 }
