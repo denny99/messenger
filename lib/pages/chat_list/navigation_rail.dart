@@ -9,16 +9,19 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/app_shortcuts.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
+import 'package:fluffychat/pages/chat_list/space_filter_chips.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:flutter/gestures.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-class SpacesNavigationRail extends StatelessWidget {
+class SpacesNavigationRail extends StatefulWidget {
   final String? activeSpaceId;
   final void Function() onGoToChats;
   final void Function(String) onGoToSpaceId;
@@ -30,8 +33,23 @@ class SpacesNavigationRail extends StatelessWidget {
     super.key,
   });
 
-  bool isChild(Room parent, Room child) =>
-      parent.spaceChildren.any((spaceChild) => spaceChild.roomId == child.id);
+  @override
+  State<SpacesNavigationRail> createState() => _SpacesNavigationRailState();
+}
+
+class _SpacesNavigationRailState extends State<SpacesNavigationRail> {
+  Future<void> _moveSpace(List<Room> spaces, int from, int to) async {
+    final moved = [...spaces];
+    moved.insert(to, moved.removeAt(from));
+    final saved = showFutureLoadingDialog(
+      context: context,
+      future: () => saveSpaceOrder(moved).whenComplete(() {
+        if (mounted) setState(() {});
+      }),
+    );
+    setState(() {});
+    await saved;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,16 +67,7 @@ class SpacesNavigationRail extends StatelessWidget {
               .where((s) => s.hasRoomUpdate)
               .rateLimit(const Duration(seconds: 1)),
           builder: (context, _) {
-            final allSpaces = client.rooms
-                .where((room) => room.isSpace && room.membership == .join)
-                .toList();
-            // shortcut: only handles direct cycles (A <-> B), longer cycles
-            // still hide all spaces involved. Upgrade if this shows up.
-            allSpaces.removeWhere(
-              (space) => allSpaces.any(
-                (parent) => isChild(parent, space) && !isChild(space, parent),
-              ),
-            );
+            final allSpaces = topLevelSpaces(client);
 
             return SizedBox(
               width: FluffyThemes.isColumnMode(context)
@@ -67,18 +76,19 @@ class SpacesNavigationRail extends StatelessWidget {
               child: Column(
                 children: [
                   Expanded(
-                    child: ListView.builder(
+                    child: ReorderableListView.builder(
                       padding: EdgeInsets.symmetric(vertical: 4),
-                      scrollDirection: Axis.vertical,
-                      itemCount: allSpaces.length + 3,
-                      itemBuilder: (context, i) {
-                        if (i == 0) {
-                          return NaviRailItem(
+                      buildDefaultDragHandles: false,
+                      onReorderItem: (from, to) =>
+                          _moveSpace(allSpaces, from, to),
+                      header: Column(
+                        children: [
+                          NaviRailItem(
                             isSelected:
-                                activeSpaceId == null && !contactsActive,
+                                widget.activeSpaceId == null && !contactsActive,
                             onTap: () {
                               if (contactsActive) context.go('/rooms');
-                              onGoToChats();
+                              widget.onGoToChats();
                             },
                             icon: const Padding(
                               padding: EdgeInsets.all(12.0),
@@ -90,10 +100,8 @@ class SpacesNavigationRail extends StatelessWidget {
                             ),
                             toolTip: L10n.of(context).chats,
                             unreadBadgeFilter: (room) => true,
-                          );
-                        }
-                        if (i == 1) {
-                          return NaviRailItem(
+                          ),
+                          NaviRailItem(
                             isSelected: contactsActive,
                             onTap: () => context.go('/rooms/contacts'),
                             icon: const Padding(
@@ -105,49 +113,50 @@ class SpacesNavigationRail extends StatelessWidget {
                               child: Icon(Icons.contacts),
                             ),
                             toolTip: 'Kontakte',
-                          );
-                        }
-                        i -= 2;
-                        if (i == allSpaces.length) {
-                          return NaviRailItem(
-                            isSelected: false,
-                            onTap: () => context.go('/rooms/newspace'),
-                            icon: const Padding(
-                              padding: EdgeInsets.all(12.0),
-                              child: Icon(Icons.add),
-                            ),
-                            toolTip: L10n.of(context).createNewSpace,
-                          );
-                        }
+                          ),
+                        ],
+                      ),
+                      footer: NaviRailItem(
+                        isSelected: false,
+                        onTap: () => context.go('/rooms/newspace'),
+                        icon: const Padding(
+                          padding: EdgeInsets.all(12.0),
+                          child: Icon(Icons.add),
+                        ),
+                        toolTip: L10n.of(context).createNewSpace,
+                      ),
+                      itemCount: allSpaces.length,
+                      itemBuilder: (context, i) {
                         final space = allSpaces[i];
-                        final displayname = allSpaces[i]
-                            .getDisplayNameWithoutBots(
-                              MatrixLocals(L10n.of(context)),
-                            );
-                        final spaceChildrenIds = space.spaceChildren
-                            .map((c) => c.roomId)
-                            .toSet();
-                        return NaviRailItem(
-                          toolTip: displayname,
-                          isSelected: activeSpaceId == space.id,
-                          onTap: () => onGoToSpaceId(allSpaces[i].id),
-                          unreadBadgeFilter: (room) =>
-                              spaceChildrenIds.contains(room.id),
-                          icon: Avatar(
-                            mxContent: allSpaces[i].avatar,
-                            name: displayname,
-                            //size: 36,
-                            shapeBorder: RoundedSuperellipseBorder(
-                              side: BorderSide(
-                                width: 1,
-                                color: Theme.of(context).dividerColor,
+                        final displayname = space.getDisplayNameWithoutBots(
+                          MatrixLocals(L10n.of(context)),
+                        );
+                        final roomIds = roomsInSpace(space);
+                        return _SpaceDragListener(
+                          key: ValueKey(space.id),
+                          index: i,
+                          child: NaviRailItem(
+                            toolTip: displayname,
+                            isSelected: widget.activeSpaceId == space.id,
+                            onTap: () => widget.onGoToSpaceId(space.id),
+                            unreadBadgeFilter: (room) =>
+                                roomIds.contains(room.id),
+                            icon: Avatar(
+                              mxContent: space.avatar,
+                              name: displayname,
+                              //size: 36,
+                              shapeBorder: RoundedSuperellipseBorder(
+                                side: BorderSide(
+                                  width: 1,
+                                  color: Theme.of(context).dividerColor,
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                  AppConfig.spaceBorderRadius,
+                                ),
                               ),
                               borderRadius: BorderRadius.circular(
                                 AppConfig.spaceBorderRadius,
                               ),
-                            ),
-                            borderRadius: BorderRadius.circular(
-                              AppConfig.spaceBorderRadius,
                             ),
                           ),
                         );
@@ -202,4 +211,48 @@ class SpacesNavigationRail extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Nur mit der Maus, weil auf Touch dieselbe Geste die Leiste scrollt. Flutter
+/// zieht mit der Maus schon ab 1 px, dann öffnet ein verwackelter Klick den
+/// Space nicht mehr.
+class _SpaceDragListener extends ReorderableDragStartListener {
+  const _SpaceDragListener({
+    required super.index,
+    required super.child,
+    super.key,
+  });
+
+  @override
+  MultiDragGestureRecognizer createRecognizer() =>
+      _SpaceDragRecognizer(debugOwner: this);
+}
+
+class _SpaceDragRecognizer extends MultiDragGestureRecognizer {
+  _SpaceDragRecognizer({required super.debugOwner})
+    : super(supportedDevices: {PointerDeviceKind.mouse});
+
+  @override
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) =>
+      _SpaceDragPointerState(event.position, event.kind, gestureSettings);
+
+  @override
+  String get debugDescription => 'space drag';
+}
+
+class _SpaceDragPointerState extends MultiDragPointerState {
+  _SpaceDragPointerState(
+    super.initialPosition,
+    super.kind,
+    super.gestureSettings,
+  );
+
+  @override
+  void checkForResolutionAfterMove() {
+    if (pendingDelta!.distance > 8) resolve(GestureDisposition.accepted);
+  }
+
+  @override
+  void accepted(GestureMultiDragStartCallback starter) =>
+      starter(initialPosition);
 }

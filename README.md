@@ -48,6 +48,9 @@ itself, installation, translations, community, bug reports about the base app) p
 - Additional networks beyond the usual mautrix bridges: **Steam**, **TeamSpeak**, **e-mail / Gmail** (mail
   cards with "view e-mail", drafts into the mailbox, leaving a chat moves its mails to the trash) and **Zuhause**,
   a Home Assistant bridge.
+- **Claude Code sessions as chats:** with the bridge [mautrix-claudecode](https://github.com/denny99/mautrix-claudecode)
+  (its own repository) and its Claude Code mod, every local Claude Code session is a chat; a reply there becomes the
+  next prompt. Each session stays a separate chat with a Claude Code badge.
 - Bridge bots and puppets stay out of the way: no notifications for their invites, not counted as unverified devices
   or members, bot chats only shown while unread.
 - Display names without network suffixes like "(WA)" or "(Signal)".

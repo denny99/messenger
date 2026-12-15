@@ -8,6 +8,12 @@ with your own as described below before your first build.
 You also need your own Matrix server with the bridges and a push gateway; see [`server/README.md`](../server/README.md)
 (German). This guide covers the app side and the push gateway.
 
+One bridge lives in its own repository: [mautrix-claudecode](https://github.com/denny99/mautrix-claudecode) brings
+your local Claude Code sessions in as chats (with the Claude Code mod from
+[denny99/claude-plugins](https://github.com/denny99/claude-plugins)). Its README (English) covers the Synapse
+registration, the setup script and the mod. The app recognises it without changes (`@claudecodebot`,
+`@claudecode_…`).
+
 ## 1. What to register with Apple
 
 In your Apple developer account (Certificates, Identifiers & Profiles):

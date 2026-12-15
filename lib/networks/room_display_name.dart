@@ -7,7 +7,7 @@ import 'package:matrix/matrix.dart';
 final _bridgeBot = RegExp(
   r'^@(whatsapp|signal|discord|googlechat|telegram|steam|meta|instagram|'
   r'facebook|slack|gmessages|gvoice|linkedin|twitter|bluesky|email|zuhause|'
-  r'teamspeak)bot:',
+  r'teamspeak|claudecode)bot:',
 );
 
 bool isBridgeBot(String userId) => _bridgeBot.hasMatch(userId);

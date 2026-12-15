@@ -80,6 +80,8 @@ void main() {
       '@googlechat_113553987613986430473:family-price.de',
       '@discord_199955248742137856:family-price.de',
       '@whatsapp_lid-28402719449306:family-price.de',
+      '@claudecodebot:family-price.de',
+      '@claudecode_6f1c2a3b-1111-4222-8333-444455556666:family-price.de',
     ]) {
       expect(notifies(invite(sender)), isFalse, reason: sender);
     }
