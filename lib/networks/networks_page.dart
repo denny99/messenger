@@ -104,6 +104,15 @@ class NetworksPage extends StatelessWidget {
                 'Steam Guard → QR-Code scannen',
             onTap: () => _sendToBot(context, 'steambot', ['login qr']),
           ),
+          _NetworkTile(
+            asset: 'teamspeak',
+            title: 'TeamSpeak',
+            subtitle:
+                'Text-Chat des TeamSpeak-Servers: jeder Kanal wird ein Raum, '
+                'dazu Server-Chat und private Nachrichten. Der Query-Login '
+                'liegt auf dem Server, im Chat ist nichts einzugeben',
+            onTap: () => _sendToBot(context, 'teamspeakbot', ['login']),
+          ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(

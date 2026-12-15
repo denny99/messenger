@@ -128,6 +128,7 @@ Namen von Bot und Ghosts je Netz:
 | Google Chat | `@googlechatbot` | `@googlechat_…` | `mautrix-googlechat` (mit Fix) |
 | Steam | `@steambot` | `@steam_…` | `matrix-steam-bridge` (mit Patch) |
 | E-Mail | `@emailbot` | `@email_…` | `matrimail` (mit Patches) |
+| TeamSpeak | `@teamspeakbot` | `@teamspeak_<uid hex>` | eigene Bridge `bridges/teamspeak/` (nur Text, SSH-Query) |
 
 Registrierung erzeugen und bei Synapse eintragen:
 
@@ -150,6 +151,10 @@ Besonderheiten:
   Config). Die Dateien gehören UID 65532.
 - **Google Chat**: Das gepinnte Upstream-Image gibt es nur für arm64. Auf x86 den Tag im Dockerfile tauschen.
   Login per Cookies; die App holt sie über eine Anmeldung im eingebauten Browser.
+- **TeamSpeak** (eigene Bridge, Quelltext in `bridges/teamspeak/`, siehe dessen README): nur Text, über die
+  SSH-Query (TS3 ab 3.3, TS6 mit `TSSERVER_QUERY_SSH_ENABLED=1`, Port 10022). Ein Raum je Kanal, je Kanal eine
+  Query-Verbindung. Der Query-Login steht unter `network.user`, das Passwort nur in der Datei
+  `network.password_file`; `network.matrix_user` bekommt die Verbindung beim Start. Die Dateien gehören UID 1337.
 - **Discord** (v0.7.x) nutzt noch das alte Config-Format: Bot, Ghosts und Namen stehen unter `appservice` und `bridge` statt unter `network`.
 
 ## 4. Push fürs iPhone und den Mac

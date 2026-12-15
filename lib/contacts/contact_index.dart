@@ -17,6 +17,7 @@ enum ChatNetwork {
   telegram('Telegram', 'telegram'),
   discord('Discord', 'discord'),
   steam('Steam', 'steam'),
+  teamspeak('TeamSpeak', 'teamspeak'),
   googleChat('Google Chat', 'googlechat'),
   email('E-Mail', 'email'),
   zuhause('Zuhause', 'zuhause'),
@@ -630,6 +631,10 @@ ContactAddition addressBookAddition(ContactPerson person) {
       ),
       ChatNetwork.steam => ContactSocialProfile(
         service: 'Steam',
+        username: chat.name,
+      ),
+      ChatNetwork.teamspeak => ContactSocialProfile(
+        service: 'TeamSpeak',
         username: chat.name,
       ),
       ChatNetwork.googleChat => ContactSocialProfile(
