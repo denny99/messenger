@@ -11,6 +11,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/markdown_context_builder.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -195,6 +196,8 @@ class InputBar extends StatelessWidget {
         if (r.getState(EventTypes.RoomTombstone) != null) {
           continue; // we don't care about tombstoned rooms
         }
+        // Messenger: der versteckte Raum der mitgelieferten Sticker.
+        if (isStickerRoom(r)) continue;
         final state = r.getState(EventTypes.RoomCanonicalAlias);
         if ((state != null &&
                 ((state.content['alias'] is String &&
