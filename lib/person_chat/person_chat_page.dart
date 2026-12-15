@@ -130,6 +130,38 @@ class _PersonChatPageState extends State<PersonChatPage>
     _personChats.index.addListener(_onIndex);
     _scroll.addListener(_onScroll);
     _applyIndex();
+    _loadDraft();
+    _input.addListener(_onInputChanged);
+  }
+
+  /// Messenger: Entwurf je Person auf diesem Gerät, wie `draft_<roomId>` im
+  /// einzelnen Chat (lib/pages/chat/chat.dart). Beim Bearbeiten einer
+  /// gesendeten Nachricht wird nichts gemerkt.
+  String get _draftKey => 'draft_person_${widget.personKey}';
+  Timer? _draftTimer;
+
+  void _loadDraft() {
+    final draft = Matrix.of(context).store.getString(_draftKey);
+    if (draft != null && draft.isNotEmpty) _input.text = draft;
+  }
+
+  void _onInputChanged() {
+    if (_editing != null) return;
+    final text = _input.text;
+    _draftTimer?.cancel();
+    _draftTimer = Timer(
+      const Duration(milliseconds: 500),
+      () => _storeDraft(text),
+    );
+  }
+
+  void _storeDraft(String text) {
+    final store = Matrix.of(context).store;
+    if (text.trim().isEmpty) {
+      store.remove(_draftKey);
+    } else {
+      store.setString(_draftKey, text);
+    }
   }
 
   @override
@@ -141,6 +173,11 @@ class _PersonChatPageState extends State<PersonChatPage>
     }
     _timelines.clear();
     _pendingEmailTimer?.cancel();
+    if (_draftTimer?.isActive ?? false) {
+      _draftTimer!.cancel();
+      if (_editing == null) _storeDraft(_input.text);
+    }
+    _input.removeListener(_onInputChanged);
     _input.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -374,7 +411,12 @@ class _PersonChatPageState extends State<PersonChatPage>
         .room
         .id;
     roomId ??= chat.rooms
-        .where((r) => r.lastEvent != null && r.lastEvent!.senderId != me)
+        .where(
+          (r) =>
+              r.lastEvent != null &&
+              r.lastEvent!.senderId != me &&
+              _isMessage(r.lastEvent!),
+        )
         .sorted(
           (a, b) => b.lastEvent!.originServerTs.compareTo(
             a.lastEvent!.originServerTs,
@@ -384,6 +426,12 @@ class _PersonChatPageState extends State<PersonChatPage>
         ?.id;
     _channelRoomId = roomId ?? chat.newestChat.room.id;
   }
+
+  /// Nur Nachrichten der Person zählen, keine Änderungen der Bridge am Raum.
+  static bool _isMessage(Event e) =>
+      e.type == EventTypes.Message ||
+      e.type == EventTypes.Encrypted ||
+      e.type == EventTypes.Sticker;
 
   void _selectChannel(String roomId) {
     setState(() {

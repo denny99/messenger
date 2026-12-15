@@ -78,8 +78,9 @@ class SignInPage extends StatelessWidget {
                     errorText: state.publicHomeservers.error?.toLocalizedString(
                       context,
                     ),
-                    prefixIcon: const Icon(Icons.search_outlined),
-                    hintText: L10n.of(context).searchOrEnterHomeserverAddress,
+                    prefixIcon: const Icon(Icons.dns_outlined),
+                    hintText:
+                        'Adresse deines Matrix-Servers, z. B. matrix.example.org',
                   ),
                 ),
                 if (state.publicHomeservers.connectionState ==
