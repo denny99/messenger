@@ -546,11 +546,17 @@ class ChatListController extends State<ChatList>
     ).onErrorCallback(report.first, StackTrace.fromString(report.last));
   }
 
+  /// Messenger: [allRooms] sind alle Räume eines Personen-Chats; Stumm,
+  /// Gelesen/Ungelesen, Anheften und Niedrige Priorität gelten dann für alle,
+  /// Verlassen gibt es dort nicht (welcher Raum wäre gemeint?).
   Future<void> chatContextAction(
     Room room,
     BuildContext posContext, [
     Room? space,
+    List<Room>? allRooms,
   ]) async {
+    final rooms = allRooms ?? [room];
+    final multi = rooms.length > 1;
     final overlay =
         Overlay.of(posContext).context.findRenderObject() as RenderBox;
 
@@ -656,27 +662,28 @@ class ChatListController extends State<ChatList>
               ),
             ),
         ],
-        PopupMenuItem(
-          value: ChatContextAction.leave,
-          child: Row(
-            mainAxisSize: .min,
-            children: [
-              Icon(
-                Icons.delete_outlined,
-                color: Theme.of(context).colorScheme.onErrorContainer,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                room.membership == Membership.invite
-                    ? L10n.of(context).delete
-                    : L10n.of(context).leave,
-                style: TextStyle(
+        if (!multi)
+          PopupMenuItem(
+            value: ChatContextAction.leave,
+            child: Row(
+              mainAxisSize: .min,
+              children: [
+                Icon(
+                  Icons.delete_outlined,
                   color: Theme.of(context).colorScheme.onErrorContainer,
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Text(
+                  room.membership == Membership.invite
+                      ? L10n.of(context).delete
+                      : L10n.of(context).leave,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
         if (room.membership == Membership.invite)
           PopupMenuItem(
             value: ChatContextAction.block,
@@ -787,23 +794,30 @@ class ChatListController extends State<ChatList>
       case ChatContextAction.favorite:
         await showFutureLoadingDialog(
           context: context,
-          future: () => room.setFavourite(!room.isFavourite),
+          future: () => Future.wait([
+            for (final r in rooms) r.setFavourite(!room.isFavourite),
+          ]),
         );
         return;
       case ChatContextAction.markUnread:
         await showFutureLoadingDialog(
           context: context,
-          future: () => room.markUnread(!room.markedUnread),
+          future: () => Future.wait([
+            for (final r in rooms) r.markUnread(!room.markedUnread),
+          ]),
         );
         return;
       case ChatContextAction.mute:
         await showFutureLoadingDialog(
           context: context,
-          future: () => room.setPushRuleState(
-            room.pushRuleState == PushRuleState.notify
-                ? PushRuleState.mentionsOnly
-                : PushRuleState.notify,
-          ),
+          future: () => Future.wait([
+            for (final r in rooms)
+              r.setPushRuleState(
+                room.pushRuleState == PushRuleState.notify
+                    ? PushRuleState.mentionsOnly
+                    : PushRuleState.notify,
+              ),
+          ]),
         );
         return;
       case ChatContextAction.block:
@@ -852,7 +866,9 @@ class ChatListController extends State<ChatList>
       case ChatContextAction.lowPriority:
         await showFutureLoadingDialog(
           context: context,
-          future: () => room.setLowPriority(!room.isLowPriority),
+          future: () => Future.wait([
+            for (final r in rooms) r.setLowPriority(!room.isLowPriority),
+          ]),
         );
         return;
       case ChatContextAction.addTag:

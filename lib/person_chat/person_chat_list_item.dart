@@ -3,11 +3,10 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
-import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
-import 'package:go_router/go_router.dart';
+import 'package:fluffychat/widgets/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'person_chats.dart';
@@ -25,9 +24,14 @@ class PersonChatListItem extends StatelessWidget {
   final String? filter;
   final void Function() onTap;
 
+  /// Messenger: Langes Drücken und Rechtsklick, das Kontextmenü der Chatliste
+  /// (ChatListController.chatContextAction).
+  final void Function(BuildContext context)? onLongPress;
+
   const PersonChatListItem(
     this.chat, {
     required this.onTap,
+    this.onLongPress,
     this.activeChat = false,
     this.filter,
     super.key,
@@ -71,16 +75,18 @@ class PersonChatListItem extends StatelessWidget {
         clipBehavior: Clip.hardEdge,
         color: backgroundColor,
         child: GestureDetector(
-          onSecondaryTap: () => showPersonRoomsSheet(context, chat),
+          onSecondaryTap: () => onLongPress?.call(context),
           child: ListTile(
             minVerticalPadding: 16,
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             onTap: onTap,
-            onLongPress: () => showPersonRoomsSheet(context, chat),
+            onLongPress: () => onLongPress?.call(context),
             leading: WithNetworkBadge(
               network: lastEvent == null ? null : newest.network,
               borderColor: backgroundColor,
-              child: PersonAvatar(chat.person),
+              child: chat.person == null
+                  ? Avatar(mxContent: room.avatar, name: chat.name)
+                  : PersonAvatar(chat.person!),
             ),
             title: Row(
               children: [
@@ -209,17 +215,21 @@ class _UnreadCount extends StatelessWidget {
   }
 }
 
-/// Ein Raum der Person mit Logo, Netz und Raumname; für das Blatt
-/// „Einzelchats anzeigen“ und das Menü im Personen-Chat.
+/// Ein Raum der Person mit Logo, Netz und Raumname; für die Menüs im
+/// Personen-Chat (Kanal, Chat-Details).
 class PersonRoomTile extends StatelessWidget {
   final ContactChat chat;
   final void Function()? onTap;
   final bool selected;
 
+  /// Statt des Netznamens, etwa „Chat-Details (WhatsApp)“.
+  final String? title;
+
   const PersonRoomTile(
     this.chat, {
     this.onTap,
     this.selected = false,
+    this.title,
     super.key,
   });
 
@@ -229,7 +239,7 @@ class PersonRoomTile extends StatelessWidget {
     final count = room.notificationCount;
     return ListTile(
       leading: NetworkLogo(chat.network, size: 28),
-      title: Text(chat.network.label),
+      title: Text(title ?? chat.network.label),
       subtitle: Text(
         room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
         maxLines: 1,
@@ -249,38 +259,3 @@ class PersonRoomTile extends StatelessWidget {
     );
   }
 }
-
-/// „Einzelchats anzeigen“: die Räume der Person, um einen einzeln zu öffnen.
-Future<void> showPersonRoomsSheet(BuildContext context, PersonChat chat) =>
-    showAdaptiveBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: PersonAvatar(chat.person),
-                title: Text(
-                  chat.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: const Text('Einzelchats anzeigen'),
-                trailing: CloseButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(),
-                ),
-              ),
-              const Divider(height: 1),
-              for (final c in chat.chats)
-                PersonRoomTile(
-                  c,
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    context.go('/rooms/${c.room.id}');
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );

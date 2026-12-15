@@ -7,6 +7,7 @@ import 'package:fluffychat/contacts/contact_book.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -31,6 +32,78 @@ String? userIdOfPersonChatKey(String key) {
   } on FormatException {
     return null;
   }
+}
+
+/// Schlüssel für einen Raum ohne Person (Gruppe, Bot-Chat, …): die Raum-ID
+/// `!…`, base64url ohne `=`. Lässt sich von [personChatKey] unterscheiden,
+/// weil die ID mit `!` statt `@` beginnt.
+String roomChatKey(String roomId) =>
+    base64Url.encode(utf8.encode(roomId)).replaceAll('=', '');
+
+/// Die Raum-ID, aus der [roomChatKey] den Schlüssel gemacht hat, sonst null.
+String? roomIdOfPersonChatKey(String key) {
+  try {
+    final id = utf8.decode(base64Url.decode(base64Url.normalize(key)));
+    return id.startsWith('!') ? id : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Route des Chats, in dem [roomId] liegt: der Personen-Chat, zu dem der Raum
+/// gehört, sonst der Raum allein. `room` wählt ihn als Kanal vor.
+String personChatRouteOfRoom(
+  Client client,
+  String roomId, {
+  Map<String, String> queryParameters = const {},
+}) {
+  final key =
+      PersonChats.of(client).index.value.byRoomId[roomId]?.key ??
+      roomChatKey(roomId);
+  return Uri(
+    path: '/rooms/person/$key',
+    queryParameters: {...queryParameters, 'room': roomId},
+  ).toString();
+}
+
+/// Der gerade offene Personen-Chat, damit Benachrichtigungen für seine Räume
+/// im Vordergrund schweigen (MatrixState.activeRoomIds). Gesetzt und geleert
+/// von PersonChatPage; [owner] verhindert, dass eine schließende Seite die
+/// eben geöffnete überschreibt.
+abstract class OpenPersonChat {
+  static Object? _owner;
+
+  /// Alle Räume des offenen Personen-Chats.
+  static final ValueNotifier<Set<String>> roomIds = ValueNotifier(const {});
+
+  /// Der gewählte Kanal (Raum, in den die Antwort geht).
+  static String? selectedRoomId;
+
+  static void set(Object owner, Set<String> rooms, String? selected) {
+    _owner = owner;
+    selectedRoomId = selected;
+    if (!const SetEquality<String>().equals(roomIds.value, rooms)) {
+      roomIds.value = rooms;
+    }
+  }
+
+  static void clear(Object owner) {
+    if (_owner != owner) return;
+    _owner = null;
+    selectedRoomId = null;
+    roomIds.value = const {};
+  }
+}
+
+/// Was beim Teilen/Weiterleiten in einen Raum mitkam (`extra` der Route
+/// `/rooms/<id>`). go_router verliert `extra` beim Umleiten auf den
+/// Personen-Chat, daher hier bis PersonChatPage es abholt.
+abstract class PendingShare {
+  static final _items = <String, List<Object>>{};
+
+  static void put(String roomId, List<Object> items) => _items[roomId] = items;
+
+  static List<Object>? take(String roomId) => _items.remove(roomId);
 }
 
 /// Wert für `activeChat` der Chatliste, solange ein Personen-Chat offen ist;
@@ -61,19 +134,40 @@ List<Object> collapseByPerson<R extends Object, P extends Object>(
   return result;
 }
 
-/// Eine zusammengeführte Person mit Einzelchats in mindestens zwei Räumen.
-/// Die Chatliste zeigt sie einmal, die Seite PersonChatPage zeigt alle ihre
-/// Räume in einem Verlauf.
+/// Ein Eintrag der Chatliste und Inhalt der Seite PersonChatPage: eine
+/// Person mit ihren Einzelchats (ein oder mehrere Räume, ein Verlauf) oder
+/// ein Raum ohne Person (Gruppe, Bot-Chat), siehe [PersonChat.ofRoom].
 class PersonChat {
   final String key;
-  final ContactPerson person;
 
-  /// Nur die Chats in beigetretenen Einzelräumen, je Raum einer.
+  /// Null bei einem Raum ohne Person ([isRoomOnly]).
+  final ContactPerson? person;
+
+  /// Nur die Chats in beigetretenen Einzelräumen, je Raum einer. Bei einem
+  /// Raum ohne Person genau einer, mit der Raum-ID als [ContactChat.userId].
   final List<ContactChat> chats;
 
-  PersonChat(this.key, this.person, this.chats);
+  PersonChat(this.key, ContactPerson this.person, this.chats);
 
-  String get name => person.name;
+  /// Ein Raum ohne Person: Gruppe, Bot-Chat oder ein Raum, den der Index
+  /// (noch) nicht kennt. Schlüssel aus der Raum-ID ([roomChatKey]).
+  PersonChat.ofRoom(Room room)
+    : key = roomChatKey(room.id),
+      person = null,
+      chats = [
+        ContactChat(
+          network: roomNetwork(room) ?? ChatNetwork.matrix,
+          room: room,
+          userId: room.id,
+          name: room.getDisplayNameWithoutBots(),
+          avatarUrl: room.avatar,
+        ),
+      ];
+
+  bool get isRoomOnly => person == null;
+
+  String get name =>
+      person?.name ?? chats.first.room.getDisplayNameWithoutBots();
 
   String get route => '/rooms/person/$key';
 
@@ -89,7 +183,7 @@ class PersonChat {
       .where(
         (n) =>
             !chats.any((c) => c.network == n) &&
-            person.pending.any((c) => c.network == n),
+            (person?.pending.any((c) => c.network == n) ?? false),
       )
       .toList();
 
@@ -157,9 +251,21 @@ class PersonChatIndex {
   /// Die Person zu [key], auch wenn ein neuer Chat mit kleinerer Matrix-ID
   /// (etwa ein Mail-Chat `@email_…`) ihren Schlüssel inzwischen verschoben
   /// hat: dann über den Chat, aus dem der alte Schlüssel stammt.
-  PersonChat? find(String key) {
+  ///
+  /// Ein Raum-Schlüssel ([roomChatKey]) findet die Person, zu der der Raum
+  /// inzwischen gehört; kennt der Index den Raum noch nicht (eben angelegt
+  /// oder beigetreten, der Neubau kommt höchstens alle zwei Sekunden), baut
+  /// [client] ihn als Raum ohne Person.
+  PersonChat? find(String key, {Client? client}) {
     final chat = byKey[key];
     if (chat != null) return chat;
+    final roomId = roomIdOfPersonChatKey(key);
+    if (roomId != null) {
+      final indexed = byRoomId[roomId];
+      if (indexed != null) return indexed;
+      final room = client?.getRoomById(roomId);
+      return room == null || room.isSpace ? null : PersonChat.ofRoom(room);
+    }
     final userId = userIdOfPersonChatKey(key);
     if (userId == null) return null;
     return byKey.values.firstWhereOrNull(
@@ -167,10 +273,15 @@ class PersonChatIndex {
     );
   }
 
-  /// Personen mit Chats in zwei oder mehr Räumen. Nur beigetretene
-  /// Einzelchats zählen; Einladungen, verlassene Räume und Spaces nicht
-  /// (buildContactIndex nimmt sie ohnehin nicht auf, hier zur Sicherheit).
-  factory PersonChatIndex.of(ContactIndex index, {bool ready = true}) {
+  /// Alle Personen mit mindestens einem Chat, dazu jeder übrige beigetretene
+  /// Raum aus [rooms] als Raum ohne Person ([PersonChat.ofRoom]). Nur
+  /// beigetretene Räume zählen; Einladungen, verlassene Räume und Spaces
+  /// nicht (sie bleiben in der Chatliste eigene Einträge).
+  factory PersonChatIndex.of(
+    ContactIndex index, {
+    Iterable<Room> rooms = const [],
+    bool ready = true,
+  }) {
     final byKey = <String, PersonChat>{};
     final byRoomId = <String, PersonChat>{};
     for (final person in index.people) {
@@ -181,7 +292,7 @@ class PersonChatIndex {
         if (chats.any((c) => c.room.id == room.id)) continue;
         chats.add(chat);
       }
-      if (chats.length < 2) continue;
+      if (chats.isEmpty) continue;
       final chat = PersonChat(
         personChatKey(chats.map((c) => c.userId)),
         person,
@@ -191,6 +302,13 @@ class PersonChatIndex {
       for (final c in chats) {
         byRoomId[c.room.id] = chat;
       }
+    }
+    for (final room in rooms) {
+      if (room.membership != Membership.join || room.isSpace) continue;
+      if (byRoomId.containsKey(room.id)) continue;
+      final chat = PersonChat.ofRoom(room);
+      byKey[chat.key] = chat;
+      byRoomId[room.id] = chat;
     }
     return PersonChatIndex(byKey, byRoomId, ready: ready);
   }
@@ -307,6 +425,7 @@ class PersonChats {
         ContactMerges.of(client),
         SteamFriends.pendingContacts(client),
       ),
+      rooms: client.rooms,
       ready: _ready,
     );
     _changes.add(true);

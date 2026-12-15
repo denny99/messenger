@@ -49,7 +49,8 @@ extension LocalNotificationsExtension on MatrixState {
 
     final l10n = L10n.of(context);
     final roomId = event.room.id;
-    if (activeRoomId == roomId) {
+    // Messenger: auch jeder Raum eines offenen Personen-Chats.
+    if (activeRoomIds.contains(roomId)) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         return;
       }

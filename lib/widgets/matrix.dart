@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
@@ -201,7 +202,20 @@ class MatrixState extends State<Matrix> {
   String? get activeRoomId {
     final route = FluffyChatApp.router.routeInformationProvider.value.uri.path;
     if (!route.startsWith('/rooms/')) return null;
+    // Messenger: Im Personen-Chat der gewählte Kanal.
+    if (route.startsWith('/rooms/person/')) {
+      return OpenPersonChat.selectedRoomId;
+    }
     return route.split('/')[2];
+  }
+
+  /// Messenger: Alle Räume, die gerade zu sehen sind; im Personen-Chat alle
+  /// Räume der Person, damit keiner von ihnen im Vordergrund benachrichtigt.
+  Set<String> get activeRoomIds {
+    final route = FluffyChatApp.router.routeInformationProvider.value.uri.path;
+    if (route.startsWith('/rooms/person/')) return OpenPersonChat.roomIds.value;
+    final roomId = activeRoomId;
+    return roomId == null ? const {} : {roomId};
   }
 
   @override

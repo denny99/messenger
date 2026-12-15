@@ -28,8 +28,10 @@ import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -53,7 +55,24 @@ import 'person_chats.dart';
 class PersonChatPage extends StatefulWidget {
   final String personKey;
 
-  const PersonChatPage({required this.personKey, super.key});
+  /// Raum, der als Kanal vorgewählt wird (`?room=`, etwa nach der Umleitung
+  /// von `/rooms/<id>`).
+  final String? roomId;
+
+  /// Ereignis, zu dem gesprungen werden soll (`?event=`). Vorerst wählt es nur
+  /// seinen Raum als Kanal; der Sprung selbst kommt später.
+  final String? eventId;
+
+  /// Text für das Eingabefeld (`?body=`).
+  final String? body;
+
+  const PersonChatPage({
+    required this.personKey,
+    this.roomId,
+    this.eventId,
+    this.body,
+    super.key,
+  });
 
   @override
   State<PersonChatPage> createState() => _PersonChatPageState();
@@ -129,9 +148,43 @@ class _PersonChatPageState extends State<PersonChatPage>
     _personChats = PersonChats.of(_client);
     _personChats.index.addListener(_onIndex);
     _scroll.addListener(_onScroll);
+    final roomId = widget.roomId;
+    if (roomId != null) {
+      _channelRoomId = roomId;
+      _channelPicked = true;
+    }
     _applyIndex();
     _loadDraft();
+    _applyShare();
     _input.addListener(_onInputChanged);
+  }
+
+  /// Messenger: `?body=` und was beim Teilen/Weiterleiten mitkam
+  /// ([PendingShare], von der Umleitung `/rooms/<id>` abgelegt): Text ins
+  /// Eingabefeld, Dateien in die Anhangsleiste, weitergeleitete Nachrichten
+  /// gehen wie im Einzelchat gleich in den Raum.
+  void _applyShare() {
+    final texts = <String>[];
+    final body = widget.body;
+    if (body != null && body.isNotEmpty) texts.add(body);
+    final roomId = widget.roomId;
+    final items = roomId == null ? null : PendingShare.take(roomId);
+    if (items != null) {
+      final room = _client.getRoomById(roomId!);
+      for (final item in items) {
+        if (item is TextShareItem) texts.add(item.value);
+        if (item is FileShareItem) _attachments.add(item.value);
+        if (item is ContentShareItem && room != null) {
+          unawaited(
+            room.sendEvent(item.value.copy()).catchError((Object e) {
+              Logs().w('Weitergeleitete Nachricht nicht gesendet', e);
+              return null;
+            }),
+          );
+        }
+      }
+    }
+    if (texts.isNotEmpty) _input.text = texts.join('\n');
   }
 
   /// Messenger: Entwurf je Person auf diesem Gerät, wie `draft_<roomId>` im
@@ -168,6 +221,7 @@ class _PersonChatPageState extends State<PersonChatPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _personChats.index.removeListener(_onIndex);
+    OpenPersonChat.clear(this);
     for (final timeline in _timelines.values) {
       timeline.cancelSubscriptions();
     }
@@ -196,7 +250,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Übernimmt die Person aus dem Index und hält die Zeitleisten passend zu
   /// ihren Räumen; der Index wird bei jedem Sync neu gebaut.
   void _applyIndex() {
-    final chat = _personChats.index.value.find(widget.personKey);
+    final chat = _personChats.index.value.find(
+      widget.personKey,
+      client: _client,
+    );
     if (chat == null) return;
     _chat = chat;
     final roomIds = chat.chats.map((c) => c.room.id).toSet();
@@ -520,7 +577,9 @@ class _PersonChatPageState extends State<PersonChatPage>
       _pendingEmailTimer = Timer(const Duration(seconds: 20), () {
         if (!mounted || _pendingEmailRoomId != roomId) return;
         setState(() => _pendingEmailRoomId = null);
-        context.go('/rooms/$roomId');
+        // Messenger: nicht mehr in den Einzelchat, sondern in den Chat des
+        // Raums (er gehört nicht zu dieser Person, sonst wäre er Kanal).
+        context.go(personChatRouteOfRoom(_client, roomId));
       });
     }
     _focus.requestFocus();
@@ -653,9 +712,9 @@ class _PersonChatPageState extends State<PersonChatPage>
     return KeyEventResult.ignored;
   }
 
-  void _openRoom(String roomId, {String? eventId}) => context.go(
-    eventId == null ? '/rooms/$roomId' : '/rooms/$roomId?event=$eventId',
-  );
+  /// Messenger: Die Einstellungen eines Raums (Mitglieder, Verschlüsselung
+  /// …); `/rooms/<id>` selbst führt ja wieder hierher.
+  void _openDetails(String roomId) => context.push('/rooms/$roomId/details');
 
   void _onSelect(Event event) => setState(
     () => _selected = _selected?.eventId == event.eventId ? null : event,
@@ -692,7 +751,7 @@ class _PersonChatPageState extends State<PersonChatPage>
               ? const Padding(
                   padding: EdgeInsets.all(32),
                   child: Text(
-                    'Diese Person hat keine zusammengeführten Chats mehr.',
+                    'Diesen Chat gibt es nicht mehr.',
                     textAlign: TextAlign.center,
                   ),
                 )
@@ -700,6 +759,11 @@ class _PersonChatPageState extends State<PersonChatPage>
         ),
       );
     }
+    // Messenger: Benachrichtigungen für die Räume dieses Chats schweigen,
+    // solange er offen ist (MatrixState.activeRoomIds).
+    OpenPersonChat.set(this, {
+      for (final c in chat.chats) c.room.id,
+    }, _channel?.room.id);
     final selected = _selected;
     return Scaffold(
       appBar: selected != null
@@ -752,7 +816,9 @@ class _PersonChatPageState extends State<PersonChatPage>
       if (seen.add(key)) numbers.add((label, number));
     }
 
-    for (final phone in chat.person.phones) {
+    // Messenger: Räume ohne Person (Gruppen, Bots) haben kein Telefon.
+    if (chat.isRoomOnly) return numbers;
+    for (final phone in chat.person!.phones) {
       add(phone.label, phone.value);
     }
     for (final c in chat.chats) {
@@ -768,18 +834,21 @@ class _PersonChatPageState extends State<PersonChatPage>
         ? null
         : BackButton(onPressed: () => context.go('/rooms')),
     titleSpacing: FluffyThemes.isColumnMode(context) ? 24 : 0,
-    // Tipp auf Bild oder Namen: die Kontaktkarte der Person.
+    // Tipp auf Bild oder Namen: die Kontaktkarte der Person, bei einem Raum
+    // ohne Person (Gruppe, Bot) dessen Details.
     title: InkWell(
       borderRadius: BorderRadius.circular(8),
-      onTap: () => context.push(
-        Uri(
-          path: '/rooms/contacts',
-          queryParameters: {'room': chat.chats.first.room.id},
-        ).toString(),
-      ),
+      onTap: () => chat.isRoomOnly
+          ? _openDetails(chat.chats.first.room.id)
+          : context.push(
+              Uri(
+                path: '/rooms/contacts',
+                queryParameters: {'room': chat.chats.first.room.id},
+              ).toString(),
+            ),
       child: Row(
         children: [
-          PersonAvatar(chat.person, size: 36),
+          _avatar(chat),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -847,17 +916,43 @@ class _PersonChatPageState extends State<PersonChatPage>
             ],
           ],
         ),
-      PopupMenuButton<String>(
-        icon: const Icon(Icons.open_in_new_outlined),
-        tooltip: 'Einzelchat öffnen',
-        onSelected: _openRoom,
-        itemBuilder: (context) => [
-          for (final c in chat.chats)
-            PopupMenuItem(value: c.room.id, child: PersonRoomTile(c)),
-        ],
-      ),
+      if (chat.chats.length == 1)
+        IconButton(
+          icon: const Icon(Icons.info_outlined),
+          tooltip: 'Chat-Details (${chat.chats.first.network.label})',
+          onPressed: () => _openDetails(chat.chats.first.room.id),
+        )
+      else
+        PopupMenuButton<String>(
+          icon: const Icon(Icons.info_outlined),
+          tooltip: 'Chat-Details',
+          onSelected: _openDetails,
+          itemBuilder: (context) => [
+            for (final c in chat.chats)
+              PopupMenuItem(
+                value: c.room.id,
+                child: PersonRoomTile(
+                  c,
+                  title: 'Chat-Details (${c.network.label})',
+                ),
+              ),
+          ],
+        ),
     ],
   );
+
+  /// Bild der Person, bei einem Raum ohne Person das Raumbild wie in der
+  /// Chatliste.
+  Widget _avatar(PersonChat chat, {double size = 36}) {
+    final person = chat.person;
+    if (person != null) return PersonAvatar(person, size: size);
+    final room = chat.chats.first.room;
+    return Avatar(
+      mxContent: room.avatar,
+      name: room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
+      size: size,
+    );
+  }
 
   PreferredSizeWidget _selectionAppBar(BuildContext context, Event event) {
     final theme = Theme.of(context);
@@ -893,14 +988,6 @@ class _PersonChatPageState extends State<PersonChatPage>
             tooltip: 'Löschen',
             onPressed: () => _delete(event),
           ),
-        IconButton(
-          icon: const Icon(Icons.open_in_new_outlined),
-          tooltip: 'Im Einzelchat öffnen',
-          onPressed: () => _openRoom(
-            event.room.id,
-            eventId: event.status.isSynced ? event.eventId : null,
-          ),
-        ),
       ],
     );
   }
@@ -1107,22 +1194,25 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 selected: c.room.id == channel.room.id,
                               ),
                             ),
-                          for (final start in _startChoices(chat.person))
-                            PopupMenuItem(
-                              value:
-                                  '$_startChoice${start.network.name}:${start.identifier}',
-                              child: ListTile(
-                                leading: NetworkLogo(start.network, size: 28),
-                                title: Text(start.network.label),
-                                subtitle: Text(
-                                  start.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                          if (chat.person case final person?)
+                            for (final start in _startChoices(person))
+                              PopupMenuItem(
+                                value:
+                                    '$_startChoice${start.network.name}:${start.identifier}',
+                                child: ListTile(
+                                  leading: NetworkLogo(start.network, size: 28),
+                                  title: Text(start.network.label),
+                                  subtitle: Text(
+                                    start.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: const Icon(Icons.add),
                                 ),
-                                trailing: const Icon(Icons.add),
                               ),
-                            ),
-                          for (final address in chat.person.emailsWithoutChat)
+                          for (final address
+                              in chat.person?.emailsWithoutChat ??
+                                  const <String>[])
                             PopupMenuItem(
                               value: '$_emailChoice$address',
                               child: ListTile(

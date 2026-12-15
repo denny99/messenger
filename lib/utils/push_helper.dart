@@ -42,6 +42,8 @@ Future<void> pushHelper(
   List<Client>? clients,
   L10n? l10n,
   String? activeRoomId,
+  // Messenger: alle Räume eines offenen Personen-Chats.
+  Set<String> activeRoomIds = const {},
   required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
 }) async {
   l10n ??= await lookupL10n(PlatformDispatcher.instance.locale);
@@ -53,6 +55,7 @@ Future<void> pushHelper(
         clients: clients,
         l10n: l10n,
         activeRoomId: activeRoomId,
+        activeRoomIds: activeRoomIds,
         flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
       ).timeout(const Duration(seconds: 30)),
     );
@@ -111,6 +114,8 @@ Future<void> _tryPushHelper(
   List<Client>? clients,
   L10n? l10n,
   String? activeRoomId,
+  // Messenger: alle Räume eines offenen Personen-Chats.
+  Set<String> activeRoomIds = const {},
   required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
 }) async {
   final isBackgroundMessage = clients == null;
@@ -183,7 +188,8 @@ Future<void> _tryPushHelper(
   }
 
   if (notification.roomId != null &&
-      activeRoomId == notification.roomId &&
+      (activeRoomId == notification.roomId ||
+          activeRoomIds.contains(notification.roomId)) &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
     Logs().v('Room is in foreground. Stop push helper here.');
     return;

@@ -255,6 +255,30 @@ class ChatListViewBody extends StatelessWidget {
                     itemCount: entries.length,
                     itemBuilder: (BuildContext context, int i) {
                       final entry = entries[i];
+                      // Messenger: Räume ohne Person (Gruppen, Bot-Chats)
+                      // sehen aus wie bisher; der Tipp führt über
+                      // `/rooms/<id>` in den Personen-Chat.
+                      if (entry is PersonChat && entry.isRoomOnly) {
+                        final room = entry.rooms.single;
+                        final space = spaceDelegateCandidates[room.id];
+                        return ChatSwipeActions(
+                          key: Key('chat_list_swipe_${room.id}'),
+                          rooms: [room],
+                          child: ChatListItem(
+                            room,
+                            space: space,
+                            key: Key('chat_list_item_${room.id}'),
+                            filter: filter,
+                            onTap: () => controller.onChatTap(room),
+                            onLongPress: (context) => controller
+                                .chatContextAction(room, context, space),
+                            activeChat:
+                                controller.activeChat == room.id ||
+                                controller.activeChat ==
+                                    personChatActiveId(entry.key),
+                          ),
+                        );
+                      }
                       if (entry is PersonChat) {
                         return ChatSwipeActions(
                           key: Key('person_chat_swipe_${entry.key}'),
@@ -264,6 +288,15 @@ class ChatListViewBody extends StatelessWidget {
                             key: Key('person_chat_item_${entry.key}'),
                             filter: filter,
                             onTap: () => context.go(entry.route),
+                            // Messenger: Kontextmenü für den neuesten Raum;
+                            // Stumm, Gelesen, Anheften … gelten für alle.
+                            onLongPress: (context) =>
+                                controller.chatContextAction(
+                                  entry.newestChat.room,
+                                  context,
+                                  null,
+                                  entry.rooms.toList(),
+                                ),
                             activeChat:
                                 controller.activeChat ==
                                     personChatActiveId(entry.key) ||

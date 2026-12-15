@@ -485,6 +485,8 @@ class BackgroundPush {
       clients: clients,
       l10n: l10n,
       activeRoomId: matrix?.activeRoomId,
+      // Messenger: alle Räume eines offenen Personen-Chats.
+      activeRoomIds: matrix?.activeRoomIds ?? const {},
       flutterLocalNotificationsPlugin: _flutterLocalNotificationsPlugin,
     );
   }

@@ -64,6 +64,47 @@ abstract class AppRoutes {
       ? null
       : '/home';
 
+  /// Messenger: `/rooms/<id>` (genau dieser Pfad, nicht die Unterseiten)
+  /// geht auf den Personen-Chat der Person, zu der der Raum gehört, sonst des
+  /// Raums allein. `event`, `action`, `body` und `client` gehen mit, `room`
+  /// wählt den Raum als Kanal vor. Was beim Teilen als `extra` kam, verliert
+  /// go_router beim Umleiten; es wartet in [PendingShare].
+  static FutureOr<String?> roomToPersonChatRedirect(
+    BuildContext context,
+    GoRouterState state,
+  ) {
+    final loggedOut = loggedOutRedirect(context, state);
+    if (loggedOut is! String? || loggedOut != null) return loggedOut;
+    final segments = state.uri.pathSegments;
+    if (segments.length != 2 || segments.first != 'rooms') return null;
+    final roomId = state.pathParameters['roomid'] ?? segments[1];
+    final query = state.uri.queryParameters;
+    final matrix = Matrix.of(context);
+    final clientName = query['client'];
+    final client =
+        (clientName == null ? null : matrix.getClientByName(clientName)) ??
+        matrix.client;
+    final room = client.getRoomById(roomId);
+    if (room != null && room.membership == Membership.invite) {
+      return Uri(
+        path: '/rooms/invitation/$roomId',
+        queryParameters: query.isEmpty ? null : query,
+      ).toString();
+    }
+    final extra = state.extra;
+    if (extra is List<ShareItem> && extra.isNotEmpty) {
+      PendingShare.put(roomId, extra);
+    }
+    return personChatRouteOfRoom(
+      client,
+      roomId,
+      queryParameters: {
+        for (final name in const ['event', 'action', 'body', 'client'])
+          name: ?query[name],
+      },
+    );
+  }
+
   AppRoutes();
 
   static final List<RouteBase> routes = [
@@ -436,33 +477,34 @@ abstract class AppRoutes {
                 PersonChatPage(
                   key: ValueKey(state.uri),
                   personKey: state.pathParameters['personKey']!,
+                  roomId: state.uri.queryParameters['room'],
+                  eventId: state.uri.queryParameters['event'],
+                  body: state.uri.queryParameters['body'],
+                ),
+              ),
+            ),
+            // Messenger: Einladungen bis zum Umbau (Annehmen/Ablehnen kann
+            // der Personen-Chat noch nicht) im alten Einzelchat.
+            GoRoute(
+              path: 'invitation/:roomid',
+              redirect: loggedOutRedirect,
+              pageBuilder: (context, state) => defaultPageBuilder(
+                context,
+                state,
+                ChatPage(
+                  key: ValueKey(state.uri),
+                  roomId: state.pathParameters['roomid']!,
+                  eventId: state.uri.queryParameters['event'],
+                  action: state.uri.queryParameters['action'],
                 ),
               ),
             ),
             GoRoute(
               path: ':roomid',
-              pageBuilder: (context, state) {
-                final body = state.uri.queryParameters['body'];
-                var shareItems = state.extra is List<ShareItem>
-                    ? state.extra as List<ShareItem>
-                    : null;
-                if (body != null && body.isNotEmpty) {
-                  shareItems ??= [];
-                  shareItems.add(TextShareItem(body));
-                }
-                return defaultPageBuilder(
-                  context,
-                  state,
-                  ChatPage(
-                    key: ValueKey(state.uri),
-                    roomId: state.pathParameters['roomid']!,
-                    shareItems: shareItems,
-                    eventId: state.uri.queryParameters['event'],
-                    action: state.uri.queryParameters['action'],
-                  ),
-                );
-              },
-              redirect: loggedOutRedirect,
+              // Messenger: Nur noch Umleitung: jeder Raum öffnet im
+              // Personen-Chat, Einladungen unter `invitation/`; die
+              // Unterseiten (search, details …) bleiben eigene Seiten.
+              redirect: roomToPersonChatRedirect,
               routes: [
                 GoRoute(
                   path: 'search',
