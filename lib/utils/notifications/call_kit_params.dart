@@ -5,7 +5,7 @@
 
 import 'dart:ui';
 
-import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
@@ -35,7 +35,7 @@ Future<CallKitParams> buildFluffyChatCallKitParams(
       'clientName': room.client.clientName,
       'intent': intent.name,
     },
-    appName: AppSettings.applicationName.value,
+    appName: AppConfig.appName,
     nameCaller: room.getDisplayNameWithoutBots(),
     avatar: avatarUrl?.toString(),
     handle: switch (intent) {

@@ -961,7 +961,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Neue Nachricht in FluffyChat",
+    "newMessageInFluffyChat": "💬 Neue Nachricht in Omnigram",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -2582,7 +2582,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat verwendet Ende-zu-Ende-Verschlüsselung. Um deine Nachrichten nicht zu verlieren, wähle bitte eine starke Passphrase, um deine Krypto-Identität und dein verschlüsseltes Nachrichten-Backup zu sichern.",
+    "newPassphraseDescription": "Omnigram verwendet Ende-zu-Ende-Verschlüsselung. Um deine Nachrichten nicht zu verlieren, wähle bitte eine starke Passphrase, um deine Krypto-Identität und dein verschlüsseltes Nachrichten-Backup zu sichern.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}

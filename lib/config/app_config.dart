@@ -8,6 +8,12 @@ import 'dart:ui';
 abstract class AppConfig {
   static const Color primaryColor = Color(0xFF261386);
 
+  // Messenger: sichtbarer Name und Slogan der App. Intern (Speicherschlüssel,
+  // Kontonamen, Sitzungssicherung) gilt weiter `AppSettings.applicationName`
+  // = 'Messenger'; den nicht ändern, sonst verwaisen gespeicherte Daten.
+  static const String appName = 'Omnigram';
+  static const String appSlogan = 'One Messenger To Rule Them All';
+
   static const Color chatColor = primaryColor;
   static const double messageFontSize = 16.0;
   static const bool allowOtherHomeservers = false;

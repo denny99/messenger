@@ -38,7 +38,7 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Messenger zeigt deine Kontakte zusammen mit deinen Chats und startet Anrufe und SMS.</string>
+	<string>Omnigram zeigt deine Kontakte zusammen mit deinen Chats und startet Anrufe und SMS.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Open the camera and take a picture to share them with your contacts on FluffyChat.</string>
 	<key>NSMicrophoneUsageDescription</key>

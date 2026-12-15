@@ -77,7 +77,7 @@ Map<String, Object> apnsDefaultPayload(String clientName) => {
   'aps': {
     'mutable-content': 1,
     'sound': 'default',
-    'alert': {'title': 'Messenger', 'body': 'Neue Nachricht'},
+    'alert': {'title': AppConfig.appName, 'body': 'Neue Nachricht'},
   },
   'client_name': clientName,
 };

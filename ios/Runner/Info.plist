@@ -11,7 +11,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Messenger</string>
+	<string>Omnigram</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -63,7 +63,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Open the camera and take a picture to share them with your contacts on FluffyChat.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Messenger zeigt deine Kontakte zusammen mit deinen Chats und startet Anrufe und SMS.</string>
+	<string>Omnigram zeigt deine Kontakte zusammen mit deinen Chats und startet Anrufe und SMS.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>FluffyChat uses an app lock for an additional security level</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

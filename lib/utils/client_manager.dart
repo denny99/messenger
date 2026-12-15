@@ -157,7 +157,7 @@ abstract class ClientManager {
 
   static WindowsInitializationSettings get windowsNotificationSettings =>
       WindowsInitializationSettings(
-        appName: AppSettings.applicationName.value,
+        appName: AppConfig.appName,
         appUserModelId: AppConfig.appId,
         guid: AppConfig.windowsNotificationGuid,
       );

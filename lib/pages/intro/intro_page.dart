@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/intro/flows/restore_backup_flow.dart';
@@ -40,7 +41,7 @@ class IntroPage extends StatelessWidget {
         centerTitle: true,
         title: addMultiAccount
             ? Text(L10n.of(context).addAccount)
-            : Text(AppSettings.applicationName.value),
+            : Text(AppConfig.appName),
         actions: [
           PopupMenuButton(
             useRootNavigator: true,
@@ -125,7 +126,7 @@ class IntroPage extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            L10n.of(context).appSubtitle,
+                            AppConfig.appSlogan,
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 20),
                           ),

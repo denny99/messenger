@@ -6,7 +6,9 @@ SPDX-FileCopyrightText: 2026-Present Denny Preis
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Messenger
+# Omnigram
+
+*One Messenger To Rule Them All.*
 
 A personal fork of [FluffyChat](https://github.com/krille-chan/fluffychat) by Christian Kußowski and contributors.
 
