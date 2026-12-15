@@ -187,6 +187,20 @@ class _PersonChatPageState extends State<PersonChatPage>
   // Messenger (Eingabe): Emoji-/Sticker-Auswahl unter dem Feld und das
   // Einfügen von Dateien im Web (composer_widgets.dart, composer_actions.dart).
   bool _emojiPicker = false;
+
+  // Messenger (Eingabe): Emoji-/Sticker-/GIF-Auswahl als Fläche über der
+  // Eingabe statt in ihr.
+  final _pickerLink = LayerLink();
+  final _pickerPortal = OverlayPortalController();
+  final _pickerGroup = Object();
+  final _composerKey = GlobalKey();
+
+  void _setEmojiPicker(bool open) {
+    if (open == _emojiPicker) return;
+    setState(() => _emojiPicker = open);
+    open ? _pickerPortal.show() : _pickerPortal.hide();
+  }
+
   VoidCallback? _stopWebPaste;
 
   /// Messenger (Raum): der offene Thread; der Verlauf zeigt dann nur ihn und
@@ -258,7 +272,7 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   void _onFocusForEmojiPicker() {
-    if (_emojiPicker && _focus.hasFocus) setState(() => _emojiPicker = false);
+    if (_emojiPicker && _focus.hasFocus) _setEmojiPicker(false);
   }
 
   /// Messenger (Eingabe): Emoji-Knopf, wie `emojiPickerAction` im Einzelchat.
@@ -268,7 +282,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     } else {
       _focus.unfocus();
     }
-    setState(() => _emojiPicker = !_emojiPicker);
+    _setEmojiPicker(!_emojiPicker);
   }
 
   /// Messenger (Eingabe): Sprachnachricht in den angezeigten Kanal.
@@ -1628,246 +1642,320 @@ class _PersonChatPageState extends State<PersonChatPage>
             constraints: const BoxConstraints(
               maxWidth: FluffyThemes.maxTimelineWidth,
             ),
-            child: Material(
-              color: theme.colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-              clipBehavior: Clip.hardEdge,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (editing != null)
-                    _replyBar(
-                      context,
-                      editing,
-                      label: 'Bearbeiten',
-                      // Messenger (Aktionen): mit Rückfrage bei Änderungen.
-                      onClose: _cancelEdit,
-                    )
-                  else if (replyTo != null)
-                    _replyBar(context, replyTo),
-                  if (_attachments.isNotEmpty)
-                    AttachmentTray(
-                      files: _attachments,
-                      onRemove: (file) =>
-                          setState(() => _attachments.remove(file)),
-                    ),
-                  // Messenger (Eingabe): laufende Aufnahme über dem Feld.
-                  if (recording.isRecording)
-                    RecordingInputRow(
-                      state: recording,
-                      onSend: (path, duration, waveform, fileName) =>
-                          _sendVoice(
-                            channel.room,
-                            path,
-                            duration,
-                            waveform,
-                            fileName,
+            child: OverlayPortal(
+              controller: _pickerPortal,
+              overlayChildBuilder: (_) =>
+                  _pickerOverlay(context, channel.room, blocked),
+              child: CompositedTransformTarget(
+                link: _pickerLink,
+                child: TapRegion(
+                  groupId: _pickerGroup,
+                  child: Material(
+                    key: _composerKey,
+                    color: theme.colorScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+                    clipBehavior: Clip.hardEdge,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (editing != null)
+                          _replyBar(
+                            context,
+                            editing,
+                            label: 'Bearbeiten',
+                            // Messenger (Aktionen): mit Rückfrage bei Änderungen.
+                            onClose: _cancelEdit,
+                          )
+                        else if (replyTo != null)
+                          _replyBar(context, replyTo),
+                        if (_attachments.isNotEmpty)
+                          AttachmentTray(
+                            files: _attachments,
+                            onRemove: (file) =>
+                                setState(() => _attachments.remove(file)),
                           ),
-                    ),
-                  Builder(
-                    builder: (context) {
-                      final channelPicker = PopupMenuButton<String>(
-                        tooltip: 'Kanal wählen',
-                        onSelected: _onChannelChoice,
-                        itemBuilder: (context) =>
-                            _channelMenuItems(chat, channel),
-                        child: SizedBox(
-                          height: _controlHeight,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 12, right: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (pendingEmail)
-                                  const SizedBox.square(
-                                    dimension: 24,
-                                    child: CircularProgressIndicator.adaptive(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                else
-                                  NetworkLogo(channel.network, size: 24),
-                                const Icon(Icons.arrow_drop_down, size: 18),
-                              ],
-                            ),
+                        // Messenger (Eingabe): laufende Aufnahme über dem Feld.
+                        if (recording.isRecording)
+                          RecordingInputRow(
+                            state: recording,
+                            onSend: (path, duration, waveform, fileName) =>
+                                _sendVoice(
+                                  channel.room,
+                                  path,
+                                  duration,
+                                  waveform,
+                                  fileName,
+                                ),
                           ),
-                        ),
-                      );
-                      final addButton = SizedBox(
-                        width: 48,
-                        height: _controlHeight,
-                        child: Center(
-                          child: AddAttachmentMenuButton(
-                            onSelected: (action) =>
-                                _onAddAction(channel.room, action),
-                          ),
-                        ),
-                      );
-                      final emojiButton = SizedBox(
-                        width: 48,
-                        height: _controlHeight,
-                        child: Center(
-                          child: IconButton(
-                            tooltip: L10n.of(context).emojis,
-                            icon: Icon(
-                              _emojiPicker
-                                  ? Icons.keyboard
-                                  : Icons.emoji_emotions_outlined,
-                            ),
-                            onPressed: blocked == null
-                                ? _toggleEmojiPicker
-                                : null,
-                          ),
-                        ),
-                      );
-                      final field = Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2.0),
-                        child: Actions(
-                          actions: kIsWeb
-                              ? {}
-                              : <Type, Action<Intent>>{
-                                  PasteTextIntent:
-                                      CallbackAction<PasteTextIntent>(
-                                        onInvoke: (_) => _pasteFromClipboard(),
+                        Builder(
+                          builder: (context) {
+                            final channelPicker = PopupMenuButton<String>(
+                              tooltip: 'Kanal wählen',
+                              onSelected: _onChannelChoice,
+                              itemBuilder: (context) =>
+                                  _channelMenuItems(chat, channel),
+                              child: SizedBox(
+                                height: _controlHeight,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: 12,
+                                    right: 4,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (pendingEmail)
+                                        const SizedBox.square(
+                                          dimension: 24,
+                                          child:
+                                              CircularProgressIndicator.adaptive(
+                                                strokeWidth: 2,
+                                              ),
+                                        )
+                                      else
+                                        NetworkLogo(channel.network, size: 24),
+                                      const Icon(
+                                        Icons.arrow_drop_down,
+                                        size: 18,
                                       ),
-                                },
-                          child: InputBar(
-                            room: channel.room,
-                            minLines: 1,
-                            maxLines: 8,
-                            // Messenger (Eingabe): gesperrter Kanal.
-                            readOnly: blocked != null,
-                            autofocus: !PlatformInfos.isMobile,
-                            keyboardType: TextInputType.multiline,
-                            textInputAction:
-                                AppSettings.sendOnEnter.value &&
-                                    PlatformInfos.isMobile
-                                ? TextInputAction.send
-                                : null,
-                            onSubmitted: (_) => _send(),
-                            onSubmitImage: (image) {
-                              if (image != null) {
-                                _addFiles([imageXFileFromBytes(image)]);
-                              }
-                            },
-                            onInsertFile: (file) => _addFiles([file]),
-                            focusNode: _focus,
-                            controller: _input,
-                            onChanged: (_) => setState(() {}),
-                            suggestionEmojis: _suggestionEmojis(context),
-                            decoration: InputDecoration(
-                              contentPadding: const EdgeInsets.only(
-                                left: 6.0,
-                                right: 6.0,
-                                bottom: 6.0,
-                                top: 3.0,
-                              ),
-                              counter: const SizedBox.shrink(),
-                              // Im Mail-Chat wird jede Nachricht eine neue
-                              // Mail (vgl. ChatInputRow).
-                              // Messenger (Eingabe): gesperrter Kanal.
-                              hintText:
-                                  blocked ??
-                                  (pendingEmail
-                                      ? 'Mail-Chat wird angelegt …'
-                                      : channel.network == ChatNetwork.email
-                                      ? 'Neue Mail: erste Zeile ist der Betreff'
-                                      : 'Nachricht über ${channel.network.label}'),
-                              hintMaxLines: blocked == null ? 1 : 3,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              filled: false,
-                            ),
-                          ),
-                        ),
-                      );
-                      final sendButton = ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minWidth: _controlHeight,
-                          minHeight: _controlHeight,
-                        ),
-                        child: Padding(
-                          // Messenger (Eingabe): Abstand der Pille zum Rand,
-                          // wie oben und unten.
-                          padding: const EdgeInsetsDirectional.only(end: 8),
-                          child: Center(
-                            // Messenger (Eingabe): Senden oder Mikrofon, daneben
-                            // das Chevron mit Sendeoptionen (wie bei Signal).
-                            child: ComposerSendButton(
-                              canSend: canSend,
-                              onSend: _send,
-                              // Keine Sprachnachrichten als Mail.
-                              offerVoice:
-                                  blocked == null &&
-                                  !pendingEmail &&
-                                  editing == null &&
-                                  channel.network != ChatNetwork.email,
-                              recording: recording,
-                              room: channel.room,
-                              // Messenger (Später senden): nur Text, keine
-                              // Anhänge, Änderungen oder Mails.
-                              onSchedule:
-                                  _attachments.isEmpty &&
-                                      editing == null &&
-                                      channel.network != ChatNetwork.email
-                                  ? _scheduleSend
-                                  : null,
-                              deleteOnRead: _deleteOnRead,
-                              onDeleteOnReadChanged:
-                                  editing == null &&
-                                      channel.network != ChatNetwork.email
-                                  ? (v) => setState(() => _deleteOnRead = v)
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      );
-                      // Messenger (Eingabe): zweizeilig wie in der Claude-App:
-                      // oben das Feld über die ganze Breite, darunter links ⊕,
-                      // Kanal und Emoji/Sticker, rechts Kamera (Handy) und
-                      // Senden/Mikrofon.
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                            child: field,
-                          ),
-                          Row(
-                            children: [
-                              const SizedBox(width: 4),
-                              addButton,
-                              channelPicker,
-                              emojiButton,
-                              const Spacer(),
-                              if (PlatformInfos.isMobile &&
-                                  blocked == null &&
-                                  !pendingEmail)
-                                IconButton(
-                                  tooltip: L10n.of(context).openCamera,
-                                  icon: const Icon(Icons.camera_alt_outlined),
-                                  onPressed: () => _onAddAction(
-                                    channel.room,
-                                    AddPopupMenuActions.photoCamera,
+                                    ],
                                   ),
                                 ),
-                              sendButton,
-                            ],
-                          ),
-                        ],
-                      );
-                    },
+                              ),
+                            );
+                            final addButton = SizedBox(
+                              width: 48,
+                              height: _controlHeight,
+                              child: Center(
+                                child: AddAttachmentMenuButton(
+                                  onSelected: (action) =>
+                                      _onAddAction(channel.room, action),
+                                ),
+                              ),
+                            );
+                            final emojiButton = SizedBox(
+                              width: 48,
+                              height: _controlHeight,
+                              child: Center(
+                                child: IconButton(
+                                  tooltip: L10n.of(context).emojis,
+                                  icon: Icon(
+                                    _emojiPicker
+                                        ? Icons.keyboard
+                                        : Icons.emoji_emotions_outlined,
+                                  ),
+                                  onPressed: blocked == null
+                                      ? _toggleEmojiPicker
+                                      : null,
+                                ),
+                              ),
+                            );
+                            final field = Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 2.0,
+                              ),
+                              child: Actions(
+                                actions: kIsWeb
+                                    ? {}
+                                    : <Type, Action<Intent>>{
+                                        PasteTextIntent:
+                                            CallbackAction<PasteTextIntent>(
+                                              onInvoke: (_) =>
+                                                  _pasteFromClipboard(),
+                                            ),
+                                      },
+                                child: InputBar(
+                                  room: channel.room,
+                                  minLines: 1,
+                                  maxLines: 8,
+                                  // Messenger (Eingabe): gesperrter Kanal.
+                                  readOnly: blocked != null,
+                                  autofocus: !PlatformInfos.isMobile,
+                                  keyboardType: TextInputType.multiline,
+                                  textInputAction:
+                                      AppSettings.sendOnEnter.value &&
+                                          PlatformInfos.isMobile
+                                      ? TextInputAction.send
+                                      : null,
+                                  onSubmitted: (_) => _send(),
+                                  onSubmitImage: (image) {
+                                    if (image != null) {
+                                      _addFiles([imageXFileFromBytes(image)]);
+                                    }
+                                  },
+                                  onInsertFile: (file) => _addFiles([file]),
+                                  focusNode: _focus,
+                                  controller: _input,
+                                  onChanged: (_) => setState(() {}),
+                                  suggestionEmojis: _suggestionEmojis(context),
+                                  decoration: InputDecoration(
+                                    contentPadding: const EdgeInsets.only(
+                                      left: 6.0,
+                                      right: 6.0,
+                                      bottom: 6.0,
+                                      top: 3.0,
+                                    ),
+                                    counter: const SizedBox.shrink(),
+                                    // Im Mail-Chat wird jede Nachricht eine neue
+                                    // Mail (vgl. ChatInputRow).
+                                    // Messenger (Eingabe): gesperrter Kanal.
+                                    hintText:
+                                        blocked ??
+                                        (pendingEmail
+                                            ? 'Mail-Chat wird angelegt …'
+                                            : channel.network ==
+                                                  ChatNetwork.email
+                                            ? 'Neue Mail: erste Zeile ist der Betreff'
+                                            : 'Nachricht über ${channel.network.label}'),
+                                    hintMaxLines: blocked == null ? 1 : 3,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    filled: false,
+                                  ),
+                                ),
+                              ),
+                            );
+                            final sendButton = ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: _controlHeight,
+                                minHeight: _controlHeight,
+                              ),
+                              child: Padding(
+                                // Messenger (Eingabe): Abstand der Pille zum Rand,
+                                // wie oben und unten.
+                                padding: const EdgeInsetsDirectional.only(
+                                  end: 8,
+                                ),
+                                child: Center(
+                                  // Messenger (Eingabe): Senden oder Mikrofon, daneben
+                                  // das Chevron mit Sendeoptionen (wie bei Signal).
+                                  child: ComposerSendButton(
+                                    canSend: canSend,
+                                    onSend: _send,
+                                    // Keine Sprachnachrichten als Mail.
+                                    offerVoice:
+                                        blocked == null &&
+                                        !pendingEmail &&
+                                        editing == null &&
+                                        channel.network != ChatNetwork.email,
+                                    recording: recording,
+                                    room: channel.room,
+                                    // Messenger (Später senden): nur Text, keine
+                                    // Anhänge, Änderungen oder Mails.
+                                    onSchedule:
+                                        _attachments.isEmpty &&
+                                            editing == null &&
+                                            channel.network != ChatNetwork.email
+                                        ? _scheduleSend
+                                        : null,
+                                    deleteOnRead: _deleteOnRead,
+                                    onDeleteOnReadChanged:
+                                        editing == null &&
+                                            channel.network != ChatNetwork.email
+                                        ? (v) =>
+                                              setState(() => _deleteOnRead = v)
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                            );
+                            // Messenger (Eingabe): zweizeilig wie in der Claude-App:
+                            // oben das Feld über die ganze Breite, darunter links ⊕,
+                            // Kanal und Emoji/Sticker, rechts Kamera (Handy) und
+                            // Senden/Mikrofon.
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    10,
+                                    6,
+                                    10,
+                                    0,
+                                  ),
+                                  child: field,
+                                ),
+                                Row(
+                                  children: [
+                                    const SizedBox(width: 4),
+                                    addButton,
+                                    channelPicker,
+                                    emojiButton,
+                                    const Spacer(),
+                                    if (PlatformInfos.isMobile &&
+                                        blocked == null &&
+                                        !pendingEmail)
+                                      IconButton(
+                                        tooltip: L10n.of(context).openCamera,
+                                        icon: const Icon(
+                                          Icons.camera_alt_outlined,
+                                        ),
+                                        onPressed: () => _onAddAction(
+                                          channel.room,
+                                          AddPopupMenuActions.photoCamera,
+                                        ),
+                                      ),
+                                    sendButton,
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                  // Messenger (Eingabe): Emoji-/Sticker-Auswahl.
-                  ComposerEmojiPicker(
-                    visible: _emojiPicker && blocked == null,
-                    controller: _input,
-                    room: channel.room,
-                    onStickerSent: () => setState(() => _emojiPicker = false),
-                    onChanged: () => setState(() {}),
-                  ),
-                ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Messenger (Eingabe): die Auswahl schwebt über der Eingabe, links bündig,
+  /// am Desktop höchstens 440 breit; ein Tipp daneben schließt sie.
+  Widget _pickerOverlay(BuildContext context, Room room, String? blocked) {
+    final screen = MediaQuery.sizeOf(context);
+    final composerWidth =
+        _composerKey.currentContext?.size?.width ?? screen.width - 16;
+    final phone = screen.width < 600;
+    final width = phone ? composerWidth : composerWidth.clamp(0.0, 440.0);
+    final height = (screen.height * (phone ? 0.45 : 0.55)).clamp(240.0, 460.0);
+    final theme = Theme.of(context);
+    return Align(
+      alignment: Alignment.topLeft,
+      child: CompositedTransformFollower(
+        link: _pickerLink,
+        targetAnchor: Alignment.topLeft,
+        followerAnchor: Alignment.bottomLeft,
+        offset: const Offset(0, -8),
+        child: TapRegion(
+          groupId: _pickerGroup,
+          onTapOutside: (_) => _setEmojiPicker(false),
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  _setEmojiPicker(false),
+            },
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: Material(
+                elevation: 8,
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+                clipBehavior: Clip.hardEdge,
+                child: blocked != null
+                    ? const SizedBox.shrink()
+                    : ComposerEmojiPicker(
+                        controller: _input,
+                        room: room,
+                        onStickerSent: () => _setEmojiPicker(false),
+                        onChanged: () => setState(() {}),
+                      ),
               ),
             ),
           ),

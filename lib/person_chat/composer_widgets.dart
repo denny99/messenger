@@ -22,7 +22,6 @@ import 'scheduled_messages_bar.dart';
 /// im früheren Einzelchat, aber an einem [TextEditingController] und dem
 /// gewählten Kanal statt am ChatController.
 class ComposerEmojiPicker extends StatelessWidget {
-  final bool visible;
   final TextEditingController controller;
 
   /// Raum, in den Sticker gehen (der gewählte Kanal).
@@ -35,7 +34,6 @@ class ComposerEmojiPicker extends StatelessWidget {
   final VoidCallback onChanged;
 
   const ComposerEmojiPicker({
-    required this.visible,
     required this.controller,
     required this.room,
     required this.onStickerSent,
@@ -45,98 +43,86 @@ class ComposerEmojiPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: FluffyThemes.animationDuration,
-      curve: FluffyThemes.animationCurve,
-      clipBehavior: Clip.hardEdge,
-      decoration: const BoxDecoration(),
-      height: visible ? MediaQuery.sizeOf(context).height / 2 : 0,
-      child: visible
-          ? _RememberedTabs(
-              store: Matrix.of(context).store,
-              builder: (tabController) => Column(
-                children: [
-                  TabBar(
-                    controller: tabController,
-                    tabs: [
-                      Tab(text: L10n.of(context).emojis),
-                      Tab(text: L10n.of(context).stickers),
-                      // Messenger (GIFs): Suche über Giphy.
-                      const Tab(text: 'GIFs'),
-                    ],
-                  ),
-                  Expanded(
-                    child: TabBarView(
-                      controller: tabController,
-                      children: [
-                        // Messenger: upstream-PR #3450, Emoji-Auswahl mit
-                        // Suche im Tab „Zuletzt“.
-                        EmojiPickerDialog(
-                          onEmojiSelected: (_, emoji) {
-                            controller.value = insertAtCursor(
-                              controller.value,
-                              emoji.emoji,
-                            );
-                            onChanged();
-                          },
-                          onBackspacePressed: () {
-                            controller.value = deleteBeforeCursor(
-                              controller.value,
-                            );
-                            onChanged();
-                          },
-                        ),
-                        StickerPickerDialog(
-                          room: room,
-                          onSelected: (sticker) {
-                            // Messenger: upstream-PR #3482, zuletzt benutzte
-                            // Sticker.
-                            final store = Matrix.of(context).store;
-                            onStickerSent();
-                            sendSticker(context, room, sticker)
-                                .then((sent) async {
-                                  if (!sent) return;
-                                  await RecentStickersStore.add(
-                                    store,
-                                    room.client.userID,
-                                    sticker.url,
-                                  );
-                                })
-                                .catchError(
-                                  (Object e, StackTrace s) =>
-                                      Logs().w('Sticker nicht gesendet', e, s),
-                                );
-                          },
-                        ),
-                        GifPicker(
-                          client: room.client,
-                          onSelected: (gif) {
-                            final store = Matrix.of(context).store;
-                            final key = GiphyClient.apiKeyOf(room.client);
-                            if (key == null) return;
-                            onStickerSent();
-                            final giphy = GiphyClient(key);
-                            sendGif(context, room, gif, giphy)
-                                .then((sent) async {
-                                  if (sent) {
-                                    await addRecentGif(store, room.client, gif);
-                                  }
-                                })
-                                .catchError(
-                                  (Object e) => Logs().w(
-                                    'GIF nicht gesendet: ${e.runtimeType}',
-                                  ),
-                                )
-                                .whenComplete(giphy.close);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            )
-          : null,
+    return _RememberedTabs(
+      store: Matrix.of(context).store,
+      builder: (tabController) => Column(
+        children: [
+          TabBar(
+            controller: tabController,
+            tabs: [
+              Tab(text: L10n.of(context).emojis),
+              Tab(text: L10n.of(context).stickers),
+              // Messenger (GIFs): Suche über Giphy.
+              const Tab(text: 'GIFs'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: tabController,
+              children: [
+                // Messenger: upstream-PR #3450, Emoji-Auswahl mit
+                // Suche im Tab „Zuletzt“.
+                EmojiPickerDialog(
+                  onEmojiSelected: (_, emoji) {
+                    controller.value = insertAtCursor(
+                      controller.value,
+                      emoji.emoji,
+                    );
+                    onChanged();
+                  },
+                  onBackspacePressed: () {
+                    controller.value = deleteBeforeCursor(controller.value);
+                    onChanged();
+                  },
+                ),
+                StickerPickerDialog(
+                  room: room,
+                  onSelected: (sticker) {
+                    // Messenger: upstream-PR #3482, zuletzt benutzte
+                    // Sticker.
+                    final store = Matrix.of(context).store;
+                    onStickerSent();
+                    sendSticker(context, room, sticker)
+                        .then((sent) async {
+                          if (!sent) return;
+                          await RecentStickersStore.add(
+                            store,
+                            room.client.userID,
+                            sticker.url,
+                          );
+                        })
+                        .catchError(
+                          (Object e, StackTrace s) =>
+                              Logs().w('Sticker nicht gesendet', e, s),
+                        );
+                  },
+                ),
+                GifPicker(
+                  client: room.client,
+                  onSelected: (gif) {
+                    final store = Matrix.of(context).store;
+                    final key = GiphyClient.apiKeyOf(room.client);
+                    if (key == null) return;
+                    onStickerSent();
+                    final giphy = GiphyClient(key);
+                    sendGif(context, room, gif, giphy)
+                        .then((sent) async {
+                          if (sent) {
+                            await addRecentGif(store, room.client, gif);
+                          }
+                        })
+                        .catchError(
+                          (Object e) =>
+                              Logs().w('GIF nicht gesendet: ${e.runtimeType}'),
+                        )
+                        .whenComplete(giphy.close);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
