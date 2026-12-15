@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'bridge_status.dart';
 import 'discord_login_page.dart';
 import 'google_chat_login_page.dart';
 
@@ -112,6 +113,8 @@ class NetworksPage extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
+          // Messenger: Debug-Zustand der Bridges, Befehle nur auf Tipp.
+          const BridgeStatusSection(),
         ],
       ),
     );
