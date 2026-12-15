@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 
 import '../config/app_config.dart';
@@ -9,15 +11,32 @@ import '../config/app_config.dart';
 abstract final class ApnsPush {
   static const _channel = MethodChannel('com.deltastone.chat/apns');
 
-  /// Der Gerätetoken als Hex, wie Sygnal ihn als pushkey erwartet.
-  static Future<String?> token() => _channel
-      .invokeMethod<String>('getToken')
-      .timeout(const Duration(seconds: 30));
+  /// Der Gerätetoken als pushkey für Sygnal: iOS liefert ihn als Hex,
+  /// Sygnal erwartet Base64 (siehe [apnsPushkey]).
+  static Future<String?> token() async {
+    final hex = await _channel
+        .invokeMethod<String>('getToken')
+        .timeout(const Duration(seconds: 30));
+    return hex == null ? null : apnsPushkey(hex);
+  }
 
   /// Ob der Token für die Sandbox gilt (Installation aus Xcode mit
   /// Entwicklungsprofil) statt für Produktion (App Store, TestFlight).
   static Future<bool> isSandbox() async =>
       await _channel.invokeMethod<String>('environment') == 'development';
+}
+
+/// Macht aus dem Hex-Token von iOS den pushkey, den Sygnal versteht. Sygnal
+/// dekodiert ihn mit `base64.b64decode(pushkey).hex()`; ein Hex-Text als
+/// pushkey wird dabei zu einem falschen, 48 Byte langen Token, den Apple mit
+/// `BadDeviceToken` ablehnt (und Synapse löscht danach den Pusher).
+String apnsPushkey(String hexToken) {
+  final hex = hexToken.replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
+  final bytes = [
+    for (var i = 0; i + 1 < hex.length; i += 2)
+      int.parse(hex.substring(i, i + 2), radix: 16),
+  ];
+  return base64.encode(bytes);
 }
 
 /// Die App-ID des Pushers. Sygnal wählt an ihr Zertifikat und Umgebung:
