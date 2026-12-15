@@ -167,12 +167,38 @@ class ApnsPushPlugin: NSObject, FlutterPlugin {
   private var token: String?
   private var waiting: [FlutterResult] = []
 
+  /// Kanal der laufenden App, für `shouldPresent`.
+  private static var channel: FlutterMethodChannel?
+
   static func register(with registrar: FlutterPluginRegistrar) {
     let instance = ApnsPushPlugin()
     let channel = FlutterMethodChannel(
       name: "com.deltastone.chat/apns", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(instance, channel: channel)
     registrar.addApplicationDelegate(instance)
+    Self.channel = channel
+  }
+
+  /// Ob eine Push-Mitteilung im Vordergrund erscheinen soll. Die App sagt
+  /// nein für den offenen Chat (`ApnsPush.answerForegroundPushes` in
+  /// lib/utils/apns_push.dart). Ohne App oder ohne Antwort binnen 2 s: ja.
+  static func shouldPresent(roomId: String, completion: @escaping (Bool) -> Void) {
+    DispatchQueue.main.async {
+      guard let channel = channel else {
+        completion(true)
+        return
+      }
+      var answered = false
+      let finish = { (present: Bool) in
+        if answered { return }
+        answered = true
+        completion(present)
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(true) }
+      channel.invokeMethod("shouldPresent", arguments: roomId) { result in
+        DispatchQueue.main.async { finish((result as? Bool) ?? true) }
+      }
+    }
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -580,6 +606,19 @@ final class NotificationCenterDelegate: NSObject, UNUserNotificationCenterDelega
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    // Messenger: Push-Mitteilungen im Vordergrund. Die Extension setzt für
+    // flutter_local_notifications `presentAlert` & Co. auf false, weil upstream
+    // die App sie dann über Firebase selbst zeigt; ohne Firebase erschien im
+    // Vordergrund gar nichts. Die App sagt, ob der Raum gerade offen ist.
+    let request = notification.request
+    if request.trigger is UNPushNotificationTrigger,
+      let roomId = request.content.userInfo["room_id"] as? String
+    {
+      ApnsPushPlugin.shouldPresent(roomId: roomId) { present in
+        completionHandler(present ? [.banner, .list, .sound] : [])
+      }
+      return
+    }
     if fallback?.userNotificationCenter?(
       center, willPresent: notification, withCompletionHandler: completionHandler) == nil
     {

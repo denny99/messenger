@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/services.dart';
 
@@ -42,7 +43,28 @@ abstract final class ApnsPush {
   static Future<void> setSiriPersons(
     Map<String, Map<String, String>> mapping,
   ) => _channel.invokeMethod<void>('setSiriPersons', mapping);
+
+  /// Push-Mitteilungen im Vordergrund: iOS fragt die App
+  /// (`NotificationCenterDelegate` in ios/Runner/AppDelegate.swift), ob die
+  /// Mitteilung zu `roomId` erscheinen soll, und zeigt sie bei `true`.
+  /// Antwortet die App nicht binnen 2 s, erscheint sie.
+  static void answerForegroundPushes(bool Function(String roomId) show) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method != 'shouldPresent') throw MissingPluginException();
+      final roomId = call.arguments;
+      return roomId is String ? show(roomId) : true;
+    });
+  }
 }
+
+/// Ob eine Push-Mitteilung im Vordergrund erscheint: immer, außer für einen
+/// Raum des gerade offenen Chats, solange die App wirklich vorne ist (wie
+/// `showLocalNotification` am Mac).
+bool showPushInForeground(
+  String roomId, {
+  required Set<String> activeRoomIds,
+  required AppLifecycleState? lifecycle,
+}) => lifecycle != AppLifecycleState.resumed || !activeRoomIds.contains(roomId);
 
 /// Macht aus dem Hex-Token von iOS den pushkey, den Sygnal versteht. Sygnal
 /// dekodiert ihn mit `base64.b64decode(pushkey).hex()`; ein Hex-Text als
