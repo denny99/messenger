@@ -12,10 +12,12 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/person_chat/delete_on_read_widgets.dart';
+import 'package:fluffychat/person_chat/message_context_menu.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/string_color.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -61,6 +63,13 @@ class Message extends StatelessWidget {
   /// Nachrichten aus mehreren Räumen in einem Verlauf stehen.
   final Widget? networkBadge;
 
+  /// Messenger (Nachrichten-Menü): gesetzt, öffnet Rechtsklick, langes
+  /// Drücken und die Knöpfe beim Überfahren das Menü der Nachricht
+  /// (message_context_menu.dart); Tippen wählt dann nichts aus, und mit
+  /// [longPressSelect] (Mehrfachauswahl) schaltet Tippen die Auswahl um.
+  final void Function(MessageMenuAnchor anchor, {bool reactionsOnly})?
+  onContextMenu;
+
   const Message(
     this.event, {
     this.nextEvent,
@@ -86,6 +95,7 @@ class Message extends StatelessWidget {
     required this.enterThread,
     this.isCollapsed = false,
     this.networkBadge,
+    this.onContextMenu,
     super.key,
   });
 
@@ -209,10 +219,17 @@ class Message extends StatelessWidget {
       RelationshipTypes.edit,
     );
 
+    // Messenger (Nachrichten-Menü): Reaktionen gibt es im Menü, nicht mehr
+    // als eingeschobene Zeile unter der ausgewählten Blase.
     final showReactionPicker =
-        singleSelected && event.room.canSendDefaultMessages;
+        singleSelected &&
+        this.onContextMenu == null &&
+        event.room.canSendDefaultMessages;
 
     final enterThread = this.enterThread;
+    // Messenger (Nachrichten-Menü): Auswahl ändert die Uhrzeit nicht mehr.
+    final onContextMenu = this.onContextMenu;
+    final showDetailedTime = selected && onContextMenu == null;
     final sender = event.senderFromMemoryOrFallback;
 
     final wallpaperTextShadow = !wallpaperMode
@@ -258,7 +275,9 @@ class Message extends StatelessWidget {
                     child: InkWell(
                       hoverColor: longPressSelect ? Colors.transparent : null,
                       enableFeedback: !selected,
-                      onTap: longPressSelect ? null : () => onSelect(event),
+                      onTap: longPressSelect || onContextMenu != null
+                          ? null
+                          : () => onSelect(event),
                       borderRadius: BorderRadius.circular(
                         AppConfig.borderRadius / 2,
                       ),
@@ -390,162 +409,231 @@ class Message extends StatelessWidget {
                             Container(
                               alignment: alignment,
                               padding: const EdgeInsets.only(left: 8),
-                              child: GestureDetector(
-                                onDoubleTap:
-                                    AppSettings.doubleTapToReact.value &&
-                                        event.room.canSendDefaultMessages
-                                    ? () {
-                                        HapticFeedback.lightImpact();
-                                        final emoji =
-                                            AppSettings.doubleTapReaction.value;
-                                        final existingReaction = event
-                                            .aggregatedEvents(
-                                              timeline,
-                                              RelationshipTypes.reaction,
-                                            )
-                                            .firstWhereOrNull(
-                                              (e) =>
-                                                  e.senderId ==
-                                                      event
-                                                          .room
-                                                          .client
-                                                          .userID &&
-                                                  e.content
-                                                          .tryGetMap<
-                                                            String,
-                                                            Object?
-                                                          >('m.relates_to')
-                                                          ?.tryGet<String>(
-                                                            'key',
-                                                          ) ==
-                                                      emoji,
-                                            );
-                                        if (existingReaction != null) {
-                                          existingReaction.redactEvent();
-                                        } else {
-                                          event.room.sendReaction(
-                                            event.eventId,
-                                            emoji,
-                                          );
-                                        }
-                                      }
-                                    : null,
-                                onLongPress: longPressSelect
-                                    ? null
-                                    : () {
-                                        HapticFeedback.heavyImpact();
-                                        onSelect(event);
-                                      },
-                                child: _AnimateIn(
-                                  key: ValueKey(
-                                    event.transactionId ?? event.eventId,
+                              // Messenger (Nachrichten-Menü): Knöpfe beim Überfahren.
+                              child: MessageHoverActions(
+                                enabled:
+                                    onContextMenu != null &&
+                                    !longPressSelect &&
+                                    !PlatformInfos.isMobile,
+                                ownMessage: ownMessage,
+                                onReact: (position) => onContextMenu!(
+                                  MessageMenuAnchor(
+                                    position: position,
+                                    ownMessage: ownMessage,
                                   ),
-                                  animateIn: animateIn,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: noBubble
-                                          ? Colors.transparent
-                                          : color,
-                                      borderRadius: borderRadius,
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: BubbleBackground(
-                                      colors: colors,
-                                      ignore:
-                                          noBubble ||
-                                          !ownMessage ||
-                                          MediaQuery.highContrastOf(context),
-                                      scrollController: scrollController,
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            AppConfig.borderRadius,
-                                          ),
-                                        ),
-                                        constraints: const BoxConstraints(
-                                          maxWidth:
-                                              FluffyThemes.columnWidth * 1.5,
-                                        ),
-                                        child: Column(
-                                          mainAxisSize: .min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: <Widget>[
-                                            if (event.inReplyToEventId(
-                                                  includingFallback: false,
-                                                ) !=
-                                                null)
-                                              FutureBuilder<Event?>(
-                                                future: event.getReplyEvent(
+                                  reactionsOnly: true,
+                                ),
+                                onMore: (position) => onContextMenu!(
+                                  MessageMenuAnchor(
+                                    position: position,
+                                    ownMessage: ownMessage,
+                                  ),
+                                ),
+                                child: Builder(
+                                  builder: (bubbleContext) => GestureDetector(
+                                    onDoubleTap:
+                                        AppSettings.doubleTapToReact.value &&
+                                            event.room.canSendDefaultMessages
+                                        ? () {
+                                            HapticFeedback.lightImpact();
+                                            final emoji = AppSettings
+                                                .doubleTapReaction
+                                                .value;
+                                            final existingReaction = event
+                                                .aggregatedEvents(
                                                   timeline,
-                                                ),
-                                                builder: (BuildContext context, snapshot) {
-                                                  final replyEvent =
-                                                      snapshot.hasData
-                                                      ? snapshot.data!
-                                                      : Event(
-                                                          eventId:
-                                                              event
-                                                                  .inReplyToEventId() ??
-                                                              '\$fake_event_id',
-                                                          content: {
-                                                            'msgtype': 'm.text',
-                                                            'body': '...',
-                                                          },
-                                                          senderId:
-                                                              event.senderId,
-                                                          type:
-                                                              'm.room.message',
-                                                          room: event.room,
-                                                          status:
-                                                              EventStatus.sent,
-                                                          originServerTs:
-                                                              DateTime.now(),
-                                                        );
-                                                  return Padding(
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                          left: 16,
-                                                          right: 16,
-                                                          top: 8,
-                                                        ),
-                                                    child: Material(
-                                                      color: Colors.transparent,
-                                                      borderRadius: ReplyContent
-                                                          .borderRadius,
-                                                      child: InkWell(
-                                                        borderRadius:
-                                                            ReplyContent
-                                                                .borderRadius,
-                                                        onTap: () =>
-                                                            scrollToEventId(
-                                                              replyEvent
-                                                                  .eventId,
-                                                            ),
-                                                        child: AbsorbPointer(
-                                                          child: ReplyContent(
-                                                            replyEvent,
-                                                            ownMessage:
-                                                                ownMessage,
-                                                            timeline: timeline,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  );
-                                                },
-                                              ),
-                                            MessageContent(
-                                              displayEvent,
-                                              textColor: textColor,
-                                              linkColor: linkColor,
-                                              onInfoTab: onInfoTab,
-                                              borderRadius: borderRadius,
-                                              timeline: timeline,
-                                              selected: selected,
-                                              bigEmojis: bigEmojis,
+                                                  RelationshipTypes.reaction,
+                                                )
+                                                .firstWhereOrNull(
+                                                  (e) =>
+                                                      e.senderId ==
+                                                          event
+                                                              .room
+                                                              .client
+                                                              .userID &&
+                                                      e.content
+                                                              .tryGetMap<
+                                                                String,
+                                                                Object?
+                                                              >('m.relates_to')
+                                                              ?.tryGet<String>(
+                                                                'key',
+                                                              ) ==
+                                                          emoji,
+                                                );
+                                            if (existingReaction != null) {
+                                              existingReaction.redactEvent();
+                                            } else {
+                                              event.room.sendReaction(
+                                                event.eventId,
+                                                emoji,
+                                              );
+                                            }
+                                          }
+                                        : null,
+                                    onLongPress:
+                                        longPressSelect || onContextMenu != null
+                                        ? null
+                                        : () {
+                                            HapticFeedback.heavyImpact();
+                                            onSelect(event);
+                                          },
+                                    // Messenger (Nachrichten-Menü): langes Drücken und
+                                    // Rechtsklick öffnen das Menü der Nachricht.
+                                    onLongPressStart:
+                                        longPressSelect || onContextMenu == null
+                                        ? null
+                                        : (details) => onContextMenu(
+                                            MessageMenuAnchor.ofBubble(
+                                              bubbleContext,
+                                              details.globalPosition,
+                                              touch: PlatformInfos.isMobile,
+                                              ownMessage: ownMessage,
                                             ),
-                                          ],
+                                          ),
+                                    onSecondaryTapUp:
+                                        longPressSelect || onContextMenu == null
+                                        ? null
+                                        : (details) => onContextMenu(
+                                            MessageMenuAnchor.ofBubble(
+                                              bubbleContext,
+                                              details.globalPosition,
+                                              touch: false,
+                                              ownMessage: ownMessage,
+                                            ),
+                                          ),
+                                    child: RepaintBoundary(
+                                      child: _AnimateIn(
+                                        key: ValueKey(
+                                          event.transactionId ?? event.eventId,
+                                        ),
+                                        animateIn: animateIn,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: noBubble
+                                                ? Colors.transparent
+                                                : color,
+                                            borderRadius: borderRadius,
+                                          ),
+                                          clipBehavior: Clip.antiAlias,
+                                          child: BubbleBackground(
+                                            colors: colors,
+                                            ignore:
+                                                noBubble ||
+                                                !ownMessage ||
+                                                MediaQuery.highContrastOf(
+                                                  context,
+                                                ),
+                                            scrollController: scrollController,
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      AppConfig.borderRadius,
+                                                    ),
+                                              ),
+                                              constraints: const BoxConstraints(
+                                                maxWidth:
+                                                    FluffyThemes.columnWidth *
+                                                    1.5,
+                                              ),
+                                              child: Column(
+                                                mainAxisSize: .min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: <Widget>[
+                                                  if (event.inReplyToEventId(
+                                                        includingFallback:
+                                                            false,
+                                                      ) !=
+                                                      null)
+                                                    FutureBuilder<Event?>(
+                                                      future: event
+                                                          .getReplyEvent(
+                                                            timeline,
+                                                          ),
+                                                      builder:
+                                                          (
+                                                            BuildContext
+                                                            context,
+                                                            snapshot,
+                                                          ) {
+                                                            final replyEvent =
+                                                                snapshot.hasData
+                                                                ? snapshot.data!
+                                                                : Event(
+                                                                    eventId:
+                                                                        event
+                                                                            .inReplyToEventId() ??
+                                                                        '\$fake_event_id',
+                                                                    content: {
+                                                                      'msgtype':
+                                                                          'm.text',
+                                                                      'body':
+                                                                          '...',
+                                                                    },
+                                                                    senderId: event
+                                                                        .senderId,
+                                                                    type:
+                                                                        'm.room.message',
+                                                                    room: event
+                                                                        .room,
+                                                                    status:
+                                                                        EventStatus
+                                                                            .sent,
+                                                                    originServerTs:
+                                                                        DateTime.now(),
+                                                                  );
+                                                            return Padding(
+                                                              padding:
+                                                                  const EdgeInsets.only(
+                                                                    left: 16,
+                                                                    right: 16,
+                                                                    top: 8,
+                                                                  ),
+                                                              child: Material(
+                                                                color: Colors
+                                                                    .transparent,
+                                                                borderRadius:
+                                                                    ReplyContent
+                                                                        .borderRadius,
+                                                                child: InkWell(
+                                                                  borderRadius:
+                                                                      ReplyContent
+                                                                          .borderRadius,
+                                                                  onTap: () =>
+                                                                      scrollToEventId(
+                                                                        replyEvent
+                                                                            .eventId,
+                                                                      ),
+                                                                  child: AbsorbPointer(
+                                                                    child: ReplyContent(
+                                                                      replyEvent,
+                                                                      ownMessage:
+                                                                          ownMessage,
+                                                                      timeline:
+                                                                          timeline,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            );
+                                                          },
+                                                    ),
+                                                  MessageContent(
+                                                    displayEvent,
+                                                    textColor: textColor,
+                                                    linkColor: linkColor,
+                                                    onInfoTab: onInfoTab,
+                                                    borderRadius: borderRadius,
+                                                    timeline: timeline,
+                                                    selected: selected,
+                                                    bigEmojis: bigEmojis,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -579,7 +667,7 @@ class Message extends StatelessWidget {
                                 if (networkBadge != null &&
                                     (displayTime ||
                                         !previousEventSameSender ||
-                                        selected))
+                                        showDetailedTime))
                                   Padding(
                                     padding: const EdgeInsets.only(left: 4),
                                     child: networkBadge,
@@ -587,13 +675,19 @@ class Message extends StatelessWidget {
                                 if (event.status.isSent &&
                                     (displayTime ||
                                         !previousEventSameSender ||
-                                        selected))
-                                  Text(
-                                    ' ${selected ? event.originServerTs.localizedDetailedTime(context) : event.originServerTs.localizedTimeOfDay(context)}',
-                                    style: TextStyle(
-                                      color: eventStateTextColor,
-                                      fontSize: 11,
-                                      shadows: wallpaperTextShadow,
+                                        showDetailedTime))
+                                  // Messenger (Nachrichten-Menü): volles
+                                  // Datum als Tooltip statt bei Auswahl.
+                                  Tooltip(
+                                    message: event.originServerTs
+                                        .localizedDetailedTime(context),
+                                    child: Text(
+                                      ' ${showDetailedTime ? event.originServerTs.localizedDetailedTime(context) : event.originServerTs.localizedTimeOfDay(context)}',
+                                      style: TextStyle(
+                                        color: eventStateTextColor,
+                                        fontSize: 11,
+                                        shadows: wallpaperTextShadow,
+                                      ),
                                     ),
                                   ),
                                 // Messenger: Häkchen an eigenen Nachrichten,
@@ -602,7 +696,7 @@ class Message extends StatelessWidget {
                                     event.status.isSent &&
                                     (displayTime ||
                                         !previousEventSameSender ||
-                                        selected)) ...[
+                                        showDetailedTime)) ...[
                                   const SizedBox(width: 3),
                                   if (isReadByOthers(event))
                                     Icon(
@@ -890,6 +984,17 @@ class Message extends StatelessWidget {
                       ),
                     ],
                   ),
+                  // Messenger (Nachrichten-Menü): in der Mehrfachauswahl
+                  // schaltet Tippen auf die Zeile die Auswahl um.
+                  if (longPressSelect &&
+                      onContextMenu != null &&
+                      !event.redacted)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onSelect(event),
+                      ),
+                    ),
                 ],
               ),
               if (enterThread != null)

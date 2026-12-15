@@ -58,6 +58,7 @@ import 'delete_on_read_watcher.dart';
 import 'delete_on_read_widgets.dart';
 import 'disappearing_timer_view.dart';
 import 'message_actions.dart';
+import 'message_context_menu.dart';
 import 'message_selection_bar.dart';
 import 'person_chat_list_item.dart';
 import 'person_chats.dart';
@@ -759,7 +760,8 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   // Messenger (Aktionen): Was bearbeitet werden darf, steht in
   // message_actions.dart (canEditMessage: Text, Notiz, Emote; keine Medien).
-  // Löschen, Kopieren usw. der Auswahl erledigt MessageSelectionBar.
+  // Einzelne Nachrichten: message_context_menu.dart; Mehrfachauswahl
+  // (Weiterleiten, Kopieren, Löschen): MessageSelectionBar.
 
   /// Der Text, mit dem das Bearbeiten von [event] beginnt.
   String _editText(Event event) {
@@ -1019,6 +1021,27 @@ class _PersonChatPageState extends State<PersonChatPage>
     });
   }
 
+  /// Messenger (Nachrichten-Menü): das Menü einer Nachricht; Antworten,
+  /// Thread, Bearbeiten und „Auswählen“ gehen an die Seite zurück.
+  void _openMessageMenu(
+    Event event,
+    MessageMenuAnchor anchor,
+    bool reactionsOnly,
+  ) => openMessageMenu(
+    context,
+    event: event,
+    anchor: anchor,
+    myUserId: _client.userID,
+    timelineOf: (roomId) => _timelines[roomId],
+    onReply: _reply,
+    onReplyInThread: _thread == null
+        ? (e) => _enterThread(e.room, e.eventId)
+        : null,
+    onEdit: _startEdit,
+    onSelect: _onSelect,
+    reactionsOnly: reactionsOnly,
+  );
+
   bool _isSelected(Event event) =>
       _selectedEvents.any((e) => e.eventId == event.eventId);
 
@@ -1094,14 +1117,10 @@ class _PersonChatPageState extends State<PersonChatPage>
               myUserId: _client.userID,
               timelineOf: (roomId) => _timelines[roomId],
               onDone: () {
-                if (mounted) setState(_selectedEvents.clear);
+                if (!mounted) return;
+                setState(_selectedEvents.clear);
+                if (!PlatformInfos.isMobile) _focus.requestFocus();
               },
-              onReply: _reply,
-              onEdit: _startEdit,
-              // Messenger (Raum): im Thread antworten.
-              onReplyInThread: _thread == null
-                  ? (e) => _enterThread(e.room, e.eventId)
-                  : null,
             )
           : _appBar(context, chat),
       body: DropTarget(
@@ -1437,6 +1456,10 @@ class _PersonChatPageState extends State<PersonChatPage>
                   networkBadge: network == null
                       ? null
                       : NetworkLogo(network, size: 13),
+                  // Messenger (Nachrichten-Menü): Rechtsklick, langes
+                  // Drücken und Knöpfe beim Überfahren statt Auswahl.
+                  onContextMenu: (anchor, {reactionsOnly = false}) =>
+                      _openMessageMenu(event, anchor, reactionsOnly),
                 ),
                 // Messenger (Verlauf): gesehen von, Tippen, Verschlüsselung.
                 if (latestOwn.contains(event.eventId))
