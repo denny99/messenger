@@ -1,0 +1,282 @@
+diff --git a/pkg/connector/handlematrix.go b/pkg/connector/handlematrix.go
+index d31be760..f463c354 100644
+--- a/pkg/connector/handlematrix.go
++++ b/pkg/connector/handlematrix.go
+@@ -1193,6 +1193,7 @@ func (tc *TelegramClient) HandleMatrixReadReceipt(ctx context.Context, msg *brid
+ 	if err := tc.clientInitialized.Wait(ctx); err != nil {
+ 		return err
+ 	}
++	tc.messengerActive(peerType, portalID) // Messenger-Patch
+ 	inputPeer, _, parseErr := tc.inputPeerForPortalID(ctx, msg.Portal.ID)
+ 	if parseErr != nil {
+ 		return parseErr
+@@ -1352,6 +1353,7 @@ func (tc *TelegramClient) HandleMatrixTyping(ctx context.Context, msg *bridgev2.
+ 	if err = tc.clientInitialized.Wait(ctx); err != nil {
+ 		return err
+ 	}
++	tc.messengerActive(peerType, id) // Messenger-Patch
+ 	inputPeer, topicID, err := tc.inputPeerForPortalID(ctx, msg.Portal.ID)
+ 	if err != nil {
+ 		return err
+diff --git a/pkg/connector/handletelegram.go b/pkg/connector/handletelegram.go
+index 9779c2c9..ba25d4f1 100644
+--- a/pkg/connector/handletelegram.go
++++ b/pkg/connector/handletelegram.go
+@@ -928,6 +928,9 @@ func (tc *TelegramClient) updateGhost(ctx context.Context, userID int64, user *t
+ 		return nil, err
+ 	}
+ 	ghost.UpdateInfo(ctx, userInfo)
++	if !user.Min {
++		tc.messengerSetStatus(ctx, ghost, user.Status) // Messenger-Patch
++	}
+ 
+ 	if !user.Min && ghost.ID == tc.userID && tc.updateRemoteProfile(ctx, user, ghost) {
+ 		tc.userLogin.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnected})
+@@ -1129,8 +1132,7 @@ func (tc *TelegramClient) onUpdate(ctx context.Context, e tg.Entities, upd tg.Up
+ 	case *tg.UpdateChannelWebPage:
+ 		return tc.onWebPage(ctx, update.Webpage)
+ 	case *tg.UpdateUserStatus:
+-		// ignored
+-		return nil
++		return tc.messengerOnUserStatus(ctx, update) // Messenger-Patch
+ 	case *tg.UpdateConfig:
+ 		tc.appConfigLock.Lock()
+ 		tc.appConfig = nil
+diff --git a/pkg/connector/messenger_presence.go b/pkg/connector/messenger_presence.go
+new file mode 100644
+index 00000000..a90d1253
+--- /dev/null
++++ b/pkg/connector/messenger_presence.go
+@@ -0,0 +1,232 @@
++// Messenger-Patch: Online-Status („online“, „zuletzt online“) der Kontakte nach Matrix.
++//
++// Upstream verwirft updateUserStatus. Hier setzt die Bridge den Status als Matrix-Status des Ghosts:
++// online, sonst offline mit „last_seen:<Unix-Sekunden>“ als status_msg (leer, wenn der Kontakt „zuletzt
++// online“ verbirgt). Den Anfangsstand liefert jeder Telegram-Nutzer, den die Bridge sieht, live kommen
++// Änderungen als updateUserStatus. Synapse setzt einen Ghost nach 30 Sekunden ohne Lebenszeichen auf
++// offline, deshalb meldet die Bridge Online-Kontakte alle 20 Sekunden erneut, bis Telegrams „expires“
++// abläuft; kommt bis dahin kein Offline, gilt „expires“ als zuletzt online.
++//
++// Wie in der Telegram-App gilt man als online, solange man in Matrix etwas in einem Telegram-Einzelchat
++// tut (lesen, tippen), und noch 90 Sekunden danach. Dabei holt die Bridge den aktuellen Status dieses
++// Kontakts, die Anzeige im Chat stimmt also auch, wenn Telegram gerade nichts schickt.
++
++package connector
++
++import (
++	"context"
++	"fmt"
++	"sync"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/matrix"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++
++	"go.mau.fi/mautrix-telegram/pkg/connector/ids"
++	"go.mau.fi/mautrix-telegram/pkg/gotd/tg"
++)
++
++type messengerOnline struct {
++	intent  *matrix.ASIntent
++	expires time.Time
++}
++
++type messengerPresence struct {
++	lock    sync.Mutex
++	last    map[networkid.UserID]mautrix.ReqPresence
++	online  map[networkid.UserID]messengerOnline
++	ticking bool
++	// Eigener Online-Status: offline-Timer und wann der Status welches Kontakts zuletzt geholt wurde.
++	selfOffline *time.Timer
++	fetched     map[int64]time.Time
++	// selfLock reiht die Aufrufe an Telegram; selfOnline ist der zuletzt gemeldete eigene Status.
++	selfLock   sync.Mutex
++	selfOnline bool
++}
++
++const messengerOnlineFor = 90 * time.Second
++
++var messengerPresences sync.Map // *TelegramClient → *messengerPresence
++
++func (tc *TelegramClient) messengerPresence() *messengerPresence {
++	mp, _ := messengerPresences.LoadOrStore(tc, &messengerPresence{
++		last:    make(map[networkid.UserID]mautrix.ReqPresence),
++		online:  make(map[networkid.UserID]messengerOnline),
++		fetched: make(map[int64]time.Time),
++	})
++	return mp.(*messengerPresence)
++}
++
++func messengerLastSeen(unix int64) mautrix.ReqPresence {
++	return mautrix.ReqPresence{Presence: event.PresenceOffline, StatusMsg: fmt.Sprintf("last_seen:%d", unix)}
++}
++
++func (tc *TelegramClient) messengerOnUserStatus(ctx context.Context, update *tg.UpdateUserStatus) error {
++	ghost, err := tc.main.Bridge.GetExistingGhostByID(ctx, ids.MakeUserID(update.UserID))
++	if err != nil || ghost == nil {
++		return err
++	}
++	tc.messengerSetStatus(ctx, ghost, update.Status)
++	return nil
++}
++
++// messengerSetStatus setzt den Telegram-Status auf den Ghost, wenn er sich geändert hat.
++func (tc *TelegramClient) messengerSetStatus(ctx context.Context, ghost *bridgev2.Ghost, status tg.UserStatusClass) {
++	if status == nil || ghost.ID == tc.userID {
++		return
++	}
++	intent, ok := ghost.Intent.(*matrix.ASIntent)
++	if !ok {
++		return
++	}
++	req := mautrix.ReqPresence{Presence: event.PresenceOffline}
++	var expires time.Time
++	switch s := status.(type) {
++	case *tg.UserStatusOnline:
++		expires = time.Unix(int64(s.Expires), 0)
++		if expires.After(time.Now()) {
++			req.Presence = event.PresenceOnline
++		} else {
++			req = messengerLastSeen(expires.Unix())
++		}
++	case *tg.UserStatusOffline:
++		req = messengerLastSeen(int64(s.WasOnline))
++	}
++	mp := tc.messengerPresence()
++	mp.lock.Lock()
++	if req.Presence == event.PresenceOnline {
++		mp.online[ghost.ID] = messengerOnline{intent: intent, expires: expires}
++		if !mp.ticking {
++			mp.ticking = true
++			go tc.messengerRefreshLoop(mp)
++		}
++	} else {
++		delete(mp.online, ghost.ID)
++	}
++	unchanged := mp.last[ghost.ID] == req
++	mp.last[ghost.ID] = req
++	mp.lock.Unlock()
++	tc.userLogin.Log.Debug().Str("component", "messenger_presence").Stringer("ghost", intent.UserID).
++		Str("telegram_status", status.TypeName()).Str("presence", string(req.Presence)).Str("status_msg", req.StatusMsg).
++		Bool("unchanged", unchanged).Msg("Telegram-Status")
++	if unchanged {
++		return
++	}
++	if err := intent.Matrix().SetPresence(ctx, req); err != nil {
++		zerolog.Ctx(ctx).Warn().Err(err).Stringer("ghost", intent.UserID).Msg("Status nicht gesetzt")
++	}
++}
++
++// messengerRefreshLoop meldet Online-Ghosts alle 20 Sekunden erneut und setzt sie nach „expires“ auf
++// zuletzt online. Endet, wenn niemand mehr online ist.
++func (tc *TelegramClient) messengerRefreshLoop(mp *messengerPresence) {
++	ticker := time.NewTicker(20 * time.Second)
++	defer ticker.Stop()
++	ctx := tc.main.Bridge.BackgroundCtx
++	type pending struct {
++		intent *matrix.ASIntent
++		req    mautrix.ReqPresence
++	}
++	for range ticker.C {
++		now := time.Now()
++		var sets []pending
++		mp.lock.Lock()
++		for id, o := range mp.online {
++			req := mautrix.ReqPresence{Presence: event.PresenceOnline}
++			if now.After(o.expires) {
++				req = messengerLastSeen(o.expires.Unix())
++				delete(mp.online, id)
++				mp.last[id] = req
++			}
++			sets = append(sets, pending{o.intent, req})
++		}
++		done := len(mp.online) == 0
++		if done {
++			mp.ticking = false
++		}
++		mp.lock.Unlock()
++		for _, s := range sets {
++			_ = s.intent.Matrix().SetPresence(ctx, s.req)
++		}
++		if done {
++			return
++		}
++	}
++}
++
++// messengerActive: Der Nutzer tut gerade etwas im Chat peerType/peerID. Online gehen, nach
++// messengerOnlineFor wieder offline; bei Einzelchats den Status des Kontakts holen (höchstens einmal je
++// Minute).
++func (tc *TelegramClient) messengerActive(peerType ids.PeerType, peerID int64) {
++	if peerType != ids.PeerTypeUser || peerID == tc.telegramUserID {
++		return
++	}
++	ctx := tc.main.Bridge.BackgroundCtx
++	log := tc.userLogin.Log.With().Str("component", "messenger_presence").Logger()
++	mp := tc.messengerPresence()
++	mp.lock.Lock()
++	if mp.selfOffline != nil {
++		mp.selfOffline.Stop()
++	}
++	var timer *time.Timer
++	timer = time.AfterFunc(messengerOnlineFor, func() {
++		mp.lock.Lock()
++		if mp.selfOffline != timer {
++			mp.lock.Unlock()
++			return
++		}
++		mp.selfOffline = nil
++		mp.lock.Unlock()
++		tc.messengerSyncSelf(mp)
++	})
++	mp.selfOffline = timer
++	fetch := time.Since(mp.fetched[peerID]) > time.Minute
++	if fetch {
++		mp.fetched[peerID] = time.Now()
++	}
++	mp.lock.Unlock()
++	go func() {
++		tc.messengerSyncSelf(mp)
++		if !fetch {
++			return
++		}
++		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
++		defer cancel()
++		user, err := tc.getSingleUser(ctx, peerID)
++		if err != nil {
++			log.Warn().Err(err).Int64("user_id", peerID).Msg("Status nicht geholt")
++			return
++		}
++		u, ok := user.(*tg.User)
++		if !ok {
++			return
++		}
++		if ghost, err := tc.main.Bridge.GetExistingGhostByID(ctx, ids.MakeUserID(peerID)); err == nil && ghost != nil {
++			tc.messengerSetStatus(ctx, ghost, u.Status)
++		}
++	}()
++}
++
++// messengerSyncSelf meldet Telegram den gewünschten eigenen Status (online, solange ein offline-Timer
++// läuft). Liest ihn erst unter selfLock, damit der zuletzt laufende Aufruf den aktuellen Stand sendet.
++func (tc *TelegramClient) messengerSyncSelf(mp *messengerPresence) {
++	mp.selfLock.Lock()
++	defer mp.selfLock.Unlock()
++	mp.lock.Lock()
++	online := mp.selfOffline != nil
++	mp.lock.Unlock()
++	if online == mp.selfOnline {
++		return
++	}
++	ctx, cancel := context.WithTimeout(tc.main.Bridge.BackgroundCtx, 10*time.Second)
++	defer cancel()
++	if _, err := tc.client.API().AccountUpdateStatus(ctx, !online); err != nil {
++		tc.userLogin.Log.Warn().Err(err).Str("component", "messenger_presence").Bool("online", online).Msg("Eigenen Status nicht gesetzt")
++		return
++	}
++	mp.selfOnline = online
++}
