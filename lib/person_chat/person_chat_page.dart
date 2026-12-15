@@ -1664,9 +1664,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                             fileName,
                           ),
                     ),
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final narrow = box.maxWidth < composerNarrowWidth;
+                  Builder(
+                    builder: (context) {
                       final channelPicker = PopupMenuButton<String>(
                         tooltip: 'Kanal wählen',
                         onSelected: _onChannelChoice,
@@ -1824,50 +1823,38 @@ class _PersonChatPageState extends State<PersonChatPage>
                           ),
                         ),
                       );
-                      // Messenger (Eingabe): schmal (Handy) zweizeilig wie
-                      // in der Claude-App: oben das Feld über die ganze
-                      // Breite, darunter links ⊕, Kanal und Emoji/Sticker,
-                      // rechts Kamera und Senden/Mikrofon.
-                      if (narrow) {
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                              child: field,
-                            ),
-                            Row(
-                              children: [
-                                const SizedBox(width: 4),
-                                addButton,
-                                channelPicker,
-                                emojiButton,
-                                const Spacer(),
-                                if (PlatformInfos.isMobile &&
-                                    blocked == null &&
-                                    !pendingEmail)
-                                  IconButton(
-                                    tooltip: L10n.of(context).openCamera,
-                                    icon: const Icon(Icons.camera_alt_outlined),
-                                    onPressed: () => _onAddAction(
-                                      channel.room,
-                                      AddPopupMenuActions.photoCamera,
-                                    ),
-                                  ),
-                                sendButton,
-                              ],
-                            ),
-                          ],
-                        );
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      // Messenger (Eingabe): zweizeilig wie in der Claude-App:
+                      // oben das Feld über die ganze Breite, darunter links ⊕,
+                      // Kanal und Emoji/Sticker, rechts Kamera (Handy) und
+                      // Senden/Mikrofon.
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          channelPicker,
-                          addButton,
-                          emojiButton,
-                          Expanded(child: field),
-                          sendButton,
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                            child: field,
+                          ),
+                          Row(
+                            children: [
+                              const SizedBox(width: 4),
+                              addButton,
+                              channelPicker,
+                              emojiButton,
+                              const Spacer(),
+                              if (PlatformInfos.isMobile &&
+                                  blocked == null &&
+                                  !pendingEmail)
+                                IconButton(
+                                  tooltip: L10n.of(context).openCamera,
+                                  icon: const Icon(Icons.camera_alt_outlined),
+                                  onPressed: () => _onAddAction(
+                                    channel.room,
+                                    AddPopupMenuActions.photoCamera,
+                                  ),
+                                ),
+                              sendButton,
+                            ],
+                          ),
                         ],
                       );
                     },

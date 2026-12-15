@@ -9,6 +9,7 @@ import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'composer_actions.dart';
 import 'composer_logic.dart';
@@ -51,11 +52,12 @@ class ComposerEmojiPicker extends StatelessWidget {
       decoration: const BoxDecoration(),
       height: visible ? MediaQuery.sizeOf(context).height / 2 : 0,
       child: visible
-          ? DefaultTabController(
-              length: 3,
-              child: Column(
+          ? _RememberedTabs(
+              store: Matrix.of(context).store,
+              builder: (tabController) => Column(
                 children: [
                   TabBar(
+                    controller: tabController,
                     tabs: [
                       Tab(text: L10n.of(context).emojis),
                       Tab(text: L10n.of(context).stickers),
@@ -65,6 +67,7 @@ class ComposerEmojiPicker extends StatelessWidget {
                   ),
                   Expanded(
                     child: TabBarView(
+                      controller: tabController,
                       children: [
                         // Messenger: upstream-PR #3450, Emoji-Auswahl mit
                         // Suche im Tab „Zuletzt“.
@@ -136,6 +139,51 @@ class ComposerEmojiPicker extends StatelessWidget {
           : null,
     );
   }
+}
+
+/// Messenger (Eingabe): Die Auswahl öffnet mit dem zuletzt benutzten Tab
+/// (Emojis, Sticker oder GIFs); gemerkt auf dem Gerät.
+class _RememberedTabs extends StatefulWidget {
+  final SharedPreferences store;
+  final Widget Function(TabController controller) builder;
+
+  const _RememberedTabs({required this.store, required this.builder});
+
+  static const storeKey = 'com.deltastone.emoji_picker_tab';
+  static const length = 3;
+
+  @override
+  State<_RememberedTabs> createState() => _RememberedTabsState();
+}
+
+class _RememberedTabsState extends State<_RememberedTabs>
+    with SingleTickerProviderStateMixin {
+  late final TabController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = widget.store.getInt(_RememberedTabs.storeKey) ?? 0;
+    _controller = TabController(
+      length: _RememberedTabs.length,
+      initialIndex: saved.clamp(0, _RememberedTabs.length - 1),
+      vsync: this,
+    )..addListener(_save);
+  }
+
+  void _save() {
+    if (_controller.indexIsChanging) return;
+    widget.store.setInt(_RememberedTabs.storeKey, _controller.index);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_controller);
 }
 
 /// Knopf rechts im Eingabefeld: Senden, oder bei leerem Feld wie im
