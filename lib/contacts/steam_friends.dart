@@ -79,7 +79,7 @@ class SteamFriends {
     if (!await bridgeBotExists(client, botId)) return;
     final found = <String, SteamFriend>{};
     try {
-      await _search(client, '7656119', found);
+      await _search(client, '7656119', found, _SearchBudget(maxSearches));
     } catch (e, s) {
       Logs().w('Steam-Freunde nicht geladen', e, s);
       return;
@@ -104,11 +104,20 @@ class SteamFriends {
     }
   }
 
+  /// Höchstens so viele `search`-Befehle je Laden. Jede Antwort des Bots ist
+  /// eine Nachricht (und eine Mitteilung); ohne Grenze verzweigte die Suche
+  /// am 15.12.2026 endlos, weil die Bridge auch auf feinere Anfänge wieder
+  /// zehn (nicht passende) Treffer lieferte.
+  @visibleForTesting
+  static const maxSearches = 20;
+
   static Future<void> _search(
     Client client,
     String prefix,
     Map<String, SteamFriend> found,
+    _SearchBudget budget,
   ) async {
+    if (!budget.take()) return;
     final reply = await bridgeCommandReply(
       client,
       _botLocalpart,
@@ -123,10 +132,9 @@ class SteamFriends {
     for (final f in results) {
       found[f.steamId] = f;
     }
-    // Zehn Treffer: Die Bridge hat abgeschnitten, also feiner suchen.
-    if (results.length >= 10 && prefix.length < 17) {
+    if (shouldRefineSteamSearch(prefix, results)) {
       for (var d = 0; d <= 9; d++) {
-        await _search(client, '$prefix$d', found);
+        await _search(client, '$prefix$d', found, budget);
       }
     }
   }
@@ -154,6 +162,26 @@ class SteamFriends {
   static Future<String> startChat(Client client, SteamFriend friend) =>
       startBridgeChat(client, ChatNetwork.steam, friend.steamId);
 }
+
+class _SearchBudget {
+  int _left;
+
+  _SearchBudget(this._left);
+
+  bool take() {
+    if (_left <= 0) return false;
+    _left--;
+    return true;
+  }
+}
+
+/// Ob nach [prefix] feiner gesucht werden muss: nur wenn die Bridge bei zehn
+/// Treffern abgeschnitten hat, die wirklich mit [prefix] beginnen. Die Suche
+/// der Bridge findet auch Treffer, die den Anfang nur irgendwo enthalten.
+@visibleForTesting
+bool shouldRefineSteamSearch(String prefix, List<SteamFriend> results) =>
+    prefix.length < 17 &&
+    results.where((f) => f.steamId.startsWith(prefix)).length >= 10;
 
 final _resultLine = RegExp(r'^\s*\*\s*`(\d{17})`(?:\s*/\s*(.*))?$');
 final _linkName = RegExp(r'^\[(.*?)\]\(');
