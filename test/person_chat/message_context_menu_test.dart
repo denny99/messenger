@@ -262,6 +262,7 @@ void main() {
       onReply: noop,
       onCopy: noop,
       onForward: noop,
+      onClaude: noop,
       onEdit: noop,
       onPin: noop,
       onSave: noop,
@@ -271,6 +272,6 @@ void main() {
       onDelete: noop,
       onSendAgain: noop,
     ).map((e) => e.label);
-    expect(labels, ['Kopieren', 'Info', 'Auswählen', 'Löschen']);
+    expect(labels, ['Kopieren', 'An Claude', 'Info', 'Auswählen', 'Löschen']);
   });
 }

@@ -588,6 +588,7 @@ final class NotificationReply {
   static let categoryId = "message"
   static let replyAction = "reply"
   static let markAsReadAction = "markAsRead"
+  static let muteAction = "mute"
 
   private static let channelName = "com.deltastone.chat/notification_reply"
   private static let timeoutSeconds = 28.0
@@ -609,8 +610,13 @@ final class NotificationReply {
       textInputButtonTitle: "Senden", textInputPlaceholder: "Nachricht")
     let markAsRead = UNNotificationAction(
       identifier: markAsReadAction, title: "Als gelesen markieren", options: [])
+    // Wie upstream (`messageNotificationCategory` in Dart): „Stumm“ stellt den
+    // Raum auf „Nur Erwähnungen“; bei verborgener Vorschau zeigt der
+    // Sperrbildschirm wenigstens den Chatnamen.
+    let mute = UNNotificationAction(identifier: muteAction, title: "Stumm", options: [])
     let category = UNNotificationCategory(
-      identifier: categoryId, actions: [reply, markAsRead], intentIdentifiers: [], options: [])
+      identifier: categoryId, actions: [reply, markAsRead, mute], intentIdentifiers: [],
+      options: [.hiddenPreviewsShowTitle])
     UNUserNotificationCenter.current().setNotificationCategories([category])
   }
 
@@ -618,7 +624,9 @@ final class NotificationReply {
   /// false (dann geht sie an flutter_local_notifications).
   func handle(_ response: UNNotificationResponse, completionHandler: @escaping () -> Void) -> Bool {
     let actionId = response.actionIdentifier
-    guard actionId == Self.replyAction || actionId == Self.markAsReadAction else { return false }
+    guard [Self.replyAction, Self.markAsReadAction, Self.muteAction].contains(actionId) else {
+      return false
+    }
     let info = response.notification.request.content.userInfo
     // Push-Mitteilungen tragen `room_id` und `event_id` vom Pusher; eigene
     // Mitteilungen der App nur `payload`, die gehören dem Plugin. Die
