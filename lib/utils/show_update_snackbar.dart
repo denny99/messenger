@@ -101,7 +101,7 @@ abstract class UpdateNotifier {
           barrierDismissible: true,
           context: context,
           builder: (context) => AlertDialog(
-            // App-Logo (CC-BY-4.0, Fabiyamada) statt des Upstream-Banners,
+            // Messenger: App-Logo statt des Upstream-Banners,
             // das „All rights reserved“ ist und daher nicht im Fork liegt.
             title: Center(
               child: ClipRRect(
