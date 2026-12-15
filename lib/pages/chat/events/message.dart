@@ -11,6 +11,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/person_chat/delete_on_read_widgets.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/file_description.dart';
@@ -618,6 +619,10 @@ class Message extends StatelessWidget {
                                       semanticLabel: 'Gesendet',
                                     ),
                                 ],
+                                // Messenger: Flamme an „Nach dem Lesen
+                                // löschen“-Nachrichten, bis sie weg sind.
+                                if (ownMessage && DeleteOnReadMark.shows(event))
+                                  const DeleteOnReadMark(),
                                 if (isEdited) ...[
                                   Text(' ', style: TextStyle(fontSize: 11)),
                                   Text(

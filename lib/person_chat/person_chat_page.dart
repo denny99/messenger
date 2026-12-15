@@ -53,6 +53,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'composer_actions.dart';
 import 'composer_logic.dart';
 import 'composer_widgets.dart';
+import 'delete_on_read.dart';
+import 'delete_on_read_watcher.dart';
+import 'delete_on_read_widgets.dart';
 import 'disappearing_timer_view.dart';
 import 'message_actions.dart';
 import 'message_selection_bar.dart';
@@ -166,6 +169,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Anhänge, die mit dem nächsten Senden in den gewählten Kanal gehen; ein
   /// Kanalwechsel nimmt sie mit.
   final List<XFile> _attachments = [];
+
+  /// Die nächste Nachricht wird nach dem Lesen gelöscht (Schalter im
+  /// Eingabefeld, gilt für ein Senden).
+  bool _deleteOnRead = false;
   bool _dragging = false;
   final _readMarkerSent = <String, String>{};
   final _input = TextEditingController();
@@ -857,13 +864,24 @@ class _PersonChatPageState extends State<PersonChatPage>
             _timelines[room.id]?.events ?? const [],
             thread.rootEventId,
           );
-    Future<void> sendText() => room.sendTextEvent(
-      text,
-      inReplyTo: replyTo,
-      threadRootEventId: thread?.rootEventId,
-      threadLastEventId: threadLastEventId,
-      parseCommands: parseCommands,
-    );
+    // Mails lassen sich nicht zurückholen.
+    final deleteOnRead =
+        _deleteOnRead && _channel?.network != ChatNetwork.email;
+    Future<void> sendText() => deleteOnRead
+        ? sendDeleteOnReadText(
+            room,
+            text,
+            inReplyTo: replyTo,
+            threadRootEventId: thread?.rootEventId,
+            threadLastEventId: threadLastEventId,
+          )
+        : room.sendTextEvent(
+            text,
+            inReplyTo: replyTo,
+            threadRootEventId: thread?.rootEventId,
+            threadLastEventId: threadLastEventId,
+            parseCommands: parseCommands,
+          );
     if (files.isEmpty) {
       unawaited(
         sendText().catchError(
@@ -883,6 +901,7 @@ class _PersonChatPageState extends State<PersonChatPage>
           inReplyTo: replyTo,
           threadRootEventId: thread?.rootEventId,
           threadLastEventId: threadLastEventId,
+          extraContent: deleteOnRead ? {deleteOnReadContentKey: true} : null,
         ),
       );
     }
@@ -891,6 +910,7 @@ class _PersonChatPageState extends State<PersonChatPage>
       _input.clear();
       _replyTo = null;
       _attachments.clear();
+      _deleteOnRead = false;
     });
     // Messenger (Verlauf): auch aus dem Sprungmodus zurück in die Gegenwart.
     unawaited(_scrollToBottom());
@@ -1702,6 +1722,18 @@ class _PersonChatPageState extends State<PersonChatPage>
                           ),
                         ),
                       ),
+                      if (editing == null &&
+                          channel.network != ChatNetwork.email)
+                        SizedBox.square(
+                          dimension: _controlHeight,
+                          child: Center(
+                            child: DeleteOnReadToggle(
+                              value: _deleteOnRead,
+                              onChanged: (v) =>
+                                  setState(() => _deleteOnRead = v),
+                            ),
+                          ),
+                        ),
                       SizedBox.square(
                         dimension: _controlHeight,
                         child: Center(

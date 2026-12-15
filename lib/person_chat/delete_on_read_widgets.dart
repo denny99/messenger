@@ -1,0 +1,57 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import 'delete_on_read.dart';
+
+/// Schalter im Eingabefeld: ist er an, wird die nächste Nachricht (Text und
+/// Anhänge) gelöscht, sobald das Gegenüber sie gelesen hat.
+class DeleteOnReadToggle extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const DeleteOnReadToggle({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return IconButton(
+      key: const Key('person_chat_delete_on_read'),
+      isSelected: value,
+      icon: const Icon(Icons.local_fire_department_outlined),
+      selectedIcon: const Icon(Icons.local_fire_department),
+      color: value ? theme.colorScheme.error : null,
+      tooltip: value ? 'Nach dem Lesen löschen (an)' : 'Nach dem Lesen löschen',
+      onPressed: () => onChanged(!value),
+    );
+  }
+}
+
+/// Die Flamme an einer eigenen „Nach dem Lesen löschen“-Nachricht, bis sie
+/// gelöscht ist (eine Redaction leert den Inhalt, dann fehlt die Markierung).
+class DeleteOnReadMark extends StatelessWidget {
+  final Color? color;
+
+  const DeleteOnReadMark({super.key, this.color});
+
+  /// Ob [event] die Flamme bekommt.
+  static bool shows(Event event) =>
+      !event.redacted && isDeleteOnReadContent(event.content);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 3),
+    child: Tooltip(
+      message: 'Wird nach dem Lesen gelöscht',
+      child: Icon(
+        Icons.local_fire_department,
+        size: 14,
+        color: color ?? Theme.of(context).colorScheme.error,
+        semanticLabel: 'Wird nach dem Lesen gelöscht',
+      ),
+    ),
+  );
+}
