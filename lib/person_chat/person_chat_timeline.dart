@@ -246,6 +246,9 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
 
   /// Merkt sich beim ersten Laden eines Raums, bis wohin er gelesen war (vor
   /// den eigenen Lesemarken), wie `readMarkerEventId` im Einzelchat.
+  /// Immer `fullyRead`, auch wenn die letzte Nachricht eine Thread-Antwort ist
+  /// (krille-chan/fluffychat#3697): die Thread-Wurzel wäre nur ein
+  /// Scroll-Ziel, als Linie ließe sie neuere Nachrichten gelesen aussehen.
   void _captureUnread(Room room) {
     if (!_unreadCaptured.add(room.id)) return;
     if (!room.hasNewMessages || room.fullyRead.isEmpty) return;

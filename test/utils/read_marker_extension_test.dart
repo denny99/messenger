@@ -42,6 +42,16 @@ void main() {
       expect(targets?.receipt, r'$r2');
       expect(targets?.fullyRead, r'$r2');
     });
+
+    test('#3697: Lesemarke nie auf eine Thread-Antwort', () {
+      final targets = readMarkerTargets([
+        ev(r'$threadReply', inThread: true),
+        ev(r'$root'),
+        ev(r'$older'),
+      ]);
+      expect(targets?.receipt, r'$threadReply');
+      expect(targets?.fullyRead, r'$root');
+    });
   });
 
   group('readMarkerTargets mit Ziel', () {

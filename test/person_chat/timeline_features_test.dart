@@ -12,6 +12,23 @@ UnreadItem item(String roomId, int minute, {bool own = false}) =>
 
 void main() {
   group('unreadPosition', () {
+    test('#3697: Linie an der Lesemarke, nicht unter einer Thread-Wurzel', () {
+      // Neueste zuerst: die Wurzel eines Threads mit neuer Antwort steht oben,
+      // darunter neue Nachrichten A–D; gelesen bis „alt“ (Minute 0). Die
+      // Thread-Antwort selbst steht nicht im Verlauf.
+      final items = [
+        item('!a', 5), // Wurzel
+        item('!a', 4), // D
+        item('!a', 3), // C
+        item('!a', 2), // B
+        item('!a', 1), // A
+        item('!a', 0), // alt
+      ];
+      final position = unreadPosition(items, {'!a': t(0)});
+      expect(position.oldestUnread, 4);
+      expect(position.markerIndex(items.length), 5);
+    });
+
     test('nichts ungelesen', () {
       final position = unreadPosition([item('!a', 3), item('!b', 2)], {});
       expect(position.oldestUnread, isNull);
