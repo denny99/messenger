@@ -98,4 +98,96 @@ void main() {
       },
     );
   });
+
+  group('Chatliste: Vorschau, Reihenfolge, Netze', () {
+    Event event(
+      Room r,
+      String id,
+      int ts, {
+      String type = EventTypes.Message,
+    }) => Event.fromJson({
+      'type': type,
+      'event_id': id,
+      'room_id': r.id,
+      'sender': '@a:x',
+      'origin_server_ts': ts,
+      'content': {'msgtype': MessageTypes.Text, 'body': id},
+    }, r);
+
+    test('Vorschau: neueste lesbare Nachricht, nicht Versteckte oder '
+        'nicht Entschlüsselte', () {
+      final a = room('!va:x', ['@a:x']);
+      final b = room('!vb:x', ['@a:x']);
+      final c = room('!vc:x', ['@a:x']);
+      expect(
+        newestReadableIndex([
+          event(a, r'$alt', 100),
+          event(b, r'$reaktion', 300, type: EventTypes.Reaction),
+          event(c, r'$verschl', 400, type: EventTypes.Encrypted),
+        ]),
+        0,
+      );
+      expect(
+        newestReadableIndex([event(a, r'$alt', 100), event(b, r'$neu', 200)]),
+        1,
+      );
+      expect(newestReadableIndex([null, null]), isNull);
+    });
+
+    test('Chats ohne Nachricht ans Ende, Reihenfolge sonst gleich', () {
+      expect(emptyChatsLast([1, 2, 3, 4, 5, 6], (n) => n.isEven), [
+        1,
+        3,
+        5,
+        2,
+        4,
+        6,
+      ]);
+      expect(emptyChatsLast(<int>[], (n) => true), isEmpty);
+    });
+
+    test('ohne Nachricht heißt: keine oder nur versteckte Vorschau', () {
+      final leer = room('!leer:x', ['@a:x']);
+      final versteckt = room('!versteckt:x', ['@a:x']);
+      // ignore: invalid_use_of_internal_member
+      versteckt.lastEvent = event(
+        versteckt,
+        r'$r',
+        1,
+        type: EventTypes.Reaction,
+      );
+      final voll = room('!voll:x', ['@a:x']);
+      // ignore: invalid_use_of_internal_member
+      voll.lastEvent = event(voll, r'$m', 1);
+      final wartet = room('!wartet:x', ['@a:x']);
+      // ignore: invalid_use_of_internal_member
+      wartet.lastEvent = event(wartet, r'$e', 1, type: EventTypes.Encrypted);
+      expect(isEmptyChatListEntry(leer), isTrue);
+      expect(isEmptyChatListEntry(versteckt), isTrue);
+      expect(isEmptyChatListEntry(voll), isFalse);
+      expect(isEmptyChatListEntry(wartet), isFalse);
+      expect(
+        emptyChatsLast<Object>([
+          leer,
+          voll,
+          versteckt,
+          wartet,
+        ], isEmptyChatListEntry),
+        [voll, wartet, leer, versteckt],
+      );
+    });
+
+    test('rechts nur die Netze ohne das am Bild', () {
+      const alle = [
+        ChatNetwork.whatsapp,
+        ChatNetwork.signal,
+        ChatNetwork.email,
+      ];
+      expect(withoutBadgeNetwork(alle, ChatNetwork.signal), [
+        ChatNetwork.whatsapp,
+        ChatNetwork.email,
+      ]);
+      expect(withoutBadgeNetwork(alle, null), alle);
+    });
+  });
 }
