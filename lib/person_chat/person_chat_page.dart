@@ -10,6 +10,8 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/contacts/contacts_page.dart'
+    show showPersonCardForRoom;
 import 'package:fluffychat/contacts/network_reach.dart';
 import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -1157,12 +1159,8 @@ class _PersonChatPageState extends State<PersonChatPage>
       borderRadius: BorderRadius.circular(8),
       onTap: () => chat.isRoomOnly
           ? _openDetails(chat.chats.first.room.id)
-          : context.push(
-              Uri(
-                path: '/rooms/contacts',
-                queryParameters: {'room': chat.chats.first.room.id},
-              ).toString(),
-            ),
+          // Die Kontaktkarte direkt über dem Chat, ohne die Kontaktliste.
+          : showPersonCardForRoom(context, chat.chats.first.room.id),
       child: Row(
         children: [
           _avatar(chat),

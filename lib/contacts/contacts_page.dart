@@ -393,6 +393,129 @@ class _ContactsPageState extends State<ContactsPage> {
 /// Was im Blatt einer Person geändert wurde, damit die Liste neu baut.
 enum _SheetResult { book, merged }
 
+/// Öffnet das Fenster der Person mit dem Raum [roomId] direkt über der
+/// aktuellen Seite, etwa vom Kopf des Personen-Chats aus, ohne erst zur
+/// Kontaktliste zu wechseln. Liest das Adressbuch nur, wenn es noch nicht
+/// gelesen wurde; das Fenster zieht nach, sobald Chats oder Adressbuch sich
+/// ändern.
+Future<void> showPersonCardForRoom(BuildContext context, String roomId) async {
+  final client = Matrix.of(context).client;
+  ContactIndex build(List<ContactBookEntry> book) => buildContactIndex(
+    client,
+    book,
+    ContactMerges.of(client),
+    SteamFriends.pendingContacts(client),
+  );
+  ContactPerson? find(ContactIndex index) => index.people.firstWhereOrNull(
+    (p) => p.chats.any((c) => c.room.id == roomId),
+  );
+  final cached = ContactBook.cached;
+  var load = cached;
+  var person = find(build(cached?.entries ?? const []));
+  if (person == null || cached == null) {
+    load = await ContactBook.load();
+    person = find(build(load.entries));
+  }
+  if (person == null || !context.mounted) return;
+  unawaited(NetworkReach.resolvePerson(client, person));
+  final first = person;
+  await showAdaptiveBottomSheet<_SheetResult>(
+    context: context,
+    builder: (context) => _PersonCardHost(
+      client: client,
+      person: first,
+      initialBook: load?.entries ?? const [],
+      canWrite: load?.hint == null,
+      build: build,
+    ),
+  );
+}
+
+/// Hält das Fenster aus [showPersonCardForRoom] aktuell (wie die Seite
+/// Kontakte mit `_sheetTick`): baut den Index bei neuen Chats, Zusammen-
+/// führungen oder einem neu gelesenen Adressbuch neu.
+class _PersonCardHost extends StatefulWidget {
+  final Client client;
+  final ContactPerson person;
+  final List<ContactBookEntry> initialBook;
+  final bool canWrite;
+  final ContactIndex Function(List<ContactBookEntry>) build;
+
+  const _PersonCardHost({
+    required this.client,
+    required this.person,
+    required this.initialBook,
+    required this.canWrite,
+    required this.build,
+  });
+
+  @override
+  State<_PersonCardHost> createState() => _PersonCardHostState();
+}
+
+class _PersonCardHostState extends State<_PersonCardHost> {
+  late ContactIndex _index = widget.build(widget.initialBook);
+  late List<ContactBookEntry> _book = widget.initialBook;
+  StreamSubscription? _syncSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSub = widget.client.onSync.stream
+        .where(
+          (s) =>
+              s.hasRoomUpdate ||
+              (s.accountData?.any((e) => e.type == contactsAccountDataType) ??
+                  false),
+        )
+        .rateLimit(const Duration(seconds: 2))
+        .listen((_) => _rebuild());
+    NetworkReach.changed.addListener(_onChange);
+    SteamFriends.changed.addListener(_rebuild);
+    ContactBook.loaded.addListener(_onBook);
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    NetworkReach.changed.removeListener(_onChange);
+    SteamFriends.changed.removeListener(_rebuild);
+    ContactBook.loaded.removeListener(_onBook);
+    super.dispose();
+  }
+
+  void _onChange() {
+    if (mounted) setState(() {});
+  }
+
+  void _onBook() {
+    final cached = ContactBook.cached;
+    if (cached != null) _book = cached.entries;
+    _rebuild();
+  }
+
+  void _rebuild() {
+    if (!mounted) return;
+    setState(() => _index = widget.build(_book));
+  }
+
+  /// Dieselbe Person im neu gebauten Index (wie `_freshPerson` der Seite).
+  ContactPerson get _person {
+    final person = widget.person;
+    final entryId = person.entry?.id;
+    final chatIds = {for (final c in person.chats) c.userId};
+    for (final p in _index.people) {
+      if (entryId != null && p.entry?.id == entryId) return p;
+      if (p.chats.any((c) => chatIds.contains(c.userId))) return p;
+    }
+    return person;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _PersonSheet(_person, people: _index.people, canWrite: widget.canWrite);
+}
+
 /// Die Pills über der Kontaktliste: nach Netz (Chat da oder von der Bridge
 /// bestätigt, bei E-Mail auch eine Adresse im Adressbuch) oder ob die Person
 /// eine Handynummer hat.
