@@ -1848,34 +1848,39 @@ class _PersonChatPageState extends State<PersonChatPage>
                               minWidth: _controlHeight,
                               minHeight: _controlHeight,
                             ),
-                            child: Center(
-                              // Messenger (Eingabe): Senden oder Mikrofon, daneben
-                              // das Chevron mit Sendeoptionen (wie bei Signal).
-                              child: ComposerSendButton(
-                                canSend: canSend,
-                                onSend: _send,
-                                // Keine Sprachnachrichten als Mail.
-                                offerVoice:
-                                    blocked == null &&
-                                    !pendingEmail &&
-                                    editing == null &&
-                                    channel.network != ChatNetwork.email,
-                                recording: recording,
-                                room: channel.room,
-                                // Messenger (Später senden): nur Text, keine
-                                // Anhänge, Änderungen oder Mails.
-                                onSchedule:
-                                    _attachments.isEmpty &&
-                                        editing == null &&
-                                        channel.network != ChatNetwork.email
-                                    ? _scheduleSend
-                                    : null,
-                                deleteOnRead: _deleteOnRead,
-                                onDeleteOnReadChanged:
-                                    editing == null &&
-                                        channel.network != ChatNetwork.email
-                                    ? (v) => setState(() => _deleteOnRead = v)
-                                    : null,
+                            child: Padding(
+                              // Messenger (Eingabe): Abstand der Pille zum Rand,
+                              // wie oben und unten.
+                              padding: const EdgeInsetsDirectional.only(end: 8),
+                              child: Center(
+                                // Messenger (Eingabe): Senden oder Mikrofon, daneben
+                                // das Chevron mit Sendeoptionen (wie bei Signal).
+                                child: ComposerSendButton(
+                                  canSend: canSend,
+                                  onSend: _send,
+                                  // Keine Sprachnachrichten als Mail.
+                                  offerVoice:
+                                      blocked == null &&
+                                      !pendingEmail &&
+                                      editing == null &&
+                                      channel.network != ChatNetwork.email,
+                                  recording: recording,
+                                  room: channel.room,
+                                  // Messenger (Später senden): nur Text, keine
+                                  // Anhänge, Änderungen oder Mails.
+                                  onSchedule:
+                                      _attachments.isEmpty &&
+                                          editing == null &&
+                                          channel.network != ChatNetwork.email
+                                      ? _scheduleSend
+                                      : null,
+                                  deleteOnRead: _deleteOnRead,
+                                  onDeleteOnReadChanged:
+                                      editing == null &&
+                                          channel.network != ChatNetwork.email
+                                      ? (v) => setState(() => _deleteOnRead = v)
+                                      : null,
+                                ),
                               ),
                             ),
                           ),
