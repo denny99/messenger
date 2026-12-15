@@ -10,7 +10,6 @@ import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/config/app_config.dart';
-import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/messenger_links.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/bridge_invite_push_rules.dart';
@@ -105,10 +104,8 @@ class ChatListController extends State<ChatList>
   Future<void> setActiveSpace(String spaceId) async {
     await Matrix.of(context).client.getRoomById(RoomId(spaceId))!.postLoad();
     if (!mounted) return;
-    if (!FluffyThemes.isColumnMode(context) &&
-        !AppSettings.displayNavigationRail.value) {
-      await AppSettings.displayNavigationRail.setItem(true);
-    }
+    // Messenger: auf dem Handy gibt es keine Seitenleiste mehr, die ein
+    // Space einblenden müsste (Spaces sind dort Chips über der Liste).
 
     setState(() {
       _activeSpaceId = spaceId;
