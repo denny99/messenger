@@ -11,6 +11,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/pages/chat/emoji_picker_dialog.dart';
 import 'package:fluffychat/person_chat/delete_on_read_widgets.dart';
 import 'package:fluffychat/person_chat/message_context_menu.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
@@ -883,7 +884,8 @@ class Message extends StatelessWidget {
                                                                 Expanded(
                                                                   child: TabBarView(
                                                                     children: [
-                                                                      EmojiPicker(
+                                                                      // Messenger: upstream-PR #3450.
+                                                                      EmojiPickerDialog(
                                                                         onEmojiSelected:
                                                                             (
                                                                               _,
@@ -894,43 +896,10 @@ class Message extends StatelessWidget {
                                                                                 ).pop(
                                                                                   emoji.emoji,
                                                                                 ),
-                                                                        config: Config(
-                                                                          locale: Localizations.localeOf(
-                                                                            context,
-                                                                          ),
-                                                                          emojiViewConfig: const EmojiViewConfig(
-                                                                            backgroundColor:
-                                                                                Colors.transparent,
-                                                                          ),
-                                                                          bottomActionBarConfig: const BottomActionBarConfig(
-                                                                            enabled:
-                                                                                false,
-                                                                          ),
-                                                                          categoryViewConfig: CategoryViewConfig(
-                                                                            initCategory:
-                                                                                Category.SMILEYS,
-                                                                            backspaceColor:
-                                                                                theme.colorScheme.primary,
-                                                                            iconColor: theme.colorScheme.primary.withAlpha(
-                                                                              128,
-                                                                            ),
-                                                                            iconColorSelected:
-                                                                                theme.colorScheme.primary,
-                                                                            indicatorColor:
-                                                                                theme.colorScheme.primary,
-                                                                            backgroundColor:
-                                                                                theme.colorScheme.surface,
-                                                                          ),
-                                                                          skinToneConfig: SkinToneConfig(
-                                                                            dialogBackgroundColor: Color.lerp(
-                                                                              theme.colorScheme.surface,
-                                                                              theme.colorScheme.primaryContainer,
-                                                                              0.75,
-                                                                            )!,
-                                                                            indicatorColor:
-                                                                                theme.colorScheme.onSurface,
-                                                                          ),
-                                                                        ),
+                                                                        backgroundColor:
+                                                                            Colors.transparent,
+                                                                        initCategory:
+                                                                            Category.SMILEYS,
                                                                       ),
                                                                       StickerPickerDialog(
                                                                         room: event

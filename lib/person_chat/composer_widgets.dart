@@ -1,15 +1,19 @@
-import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/emoji_picker_dialog.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/sticker_picker_dialog.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
+import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import 'composer_actions.dart';
 import 'composer_logic.dart';
+import 'gif_picker.dart';
+import 'giphy.dart';
 import 'scheduled_messages.dart';
 import 'scheduled_messages_bar.dart';
 
@@ -40,7 +44,6 @@ class ComposerEmojiPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return AnimatedContainer(
       duration: FluffyThemes.animationDuration,
       curve: FluffyThemes.animationCurve,
@@ -49,19 +52,23 @@ class ComposerEmojiPicker extends StatelessWidget {
       height: visible ? MediaQuery.sizeOf(context).height / 2 : 0,
       child: visible
           ? DefaultTabController(
-              length: 2,
+              length: 3,
               child: Column(
                 children: [
                   TabBar(
                     tabs: [
                       Tab(text: L10n.of(context).emojis),
                       Tab(text: L10n.of(context).stickers),
+                      // Messenger (GIFs): Suche über Giphy.
+                      const Tab(text: 'GIFs'),
                     ],
                   ),
                   Expanded(
                     child: TabBarView(
                       children: [
-                        EmojiPicker(
+                        // Messenger: upstream-PR #3450, Emoji-Auswahl mit
+                        // Suche im Tab „Zuletzt“.
+                        EmojiPickerDialog(
                           onEmojiSelected: (_, emoji) {
                             controller.value = insertAtCursor(
                               controller.value,
@@ -75,43 +82,49 @@ class ComposerEmojiPicker extends StatelessWidget {
                             );
                             onChanged();
                           },
-                          config: Config(
-                            locale: Localizations.localeOf(context),
-                            emojiViewConfig: EmojiViewConfig(
-                              noRecents: const _NoRecent(),
-                              backgroundColor:
-                                  theme.colorScheme.onInverseSurface,
-                            ),
-                            bottomActionBarConfig: const BottomActionBarConfig(
-                              enabled: false,
-                            ),
-                            categoryViewConfig: CategoryViewConfig(
-                              backspaceColor: theme.colorScheme.primary,
-                              iconColor: theme.colorScheme.primary.withAlpha(
-                                128,
-                              ),
-                              iconColorSelected: theme.colorScheme.primary,
-                              indicatorColor: theme.colorScheme.primary,
-                              backgroundColor: theme.colorScheme.surface,
-                            ),
-                            skinToneConfig: SkinToneConfig(
-                              dialogBackgroundColor: Color.lerp(
-                                theme.colorScheme.surface,
-                                theme.colorScheme.primaryContainer,
-                                0.75,
-                              )!,
-                              indicatorColor: theme.colorScheme.onSurface,
-                            ),
-                          ),
                         ),
                         StickerPickerDialog(
                           room: room,
                           onSelected: (sticker) {
+                            // Messenger: upstream-PR #3482, zuletzt benutzte
+                            // Sticker.
+                            final store = Matrix.of(context).store;
                             onStickerSent();
-                            sendSticker(context, room, sticker).catchError(
-                              (Object e, StackTrace s) =>
-                                  Logs().w('Sticker nicht gesendet', e, s),
-                            );
+                            sendSticker(context, room, sticker)
+                                .then((sent) async {
+                                  if (!sent) return;
+                                  await RecentStickersStore.add(
+                                    store,
+                                    room.client.userID,
+                                    sticker.url,
+                                  );
+                                })
+                                .catchError(
+                                  (Object e, StackTrace s) =>
+                                      Logs().w('Sticker nicht gesendet', e, s),
+                                );
+                          },
+                        ),
+                        GifPicker(
+                          client: room.client,
+                          onSelected: (gif) {
+                            final store = Matrix.of(context).store;
+                            final key = GiphyClient.apiKeyOf(room.client);
+                            if (key == null) return;
+                            onStickerSent();
+                            final giphy = GiphyClient(key);
+                            sendGif(context, room, gif, giphy)
+                                .then((sent) async {
+                                  if (sent) {
+                                    await addRecentGif(store, room.client, gif);
+                                  }
+                                })
+                                .catchError(
+                                  (Object e) => Logs().w(
+                                    'GIF nicht gesendet: ${e.runtimeType}',
+                                  ),
+                                )
+                                .whenComplete(giphy.close);
                           },
                         ),
                       ],
@@ -370,26 +383,6 @@ class ComposerSendButton extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Hinweis, wenn es noch keine zuletzt benutzten Emojis gibt (früher
-/// `NoRecent` im Einzelchat).
-class _NoRecent extends StatelessWidget {
-  const _NoRecent();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Text(
-          L10n.of(context).emoteKeyboardNoRecents,
-          style: Theme.of(context).textTheme.bodyLarge,
-          textAlign: TextAlign.center,
         ),
       ),
     );

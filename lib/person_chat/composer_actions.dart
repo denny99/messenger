@@ -16,6 +16,7 @@ import 'package:mime/mime.dart';
 import 'package:universal_html/universal_html.dart' as web;
 
 import 'composer_logic.dart';
+import 'giphy.dart';
 
 /// Was das Eingabefeld des Personen-Chats in einen Raum schickt, aus dem
 /// früheren Einzelchat (lib/pages/chat/chat.dart) übernommen und auf einen
@@ -114,19 +115,46 @@ Future<bool> sendVoiceMessage(
   return true;
 }
 
-/// Schickt einen Sticker aus dem [StickerPickerDialog] in [room].
-Future<void> sendSticker(
+/// Schickt einen Sticker aus dem [StickerPickerDialog] in [room]. `false`,
+/// wenn der Nutzer beim Vertrauens-Dialog abbricht.
+Future<bool> sendSticker(
   BuildContext context,
   Room room,
   ImagePackImageContent sticker,
 ) async {
   final proceed = await showTrustUserInRoomDialog(context, room);
-  if (!proceed) return;
+  if (!proceed) return false;
   await room.sendEvent({
     'body': sticker.body,
     'info': sticker.info ?? {},
     'url': sticker.url.toString(),
   }, type: EventTypes.Sticker);
+  return true;
+}
+
+/// Messenger (GIFs): lädt das Original von [gif] und schickt es als Bild
+/// (`image/gif` mit Breite und Höhe) in [room], wie Bilder aus dem
+/// Eingabefeld über `room.sendFileEvent`, aber ohne Verkleinern (das machte
+/// aus dem GIF ein Standbild). `false`, wenn der Nutzer abbricht.
+Future<bool> sendGif(
+  BuildContext context,
+  Room room,
+  GiphyGif gif,
+  GiphyClient giphy,
+) async {
+  final proceed = await showTrustUserInRoomDialog(context, room);
+  if (!proceed) return false;
+  final bytes = await giphy.download(gif);
+  await room.sendFileEvent(
+    MatrixImageFile(
+      bytes: bytes,
+      name: '${gif.title.isEmpty ? 'GIF' : gif.title}.gif',
+      mimeType: 'image/gif',
+      width: gif.width,
+      height: gif.height,
+    ),
+  );
+  return true;
 }
 
 /// Im Web: Dateien, die in die Seite eingefügt werden, gehen an [onFiles]
