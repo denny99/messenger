@@ -74,6 +74,46 @@
       "key": "logo",
       "body": "Poolmeier Logo",
       "file": "logo.webp"
+    },
+    {
+      "key": "weihnachten",
+      "body": "Frohe Weihnachten",
+      "file": "weihnachten.webp"
+    },
+    {
+      "key": "gluehwein",
+      "body": "Glühwein-Runde",
+      "file": "gluehwein.webp"
+    },
+    {
+      "key": "silvester",
+      "body": "Guten Rutsch!",
+      "file": "silvester.webp"
+    },
+    {
+      "key": "neujahr",
+      "body": "Prost Neujahr!",
+      "file": "neujahr.webp"
+    },
+    {
+      "key": "ostern",
+      "body": "Frohe Ostern",
+      "file": "ostern.webp"
+    },
+    {
+      "key": "osterhase",
+      "body": "Osterhase",
+      "file": "osterhase.webp"
+    },
+    {
+      "key": "geburtstag",
+      "body": "Alles Gute!",
+      "file": "geburtstag.webp"
+    },
+    {
+      "key": "halloween",
+      "body": "Buh!",
+      "file": "halloween.webp"
     }
   ]
 }
