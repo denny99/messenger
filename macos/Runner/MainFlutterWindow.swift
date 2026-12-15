@@ -3,6 +3,7 @@ import Contacts
 import FlutterMacOS
 import UserNotifications
 import WebKit
+import webview_flutter_wkwebview
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -12,7 +13,8 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
-    registerWebCookiesChannel(messenger: flutterViewController.engine.binaryMessenger)
+    registerWebCookiesChannel(
+      messenger: flutterViewController.engine.binaryMessenger, registry: flutterViewController)
     registerBadgeChannel(messenger: flutterViewController.engine.binaryMessenger)
     registerContactsChannel(messenger: flutterViewController.engine.binaryMessenger)
     MessengerLinks.shared.register(messenger: flutterViewController.engine.binaryMessenger)
@@ -44,7 +46,7 @@ func registerBadgeChannel(messenger: FlutterBinaryMessenger) {
 /// Kanal für den Netz-Login (lib/networks/web_cookies.dart): liest und löscht
 /// die Cookies der eingebetteten Webansicht. Googles Anmelde-Cookies sind
 /// HttpOnly und per JavaScript nicht erreichbar.
-func registerWebCookiesChannel(messenger: FlutterBinaryMessenger) {
+func registerWebCookiesChannel(messenger: FlutterBinaryMessenger, registry: FlutterPluginRegistry) {
   let channel = FlutterMethodChannel(
     name: "com.deltastone.chat/web_cookies", binaryMessenger: messenger)
   channel.setMethodCallHandler { call, result in
@@ -60,11 +62,35 @@ func registerWebCookiesChannel(messenger: FlutterBinaryMessenger) {
       store.removeData(
         ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: Date.distantPast
       ) { result(nil) }
+    case "hidePasskeys":
+      guard let id = call.arguments as? Int,
+        let webView = FWFWebViewFlutterWKWebViewExternalAPI.webView(
+          forIdentifier: Int64(id), withPluginRegistry: registry)
+      else {
+        result(FlutterError(code: "web_cookies", message: "web view not found", details: nil))
+        return
+      }
+      webView.configuration.userContentController.addUserScript(hidePasskeysScript)
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 }
+
+/// Läuft in der Google-Anmeldung vor jedem Seitenaufruf (WebCookies.hidePasskeys).
+/// Ohne WebAuthn bietet Google das Passwort an, statt auf einen Passkey zu
+/// warten, den Apple einer eingebetteten Webansicht nicht gibt.
+let hidePasskeysScript = WKUserScript(
+  source: """
+    delete window.PublicKeyCredential;
+    if (navigator.credentials) {
+      const unavailable = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+      navigator.credentials.get = unavailable;
+      navigator.credentials.create = unavailable;
+    }
+    """,
+  injectionTime: .atDocumentStart, forMainFrameOnly: false)
 
 /// matrix:-Links (lib/contacts/messenger_links.dart), etwa der Link
 /// „Messenger“ aus dem Adressbuch. Auf iOS reicht Flutter geöffnete URLs selbst

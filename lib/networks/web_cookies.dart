@@ -39,4 +39,11 @@ abstract final class WebCookies {
 
   /// Löscht alles, was die Webansicht gespeichert hat (Cookies, Speicher, Cache).
   static Future<void> clear() => _channel.invokeMethod('clear');
+
+  /// Nimmt der Webansicht mit [webViewIdentifier] (WebKitWebViewController)
+  /// die Passkey-Schnittstelle (WebAuthn), vor jedem Seitenaufruf. In einer
+  /// eingebetteten Webansicht erlaubt Apple Passkeys nur Browsern; Google
+  /// wartet sonst endlos auf einen Passkey, statt das Passwort anzubieten.
+  static Future<void> hidePasskeys(int webViewIdentifier) =>
+      _channel.invokeMethod('hidePasskeys', webViewIdentifier);
 }
