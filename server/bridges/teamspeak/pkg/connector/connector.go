@@ -2,6 +2,8 @@ package connector
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -34,11 +36,23 @@ const (
 	loginID     = networkid.UserLoginID("query")
 )
 
+// logoMXC: TeamSpeak-Logo (assets/networks/teamspeak.png der App, als @teamspeakbot hochgeladen).
+// Symbol des Space und Avatar der Kanal- und Server-Chat-Räume; Direktchats zeigen die Person.
+const logoMXC id.ContentURIString = "mxc://family-price.de/TlWAbuwWGPoiSenNIWVEhwVb"
+
+// logoAvatar: fertige mxc, nichts hochzuladen. Die ID ändert sich mit der mxc, damit ein neues Logo
+// beim nächsten Resync in alle Räume geht. Der Hash darf nicht leer sein: bridgev2 hält einen leeren
+// Hash für "unverändert", wenn der Raum noch keinen Avatar hat, und sendet dann kein m.room.avatar.
+func logoAvatar() *bridgev2.Avatar {
+	hash := sha256.Sum256([]byte(logoMXC))
+	return &bridgev2.Avatar{ID: networkid.AvatarID("logo-" + hex.EncodeToString(hash[:8])), MXC: logoMXC, Hash: hash}
+}
+
 func (tc *TeamSpeakConnector) GetName() bridgev2.BridgeName {
 	return bridgev2.BridgeName{
 		DisplayName:          "TeamSpeak",
 		NetworkURL:           "https://teamspeak.com",
-		NetworkIcon:          "mxc://family-price.de/TlWAbuwWGPoiSenNIWVEhwVb", // TeamSpeak-Logo (assets/networks/teamspeak.png der App, als @teamspeakbot hochgeladen)
+		NetworkIcon:          logoMXC,
 		NetworkID:            "teamspeak",
 		BeeperBridgeType:     "teamspeak",
 		DefaultPort:          29341,
