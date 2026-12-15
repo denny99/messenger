@@ -199,11 +199,21 @@ class StickerPickerDialogState extends State<StickerPickerDialog> {
                       if (packIndex != 0) const SizedBox(height: 20),
                       if (packName != 'user')
                         ListTile(
-                          leading: Avatar(
-                            mxContent: pack.pack.avatarUrl,
-                            name: packName,
-                            client: widget.room.client,
-                          ),
+                          // Messenger: Sticker sind transparente WebP; das
+                          // Vorschaubild des Servers (JPEG) macht daraus
+                          // einen schwarzen Kreis. Deshalb das Original, frei.
+                          leading: pack.pack.avatarUrl == null
+                              ? Avatar(
+                                  name: packName,
+                                  client: widget.room.client,
+                                )
+                              : MxcImage(
+                                  uri: pack.pack.avatarUrl,
+                                  fit: BoxFit.contain,
+                                  width: Avatar.defaultSize,
+                                  height: Avatar.defaultSize,
+                                  isThumbnail: false,
+                                ),
                           title: Text(packName),
                         ),
                       const SizedBox(height: 6),
