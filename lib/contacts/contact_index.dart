@@ -165,7 +165,7 @@ List<String> addressesWithoutEmailChat(
 /// Einzelchats nicht immer als m.direct, daher zählt auch ein Raum mit genau
 /// einem anderen Mitglied (plus Bot).
 String? directChatPartner(Room room) {
-  if (room.isSpace) return null;
+  if (room.isSpace || isTeamSpeakChannel(room)) return null;
   final me = room.client.userID;
   final direct = room.directChatMatrixID;
   if (direct != null && direct != me && !isBridgeBot(direct)) return direct;

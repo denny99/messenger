@@ -1,3 +1,4 @@
+import 'package:fluffychat/networks/teamspeak_join_button.dart';
 import 'package:matrix/matrix.dart';
 
 /// Die Bots der Bridges (mautrix u. a.). Sie sitzen in verschlüsselten Räumen
@@ -5,15 +6,22 @@ import 'package:matrix/matrix.dart';
 /// („Gruppe mit Google Chat bridge bot, …“).
 final _bridgeBot = RegExp(
   r'^@(whatsapp|signal|discord|googlechat|telegram|steam|meta|instagram|'
-  r'facebook|slack|gmessages|gvoice|linkedin|twitter|bluesky|email|zuhause)bot:',
+  r'facebook|slack|gmessages|gvoice|linkedin|twitter|bluesky|email|zuhause|'
+  r'teamspeak)bot:',
 );
 
 bool isBridgeBot(String userId) => _bridgeBot.hasMatch(userId);
+
+/// Kanal- oder Server-Chat der TeamSpeak-Bridge: eine Gruppe, auch wenn erst
+/// ein TS-Nutzer oder noch niemand außer einem selbst darin schrieb.
+bool isTeamSpeakChannel(Room room) =>
+    room.getState(teamspeakChannelStateType) != null;
 
 /// Der Steuer-Chat mit dem Bot einer Bridge: außer einem selbst nur Bots,
 /// keine Ghosts. Die Chatliste zeigt ihn nur, wenn darin etwas ungelesen ist.
 bool isBridgeBotChat(Room room) {
   if (room.isSpace) return false;
+  if (isTeamSpeakChannel(room)) return false;
   final direct = room.directChatMatrixID;
   if (direct != null) return isBridgeBot(direct);
   final me = room.client.userID;
