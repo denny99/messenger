@@ -25,8 +25,8 @@ void main() {
 
   test('Adresse hinter dem Ghost der Mail-Bridge', () {
     expect(
-      emailOfGhost('@email_email=3a_marvin._k__x=40_web.de:family-price.de'),
-      'marvin.k_x@web.de',
+      emailOfGhost('@email_email=3a_max._m__x=40_example.org:family-price.de'),
+      'max.m_x@example.org',
     );
     expect(emailOfGhost('@email_email=3aanna=40x.de:x.de'), 'anna@x.de');
     // Der Bot, andere Netze und fremde Ghost-IDs sind keine Adresse.
