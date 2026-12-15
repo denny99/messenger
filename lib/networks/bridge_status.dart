@@ -44,6 +44,7 @@ const bridgeSpecs = [
   BridgeSpec('Steam', 'steam', 'steambot', 'list-logins'),
   BridgeSpec('E-Mail', 'email', 'emailbot', 'list-logins'),
   BridgeSpec('Zuhause', 'zuhause', 'zuhausebot', 'list-logins'),
+  BridgeSpec('TeamSpeak', 'teamspeak', 'teamspeakbot', 'list-logins'),
   // Discord (v0.7) und Google Chat (Python) sind keine bridgev2-Bridges:
   // kein list-logins, keine Zustandsmeldungen im Bot-Chat.
   BridgeSpec('Discord', 'discord', 'discordbot', 'ping'),

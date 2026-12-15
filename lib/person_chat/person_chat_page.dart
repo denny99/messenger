@@ -13,8 +13,10 @@ import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/contacts/network_reach.dart';
 import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/mail_draft.dart';
 import 'package:fluffychat/networks/person_status.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/networks/teamspeak_join_button.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
@@ -310,6 +312,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   String get _draftKey => 'draft_person_${widget.personKey}';
   Timer? _draftTimer;
 
+  /// Messenger: im Mail-Kanal geht der Entwurf auch ins Postfach (über die
+  /// Mail-Bridge, lib/networks/mail_draft.dart), je Raum entprellt.
+  final _mailDrafts = <String, MailDraftSync>{};
+
   void _loadDraft() {
     final draft = Matrix.of(context).store.getString(_draftKey);
     if (draft != null && draft.isNotEmpty) _input.text = draft;
@@ -319,6 +325,12 @@ class _PersonChatPageState extends State<PersonChatPage>
     _onTypingInput(_input.text); // Messenger (Verlauf): Tipp-Meldung
     if (_editing != null) return;
     final text = _input.text;
+    final room = _channel?.room;
+    if (room != null && isEmailConversation(room)) {
+      _mailDrafts
+          .putIfAbsent(room.id, () => MailDraftSync(room))
+          .update(text, replyTo: _replyTo);
+    }
     _draftTimer?.cancel();
     _draftTimer = Timer(
       const Duration(milliseconds: 500),
@@ -345,6 +357,9 @@ class _PersonChatPageState extends State<PersonChatPage>
     }
     _timelines.clear();
     _pendingEmailTimer?.cancel();
+    for (final draft in _mailDrafts.values) {
+      unawaited(draft.dispose());
+    }
     if (_draftTimer?.isActive ?? false) {
       _draftTimer!.cancel();
       if (_editing == null) _storeDraft(_input.text);
@@ -868,6 +883,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         ),
       );
     }
+    _mailDrafts[room.id]?.sent(); // die Bridge löscht den Entwurf selbst
     setState(() {
       _input.clear();
       _replyTo = null;
@@ -1190,6 +1206,11 @@ class _PersonChatPageState extends State<PersonChatPage>
       ),
     ),
     actions: [
+      // Messenger (TeamSpeak): Sprachkanal betreten, nur in Räumen der Bridge.
+      TeamSpeakJoinButton(
+        room: (_channel ?? chat.newestChat).room,
+        key: ValueKey('ts_${(_channel ?? chat.newestChat).room.id}'),
+      ),
       // Messenger (Raum): Anruf (MatrixRTC) im gewählten Raum.
       if ((_channel ?? chat.newestChat).room case final room
           when room.membership == Membership.join)
