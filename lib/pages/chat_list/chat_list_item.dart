@@ -223,7 +223,10 @@ class ChatListItem extends StatelessWidget {
                           color: theme.colorScheme.primary,
                         ),
                       ),
-                    if (!room.isSpace && room.membership != Membership.invite)
+                    // Messenger: ohne Nachricht kein Datum (sonst „1. Jan. 0“).
+                    if (!room.isSpace &&
+                        room.membership != Membership.invite &&
+                        room.latestEventReceivedTime.year > 1970)
                       Padding(
                         padding: const EdgeInsets.only(left: 4.0),
                         child: Text(

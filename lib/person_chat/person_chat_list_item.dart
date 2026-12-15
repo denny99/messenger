@@ -135,21 +135,25 @@ class PersonChatListItem extends StatelessWidget {
                       color: theme.colorScheme.primary,
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4.0),
-                  child: Text(
-                    room.latestEventReceivedTime.localizedTimeShort(context),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: chat.hasNewMessages ? FontWeight.bold : null,
-                      color: chat.highlightCount > 0
-                          ? theme.colorScheme.error
-                          : chat.hasNewMessages
-                          ? theme.colorScheme.primary
-                          : null,
+                // Ohne Nachricht kein Datum (sonst „1. Jan. 0“).
+                if (room.latestEventReceivedTime.year > 1970)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4.0),
+                    child: Text(
+                      room.latestEventReceivedTime.localizedTimeShort(context),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: chat.hasNewMessages
+                            ? FontWeight.bold
+                            : null,
+                        color: chat.highlightCount > 0
+                            ? theme.colorScheme.error
+                            : chat.hasNewMessages
+                            ? theme.colorScheme.primary
+                            : null,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             subtitle: Row(
