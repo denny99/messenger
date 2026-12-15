@@ -12,7 +12,6 @@ import 'package:fluffychat/mcp/mcp_settings_page.dart';
 import 'package:fluffychat/networks/networks_page.dart';
 import 'package:fluffychat/pages/archive/archive.dart';
 import 'package:fluffychat/pages/bootstrap/bootstrap_page.dart';
-import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat_access_settings/chat_access_settings_controller.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
 import 'package:fluffychat/pages/chat_encryption_settings/chat_encryption_settings.dart';
@@ -37,6 +36,7 @@ import 'package:fluffychat/pages/settings_password/settings_password.dart';
 import 'package:fluffychat/pages/settings_security/settings_security.dart';
 import 'package:fluffychat/pages/settings_style/settings_style.dart';
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
+import 'package:fluffychat/person_chat/archived_room_chat_page.dart';
 import 'package:fluffychat/person_chat/person_chat_page.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/widgets/config_viewer.dart';
@@ -66,7 +66,8 @@ abstract class AppRoutes {
 
   /// Messenger: `/rooms/<id>` (genau dieser Pfad, nicht die Unterseiten)
   /// geht auf den Personen-Chat der Person, zu der der Raum gehört, sonst des
-  /// Raums allein. `event`, `action`, `body` und `client` gehen mit, `room`
+  /// Raums allein (auch Einladungen: Annehmen/Ablehnen zeigt der
+  /// Personen-Chat). `event`, `action`, `body` und `client` gehen mit, `room`
   /// wählt den Raum als Kanal vor. Was beim Teilen als `extra` kam, verliert
   /// go_router beim Umleiten; es wartet in [PendingShare].
   static FutureOr<String?> roomToPersonChatRedirect(
@@ -84,13 +85,6 @@ abstract class AppRoutes {
     final client =
         (clientName == null ? null : matrix.getClientByName(clientName)) ??
         matrix.client;
-    final room = client.getRoomById(roomId);
-    if (room != null && room.membership == Membership.invite) {
-      return Uri(
-        path: '/rooms/invitation/$roomId',
-        queryParameters: query.isEmpty ? null : query,
-      ).toString();
-    }
     final extra = state.extra;
     if (extra is List<ShareItem> && extra.isNotEmpty) {
       PendingShare.put(roomId, extra);
@@ -210,12 +204,12 @@ abstract class AppRoutes {
                   pageBuilder: (context, state) => defaultPageBuilder(
                     context,
                     state,
-                    ChatPage(
+                    // Messenger (Raum): verlassene Räume nur lesbar im
+                    // Personen-Chat.
+                    ArchivedRoomChatPage(
                       key: ValueKey(state.uri),
                       roomId: state.pathParameters['roomid']!,
-                      eventId: state.uri.queryParameters['event'],
                       timeline: state.extra as Timeline?,
-                      action: state.uri.queryParameters['action'],
                     ),
                   ),
                   redirect: loggedOutRedirect,
@@ -480,30 +474,15 @@ abstract class AppRoutes {
                   roomId: state.uri.queryParameters['room'],
                   eventId: state.uri.queryParameters['event'],
                   body: state.uri.queryParameters['body'],
-                ),
-              ),
-            ),
-            // Messenger: Einladungen bis zum Umbau (Annehmen/Ablehnen kann
-            // der Personen-Chat noch nicht) im alten Einzelchat.
-            GoRoute(
-              path: 'invitation/:roomid',
-              redirect: loggedOutRedirect,
-              pageBuilder: (context, state) => defaultPageBuilder(
-                context,
-                state,
-                ChatPage(
-                  key: ValueKey(state.uri),
-                  roomId: state.pathParameters['roomid']!,
-                  eventId: state.uri.queryParameters['event'],
                   action: state.uri.queryParameters['action'],
                 ),
               ),
             ),
             GoRoute(
               path: ':roomid',
-              // Messenger: Nur noch Umleitung: jeder Raum öffnet im
-              // Personen-Chat, Einladungen unter `invitation/`; die
-              // Unterseiten (search, details …) bleiben eigene Seiten.
+              // Messenger: Nur noch Umleitung: jeder Raum (auch Einladungen)
+              // öffnet im Personen-Chat; die Unterseiten (search, details …)
+              // bleiben eigene Seiten.
               redirect: roomToPersonChatRedirect,
               routes: [
                 GoRoute(

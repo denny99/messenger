@@ -25,6 +25,10 @@ class MessageSelectionBar extends StatelessWidget
   final void Function(Event event) onReply;
   final void Function(Event event) onEdit;
 
+  /// Messenger (Raum): „Im Thread antworten“; null blendet es aus (etwa im
+  /// offenen Thread).
+  final void Function(Event event)? onReplyInThread;
+
   const MessageSelectionBar({
     required this.events,
     required this.myUserId,
@@ -32,6 +36,7 @@ class MessageSelectionBar extends StatelessWidget
     required this.onDone,
     required this.onReply,
     required this.onEdit,
+    this.onReplyInThread,
     super.key,
   });
 
@@ -105,6 +110,14 @@ class MessageSelectionBar extends StatelessWidget
             icon: const Icon(Icons.reply_outlined),
             tooltip: 'Antworten',
             onPressed: () => onReply(single!),
+          ),
+        if (actions.reply &&
+            onReplyInThread != null &&
+            single!.relationshipType != RelationshipTypes.thread)
+          IconButton(
+            icon: const Icon(Icons.message_outlined),
+            tooltip: 'Im Thread antworten',
+            onPressed: () => onReplyInThread!(single),
           ),
         if (actions.edit)
           IconButton(

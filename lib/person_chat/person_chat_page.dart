@@ -26,11 +26,12 @@ import 'package:fluffychat/pages/chat/input_bar.dart';
 import 'package:fluffychat/pages/chat/recording_input_row.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
-import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
+import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
@@ -50,6 +51,8 @@ import 'message_selection_bar.dart';
 import 'person_chat_list_item.dart';
 import 'person_chats.dart';
 import 'pinned_events_bar.dart';
+import 'room_state.dart';
+import 'room_state_widgets.dart';
 
 /// Ein Verlauf für alle Einzelchats einer Person, wie Beepers zusammengeführte
 /// Chats: WhatsApp, Signal, Discord … in einer Zeitleiste, darunter ein
@@ -74,11 +77,21 @@ class PersonChatPage extends StatefulWidget {
   /// Text für das Eingabefeld (`?body=`).
   final String? body;
 
+  /// Messenger (Raum): `?action=call` (aus Anruf-Benachrichtigungen) startet
+  /// den Anruf im Raum [roomId] oder tritt ihm bei.
+  final String? action;
+
+  /// Messenger (Raum): ein verlassener Raum aus dem Archiv
+  /// (`/rooms/archive/<id>`, siehe ArchivedRoomChatPage); nur lesbar.
+  final ArchivedRoom? archived;
+
   const PersonChatPage({
     required this.personKey,
     this.roomId,
     this.eventId,
     this.body,
+    this.action,
+    this.archived,
     super.key,
   });
 
@@ -156,6 +169,50 @@ class _PersonChatPageState extends State<PersonChatPage>
   bool _emojiPicker = false;
   VoidCallback? _stopWebPaste;
 
+  /// Messenger (Raum): der offene Thread; der Verlauf zeigt dann nur ihn und
+  /// Senden geht in ihn.
+  PersonChatThread? _thread;
+
+  /// Messenger (Raum): der Raum, dessen Details die dritte Spalte zeigt
+  /// (sonst der Kanal).
+  String? _detailsRoomId;
+
+  void _enterThread(Room room, String rootEventId) => setState(() {
+    _thread = PersonChatThread(room.id, rootEventId);
+    _selectedEvents.clear();
+    _channelRoomId = room.id;
+    _channelPicked = true;
+    _merge();
+  });
+
+  void _closeThread() => setState(() {
+    _thread = null;
+    _selectedEvents.clear();
+    _merge();
+  });
+
+  /// Messenger (Raum): die Details in der dritten Spalte, falls breit genug
+  /// und eingeschaltet.
+  Room? get _detailsColumnRoom => detailsColumnRoom(
+    shown:
+        FluffyThemes.isThreeColumnMode(context) &&
+        AppSettings.displayChatDetailsColumn.value,
+    chosen: _detailsRoomId == null
+        ? null
+        : _chat?.chatOf(_detailsRoomId!)?.room,
+    channel: _channel?.room,
+  );
+
+  /// Messenger (Raum): Details von [room] als dritte Spalte zeigen, oder
+  /// ausblenden, wenn sie schon offen sind.
+  Future<void> _toggleDetailsColumn(Room? room) async {
+    final current = _detailsColumnRoom;
+    final hide = current != null && (room == null || current.id == room.id);
+    setState(() => _detailsRoomId = hide ? null : room?.id);
+    await AppSettings.displayChatDetailsColumn.setItem(!hide);
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -176,6 +233,8 @@ class _PersonChatPageState extends State<PersonChatPage>
     // Messenger (Eingabe): Tippen ins Feld schließt die Emoji-Auswahl.
     _focus.addListener(_onFocusForEmojiPicker);
     if (kIsWeb) _stopWebPaste = listenWebFilePaste(() => context, _addFiles);
+    // Messenger (Raum): Anruf aus der Benachrichtigung.
+    startCallForAction(context, widget.action, widget.roomId);
   }
 
   void _onFocusForEmojiPicker() {
@@ -304,10 +363,11 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Übernimmt die Person aus dem Index und hält die Zeitleisten passend zu
   /// ihren Räumen; der Index wird bei jedem Sync neu gebaut.
   void _applyIndex() {
-    final chat = _personChats.index.value.find(
-      widget.personKey,
-      client: _client,
-    );
+    // Messenger (Raum): ein archivierter Raum steht in keinem Index.
+    final archived = widget.archived;
+    final chat = archived != null
+        ? (_chat ?? PersonChat.ofRoom(archived.room))
+        : _personChats.index.value.find(widget.personKey, client: _client);
     if (chat == null) return;
     _chat = chat;
     final roomIds = chat.chats.map((c) => c.room.id).toSet();
@@ -317,6 +377,8 @@ class _PersonChatPageState extends State<PersonChatPage>
       }
     }
     for (final c in chat.chats) {
+      // Messenger (Raum): Einladungen haben noch keinen Verlauf.
+      if (c.room.membership == Membership.invite) continue;
       if (!_timelines.containsKey(c.room.id) && _loading.add(c.room.id)) {
         _loadTimeline(c.room);
       }
@@ -328,7 +390,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   Future<void> _loadTimeline(Room room) async {
     final Timeline timeline;
     try {
-      timeline = await room.getTimeline(onUpdate: () => _onUpdate(room.id));
+      // Messenger (Raum): ein archivierter Raum bringt seine Zeitleiste mit.
+      timeline = widget.archived?.room.id == room.id
+          ? widget.archived!.timeline
+          : await room.getTimeline(onUpdate: () => _onUpdate(room.id));
     } catch (e, s) {
       Logs().w('Zeitleiste für ${room.id} nicht geladen', e, s);
       _loading.remove(room.id);
@@ -388,10 +453,16 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   void _merge() {
-    final cutoff = _historyCutoff();
+    // Messenger (Raum): im Thread nur dessen Nachrichten, ohne Grenze.
+    final thread = _thread;
+    final cutoff = thread == null ? _historyCutoff() : null;
     final items = <_Item>[];
     for (final timeline in _timelines.values) {
-      for (final event in timeline.events.filterByVisibleInGui()) {
+      for (final event in personChatVisibleEvents(
+        timeline.room.id,
+        timeline.events,
+        thread,
+      )) {
         if (!_shownTypes.contains(event.type)) continue;
         if (cutoff != null && event.originServerTs.isBefore(cutoff)) continue;
         items.add(_Item(event, timeline));
@@ -548,6 +619,11 @@ class _PersonChatPageState extends State<PersonChatPage>
     setState(() {
       _channelRoomId = roomId;
       _channelPicked = true;
+      // Messenger (Raum): ein anderer Kanal verlässt den Thread.
+      if (_thread != null && _thread!.roomId != roomId) {
+        _thread = null;
+        _merge();
+      }
       if (_replyTo != null && _replyTo!.room.id != roomId) _replyTo = null;
       if (_editing != null && _editing!.room.id != roomId) {
         _editing = null;
@@ -739,9 +815,19 @@ class _PersonChatPageState extends State<PersonChatPage>
     final parseCommands = await confirmUnknownCommand(context, room, text);
     if (!mounted || parseCommands == null) return;
     final replyTo = _replyTo;
+    // Messenger (Raum): im Thread geht alles in den Thread.
+    final thread = _thread?.roomId == room.id ? _thread : null;
+    final threadLastEventId = thread == null
+        ? null
+        : threadLastEventIdOf(
+            _timelines[room.id]?.events ?? const [],
+            thread.rootEventId,
+          );
     Future<void> sendText() => room.sendTextEvent(
       text,
       inReplyTo: replyTo,
+      threadRootEventId: thread?.rootEventId,
+      threadLastEventId: threadLastEventId,
       parseCommands: parseCommands,
     );
     if (files.isEmpty) {
@@ -761,6 +847,8 @@ class _PersonChatPageState extends State<PersonChatPage>
           text: text,
           sendText: sendText,
           inReplyTo: replyTo,
+          threadRootEventId: thread?.rootEventId,
+          threadLastEventId: threadLastEventId,
         ),
       );
     }
@@ -821,7 +909,16 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   /// Messenger: Die Einstellungen eines Raums (Mitglieder, Verschlüsselung
   /// …); `/rooms/<id>` selbst führt ja wieder hierher.
-  void _openDetails(String roomId) => context.push('/rooms/$roomId/details');
+  void _openDetails(String roomId) {
+    // Messenger (Raum): Details nur für beigetretene Räume (nicht für
+    // Einladung und Archiv); breit als dritte Spalte neben dem Verlauf.
+    if (_chat?.chatOf(roomId)?.room.membership != Membership.join) return;
+    if (FluffyThemes.isThreeColumnMode(context)) {
+      _toggleDetailsColumn(_chat?.chatOf(roomId)?.room);
+      return;
+    }
+    context.push('/rooms/$roomId/details');
+  }
 
   /// Messenger (Aktionen): Auswahl umschalten wie
   /// ChatController.onSelectMessage; gelöschte Nachrichten nicht.
@@ -902,7 +999,10 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   Widget _scaffold(BuildContext context, PersonChat chat) {
     final pinnedRoom = _channel?.room;
-    return Scaffold(
+    // Messenger (Raum): Einladung, Archiv, ersetzter oder verlassener Raum.
+    final stateRoom = (_channel ?? chat.newestChat).room;
+    final banner = roomStateBannerOf(stateRoom);
+    final page = Scaffold(
       appBar: _selectedEvents.isNotEmpty
           ? MessageSelectionBar(
               events: List.of(_selectedEvents),
@@ -913,6 +1013,10 @@ class _PersonChatPageState extends State<PersonChatPage>
               },
               onReply: _reply,
               onEdit: _startEdit,
+              // Messenger (Raum): im Thread antworten.
+              onReplyInThread: _thread == null
+                  ? (e) => _enterThread(e.room, e.eventId)
+                  : null,
             )
           : _appBar(context, chat),
       body: DropTarget(
@@ -926,15 +1030,28 @@ class _PersonChatPageState extends State<PersonChatPage>
           children: [
             Column(
               children: [
+                // Messenger (Raum): Thread-Leiste, Einladungskarte statt
+                // Verlauf, Zustandsleiste statt oder über dem Eingabefeld.
+                if (_thread != null) PersonChatThreadBar(onClose: _closeThread),
                 // Messenger (Aktionen): angeheftete Nachrichten des Kanals.
-                if (pinnedRoom != null)
+                if (pinnedRoom != null && banner == RoomStateBanner.none)
                   PinnedEventsBar(room: pinnedRoom, onJump: _jumpToEvent),
-                Expanded(child: _timeline(context, chat)),
-                // Messenger (Eingabe): Aufnahme der Sprachnachricht.
-                RecordingViewModel(
-                  builder: (context, recording) =>
-                      _composer(context, chat, recording),
+                Expanded(
+                  child: banner == RoomStateBanner.invite
+                      ? RoomInviteCard(stateRoom)
+                      : _timeline(context, chat),
                 ),
+                if (banner != RoomStateBanner.none)
+                  RoomStateBar(room: stateRoom, banner: banner),
+                if (!roomStateHidesComposer(
+                  banner,
+                  onlyRoom: chat.chats.length == 1,
+                ))
+                  // Messenger (Eingabe): Aufnahme der Sprachnachricht.
+                  RecordingViewModel(
+                    builder: (context, recording) =>
+                        _composer(context, chat, recording),
+                  ),
               ],
             ),
             if (_dragging)
@@ -950,6 +1067,19 @@ class _PersonChatPageState extends State<PersonChatPage>
           ],
         ),
       ),
+    );
+    // Messenger (Raum): auf breiten Bildschirmen die Details als dritte
+    // Spalte, wie im Einzelchat.
+    final detailsRoom = _detailsColumnRoom;
+    if (detailsRoom == null) return page;
+    return Row(
+      children: [
+        Expanded(child: page),
+        RoomDetailsColumn(
+          room: detailsRoom,
+          onClose: () => _toggleDetailsColumn(null),
+        ),
+      ],
     );
   }
 
@@ -1042,6 +1172,10 @@ class _PersonChatPageState extends State<PersonChatPage>
       ),
     ),
     actions: [
+      // Messenger (Raum): Anruf (MatrixRTC) im gewählten Raum.
+      if ((_channel ?? chat.newestChat).room case final room
+          when room.membership == Membership.join)
+        RoomCallButton(room, key: ValueKey('call_${room.id}')),
       if (_phoneNumbers(chat) case final numbers when numbers.isNotEmpty)
         // Anruf und SMS über das Telefon, wie im Kopf des Einzelchats.
         PopupMenuButton<Uri>(
@@ -1069,7 +1203,10 @@ class _PersonChatPageState extends State<PersonChatPage>
             ],
           ],
         ),
-      if (chat.chats.length == 1)
+      // Messenger (Raum): Einladung und Archiv haben keine Details.
+      if (chat.chats.first.room.membership != Membership.join)
+        const SizedBox.shrink()
+      else if (chat.chats.length == 1)
         IconButton(
           icon: const Icon(Icons.info_outlined),
           tooltip: 'Chat-Details (${chat.chats.first.network.label})',
@@ -1091,6 +1228,11 @@ class _PersonChatPageState extends State<PersonChatPage>
               ),
           ],
         ),
+      // Messenger (Raum): Suche, Verschlüsselung, Verlassen … des gewählten
+      // Raums.
+      if ((_channel ?? chat.newestChat).room case final room
+          when room.membership == Membership.join)
+        ChatSettingsPopupMenu(room, false, key: ValueKey('menu_${room.id}')),
     ],
   );
 
@@ -1169,7 +1311,10 @@ class _PersonChatPageState extends State<PersonChatPage>
                   timeline: item.timeline,
                   scrollController: _scroll,
                   colors: colors,
-                  enterThread: null,
+                  // Messenger (Raum): Thread-Wurzeln mit „n Antworten“.
+                  enterThread: _thread == null
+                      ? (id) => _enterThread(event.room, id)
+                      : null,
                   networkBadge: network == null
                       ? null
                       : NetworkLogo(network, size: 13),
