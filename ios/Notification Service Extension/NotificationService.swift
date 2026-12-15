@@ -124,6 +124,9 @@ class NotificationService: UNNotificationServiceExtension {
         // because in foreground the Dart push helper shows the notification itself.
         // Messenger: „Antworten“ und „Als gelesen markieren“ übernimmt trotzdem
         // NotificationReply in ios/Runner/AppDelegate.swift (ohne die App zu öffnen).
+        // Ohne Firebase zeigt die App im Vordergrund nichts selbst; ob die
+        // Mitteilung dann erscheint, entscheidet NotificationCenterDelegate
+        // (AppDelegate.swift) mit der App, nicht diese Schalter.
         for key in ["presentAlert", "presentSound", "presentBadge"] {
             bestAttemptContent.userInfo[key] = false
         }

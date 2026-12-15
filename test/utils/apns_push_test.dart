@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:fluffychat/utils/apns_push.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,5 +18,42 @@ void main() {
 
   test('apnsPushkey: Großbuchstaben und Leerzeichen stören nicht', () {
     expect(apnsPushkey('<0A FF 10>'), base64.encode([0x0a, 0xff, 0x10]));
+  });
+
+  group('showPushInForeground', () {
+    const open = {'!a:x', '!b:x'};
+
+    test('anderer Raum erscheint, auch wenn ein Chat offen ist', () {
+      expect(
+        showPushInForeground(
+          '!c:x',
+          activeRoomIds: open,
+          lifecycle: AppLifecycleState.resumed,
+        ),
+        isTrue,
+      );
+    });
+
+    test('Raum des offenen Chats schweigt, solange die App vorne ist', () {
+      expect(
+        showPushInForeground(
+          '!b:x',
+          activeRoomIds: open,
+          lifecycle: AppLifecycleState.resumed,
+        ),
+        isFalse,
+      );
+    });
+
+    test('offener Chat erscheint, wenn die App nicht vorne ist', () {
+      expect(
+        showPushInForeground(
+          '!a:x',
+          activeRoomIds: open,
+          lifecycle: AppLifecycleState.inactive,
+        ),
+        isTrue,
+      );
+    });
   });
 }

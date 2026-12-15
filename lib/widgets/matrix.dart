@@ -11,6 +11,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/delete_on_read_watcher.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
+import 'package:fluffychat/utils/apns_push.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
@@ -228,6 +229,17 @@ class MatrixState extends State<Matrix> {
     _listener = AppLifecycleListener(onStateChange: didChangeAppLifecycleState);
     initMatrix();
     if (PlatformInfos.isDesktop) McpController.instance.attach(() => client);
+    // Messenger: iPhone im Vordergrund – Push-Mitteilungen erscheinen, außer
+    // für den offenen Chat (ApnsPush.answerForegroundPushes).
+    if (PlatformInfos.isIOS) {
+      ApnsPush.answerForegroundPushes(
+        (roomId) => showPushInForeground(
+          roomId,
+          activeRoomIds: activeRoomIds,
+          lifecycle: WidgetsBinding.instance.lifecycleState,
+        ),
+      );
+    }
   }
 
   AppLifecycleListener? _listener;
