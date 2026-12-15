@@ -9,6 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/app_shortcuts.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
+import 'package:fluffychat/pages/chat_list/space_filter_chips.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
@@ -30,9 +31,6 @@ class SpacesNavigationRail extends StatelessWidget {
     super.key,
   });
 
-  bool isChild(Room parent, Room child) =>
-      parent.spaceChildren.any((spaceChild) => spaceChild.roomId == child.id);
-
   @override
   Widget build(BuildContext context) {
     final client = Matrix.of(context).client;
@@ -49,16 +47,7 @@ class SpacesNavigationRail extends StatelessWidget {
               .where((s) => s.hasRoomUpdate)
               .rateLimit(const Duration(seconds: 1)),
           builder: (context, _) {
-            final allSpaces = client.rooms
-                .where((room) => room.isSpace && room.membership == .join)
-                .toList();
-            // shortcut: only handles direct cycles (A <-> B), longer cycles
-            // still hide all spaces involved. Upgrade if this shows up.
-            allSpaces.removeWhere(
-              (space) => allSpaces.any(
-                (parent) => isChild(parent, space) && !isChild(space, parent),
-              ),
-            );
+            final allSpaces = topLevelSpaces(client);
 
             return SizedBox(
               width: FluffyThemes.isColumnMode(context)
@@ -124,15 +113,13 @@ class SpacesNavigationRail extends StatelessWidget {
                             .getDisplayNameWithoutBots(
                               MatrixLocals(L10n.of(context)),
                             );
-                        final spaceChildrenIds = space.spaceChildren
-                            .map((c) => c.roomId)
-                            .toSet();
+                        final roomIds = roomsInSpace(space);
                         return NaviRailItem(
                           toolTip: displayname,
                           isSelected: activeSpaceId == space.id,
                           onTap: () => onGoToSpaceId(allSpaces[i].id),
                           unreadBadgeFilter: (room) =>
-                              spaceChildrenIds.contains(room.id),
+                              roomIds.contains(room.id),
                           icon: Avatar(
                             mxContent: allSpaces[i].avatar,
                             name: displayname,

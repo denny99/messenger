@@ -23,7 +23,38 @@ List<Room> topLevelSpaces(Client client) {
       (parent) => isChild(parent, space) && !isChild(space, parent),
     ),
   );
-  return spaces;
+  // List.sort ist nicht stabil: bei Gleichstand zählt die bisherige Reihenfolge.
+  final index = {for (final (i, space) in spaces.indexed) space.id: i};
+  return spaces..sort((a, b) {
+    final (orderA, orderB) = (_spaceOrder(a), _spaceOrder(b));
+    final byOrder = orderA == null || orderB == null
+        ? (orderA == null ? 1 : 0) - (orderB == null ? 1 : 0)
+        : orderA.compareTo(orderB);
+    return byOrder != 0 ? byOrder : index[a.id]!.compareTo(index[b.id]!);
+  });
+}
+
+/// Feste Reihenfolge der Spaces wie in Element (MSC3230), als Raum-Einstellung
+/// auf allen Geräten gleich. Spaces ohne Wert stehen dahinter.
+String? _spaceOrder(Room space) => space
+    .roomAccountData['org.matrix.msc3230.space_order']
+    ?.content
+    .tryGet<String>('order');
+
+/// Alle Räume in [space], auch die in seinen Unter-Spaces.
+Set<String> roomsInSpace(Room space) {
+  final ids = <String>{};
+  void collect(Room parent) {
+    for (final child in parent.spaceChildren) {
+      final id = child.roomId;
+      if (id == null || !ids.add(id)) continue;
+      final room = parent.client.getRoomById(RoomId(id));
+      if (room != null && room.isSpace) collect(room);
+    }
+  }
+
+  collect(space);
+  return ids;
 }
 
 /// Spaces als Filter-Chips am Ende der Chip-Zeile über der Chatliste, für
