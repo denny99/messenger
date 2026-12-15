@@ -589,7 +589,7 @@ index 0000000..25fa8e4
 +	}
 +}
 diff --git a/pkg/connector/client.go b/pkg/connector/client.go
-index e47f09f..dc37e1b 100644
+index e47f09f..22088fe 100644
 --- a/pkg/connector/client.go
 +++ b/pkg/connector/client.go
 @@ -11,6 +11,7 @@ import (
@@ -600,7 +600,7 @@ index e47f09f..dc37e1b 100644
  	"maunium.net/go/mautrix/bridgev2/networkid"
  	"maunium.net/go/mautrix/bridgev2/status"
  	"maunium.net/go/mautrix/event"
-@@ -69,6 +70,12 @@ type EmailClient struct {
+@@ -69,6 +70,16 @@ type EmailClient struct {
  	// running (the poller's own ticker handles ongoing health).
  	GmailAPIInbound bool
  
@@ -610,10 +610,14 @@ index e47f09f..dc37e1b 100644
 +	gmailOps    gmailMailOps
 +	gmailReadMu sync.Mutex
 +
++	// draftOpsOverride (Patch "kontakte", nur Tests): ersetzt IMAP/Gmail
++	// beim Ablegen von Entwürfen (mail_draft.go).
++	draftOpsOverride draftOps
++
  	// Sender drives outbound email (SMTP or Gmail API). Populated by
  	// LoadUserLogin via email.PickSender; consulted by HandleMatrixMessage.
  	Sender email.Sender
-@@ -102,6 +109,21 @@ type EmailClient struct {
+@@ -102,6 +113,21 @@ type EmailClient struct {
  	// Synchronization
  	historySyncMutex sync.Mutex
  	lastSyncTime     time.Time
@@ -635,7 +639,7 @@ index e47f09f..dc37e1b 100644
  }
  
  var (
-@@ -330,6 +352,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
+@@ -330,6 +356,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
  		return err
  	}
  	emailClient.GmailAPIInbound = true
@@ -643,7 +647,7 @@ index e47f09f..dc37e1b 100644
  	return nil
  }
  
-@@ -601,6 +624,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
+@@ -601,6 +628,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
  
  	// Start background loops now that IDLE is running and baseline/backfill are done
  	ec.startLoops()
@@ -651,7 +655,7 @@ index e47f09f..dc37e1b 100644
  
  	// Report successful IDLE startup - the coordinator will promote to CONNECTED
  	ec.stateCoordinator.ReportSimpleEvent("inbox", "idle_started", true, "", nil)
-@@ -871,15 +895,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
+@@ -871,15 +899,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
  // msgtypes that aren't declared here, so all four (image/file/video/audio)
  // must appear or media simply won't reach the connector.
  //
@@ -672,7 +676,7 @@ index e47f09f..dc37e1b 100644
  		Formatting: event.FormattingFeatureMap{
  			event.FmtBold:           event.CapLevelFullySupported,
  			event.FmtItalic:         event.CapLevelFullySupported,
-@@ -919,7 +945,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
+@@ -919,7 +949,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
  		},
  		Reply:           event.CapLevelFullySupported,
  		Edit:            event.CapLevelRejected,
@@ -781,10 +785,10 @@ index 512e80a..48c6339 100644
  		UserID:   userID,
 diff --git a/pkg/connector/client_contact.go b/pkg/connector/client_contact.go
 new file mode 100644
-index 0000000..7120134
+index 0000000..5d3f52b
 --- /dev/null
 +++ b/pkg/connector/client_contact.go
-@@ -0,0 +1,549 @@
+@@ -0,0 +1,582 @@
 +// Kontakt-Räume (Patch "kontakte"): Mails verhalten sich wie Chat-Nachrichten
 +// je Kontakt statt ein Raum je Mail-Thread.
 +//
@@ -1118,17 +1122,26 @@ index 0000000..7120134
 +// at, or nil for a plain message (= new mail). Only replies within the same
 +// room count.
 +func replyParent(msg *bridgev2.MatrixMessage) *email.MessageMetadata {
-+	if msg == nil || msg.ReplyTo == nil {
++	if msg == nil {
 +		return nil
 +	}
-+	if msg.Portal != nil && msg.ReplyTo.Room != msg.Portal.PortalKey {
++	return parentFromMessage(msg.Portal, msg.ReplyTo)
++}
++
++// parentFromMessage returns the mail metadata of a bridged message row, or
++// nil when it is missing or belongs to another room.
++func parentFromMessage(portal *bridgev2.Portal, row *database.Message) *email.MessageMetadata {
++	if row == nil {
 +		return nil
 +	}
-+	if meta, ok := msg.ReplyTo.Metadata.(*email.MessageMetadata); ok && meta != nil && meta.MessageID != "" {
++	if portal != nil && row.Room != portal.PortalKey {
++		return nil
++	}
++	if meta, ok := row.Metadata.(*email.MessageMetadata); ok && meta != nil && meta.MessageID != "" {
 +		return meta
 +	}
 +	// Older row without metadata: thread at least by the network ID.
-+	if id := strings.TrimPrefix(string(msg.ReplyTo.ID), "email:"); id != string(msg.ReplyTo.ID) && id != "" {
++	if id := strings.TrimPrefix(string(row.ID), "email:"); id != string(row.ID) && id != "" {
 +		return &email.MessageMetadata{MessageID: id}
 +	}
 +	return nil
@@ -1153,70 +1166,15 @@ index 0000000..7120134
 +// handleContactOutbound sends a Matrix message from a contact/group room as
 +// a new mail or as a reply (see file comment).
 +func (ec *EmailClient) handleContactOutbound(ctx context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
-+	to, err := ec.contactRecipients(msg.Portal)
++	parent := replyParent(msg)
++	pm, _ := msg.Portal.Metadata.(*PortalMetadata)
++	om, h, err := ec.composeContactMail(msg.Portal, msg.Content, parent)
 +	if err != nil {
 +		return nil, err
 +	}
-+	selves := ec.selfAddresses()
-+	parent := replyParent(msg)
-+
-+	pm, _ := msg.Portal.Metadata.(*PortalMetadata)
-+	pendingSubject := ""
-+	if pm != nil {
-+		pendingSubject = pm.PendingSubject
-+	}
-+
-+	// Media: Body is the file name unless a caption was given.
++	to := om.To
++	fromAddr := om.From.Address
 +	isMedia := msg.Content.URL != "" || msg.Content.File != nil
-+	bodyText := msg.Content.Body
-+	fallbackSubject := ""
-+	if isMedia {
-+		fallbackSubject = msg.Content.GetFileName()
-+		if msg.Content.FileName == "" || msg.Content.FileName == msg.Content.Body {
-+			bodyText = ""
-+		}
-+	}
-+	h := buildContactHeaders(bodyText, fallbackSubject, parent, pendingSubject)
-+
-+	htmlBody := ""
-+	if msg.Content.Format == event.FormatHTML && msg.Content.FormattedBody != "" && !isMedia {
-+		htmlBody = msg.Content.FormattedBody
-+		if h.SubjectFromFirstLine {
-+			if stripped, ok := stripFirstLineHTML(htmlBody, h.Subject); ok {
-+				htmlBody = stripped
-+			} else {
-+				htmlBody = ""
-+			}
-+		}
-+	}
-+
-+	// From: the alias the parent mail was addressed to, else the primary.
-+	deliveredTo := ""
-+	if parent != nil {
-+		deliveredTo = parent.DeliveredTo
-+	}
-+	fromAddr, fromName := pickFromAddressFromSlice(ec, &email.EmailThread{LastDeliveredTo: deliveredTo}, selves)
-+	domain := ""
-+	if at := strings.LastIndex(fromAddr, "@"); at >= 0 {
-+		domain = fromAddr[at+1:]
-+	}
-+	om := &email.OutgoingMessage{
-+		MessageID:  strings.Trim(email.GenerateMessageID(domain), "<>"),
-+		From:       netmail.Address{Name: fromName, Address: fromAddr},
-+		To:         to,
-+		Subject:    h.Subject,
-+		Date:       time.Now(),
-+		InReplyTo:  h.InReplyTo,
-+		References: h.References,
-+		TextBody:   h.TextBody,
-+		HTMLBody:   htmlBody,
-+	}
-+	if h.InReplyTo == "" && ec.Signature != "" {
-+		om.TextBody = email.AppendSignature(om.TextBody, ec.Signature, false)
-+		if om.HTMLBody != "" {
-+			om.HTMLBody = email.AppendSignature(om.HTMLBody, ec.Signature, true)
-+		}
-+	}
 +	if isMedia {
 +		att, attErr := ec.downloadMediaAsAttachment(ctx, msg.Content)
 +		if attErr != nil {
@@ -1272,6 +1230,12 @@ index 0000000..7120134
 +		if err := msg.Portal.Save(ctx); err != nil {
 +			ec.UserLogin.Log.Warn().Err(err).Msg("save portal metadata (clear pending subject) failed")
 +		}
++	}
++
++	// Patch "kontakte": der Entwurf dieses Chats ist mit dem Senden erledigt
++	// (mail_draft.go); im Hintergrund, das Senden wartet nicht darauf.
++	if msg.Event != nil {
++		ec.clearDraftAfterSend(msg.Portal, msg.Event.Timestamp)
 +	}
 +
 +	return &bridgev2.MatrixMessageResponse{
@@ -1333,6 +1297,79 @@ index 0000000..7120134
 +		updated++
 +	}
 +	log.Info().Int("rooms", updated).Msg("Kontakt-Räume abgeglichen")
++}
++
++// composeContactMail builds the mail for a contact/group room from Matrix
++// content (text part only; media is attached by the caller): recipients =
++// the room's participants, new mail or reply depending on parent (see
++// buildContactHeaders), From = the alias the parent was addressed to. Shared
++// by sending and by drafts (mail_draft.go), so a draft looks exactly like
++// the mail that sending the same text would produce.
++func (ec *EmailClient) composeContactMail(portal *bridgev2.Portal, content *event.MessageEventContent, parent *email.MessageMetadata) (*email.OutgoingMessage, contactMailHeaders, error) {
++	to, err := ec.contactRecipients(portal)
++	if err != nil {
++		return nil, contactMailHeaders{}, err
++	}
++	selves := ec.selfAddresses()
++
++	pm, _ := portal.Metadata.(*PortalMetadata)
++	pendingSubject := ""
++	if pm != nil {
++		pendingSubject = pm.PendingSubject
++	}
++
++	// Media: Body is the file name unless a caption was given.
++	isMedia := content.URL != "" || content.File != nil
++	bodyText := content.Body
++	fallbackSubject := ""
++	if isMedia {
++		fallbackSubject = content.GetFileName()
++		if content.FileName == "" || content.FileName == content.Body {
++			bodyText = ""
++		}
++	}
++	h := buildContactHeaders(bodyText, fallbackSubject, parent, pendingSubject)
++
++	htmlBody := ""
++	if content.Format == event.FormatHTML && content.FormattedBody != "" && !isMedia {
++		htmlBody = content.FormattedBody
++		if h.SubjectFromFirstLine {
++			if stripped, ok := stripFirstLineHTML(htmlBody, h.Subject); ok {
++				htmlBody = stripped
++			} else {
++				htmlBody = ""
++			}
++		}
++	}
++
++	// From: the alias the parent mail was addressed to, else the primary.
++	deliveredTo := ""
++	if parent != nil {
++		deliveredTo = parent.DeliveredTo
++	}
++	fromAddr, fromName := pickFromAddressFromSlice(ec, &email.EmailThread{LastDeliveredTo: deliveredTo}, selves)
++	domain := ""
++	if at := strings.LastIndex(fromAddr, "@"); at >= 0 {
++		domain = fromAddr[at+1:]
++	}
++	om := &email.OutgoingMessage{
++		MessageID:  strings.Trim(email.GenerateMessageID(domain), "<>"),
++		From:       netmail.Address{Name: fromName, Address: fromAddr},
++		To:         to,
++		Subject:    h.Subject,
++		Date:       time.Now(),
++		InReplyTo:  h.InReplyTo,
++		References: h.References,
++		TextBody:   h.TextBody,
++		HTMLBody:   htmlBody,
++	}
++	if h.InReplyTo == "" && ec.Signature != "" {
++		om.TextBody = email.AppendSignature(om.TextBody, ec.Signature, false)
++		if om.HTMLBody != "" {
++			om.HTMLBody = email.AppendSignature(om.HTMLBody, ec.Signature, true)
++		}
++	}
++	return om, h, nil
 +}
 diff --git a/pkg/connector/client_contact_test.go b/pkg/connector/client_contact_test.go
 new file mode 100644
@@ -1727,7 +1764,7 @@ index a055350..02994f2 100644
  
  // fnConfig handles bridge configuration commands
 diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
-index da580c6..158b194 100644
+index da580c6..41ef6cb 100644
 --- a/pkg/connector/connector.go
 +++ b/pkg/connector/connector.go
 @@ -23,13 +23,16 @@ import (
@@ -1754,7 +1791,17 @@ index da580c6..158b194 100644
  
  	// GmailInbound owns Gmail-API-mode inbound pollers, one per modify-mode
  	// account. IMAP-mode (full scope) accounts go through IMAPManager
-@@ -106,6 +109,13 @@ func (ec *EmailConnector) GetName() bridgev2.BridgeName {
+@@ -42,6 +45,9 @@ type EmailConnector struct {
+ 	// HandleMatrixMessage.
+ 	SentDedup *SentDedupQuery
+ 
++	// Drafts (Patch "kontakte"): Entwürfe aus der App, siehe mail_draft.go.
++	Drafts *draftState
++
+ 	// initCancel cancels the long-lived context used for the dedup cleanup
+ 	// goroutine. Set in Init, called from Stop.
+ 	initCancel context.CancelFunc
+@@ -106,6 +112,13 @@ func (ec *EmailConnector) GetName() bridgev2.BridgeName {
  
  func (ec *EmailConnector) Init(bridge *bridgev2.Bridge) {
  	ec.Bridge = bridge
@@ -1768,7 +1815,20 @@ index da580c6..158b194 100644
  
  	// Initialize config with default values
  	imapConfig := IMAPConfig{
-@@ -404,6 +414,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
+@@ -237,6 +250,12 @@ func (ec *EmailConnector) Init(bridge *bridgev2.Bridge) {
+ 	}
+ 	ec.Processor.SetDedupChecker(&dedupAdapter{store: ec.SentDedup})
+ 
++	// Patch "kontakte": Entwürfe aus der App (mail_draft.go). Tabelle und
++	// Handler für das Event com.deltastone.mail.draft.
++	if err := ec.initDrafts(ctx); err != nil {
++		bridge.Log.Error().Err(err).Msg("Failed to init mail drafts; drafts from the app are ignored")
++	}
++
+ 	// Alias resolver: when an inbound email lands, pickDeliveredTo needs the
+ 	// list of addresses that count as "this user" (primary + send-as
+ 	// aliases) so it can detect that mail addressed to e.g.
+@@ -404,6 +423,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
  				Args:        `paste-code <redirect-url> | paste-token <email> <refresh_token> | revoke <email>`,
  			},
  		},
@@ -1784,7 +1844,7 @@ index da580c6..158b194 100644
  		&commands.FullHandler{
  			Func: func(ce *commands.Event) { fnBacklog(ce, ec) },
  			Name: "backlog",
-@@ -520,6 +539,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
+@@ -520,6 +548,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
  	if d == nil || d.store == nil {
  		return false, nil
  	}
@@ -1797,7 +1857,7 @@ index da580c6..158b194 100644
  	return d.store.Exists(ctx, receiver, messageID)
  }
  
-@@ -549,6 +574,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
+@@ -549,6 +583,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
  
  // GetChatInfo implements the bridgev2 interface for portal/room creation
  func (ec *EmailConnector) GetChatInfo(ctx context.Context, portal *bridgev2.Portal, userLogin *bridgev2.UserLogin, portalID networkid.PortalKey) (*bridgev2.ChatInfo, error) {
@@ -1808,7 +1868,7 @@ index da580c6..158b194 100644
  	// Extract thread ID from portal ID
  	threadID := string(portalID.ID)
  	if len(threadID) > 7 && threadID[:7] == "thread:" {
-@@ -649,6 +678,9 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
+@@ -649,6 +687,9 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
  		// last-known thread state for normal threads) across the 24h
  		// ThreadManager cache TTL. See pkg/connector/portal_metadata.go.
  		Portal: func() any { return &PortalMetadata{} },
@@ -2416,6 +2476,548 @@ index 0000000..a7efc5f
 +	ops.trashErr = email.ErrGmailMailNotFound
 +	if err := remove(dbMsg("email:gone@x", "body", 1, "email:bob@example.org", nil)); err != nil {
 +		t.Fatalf("not found must not be an error: %v", err)
++	}
++}
+diff --git a/pkg/connector/mail_draft.go b/pkg/connector/mail_draft.go
+new file mode 100644
+index 0000000..7b57752
+--- /dev/null
++++ b/pkg/connector/mail_draft.go
+@@ -0,0 +1,395 @@
++package connector
++
++// Patch "kontakte": Mail-Entwürfe aus der App.
++//
++// Was der Nutzer in einem Mail-Chat tippt und nicht abschickt, schickt die
++// App (entprellt) als Event com.deltastone.mail.draft in den Portal-Raum:
++//
++//	{"body": "<Text>", "reply_to": "$<event_id>"}   // reply_to optional
++//
++// Kein m.room.message: das Event erscheint in keinem Client als Nachricht,
++// löst keinen Push aus (eigene Events benachrichtigen den Absender nie) und
++// wird nicht nach außen gespiegelt. In verschlüsselten Räumen kommt es als
++// m.room.encrypted an; bridgev2 entschlüsselt und reicht es über den
++// EventProcessor weiter, wo initDrafts einen eigenen Handler anmeldet
++// (bridgev2 selbst kennt den Typ nicht und würde ihn verwerfen).
++//
++// Die Bridge legt daraus genau einen Entwurf je Chat im Postfach ab, mit
++// Empfängern, Betreff und In-Reply-To/References wie beim Senden derselben
++// Nachricht (composeContactMail): IMAP APPEND mit \Draft in den
++// Entwurfsordner und die alte Fassung löschen, Gmail-API-Konten
++// drafts.create/update. Leerer body = Entwurf löschen. Senden einer
++// Nachricht im Chat löscht den Entwurf ebenfalls (clearDraftAfterSend).
++//
++// Reihenfolge: Jede Fassung trägt den Server-Zeitstempel ihres Events. Eine
++// Fassung, die älter ist als die zuletzt verarbeitete (oder als die zuletzt
++// gesendete Nachricht), wird verworfen. So legt ein verspätetes Entwurfs-
++// Event nach dem Senden keinen neuen Entwurf an.
++
++import (
++	"context"
++	"database/sql"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/appservice"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	bridgematrix "maunium.net/go/mautrix/bridgev2/matrix"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++// MailDraftEventType ist der Event-Typ, den die App für Entwürfe schickt.
++var MailDraftEventType = event.Type{Type: "com.deltastone.mail.draft", Class: event.MessageEventType}
++
++// MailDraftContent ist der Inhalt des Entwurfs-Events.
++type MailDraftContent struct {
++	// Body ist der getippte Text; leer (oder nur Leerraum) löscht den Entwurf.
++	Body string `json:"body"`
++	// ReplyTo ist das Matrix-Event der Mail, auf die der Entwurf antwortet
++	// (wie m.in_reply_to beim Senden). Leer = neue Mail, erste Zeile Betreff.
++	ReplyTo id.EventID `json:"reply_to,omitempty"`
++}
++
++const (
++	draftKindIMAP  = "imap"
++	draftKindGmail = "gmail"
++	// draftTimeout begrenzt das Ablegen einer Fassung.
++	draftTimeout = 2 * time.Minute
++)
++
++// draftMail ist eine fertige Fassung für draftOps.Save.
++type draftMail struct {
++	MIME          []byte
++	MessageID     string // ohne <>
++	GmailThreadID string
++}
++
++// draftOps legt Entwürfe in einem Postfach ab. Save ersetzt die Fassung
++// oldRef (leer = keine) und gibt die Referenz der neuen zurück (IMAP: deren
++// Message-ID, Gmail: die Draft-ID).
++type draftOps interface {
++	Kind() string
++	Save(ctx context.Context, oldRef string, d draftMail) (string, error)
++	Delete(ctx context.Context, ref string) error
++}
++
++// gmailDraftAPI ist der Teil von *email.GmailAPI für Entwürfe.
++type gmailDraftAPI interface {
++	SaveDraft(ctx context.Context, draftID string, rawMIME []byte, threadID string) (string, error)
++	DeleteDraft(ctx context.Context, draftID string) error
++}
++
++type imapDraftOps struct {
++	c interface {
++		ReplaceDraft(ctx context.Context, rawMIME []byte, oldMessageID string) error
++	}
++}
++
++func (o imapDraftOps) Kind() string { return draftKindIMAP }
++func (o imapDraftOps) Save(ctx context.Context, oldRef string, d draftMail) (string, error) {
++	if err := o.c.ReplaceDraft(ctx, d.MIME, oldRef); err != nil {
++		return "", err
++	}
++	return d.MessageID, nil
++}
++func (o imapDraftOps) Delete(ctx context.Context, ref string) error {
++	return o.c.ReplaceDraft(ctx, nil, ref)
++}
++
++type gmailDraftOps struct{ api gmailDraftAPI }
++
++func (o gmailDraftOps) Kind() string { return draftKindGmail }
++func (o gmailDraftOps) Save(ctx context.Context, oldRef string, d draftMail) (string, error) {
++	return o.api.SaveDraft(ctx, oldRef, d.MIME, d.GmailThreadID)
++}
++func (o gmailDraftOps) Delete(ctx context.Context, ref string) error {
++	return o.api.DeleteDraft(ctx, ref)
++}
++
++// draftOps wählt das Postfach-Werkzeug des Kontos: IMAP, sonst Gmail-API,
++// sonst nil (dann werden Entwürfe ignoriert).
++func (ec *EmailClient) draftOps() draftOps {
++	if ec.draftOpsOverride != nil {
++		return ec.draftOpsOverride
++	}
++	if ec.IMAPClient != nil {
++		return imapDraftOps{c: ec.IMAPClient}
++	}
++	if g, ok := ec.gmailOps.(gmailDraftAPI); ok && g != nil {
++		return gmailDraftOps{api: g}
++	}
++	return nil
++}
++
++// draftRow ist der gespeicherte Stand eines Chats.
++type draftRow struct {
++	Kind    string // draftKindIMAP / draftKindGmail, leer = nie gespeichert
++	Ref     string // Referenz der abgelegten Fassung, leer = kein Entwurf
++	EventTS int64  // Zeitstempel (ms) der zuletzt verarbeiteten Fassung oder Sendung
++}
++
++// DraftQuery speichert je (Login, Portal) die abgelegte Fassung. Eigene
++// Tabelle statt Portal.Metadata, weil Entwürfe nebenläufig zum Senden laufen.
++type DraftQuery struct {
++	DB       *database.Database
++	BridgeID string
++}
++
++func (q *DraftQuery) CreateTable(ctx context.Context) error {
++	_, err := q.DB.Exec(ctx, `
++		CREATE TABLE IF NOT EXISTS matrimail_draft (
++			bridge_id TEXT   NOT NULL,
++			receiver  TEXT   NOT NULL,
++			portal_id TEXT   NOT NULL,
++			kind      TEXT   NOT NULL,
++			draft_ref TEXT   NOT NULL,
++			event_ts  BIGINT NOT NULL,
++			PRIMARY KEY (bridge_id, receiver, portal_id)
++		)
++	`)
++	if err != nil {
++		return fmt.Errorf("create matrimail_draft: %w", err)
++	}
++	return nil
++}
++
++func (q *DraftQuery) Get(ctx context.Context, receiver networkid.UserLoginID, portal networkid.PortalID) (draftRow, error) {
++	var r draftRow
++	err := q.DB.QueryRow(ctx, dialectQuery(q.DB.Dialect, `
++		SELECT kind, draft_ref, event_ts FROM matrimail_draft
++		WHERE bridge_id = ? AND receiver = ? AND portal_id = ?
++	`), q.BridgeID, string(receiver), string(portal)).Scan(&r.Kind, &r.Ref, &r.EventTS)
++	if err != nil && isNoRows(err) {
++		return draftRow{}, nil
++	}
++	return r, err
++}
++
++func (q *DraftQuery) Put(ctx context.Context, receiver networkid.UserLoginID, portal networkid.PortalID, r draftRow) error {
++	_, err := q.DB.Exec(ctx, dialectQuery(q.DB.Dialect, `
++		INSERT INTO matrimail_draft (bridge_id, receiver, portal_id, kind, draft_ref, event_ts)
++		VALUES (?, ?, ?, ?, ?, ?)
++		ON CONFLICT (bridge_id, receiver, portal_id)
++		DO UPDATE SET kind = EXCLUDED.kind, draft_ref = EXCLUDED.draft_ref, event_ts = EXCLUDED.event_ts
++	`), q.BridgeID, string(receiver), string(portal), r.Kind, r.Ref, r.EventTS)
++	return err
++}
++
++func isNoRows(err error) bool { return errors.Is(err, sql.ErrNoRows) }
++
++// draftState ist der Laufzeit-Teil: eine Sperre je Chat (Fassungen eines
++// Chats laufen nacheinander) und der neueste angefragte Zeitstempel (eine
++// wartende ältere Fassung wird übersprungen).
++type draftState struct {
++	store  draftStore
++	mu     sync.Mutex
++	locks  map[string]*sync.Mutex
++	latest map[string]int64
++	// wg nur für Tests (auf den Hintergrund warten).
++	wg sync.WaitGroup
++}
++
++// draftStore ist der Speicher der Stände (DraftQuery, in Tests ein Fake).
++type draftStore interface {
++	Get(ctx context.Context, receiver networkid.UserLoginID, portal networkid.PortalID) (draftRow, error)
++	Put(ctx context.Context, receiver networkid.UserLoginID, portal networkid.PortalID, r draftRow) error
++}
++
++func newDraftState(store draftStore) *draftState {
++	return &draftState{store: store, locks: map[string]*sync.Mutex{}, latest: map[string]int64{}}
++}
++
++func draftKey(receiver networkid.UserLoginID, portal networkid.PortalID) string {
++	return string(receiver) + "\x00" + string(portal)
++}
++
++// note merkt ts als neueste Anfrage und gibt die Sperre des Chats zurück.
++func (s *draftState) note(key string, ts int64) *sync.Mutex {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if ts > s.latest[key] {
++		s.latest[key] = ts
++	}
++	l := s.locks[key]
++	if l == nil {
++		l = &sync.Mutex{}
++		s.locks[key] = l
++	}
++	return l
++}
++
++func (s *draftState) newest(key string) int64 {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.latest[key]
++}
++
++// initDrafts legt die Tabelle an und meldet den Event-Handler an. Muss nach
++// Matrix.Init laufen (bridgev2 ruft Network.Init danach).
++func (ec *EmailConnector) initDrafts(ctx context.Context) error {
++	store := &DraftQuery{DB: ec.Bridge.DB, BridgeID: ec.GetName().BeeperBridgeType}
++	if err := store.CreateTable(ctx); err != nil {
++		return err
++	}
++	ec.Drafts = newDraftState(store)
++	mc, ok := ec.Bridge.Matrix.(*bridgematrix.Connector)
++	if !ok || mc.EventProcessor == nil {
++		return errors.New("matrix connector has no event processor")
++	}
++	mc.EventProcessor.On(MailDraftEventType, ec.handleMailDraftEvent)
++	return nil
++}
++
++// handleMailDraftEvent nimmt das Event entgegen (synchron im EventProcessor,
++// daher nur prüfen und die Arbeit in den Hintergrund geben).
++func (ec *EmailConnector) handleMailDraftEvent(ctx context.Context, evt *event.Event) {
++	log := ec.Bridge.Log.With().Str("component", "mail_draft").Stringer("room_id", evt.RoomID).Stringer("event_id", evt.ID).Logger()
++	if ec.Bridge.IsGhostMXID(evt.Sender) || evt.Content.Raw[appservice.DoublePuppetKey] != nil {
++		return
++	}
++	if mc, ok := ec.Bridge.Matrix.(*bridgematrix.Connector); ok && mc.Bot != nil && evt.Sender == mc.Bot.UserID {
++		return
++	}
++	content, err := parseMailDraftContent(evt)
++	if err != nil {
++		log.Warn().Err(err).Msg("Ignoring malformed mail draft event")
++		return
++	}
++	portal, err := ec.Bridge.GetPortalByMXID(ctx, evt.RoomID)
++	if err != nil || portal == nil {
++		log.Debug().Err(err).Msg("Mail draft event outside a portal room; ignored")
++		return
++	}
++	if !isMailChatPortal(portal.ID) {
++		log.Debug().Str("portal_id", string(portal.ID)).Msg("Mail draft event in a non-contact portal; ignored")
++		return
++	}
++	login, err := ec.Bridge.GetExistingUserLoginByID(ctx, portal.Receiver)
++	if err != nil || login == nil || login.UserMXID != evt.Sender {
++		log.Debug().Err(err).Msg("Mail draft event not from the portal's login; ignored")
++		return
++	}
++	client, ok := login.Client.(*EmailClient)
++	if !ok || client == nil {
++		return
++	}
++	client.queueDraft(portal, content, evt.Timestamp)
++}
++
++func parseMailDraftContent(evt *event.Event) (MailDraftContent, error) {
++	var c MailDraftContent
++	raw := evt.Content.VeryRaw
++	if len(raw) == 0 {
++		var err error
++		if raw, err = json.Marshal(evt.Content.Raw); err != nil {
++			return c, err
++		}
++	}
++	if err := json.Unmarshal(raw, &c); err != nil {
++		return c, err
++	}
++	return c, nil
++}
++
++// clearDraftAfterSend löscht den Entwurf des Chats nach dem Senden einer
++// Nachricht, deren Event den Zeitstempel ts hat.
++func (ec *EmailClient) clearDraftAfterSend(portal *bridgev2.Portal, ts int64) {
++	if ec.draftOps() == nil {
++		return
++	}
++	ec.queueDraft(portal, MailDraftContent{}, ts)
++}
++
++// queueDraft gibt eine Fassung in den Hintergrund (je Chat nacheinander).
++func (ec *EmailClient) queueDraft(portal *bridgev2.Portal, content MailDraftContent, ts int64) {
++	if ec.Main == nil || ec.Main.Drafts == nil || ec.UserLogin == nil || portal == nil {
++		return
++	}
++	st := ec.Main.Drafts
++	key := draftKey(ec.UserLogin.ID, portal.ID)
++	lock := st.note(key, ts)
++	st.wg.Add(1)
++	go func() {
++		defer st.wg.Done()
++		lock.Lock()
++		defer lock.Unlock()
++		log := ec.UserLogin.Log.With().Str("component", "mail_draft").Str("portal_id", string(portal.ID)).Logger()
++		ctx, cancel := context.WithTimeout(log.WithContext(context.Background()), draftTimeout)
++		defer cancel()
++		if ts < st.newest(key) {
++			return // eine neuere Fassung wartet schon
++		}
++		if err := ec.applyDraft(ctx, portal, content, ts); err != nil {
++			log.Warn().Err(err).Msg("Mail draft not saved")
++		}
++	}()
++}
++
++// applyDraft legt die Fassung ab, ersetzt die alte oder löscht sie.
++func (ec *EmailClient) applyDraft(ctx context.Context, portal *bridgev2.Portal, content MailDraftContent, ts int64) error {
++	log := zerolog.Ctx(ctx)
++	store := ec.Main.Drafts.store
++	row, err := store.Get(ctx, ec.UserLogin.ID, portal.ID)
++	if err != nil {
++		return fmt.Errorf("load draft state: %w", err)
++	}
++	if ts <= row.EventTS {
++		log.Debug().Int64("ts", ts).Int64("last", row.EventTS).Msg("Stale mail draft ignored")
++		return nil
++	}
++	ops := ec.draftOps()
++	if ops == nil {
++		return nil
++	}
++	oldRef := row.Ref
++	if row.Kind != ops.Kind() {
++		oldRef = "" // Konto umgestellt: die alte Fassung ist dort nicht erreichbar
++	}
++
++	if strings.TrimSpace(content.Body) == "" {
++		if oldRef != "" {
++			if err := ops.Delete(ctx, oldRef); err != nil {
++				return fmt.Errorf("delete draft: %w", err)
++			}
++			log.Debug().Msg("Mail draft deleted")
++		}
++		return store.Put(ctx, ec.UserLogin.ID, portal.ID, draftRow{Kind: ops.Kind(), EventTS: ts})
++	}
++
++	var parent *email.MessageMetadata
++	if content.ReplyTo != "" {
++		row, err := ec.Main.Bridge.DB.Message.GetPartByMXID(ctx, content.ReplyTo)
++		if err != nil {
++			log.Debug().Err(err).Msg("Reply target of mail draft not found; drafting a new mail")
++		}
++		parent = parentFromMessage(portal, row)
++	}
++	om, _, err := ec.composeContactMail(portal, &event.MessageEventContent{MsgType: event.MsgText, Body: content.Body}, parent)
++	if err != nil {
++		return err
++	}
++	mime, err := om.BuildMIME()
++	if err != nil {
++		return fmt.Errorf("build draft mime: %w", err)
++	}
++	d := draftMail{MIME: mime, MessageID: strings.Trim(om.MessageID, "<>")}
++	if parent != nil {
++		d.GmailThreadID = parent.GmailThreadID
++	}
++	newRef, err := ops.Save(ctx, oldRef, d)
++	if err != nil {
++		return fmt.Errorf("save draft: %w", err)
++	}
++	log.Debug().Int("bytes", len(mime)).Bool("reply", parent != nil).Msg("Mail draft saved")
++	return store.Put(ctx, ec.UserLogin.ID, portal.ID, draftRow{Kind: ops.Kind(), Ref: newRef, EventTS: ts})
++}
+diff --git a/pkg/connector/mail_draft_test.go b/pkg/connector/mail_draft_test.go
+new file mode 100644
+index 0000000..41929a2
+--- /dev/null
++++ b/pkg/connector/mail_draft_test.go
+@@ -0,0 +1,135 @@
++package connector
++
++import (
++	"context"
++	"encoding/json"
++	"strings"
++	"sync"
++	"testing"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++type memDraftStore struct {
++	mu   sync.Mutex
++	rows map[string]draftRow
++}
++
++func (m *memDraftStore) Get(_ context.Context, r networkid.UserLoginID, p networkid.PortalID) (draftRow, error) {
++	m.mu.Lock()
++	defer m.mu.Unlock()
++	return m.rows[draftKey(r, p)], nil
++}
++
++func (m *memDraftStore) Put(_ context.Context, r networkid.UserLoginID, p networkid.PortalID, row draftRow) error {
++	m.mu.Lock()
++	defer m.mu.Unlock()
++	m.rows[draftKey(r, p)] = row
++	return nil
++}
++
++type fakeDraftOps struct {
++	mu      sync.Mutex
++	saved   []draftMail
++	oldRefs []string
++	deleted []string
++}
++
++func (f *fakeDraftOps) Kind() string { return draftKindIMAP }
++func (f *fakeDraftOps) Save(_ context.Context, oldRef string, d draftMail) (string, error) {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	f.saved = append(f.saved, d)
++	f.oldRefs = append(f.oldRefs, oldRef)
++	return d.MessageID, nil
++}
++func (f *fakeDraftOps) Delete(_ context.Context, ref string) error {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	f.deleted = append(f.deleted, ref)
++	return nil
++}
++
++func TestMailDraft_SaveReplaceClear(t *testing.T) {
++	log := zerolog.Nop()
++	store := &memDraftStore{rows: map[string]draftRow{}}
++	main := &EmailConnector{Processor: email.NewProcessor(&log, nil, false, ""), Drafts: newDraftState(store)}
++	ops := &fakeDraftOps{}
++	login := &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "email:me@home.de"}, Log: log}
++	ec := &EmailClient{Main: main, UserLogin: login, Email: "me@home.de", draftOpsOverride: ops}
++	main.contactDirectory().Remember("email:me@home.de", "contact:alice@example.com",
++		[]email.ContactParticipant{{Address: "alice@example.com", Name: "Alice"}})
++	portal := &bridgev2.Portal{Portal: &database.Portal{PortalKey: networkid.PortalKey{ID: "contact:alice@example.com", Receiver: "email:me@home.de"}}}
++	wait := func() { main.Drafts.wg.Wait() }
++	row := func() draftRow { r, _ := store.Get(context.Background(), login.ID, portal.ID); return r }
++
++	ec.queueDraft(portal, MailDraftContent{Body: "Treffen\nMorgen um 10?"}, 100)
++	wait()
++	if len(ops.saved) != 1 || ops.oldRefs[0] != "" {
++		t.Fatalf("first save: %+v", ops)
++	}
++	mime := string(ops.saved[0].MIME)
++	for _, want := range []string{"Subject: Treffen", "alice@example.com", "Morgen um 10?", "me@home.de"} {
++		if !strings.Contains(mime, want) {
++			t.Errorf("draft MIME lacks %q:\n%s", want, mime)
++		}
++	}
++	if r := row(); r.Ref != ops.saved[0].MessageID || r.EventTS != 100 || r.Kind != draftKindIMAP {
++		t.Fatalf("row after save: %+v", r)
++	}
++
++	ec.queueDraft(portal, MailDraftContent{Body: "Treffen\nMorgen um 11?"}, 200)
++	wait()
++	if len(ops.saved) != 2 || ops.oldRefs[1] != ops.saved[0].MessageID {
++		t.Fatalf("replace must name the old draft: %+v", ops.oldRefs)
++	}
++	ec.queueDraft(portal, MailDraftContent{Body: "veraltet"}, 150)
++	wait()
++	if len(ops.saved) != 2 {
++		t.Fatalf("stale draft was saved")
++	}
++
++	ec.clearDraftAfterSend(portal, 300)
++	wait()
++	if len(ops.deleted) != 1 || ops.deleted[0] != ops.saved[1].MessageID {
++		t.Fatalf("send must delete the draft: %v", ops.deleted)
++	}
++	if r := row(); r.Ref != "" || r.EventTS != 300 {
++		t.Fatalf("row after send: %+v", r)
++	}
++	// Ein Entwurfs-Event, das vor dem Senden getippt wurde und erst danach ankommt.
++	ec.queueDraft(portal, MailDraftContent{Body: "Treffen\nMorgen um 11?"}, 250)
++	wait()
++	if len(ops.saved) != 2 {
++		t.Fatalf("late draft after send was saved")
++	}
++	// Leeres Feld ohne Entwurf: nichts zu löschen.
++	ec.queueDraft(portal, MailDraftContent{Body: "  "}, 400)
++	wait()
++	if len(ops.deleted) != 1 {
++		t.Fatalf("empty body without draft deleted something: %v", ops.deleted)
++	}
++}
++
++func TestParseMailDraftContent(t *testing.T) {
++	raw := []byte(`{"body":"Hallo","reply_to":"$abc"}`)
++	evt := &event.Event{Type: MailDraftEventType}
++	if err := json.Unmarshal(raw, &evt.Content); err != nil {
++		t.Fatal(err)
++	}
++	c, err := parseMailDraftContent(evt)
++	if err != nil || c.Body != "Hallo" || c.ReplyTo != "$abc" {
++		t.Fatalf("parsed %+v %v", c, err)
++	}
++	// Ohne VeryRaw (z. B. nach Umbauten): aus Raw.
++	evt.Content.VeryRaw = nil
++	if c, err := parseMailDraftContent(evt); err != nil || c.Body != "Hallo" {
++		t.Fatalf("from Raw: %+v %v", c, err)
 +	}
 +}
 diff --git a/pkg/connector/migrate_threads.go b/pkg/connector/migrate_threads.go
@@ -4444,6 +5046,219 @@ index 0000000..611b8d2
 +		t.Fatalf("fetch: %q %v", data, err)
 +	}
 +}
+diff --git a/pkg/email/gmail_drafts.go b/pkg/email/gmail_drafts.go
+new file mode 100644
+index 0000000..1c7c316
+--- /dev/null
++++ b/pkg/email/gmail_drafts.go
+@@ -0,0 +1,81 @@
++package email
++
++// Patch "kontakte": Entwürfe aus der App für Gmail-API-Konten (kein IMAP),
++// siehe connector/mail_draft.go. Je Chat ein Entwurf: drafts.create beim
++// ersten Mal, danach drafts.update auf dieselbe Draft-ID, drafts.delete beim
++// Leeren oder Senden. Braucht nur gmail.modify (bzw. compose).
++//
++// Der Gmail-History-Poller überspringt Nachrichten mit dem Label DRAFT
++// (inbound_gmail_api.go), ein Entwurf erscheint also nicht im Chat.
++
++import (
++	"context"
++	"encoding/base64"
++	"errors"
++	"fmt"
++
++	"google.golang.org/api/googleapi"
++
++	gmail "google.golang.org/api/gmail/v1"
++)
++
++// SaveDraft legt einen Entwurf an (draftID leer) oder ersetzt dessen Inhalt
++// (drafts.update) und gibt die Draft-ID zurück. Gibt es den Entwurf nicht
++// mehr (im Gmail-Web verschickt oder gelöscht), wird er neu angelegt.
++// threadID ordnet den Entwurf dem Gespräch zu; lehnt Gmail die ab, geht es
++// ohne.
++func (g *GmailAPI) SaveDraft(ctx context.Context, draftID string, rawMIME []byte, threadID string) (string, error) {
++	if len(rawMIME) == 0 {
++		return "", errors.New("gmail draft: empty MIME")
++	}
++	svc, err := g.newService(ctx)
++	if err != nil {
++		return "", err
++	}
++	raw := base64.URLEncoding.WithPadding(base64.NoPadding).EncodeToString(rawMIME)
++	build := func(thread string) *gmail.Draft {
++		return &gmail.Draft{Message: &gmail.Message{Raw: raw, ThreadId: thread}}
++	}
++	save := func(thread string) (*gmail.Draft, error) {
++		if draftID != "" {
++			d, err := svc.Users.Drafts.Update("me", draftID, build(thread)).Context(ctx).Do()
++			if !isGmailNotFound(err) {
++				return d, err
++			}
++			// Entwurf ist weg: neu anlegen.
++		}
++		return svc.Users.Drafts.Create("me", build(thread)).Context(ctx).Do()
++	}
++	d, err := save(threadID)
++	if err != nil && threadID != "" && isGmailBadThreadErr(err) {
++		d, err = save("")
++	}
++	if err != nil {
++		return "", fmt.Errorf("gmail draft save: %w", err)
++	}
++	if d == nil || d.Id == "" {
++		return "", errors.New("gmail draft save: no draft id in response")
++	}
++	return d.Id, nil
++}
++
++// DeleteDraft löscht den Entwurf endgültig (wie das Verwerfen im Gmail-Web).
++// Ein Entwurf, den es nicht mehr gibt, ist kein Fehler.
++func (g *GmailAPI) DeleteDraft(ctx context.Context, draftID string) error {
++	if draftID == "" {
++		return nil
++	}
++	svc, err := g.newService(ctx)
++	if err != nil {
++		return err
++	}
++	if err := svc.Users.Drafts.Delete("me", draftID).Context(ctx).Do(); err != nil && !isGmailNotFound(err) {
++		return fmt.Errorf("gmail draft delete: %w", err)
++	}
++	return nil
++}
++
++func isGmailNotFound(err error) bool {
++	var gerr *googleapi.Error
++	return errors.As(err, &gerr) && gerr.Code == 404
++}
+diff --git a/pkg/email/gmail_drafts_test.go b/pkg/email/gmail_drafts_test.go
+new file mode 100644
+index 0000000..48d7046
+--- /dev/null
++++ b/pkg/email/gmail_drafts_test.go
+@@ -0,0 +1,120 @@
++package email
++
++import (
++	"context"
++	"encoding/json"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"sync"
++	"testing"
++
++	"google.golang.org/api/option"
++
++	gmail "google.golang.org/api/gmail/v1"
++)
++
++// fakeGmailDrafts hält Entwürfe im Speicher (drafts.create/update/delete).
++type fakeGmailDrafts struct {
++	mu      sync.Mutex
++	next    int
++	drafts  map[string]*gmail.Message
++	threads []string
++	calls   []string
++	badTh   string // diese threadId lehnt der Server ab
++}
++
++func (f *fakeGmailDrafts) handler(t *testing.T) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		f.mu.Lock()
++		defer f.mu.Unlock()
++		p := r.URL.Path
++		id := ""
++		if i := strings.Index(p, "/users/me/drafts/"); i >= 0 {
++			id = p[i+len("/users/me/drafts/"):]
++		}
++		f.calls = append(f.calls, r.Method+" "+id)
++		var d gmail.Draft
++		if r.Method == http.MethodPost || r.Method == http.MethodPut {
++			body, _ := io.ReadAll(r.Body)
++			if err := json.Unmarshal(body, &d); err != nil || d.Message == nil || d.Message.Raw == "" {
++				t.Errorf("draft body: %v %s", err, body)
++			}
++			if f.badTh != "" && d.Message.ThreadId == f.badTh {
++				w.WriteHeader(http.StatusNotFound)
++				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 404, "message": "Requested entity was not found."}})
++				return
++			}
++			f.threads = append(f.threads, d.Message.ThreadId)
++		}
++		notFound := func() {
++			w.WriteHeader(http.StatusNotFound)
++			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 404, "message": "Not Found"}})
++		}
++		switch {
++		case r.Method == http.MethodPost && strings.HasSuffix(p, "/users/me/drafts"):
++			f.next++
++			nid := "r" + string(rune('0'+f.next))
++			f.drafts[nid] = d.Message
++			_ = json.NewEncoder(w).Encode(map[string]any{"id": nid})
++		case r.Method == http.MethodPut && id != "":
++			if _, ok := f.drafts[id]; !ok {
++				notFound()
++				return
++			}
++			f.drafts[id] = d.Message
++			_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
++		case r.Method == http.MethodDelete && id != "":
++			if _, ok := f.drafts[id]; !ok {
++				notFound()
++				return
++			}
++			delete(f.drafts, id)
++			w.WriteHeader(http.StatusNoContent)
++		default:
++			t.Errorf("unexpected request %s %s", r.Method, p)
++			w.WriteHeader(http.StatusBadRequest)
++		}
++	})
++}
++
++func TestGmailAPI_Drafts(t *testing.T) {
++	f := &fakeGmailDrafts{drafts: map[string]*gmail.Message{}, badTh: "gone-thread"}
++	srv := httptest.NewServer(f.handler(t))
++	t.Cleanup(srv.Close)
++	api := NewGmailAPIWithOptions(option.WithEndpoint(srv.URL+"/"), option.WithHTTPClient(srv.Client()), option.WithoutAuthentication())
++	ctx := context.Background()
++
++	id, err := api.SaveDraft(ctx, "", []byte("Subject: a\r\n\r\nx"), "t1")
++	if err != nil || id != "r1" {
++		t.Fatalf("create: %q %v", id, err)
++	}
++	id2, err := api.SaveDraft(ctx, id, []byte("Subject: a\r\n\r\nxy"), "t1")
++	if err != nil || id2 != "r1" || len(f.drafts) != 1 {
++		t.Fatalf("update: %q %v %d", id2, err, len(f.drafts))
++	}
++	// Im Gmail-Web gelöscht: Update scheitert mit 404, dann neu anlegen.
++	delete(f.drafts, "r1")
++	id3, err := api.SaveDraft(ctx, "r1", []byte("Subject: a\r\n\r\nxyz"), "")
++	if err != nil || id3 != "r2" {
++		t.Fatalf("recreate: %q %v", id3, err)
++	}
++	// Unbrauchbare threadId: ohne Thread speichern.
++	id4, err := api.SaveDraft(ctx, "", []byte("Subject: b\r\n\r\n1"), "gone-thread")
++	if err != nil || id4 != "r3" || f.threads[len(f.threads)-1] != "" {
++		t.Fatalf("bad thread: %q %v %v", id4, err, f.threads)
++	}
++	if err := api.DeleteDraft(ctx, "r2"); err != nil {
++		t.Fatal(err)
++	}
++	if err := api.DeleteDraft(ctx, "r2"); err != nil { // schon weg
++		t.Fatal(err)
++	}
++	if err := api.DeleteDraft(ctx, ""); err != nil {
++		t.Fatal(err)
++	}
++	if _, ok := f.drafts["r3"]; !ok || len(f.drafts) != 1 {
++		t.Fatalf("drafts left: %v", f.drafts)
++	}
++}
 diff --git a/pkg/email/inbound_gmail_api.go b/pkg/email/inbound_gmail_api.go
 index e140671..6228c18 100644
 --- a/pkg/email/inbound_gmail_api.go
@@ -5041,12 +5856,250 @@ index 4806cd4..2d5a23d 100644
  }
  
  // reconnectClient attempts to reconnect to the IMAP server with circuit breaker
+diff --git a/pkg/imap/drafts.go b/pkg/imap/drafts.go
+new file mode 100644
+index 0000000..2133125
+--- /dev/null
++++ b/pkg/imap/drafts.go
+@@ -0,0 +1,147 @@
++package imap
++
++// Patch "kontakte": Entwürfe aus der App. Was der Nutzer in einem Mail-Chat
++// tippt und nicht abschickt, legt die Bridge als Entwurf in den
++// Entwurfsordner des Postfachs (connector/mail_draft.go). Je Chat gibt es
++// genau einen Entwurf: jede neue Fassung wird angehängt (APPEND mit \Draft),
++// danach wird die alte gelöscht. Erst anhängen, dann löschen: scheitert das
++// Löschen, liegt höchstens eine alte Fassung zu viel im Ordner, verloren geht
++// keine.
++//
++// Gelöscht werden nur Mails im Entwurfsordner, die die Message-ID der alten
++// Fassung tragen UND das Flag \Draft haben. Die Bridge spiegelt Entwürfe
++// nicht nach Matrix (processor.go überspringt \Draft).
++
++import (
++	"context"
++	"errors"
++	"fmt"
++
++	"github.com/emersion/go-imap/v2"
++	"github.com/emersion/go-imap/v2/imapclient"
++)
++
++// ErrNoDraftsFolder: das Postfach hat keinen erkennbaren Entwurfsordner.
++var ErrNoDraftsFolder = errors.New("imap: no drafts folder found")
++
++// draftNames werden der Reihe nach probiert, wenn kein Ordner \Drafts trägt
++// (RFC 6154). go-imap liefert Namen schon als UTF-8 (nicht modified UTF-7).
++var draftNames = []string{
++	"Drafts", "Entwürfe", "Entwurf", "Draft", "Brouillons",
++	"INBOX.Drafts", "INBOX/Drafts", "INBOX.Entwürfe", "INBOX/Entwürfe",
++	"[Gmail]/Drafts", "[Gmail]/Entwürfe", "[Google Mail]/Drafts", "[Google Mail]/Entwürfe",
++}
++
++// findDraftsFolder: \Drafts zuerst, dann die üblichen Namen.
++func findDraftsFolder(list []*imap.ListData) string {
++	return pickFolder(list, imap.MailboxAttrDrafts, draftNames)
++}
++
++// draftsFolder liefert den Entwurfsordner aus dem Cache oder per LIST.
++func (c *Client) draftsFolder(cli *imapclient.Client) (string, error) {
++	st := c.mailSync()
++	st.cacheMu.Lock()
++	drafts := st.drafts
++	st.cacheMu.Unlock()
++	if drafts != "" {
++		return drafts, nil
++	}
++	var opts *imap.ListOptions
++	caps := cli.Caps()
++	if caps.Has(imap.CapSpecialUse) && (caps.Has(imap.CapListExtended) || caps.Has(imap.CapIMAP4rev2)) {
++		opts = &imap.ListOptions{ReturnSpecialUse: true}
++	}
++	list, err := cli.List("", "*", opts).Collect()
++	if err != nil {
++		return "", fmt.Errorf("list folders: %w", err)
++	}
++	drafts = findDraftsFolder(list)
++	if drafts == "" {
++		return "", ErrNoDraftsFolder
++	}
++	st.cacheMu.Lock()
++	st.drafts = drafts
++	st.cacheMu.Unlock()
++	return drafts, nil
++}
++
++// ReplaceDraft legt rawMIME (wenn nicht leer) als Entwurf ab (\Draft, \Seen)
++// und löscht danach die alte Fassung mit oldMessageID (wenn gesetzt). Mit
++// leerem rawMIME wird nur gelöscht. Eine alte Fassung, die es nicht mehr
++// gibt (z. B. im Mail-Programm verschickt oder gelöscht), ist kein Fehler.
++func (c *Client) ReplaceDraft(ctx context.Context, rawMIME []byte, oldMessageID string) error {
++	oldID, hasOld := normalizeMessageID(oldMessageID)
++	if len(rawMIME) == 0 && !hasOld {
++		return nil
++	}
++	return c.withActionConn(ctx, func(cli *imapclient.Client) error {
++		folder, err := c.draftsFolder(cli)
++		if err != nil {
++			return err
++		}
++		if len(rawMIME) > 0 {
++			if err := appendDraft(cli, folder, rawMIME); err != nil {
++				// Ordner umbenannt? Beim nächsten Mal neu suchen.
++				st := c.mailSync()
++				st.cacheMu.Lock()
++				st.drafts = ""
++				st.cacheMu.Unlock()
++				return err
++			}
++			c.log.Debug().Str("mailbox", folder).Int("bytes", len(rawMIME)).Msg("Draft saved")
++		}
++		if hasOld {
++			if err := c.deleteDraft(cli, folder, oldID); err != nil {
++				return fmt.Errorf("delete old draft: %w", err)
++			}
++		}
++		return nil
++	})
++}
++
++func appendDraft(cli *imapclient.Client, folder string, rawMIME []byte) error {
++	cmd := cli.Append(folder, int64(len(rawMIME)), &imap.AppendOptions{
++		Flags: []imap.Flag{imap.FlagDraft, imap.FlagSeen},
++	})
++	if _, err := cmd.Write(rawMIME); err != nil {
++		_ = cmd.Close()
++		return fmt.Errorf("imap APPEND draft write: %w", err)
++	}
++	if err := cmd.Close(); err != nil {
++		return fmt.Errorf("imap APPEND draft close: %w", err)
++	}
++	if _, err := cmd.Wait(); err != nil {
++		return fmt.Errorf("imap APPEND draft: %w", err)
++	}
++	return nil
++}
++
++// deleteDraft löscht im Entwurfsordner die Mails mit dieser Message-ID und
++// dem Flag \Draft: \Deleted und UID EXPUNGE nur dieser UIDs. Ohne UIDPLUS
++// bleibt es bei \Deleted (ein EXPUNGE des ganzen Ordners träfe auch fremde,
++// als gelöscht markierte Mails); die meisten Programme blenden die aus.
++func (c *Client) deleteDraft(cli *imapclient.Client, folder, normalizedID string) error {
++	if _, err := cli.Select(folder, nil).Wait(); err != nil {
++		return fmt.Errorf("select %s: %w", folder, err)
++	}
++	uids, err := searchMessageIDs(cli, []string{normalizedID}, &imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDraft}})
++	if err != nil {
++		return err
++	}
++	if len(uids) == 0 {
++		return nil
++	}
++	store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}
++	if err := cli.Store(uids, store, nil).Close(); err != nil {
++		return fmt.Errorf("uid store \\Deleted: %w", err)
++	}
++	if !cli.Caps().Has(imap.CapUIDPlus) {
++		c.log.Warn().Str("mailbox", folder).Msg("IMAP server has no UIDPLUS; old draft only flagged \\Deleted")
++		return nil
++	}
++	if err := cli.UIDExpunge(uids).Close(); err != nil {
++		return fmt.Errorf("uid expunge: %w", err)
++	}
++	c.log.Debug().Str("mailbox", folder).Str("uids", uids.String()).Msg("Old draft deleted")
++	return nil
++}
+diff --git a/pkg/imap/drafts_test.go b/pkg/imap/drafts_test.go
+new file mode 100644
+index 0000000..b51e794
+--- /dev/null
++++ b/pkg/imap/drafts_test.go
+@@ -0,0 +1,79 @@
++package imap
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	"github.com/emersion/go-imap/v2"
++)
++
++func TestFindDraftsFolder(t *testing.T) {
++	list := []*imap.ListData{
++		{Mailbox: "INBOX"},
++		{Mailbox: "Entwürfe"},
++		{Mailbox: "Vorlagen", Attrs: []imap.MailboxAttr{imap.MailboxAttrDrafts}},
++	}
++	if got := findDraftsFolder(list); got != "Vorlagen" {
++		t.Fatalf("special-use first: got %q", got)
++	}
++	if got := findDraftsFolder(list[:2]); got != "Entwürfe" {
++		t.Fatalf("by name: got %q", got)
++	}
++	if got := findDraftsFolder(list[:1]); got != "" {
++		t.Fatalf("none: got %q", got)
++	}
++}
++
++func TestReplaceDraft_MemServer(t *testing.T) {
++	caps := imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}}
++	env := startMem(t, caps, map[string][]string{
++		"INBOX":    nil,
++		"Sent":     nil,
++		"Entwürfe": {"<keep@example.org>"}, // ohne \Draft: darf nie gelöscht werden
++	}, nil)
++	ctx := context.Background()
++	c := env.client
++
++	if err := c.ReplaceDraft(ctx, rawMail("<d1@example.org>"), ""); err != nil {
++		t.Fatal(err)
++	}
++	if got := keys(env.mailboxState(t, "Entwürfe")); got != "[d1@example.org keep@example.org]" {
++		t.Fatalf("after first save: %s", got)
++	}
++	if err := c.ReplaceDraft(ctx, rawMail("<d2@example.org>"), "d1@example.org"); err != nil {
++		t.Fatal(err)
++	}
++	if got := keys(env.mailboxState(t, "Entwürfe")); got != "[d2@example.org keep@example.org]" {
++		t.Fatalf("after replace: %s", got)
++	}
++	// Eine Mail ohne \Draft mit passender ID bleibt liegen.
++	if err := c.ReplaceDraft(ctx, nil, "<keep@example.org>"); err != nil {
++		t.Fatal(err)
++	}
++	// Alte Fassung, die es nicht mehr gibt: kein Fehler.
++	if err := c.ReplaceDraft(ctx, nil, "<d1@example.org>"); err != nil {
++		t.Fatal(err)
++	}
++	if err := c.ReplaceDraft(ctx, nil, "<d2@example.org>"); err != nil {
++		t.Fatal(err)
++	}
++	if got := keys(env.mailboxState(t, "Entwürfe")); got != "[keep@example.org]" {
++		t.Fatalf("after delete: %s", got)
++	}
++	if got := keys(env.mailboxState(t, "INBOX")); got != "[]" {
++		t.Fatalf("INBOX touched: %s", got)
++	}
++}
++
++func TestReplaceDraft_NoDraftsFolder(t *testing.T) {
++	env := startMem(t, imap.CapSet{imap.CapIMAP4rev1: {}}, map[string][]string{"INBOX": nil}, nil)
++	err := env.client.ReplaceDraft(context.Background(), rawMail("<d@example.org>"), "")
++	if !errors.Is(err, ErrNoDraftsFolder) {
++		t.Fatalf("want ErrNoDraftsFolder, got %v", err)
++	}
++	// Nichts zu tun: keine Verbindung, kein Fehler.
++	if err := env.client.ReplaceDraft(context.Background(), nil, ""); err != nil {
++		t.Fatal(err)
++	}
++}
 diff --git a/pkg/imap/imap_sync.go b/pkg/imap/imap_sync.go
 new file mode 100644
-index 0000000..b5753f2
+index 0000000..3ef5217
 --- /dev/null
 +++ b/pkg/imap/imap_sync.go
-@@ -0,0 +1,664 @@
+@@ -0,0 +1,665 @@
 +package imap
 +
 +// Abgleich Matrix -> IMAP: gelesene Mails bekommen \Seen, gelöschte wandern
@@ -5127,6 +6180,7 @@ index 0000000..b5753f2
 +	cacheMu sync.Mutex
 +	trash   string // detected trash folder, cached per login
 +	sent    string // detected Sent folder
++	drafts  string // detected drafts folder (Patch "kontakte", drafts.go)
 +
 +	queueMu sync.Mutex
 +	pending map[string]map[string]struct{} // mailbox -> Message-IDs to mark \Seen
