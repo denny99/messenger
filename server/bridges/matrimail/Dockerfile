@@ -18,6 +18,8 @@
 # Chat verlassen (in der App „Chat löschen“) legt alle Mails des Chats in den Papierkorb (auch gesendete);
 # dafür setzt der Patch bridge_matrix_leave fest auf an. Gmail-API-Konten: Anhänge, gelesen und
 # Papierkorb über die Gmail-API. Eingebettete Fotos (JPEG/HEIC ab 100 KB) kommen zusätzlich als Bild.
+# Entwürfe: das Event com.deltastone.mail.draft {body, reply_to?} der App legt je Chat einen Entwurf im
+# Postfach ab (IMAP \Draft im Entwurfsordner, Gmail drafts.*); leerer Text oder Senden löscht ihn.
 FROM golang:1.25-bookworm AS builder
 RUN apt-get update -y && apt-get install -y --no-install-recommends libolm-dev && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch v1.9.3 https://github.com/Leicas/matrimail /build \
