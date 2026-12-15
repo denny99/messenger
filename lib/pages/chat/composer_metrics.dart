@@ -3,10 +3,6 @@
 /// die einzige Chat-Ansicht).
 const double composerControlHeight = 56.0;
 
-/// Messenger (Eingabe): Unter dieser Breite der Eingabezeile entfällt der
-/// Emoji-Knopf (Tablet hochkant, Handy quer); die Tastatur hat Emojis.
+/// Messenger (Eingabe): Unter dieser Breite (Handy, Tablet hochkant) ist die
+/// Eingabe zweizeilig: oben das Feld, darunter die Knöpfe.
 const double composerNarrowWidth = 600;
-
-/// Messenger (Eingabe): Unter dieser Breite (Handy) wandert die Kanalwahl ins
-/// ⊕-Menü; das ⊕ trägt dann das Logo des Kanals.
-const double composerCompactWidth = 440;
