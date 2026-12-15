@@ -46,7 +46,7 @@ Nur Text: Bilder und Sprachnachrichten lehnt die Bridge mit einem Hinweis ab.
    die mit diesem HA verbunden ist, bekommt die Meldung.
 6. **Freigaben** (optional): Schalter (`switch`), die ein Attribut `pangolin_resource_id` haben oder
    `switch.pangolin_…` heißen. Sie kommen von der HA-Integration für Pangolin, einem eigenen Repo:
-   [`denny99/ha-pangolin`](https://github.com/denny99/ha-pangolin) (privat, Zugang bei Denny). Sie schaltet,
+   [`denny99/ha-pangolin`](https://github.com/denny99/ha-pangolin) (öffentlich, Installation über HACS, siehe README dort). Sie schaltet,
    ob ein Dienst über den Pangolin-Tunnel von außen erreichbar ist; jede andere Integration, die solche
    Schalter anlegt, geht auch. Der Name im Chat ist der Name des Schalters ohne „Freigabe aktiv“. Ohne solche Schalter
    antwortet `freigaben` mit einer leeren Liste.

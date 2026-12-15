@@ -173,7 +173,7 @@ Besonderheiten:
   [`bridges/zuhause/README.md`](bridges/zuhause/README.md)): drei Chats je Person, *Zuhause* (Assist, `status`),
   *Server* (Meldungen aus HA, Freigaben) und *Hermes* (KI-Agent, optional, Setup in [`hermes/`](hermes/README.md)).
   Die Freigaben kommen von der HA-Integration [`denny99/ha-pangolin`](https://github.com/denny99/ha-pangolin)
-  (eigenes Repo, nur nötig mit einem Pangolin-Tunnel). Jede Person meldet sich mit ihrem
+  (eigenes Repo, über HACS installierbar, nur nötig mit einem Pangolin-Tunnel). Jede Person meldet sich mit ihrem
   eigenen HA-Benutzer und einem langlebigen Token an; für Meldungen muss der Benutzer in HA Administrator sein.
   Die Dateien gehören UID 1337.
 - **Discord** (v0.7.x) nutzt noch das alte Config-Format: Bot, Ghosts und Namen stehen unter `appservice` und `bridge` statt unter `network`.

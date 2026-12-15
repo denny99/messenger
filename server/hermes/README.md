@@ -5,6 +5,10 @@ eingeschalteter API. Die Zuhause-Bridge (`../bridges/zuhause`) schickt jede Nach
 an `POST /v1/responses`; jede Person hat dort ihr eigenes Gespräch (`zuhause:<Matrix-ID>`). Ohne Hermes
 gehen die Chats *Zuhause* und *Server* trotzdem, *Hermes* antwortet dann nur mit einem Hinweis.
 
+Wer Hermes auch als Sprachassistent in Home Assistant (Assist) will: die Integration
+[`denny99/ha-hermes-conversation`](https://github.com/denny99/ha-hermes-conversation), über HACS installierbar
+(README dort). Für den Chat *Hermes* ist sie nicht nötig.
+
 Hier liegt nur das Nötigste: keine Persönlichkeit (`SOUL.md`), kein Gedächtnis-Repo, keine Skills. Das
 kann man später in `data/hermes/` ergänzen (siehe Doku von Hermes Agent).
 
