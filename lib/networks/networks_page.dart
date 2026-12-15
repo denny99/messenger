@@ -221,6 +221,14 @@ Future<String> bridgeCommandReply(
 }) async {
   final botId = '@$botLocalpart:${client.userID!.domain}';
   final room = await _botDirectChat(client, botId);
+  // Messenger: Antworten auf Befehle der App sollen keine Mitteilungen
+  // auslösen (am 15.12.2026 kamen sonst Dutzende von Steam), auch nicht als
+  // Push auf andere Geräte. Die Regel gilt auf dem Server für alle Geräte.
+  if (room.pushRuleState != PushRuleState.dontNotify) {
+    await room
+        .setPushRuleState(PushRuleState.dontNotify)
+        .catchError((Object e) => Logs().w('Bot-Chat nicht stumm', e));
+  }
   final candidates = <Event>[];
   final completer = Completer<Event>();
   DateTime? commandAt;
