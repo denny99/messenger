@@ -11,6 +11,9 @@ class MainFlutterWindow: NSWindow {
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
+    // Messenger: nicht schmaler als ein Handy (iPhone 393 pt); darunter
+    // schieben sich Kopfzeile und Eingabe ineinander.
+    self.contentMinSize = NSSize(width: 400, height: 520)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     registerWebCookiesChannel(
