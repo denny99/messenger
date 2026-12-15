@@ -1,5 +1,5 @@
 diff --git a/pkg/connector/chatsync.go b/pkg/connector/chatsync.go
-index 1263b45..4f15f73 100644
+index 1263b45..2eabfc8 100644
 --- a/pkg/connector/chatsync.go
 +++ b/pkg/connector/chatsync.go
 @@ -5,7 +5,10 @@ import (
@@ -30,7 +30,16 @@ index 1263b45..4f15f73 100644
  		sc.br.Log.Debug().
  			Str("portal_id", string(portal.PortalKey.ID)).
  			Str("room_id", string(portal.MXID)).
-@@ -186,3 +199,28 @@ func (sc *SteamClient) syncFriendsOnStartup(ctx context.Context) {
+@@ -172,6 +185,8 @@ func (sc *SteamClient) syncFriendsOnStartup(ctx context.Context) {
+ 				Str("persona_name", friend.PersonaName).
+ 				Msg("Failed to seed DM room topic for friend")
+ 		}
++		// Messenger-Patch: Online-Status als Matrix-Status des Ghosts.
++		sc.messengerSetFriendPresence(ctx, friend.SteamId, friend.Status, 0)
+ 
+ 		successCount++
+ 		sc.br.Log.Debug().
+@@ -186,3 +201,28 @@ func (sc *SteamClient) syncFriendsOnStartup(ctx context.Context) {
  		Int("error_count", errorCount).
  		Msg("Completed friends profile sync on startup")
  }
@@ -218,11 +227,279 @@ index 079dc6e..2d3b2a7 100644
  	// Create appropriate remote event based on message type
  	switch msgEvent.MessageType {
  	case steamapi.MessageType_CHAT_MESSAGE:
+diff --git a/pkg/connector/messenger_presence.go b/pkg/connector/messenger_presence.go
+new file mode 100644
+index 0000000..ebcc6ca
+--- /dev/null
++++ b/pkg/connector/messenger_presence.go
+@@ -0,0 +1,201 @@
++// Messenger-Patch: Online-Status der Steam-Freunde als Matrix-Status ihrer Ghosts.
++//
++// Upstream schreibt nur das Spiel ins Thema des Einzelchats. Hier setzt die Bridge zusätzlich den
++// Matrix-Status (presence) des Ghosts, damit die Messenger-App „online“, „abwesend“ oder „zuletzt online
++// vor …“ zeigt: ONLINE, BUSY, LOOKING_TO_PLAY und LOOKING_TO_TRADE → online, AWAY und SNOOZE →
++// unavailable, OFFLINE und INVISIBLE → offline mit „last_seen:<Unix-Sekunden>“ als status_msg.
++//
++// Steam kennt zwar die Zeit des letzten Abmeldens (SteamKit fordert sie mit dem Flag LastSeen an), der
++// C#-Dienst reicht sie aber nicht über gRPC weiter (PresenceEvent und Friend haben kein Feld dafür). Als
++// „zuletzt online“ gilt deshalb der Moment, in dem die Bridge den Freund zuletzt online gesehen hat. Ist
++// er unbekannt (Freund schon beim Start offline), bleibt ein last_seen, das Synapse noch vom letzten Lauf
++// hat, stehen.
++//
++// Nur für Freunde mit einem Einzelchat (Portal mit Raum) und vorhandenem Ghost; es entstehen keine Räume.
++// Synapse setzt den Status eines Appservice-Ghosts nach 30 Sekunden ohne Lebenszeichen auf offline,
++// deshalb meldet refreshLoop online und abwesend alle 20 Sekunden erneut, solange der Presence-Stream
++// läuft.
++
++package connector
++
++import (
++	"context"
++	"fmt"
++	"sync"
++	"time"
++
++	"maunium.net/go/mautrix"
++	"maunium.net/go/mautrix/bridgev2/matrix"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++
++	"go.shadowdrake.org/steam/pkg/steamapi"
++)
++
++const messengerPresenceRefresh = 20 * time.Second
++
++type messengerActiveGhost struct {
++	intent *matrix.ASIntent
++	req    mautrix.ReqPresence
++}
++
++type messengerPresence struct {
++	lock sync.Mutex
++	// Zuletzt an Synapse geschickter Status je Freund, damit wiederholte Meldungen (Rich Presence kommt
++	// mehrmals pro Minute) nicht jedes Mal einen Request auslösen.
++	sent map[uint64]mautrix.ReqPresence
++	// Wann die Bridge den Freund in diesem Lauf zuletzt online (oder abwesend) gesehen hat.
++	lastSeen map[uint64]int64
++	// Ghosts, die online oder abwesend sind und von refreshLoop frisch gehalten werden.
++	active  map[uint64]messengerActiveGhost
++	ticking bool
++}
++
++var messengerPresences sync.Map // *SteamClient → *messengerPresence
++
++func (sc *SteamClient) messengerPresence() *messengerPresence {
++	mp, _ := messengerPresences.LoadOrStore(sc, &messengerPresence{
++		sent:     make(map[uint64]mautrix.ReqPresence),
++		lastSeen: make(map[uint64]int64),
++		active:   make(map[uint64]messengerActiveGhost),
++	})
++	return mp.(*messengerPresence)
++}
++
++// messengerMatrixPresence bildet den Steam-Status auf den Matrix-Status ab.
++func messengerMatrixPresence(state steamapi.PersonaState) event.Presence {
++	switch state {
++	case steamapi.PersonaState_ONLINE, steamapi.PersonaState_BUSY,
++		steamapi.PersonaState_LOOKING_TO_PLAY, steamapi.PersonaState_LOOKING_TO_TRADE:
++		return event.PresenceOnline
++	case steamapi.PersonaState_AWAY, steamapi.PersonaState_SNOOZE:
++		return event.PresenceUnavailable
++	default: // OFFLINE, INVISIBLE und Unbekanntes
++		return event.PresenceOffline
++	}
++}
++
++// messengerLastSeenMsg baut die status_msg für offline („last_seen:<Unix-Sekunden>“, leer wenn unbekannt).
++func messengerLastSeenMsg(lastSeen int64) string {
++	if lastSeen <= 0 {
++		return ""
++	}
++	return fmt.Sprintf("last_seen:%d", lastSeen)
++}
++
++// messengerSetFriendPresence setzt den Matrix-Status des Ghosts eines Steam-Freundes. at ist der Zeitpunkt
++// der Meldung in Unix-Sekunden (0 = jetzt).
++func (sc *SteamClient) messengerSetFriendPresence(ctx context.Context, steamID uint64, state steamapi.PersonaState, at int64) {
++	if steamID == 0 || sc.UserLogin == nil {
++		return
++	}
++	if at <= 0 {
++		at = time.Now().Unix()
++	}
++	log := sc.br.Log.With().Str("component", "messenger_presence").Uint64("steam_id", steamID).Logger()
++
++	portal, err := sc.UserLogin.Bridge.GetExistingPortalByKey(ctx, networkid.PortalKey{
++		ID:       makePortalID(steamID),
++		Receiver: sc.UserLogin.ID,
++	})
++	if err != nil || portal == nil || portal.MXID == "" {
++		return
++	}
++	ghost, err := sc.UserLogin.Bridge.GetExistingGhostByID(ctx, makeUserID(steamID))
++	if err != nil || ghost == nil {
++		return
++	}
++	intent, ok := ghost.Intent.(*matrix.ASIntent)
++	if !ok || intent == nil || intent.Matrix == nil {
++		return
++	}
++
++	presence := messengerMatrixPresence(state)
++	req := mautrix.ReqPresence{Presence: presence}
++
++	// Eine Sperre über Zustand und Requests: so überholt kein Auffrischen eine spätere Meldung.
++	mp := sc.messengerPresence()
++	mp.lock.Lock()
++	defer mp.lock.Unlock()
++	_, wasActive := mp.active[steamID]
++	if presence == event.PresenceOffline {
++		delete(mp.active, steamID)
++		if wasActive {
++			mp.lastSeen[steamID] = at
++		}
++		req.StatusMsg = messengerLastSeenMsg(mp.lastSeen[steamID])
++	} else {
++		mp.lastSeen[steamID] = at
++		mp.active[steamID] = messengerActiveGhost{intent: intent, req: req}
++		if !mp.ticking {
++			mp.ticking = true
++			go sc.messengerRefreshLoop(mp)
++		}
++	}
++	if prev, ok := mp.sent[steamID]; ok && prev == req {
++		return
++	}
++
++	// Offline ohne bekannte Zeit: ein last_seen, das Synapse noch hat (vom letzten Lauf), nicht löschen.
++	if presence == event.PresenceOffline && req.StatusMsg == "" {
++		if cur, err := intent.Matrix.GetPresence(ctx, intent.Matrix.UserID); err == nil && cur.Presence == event.PresenceOffline {
++			mp.sent[steamID] = req
++			return
++		}
++	}
++
++	if err := intent.Matrix.SetPresence(ctx, req); err != nil {
++		log.Warn().Err(err).Str("presence", string(req.Presence)).Msg("Status des Ghosts nicht gesetzt")
++		delete(mp.sent, steamID)
++		return
++	}
++	mp.sent[steamID] = req
++	log.Info().
++		Str("steam_status", state.String()).
++		Str("presence", string(req.Presence)).
++		Str("status_msg", req.StatusMsg).
++		Msg("Status des Steam-Freundes nach Matrix übernommen")
++}
++
++// messengerPresenceStreamEnded: Ohne Presence-Stream kommt kein Offline-Gehen mehr an. Den
++// Online-Status nicht weiter auffrischen (Synapse lässt ihn nach 30 Sekunden auslaufen) und vergessen,
++// was geschickt wurde, damit der nächste Stream alles neu setzt.
++func (sc *SteamClient) messengerPresenceStreamEnded() {
++	mp := sc.messengerPresence()
++	mp.lock.Lock()
++	defer mp.lock.Unlock()
++	for id := range mp.active {
++		delete(mp.sent, id)
++	}
++	clear(mp.active)
++}
++
++// messengerRefreshLoop meldet die Ghosts in mp.active alle 20 Sekunden erneut, damit Synapse sie nicht
++// auf offline setzt. Hört auf, wenn keiner mehr online ist oder die Verbindung zu Steam weg ist.
++func (sc *SteamClient) messengerRefreshLoop(mp *messengerPresence) {
++	ticker := time.NewTicker(messengerPresenceRefresh)
++	defer ticker.Stop()
++	ctx := sc.br.BackgroundCtx
++	for range ticker.C {
++		sc.stateMutex.RLock()
++		connected := sc.isConnected
++		sc.stateMutex.RUnlock()
++
++		mp.lock.Lock()
++		if !connected || len(mp.active) == 0 || ctx.Err() != nil {
++			for id := range mp.active {
++				delete(mp.sent, id)
++			}
++			clear(mp.active)
++			mp.ticking = false
++			mp.lock.Unlock()
++			return
++		}
++		now := time.Now().Unix()
++		for id, g := range mp.active {
++			mp.lastSeen[id] = now
++			_ = g.intent.Matrix.SetPresence(ctx, g.req)
++		}
++		mp.lock.Unlock()
++	}
++}
+diff --git a/pkg/connector/messenger_presence_test.go b/pkg/connector/messenger_presence_test.go
+new file mode 100644
+index 0000000..8426b92
+--- /dev/null
++++ b/pkg/connector/messenger_presence_test.go
+@@ -0,0 +1,37 @@
++package connector
++
++import (
++	"testing"
++
++	"maunium.net/go/mautrix/event"
++
++	"go.shadowdrake.org/steam/pkg/steamapi"
++)
++
++func TestMessengerMatrixPresence(t *testing.T) {
++	cases := map[steamapi.PersonaState]event.Presence{
++		steamapi.PersonaState_ONLINE:           event.PresenceOnline,
++		steamapi.PersonaState_BUSY:             event.PresenceOnline,
++		steamapi.PersonaState_LOOKING_TO_PLAY:  event.PresenceOnline,
++		steamapi.PersonaState_LOOKING_TO_TRADE: event.PresenceOnline,
++		steamapi.PersonaState_AWAY:             event.PresenceUnavailable,
++		steamapi.PersonaState_SNOOZE:           event.PresenceUnavailable,
++		steamapi.PersonaState_OFFLINE:          event.PresenceOffline,
++		steamapi.PersonaState_INVISIBLE:        event.PresenceOffline,
++		steamapi.PersonaState(99):              event.PresenceOffline,
++	}
++	for state, want := range cases {
++		if got := messengerMatrixPresence(state); got != want {
++			t.Errorf("messengerMatrixPresence(%v) = %q, want %q", state, got, want)
++		}
++	}
++}
++
++func TestMessengerLastSeenMsg(t *testing.T) {
++	if got := messengerLastSeenMsg(0); got != "" {
++		t.Errorf("unknown last seen: got %q, want empty", got)
++	}
++	if got := messengerLastSeenMsg(1765800000); got != "last_seen:1765800000" {
++		t.Errorf("got %q", got)
++	}
++}
 diff --git a/pkg/connector/presencetopic.go b/pkg/connector/presencetopic.go
-index 5d71930..4695a3b 100644
+index 5d71930..e953430 100644
 --- a/pkg/connector/presencetopic.go
 +++ b/pkg/connector/presencetopic.go
-@@ -136,7 +136,14 @@ func (sc *SteamClient) updateFriendDMTopic(ctx context.Context, steamID uint64,
+@@ -43,6 +43,7 @@ func (sc *SteamClient) initializePresenceStream(ctx context.Context) error {
+ // processPresenceStream reads presence events from the stream and updates the
+ // corresponding friend's DM room topic. On a stream error, it logs and returns
+ func (sc *SteamClient) processPresenceStream(ctx context.Context, stream steamapi.SteamPresenceService_SubscribeToPresenceClient) {
++	defer sc.messengerPresenceStreamEnded() // Messenger-Patch: Online-Status nicht mehr auffrischen
+ 	defer func() {
+ 		if r := recover(); r != nil {
+ 			sc.br.Log.Error().Interface("panic", r).Msg("Panic in presence topic stream processing")
+@@ -91,6 +92,9 @@ func (sc *SteamClient) handlePresenceTopicEvent(ctx context.Context, ev *steamap
+ 	stillPlaying := ev.GameAppId != 0 && ev.Status != steamapi.PersonaState_OFFLINE && ev.Status != steamapi.PersonaState_INVISIBLE
+ 	sc.checkPendingInviteExpiry(ev.SteamId, ev.GameAppId, stillPlaying)
+ 
++	// Messenger-Patch: Online-Status als Matrix-Status des Ghosts.
++	sc.messengerSetFriendPresence(ctx, ev.SteamId, ev.Status, ev.Timestamp)
++
+ 	if err := sc.updateFriendDMTopic(ctx, ev.SteamId, ev.Status, ev.CurrentGame, ev.RichPresenceStatusText, ev.RichPresenceTokens); err != nil {
+ 		sc.br.Log.Warn().Err(err).
+ 			Uint64("steam_id", ev.SteamId).
+@@ -136,7 +140,14 @@ func (sc *SteamClient) updateFriendDMTopic(ctx context.Context, steamID uint64,
  		Str("new_topic", topic).
  		Msg("Updating DM room topic from Steam presence")
  
