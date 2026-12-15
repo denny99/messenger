@@ -92,6 +92,7 @@ class NotificationService: UNNotificationServiceExtension {
         }
         guard let clientName = clientName else {
             bestAttemptContent.userInfo["error"] = "No client_name found in Push Notification!"
+            logFailure("kein client_name")
             deliver()
             return
         }
@@ -103,6 +104,7 @@ class NotificationService: UNNotificationServiceExtension {
                 forSecurityApplicationGroupIdentifier: "group.com.deltastone.chat-dev"
             ) else {
                 os_log("[FluffyChatPushHelper] Unable to get container path!")
+                logFailure("App Group")
                 deliver()
                 return
         }
@@ -114,6 +116,7 @@ class NotificationService: UNNotificationServiceExtension {
             database = try getDatabase(path: databasePath)
         } catch {
             os_log("[FluffyChatPushHelper] Unable to open database: %{public}@", type: .error, String(describing: error))
+            logFailure("Datenbank \(type(of: error))")
             bestAttemptContent.userInfo["error"] = String(describing: error)
             deliver()
             return
@@ -187,6 +190,7 @@ class NotificationService: UNNotificationServiceExtension {
         // Called just before the extension will be terminated by the system.
         // Use this as an opportunity to deliver your "best attempt" at modified content, otherwise the original push payload will be used.
         os_log("[FluffyChatPushHelper] Time will expire, delivering best attempt")
+        logFailure("Zeit abgelaufen")
         enrichTask?.cancel()
         deliver()
     }
@@ -201,6 +205,13 @@ class NotificationService: UNNotificationServiceExtension {
         else { return }
         delivered = true
         contentHandler(bestAttemptContent)
+    }
+
+    /// Messenger: Warum die Mitteilung ohne Text bleibt, nur ins Systemprotokoll
+    /// (Konsole, Prozess „Notification Service Extension“), ohne Inhalte und
+    /// Schlüssel; die Mitteilung zeigt dann „Neue Nachricht“.
+    private func logFailure(_ reason: String) {
+        os_log("[FluffyChatPushHelper] Kein Mitteilungstext: %{public}@", reason)
     }
 
     /// Ändert die Mitteilung, solange sie noch nicht ausgeliefert ist.
@@ -230,6 +241,7 @@ class NotificationService: UNNotificationServiceExtension {
 
         guard let credentials = getCredentialsFromDatabase(database: database) else {
             os_log("[FluffyChatPushHelper] No credentials in database")
+            logFailure("keine Zugangsdaten")
             return
         }
         let client = MatrixPushClient(credentials: credentials)
@@ -250,6 +262,7 @@ class NotificationService: UNNotificationServiceExtension {
             event = try await eventRequest
         } catch {
             os_log("[FluffyChatPushHelper] Unable to fetch event: %{public}@", type: .error, Self.describe(error))
+            logFailure("Event: \(Self.describe(error))")
             return
         }
         guard let type = event["type"] as? String,
@@ -257,6 +270,7 @@ class NotificationService: UNNotificationServiceExtension {
             let content = event["content"] as? [String: Any]
         else {
             os_log("[FluffyChatPushHelper] Event without type, sender or content")
+            logFailure("Event leer")
             return
         }
 
@@ -311,12 +325,13 @@ class NotificationService: UNNotificationServiceExtension {
         let payload: MatrixEventPayload
         if type == "m.room.encrypted" {
             do {
-                payload = try decrypt(
+                payload = try await decryptWithPendingKeys(
                     content: content, roomId: roomId, database: database,
-                    userId: credentials.userId
+                    userId: credentials.userId, client: client
                 )
             } catch {
                 os_log("[FluffyChatPushHelper] Not decrypted: %{public}@", type: .info, Self.describe(error))
+                logFailure("Entschlüsseln: \(Self.describe(error))")
                 let fetchedAvatar = await serverRoomAvatar
                 await attachAvatar(
                     mxc: context.hasAvatar ? nil : (context.roomAvatarUrl ?? fetchedAvatar),
@@ -341,6 +356,7 @@ class NotificationService: UNNotificationServiceExtension {
             os_log("[FluffyChatPushHelper] Notification text set")
         } else {
             os_log("[FluffyChatPushHelper] Event type without text: %{public}@", payload.type)
+            logFailure("Typ \(payload.type)")
         }
 
         if !context.hasAvatar {
@@ -351,6 +367,36 @@ class NotificationService: UNNotificationServiceExtension {
                 client: client,
                 hasTime: hasTime
             )
+        }
+    }
+
+    /// Wie `decrypt`; fehlt der Schlüssel in der Datenbank, sucht
+    /// `PendingRoomKeys` ihn unter den ausstehenden To-Device-Nachrichten.
+    private func decryptWithPendingKeys(
+        content: [String: Any],
+        roomId: String,
+        database: SqlCipherDatabase,
+        userId: String,
+        client: MatrixPushClient
+    ) async throws -> MatrixEventPayload {
+        do {
+            return try decrypt(content: content, roomId: roomId, database: database, userId: userId)
+        } catch DecryptError.unknownSession {
+            guard let sessionId = content["session_id"] as? String,
+                let ciphertext = content["ciphertext"] as? String
+            else { throw DecryptError.unknownSession }
+            let plaintext = try await PendingRoomKeys.decrypt(
+                ciphertext: ciphertext, roomId: roomId, sessionId: sessionId,
+                userId: userId, database: database, client: client
+            )
+            guard let json = try? JSONSerialization.jsonObject(with: Data(plaintext.utf8))
+                    as? [String: Any],
+                let type = json["type"] as? String,
+                let decryptedContent = json["content"] as? [String: Any],
+                json["room_id"] as? String ?? roomId == roomId
+            else { throw MegolmDecryptor.Failure.invalidPlaintext }
+            os_log("[FluffyChatPushHelper] Decrypted with a pending room key", type: .info)
+            return MatrixEventPayload(type: type, content: decryptedContent)
         }
     }
 
@@ -405,6 +451,7 @@ class NotificationService: UNNotificationServiceExtension {
         case let error as MatrixPushClient.Failure: return "http \(error)"
         case let error as DecryptError: return "\(error)"
         case let error as MegolmDecryptor.Failure: return "vodozemac \(error)"
+        case let error as PendingRoomKeys.Failure: return "ausstehend \(error)"
         case let error as URLError: return "url \(error.code.rawValue)"
         default: return String(describing: type(of: error))
         }

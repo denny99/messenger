@@ -56,6 +56,25 @@ final class MatrixPushClient {
         try await json(path: "/_matrix/client/v3/profile/\(Self.encode(userId))")
     }
 
+    /// To-Device-Nachrichten nach dem Stand `since` der App, ohne Räume,
+    /// Präsenz und Account-Daten. Den neuen Stand übernimmt niemand: Synapse
+    /// hält die Nachrichten, bis die App selbst mit einem späteren Stand syncht.
+    func pendingToDevice(since: String) async throws -> [[String: Any]] {
+        let filter = #"{"room":{"rooms":[],"account_data":{"not_types":["*"]}},"presence":{"not_types":["*"]},"account_data":{"not_types":["*"]}}"#
+        let data = try await data(
+            path: "/_matrix/client/v3/sync",
+            query: [
+                URLQueryItem(name: "since", value: since),
+                URLQueryItem(name: "timeout", value: "0"),
+                URLQueryItem(name: "set_presence", value: "offline"),
+                URLQueryItem(name: "filter", value: filter),
+            ]
+        )
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { throw Failure.invalidResponse }
+        return (object["to_device"] as? [String: Any])?["events"] as? [[String: Any]] ?? []
+    }
+
     /// Kleines Vorschaubild (authentifizierte Medien, Matrix 1.11).
     func thumbnail(mxc: String, size: Int = 96) async throws -> Data {
         let parts = mxc.replacingOccurrences(of: "mxc://", with: "").split(separator: "/")

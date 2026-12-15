@@ -9,4 +9,21 @@ typedef struct {
     char *error;
 } IOSDecryptResult;
 
+// Messenger: ausstehende Raumschlüssel (ios/NotificationCrypto, statisch
+// gelinkt): Olm-Nachrichten mit dem Konto des Geräts, Megolm mit dem
+// Sitzungsschlüssel daraus.
+typedef struct {
+    char *plaintext;
+    char *error;
+} NcResult;
+
+NcResult nc_olm_decrypt(const char *account_pickle,
+                        const char *session_pickles_json,
+                        const char *user_id,
+                        const char *sender_key,
+                        unsigned int message_type,
+                        const char *body);
+NcResult nc_megolm_decrypt(const char *session_key, const char *ciphertext);
+void nc_free_result(NcResult result);
+
 #endif

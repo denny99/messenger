@@ -267,6 +267,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = C146955E2E642D400075F2F7 /* Build configuration list for PBXNativeTarget "Notification Service Extension" */;
 			buildPhases = (
+				D0C0FFEE2F00000000000001 /* Build NotificationCrypto */,
 				C146954E2E642D400075F2F7 /* Sources */,
 				C146954F2E642D400075F2F7 /* Frameworks */,
 				C14695502E642D400075F2F7 /* Resources */,
@@ -366,6 +367,21 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		D0C0FFEE2F00000000000001 /* Build NotificationCrypto */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build NotificationCrypto";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$PROJECT_DIR/NotificationCrypto/build.sh\"\n";
+		};
 		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -862,6 +878,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Notification Service Extension/Info.plist";
 				SWIFT_OBJC_BRIDGING_HEADER = "Notification Service Extension/NotificationService-Bridging-Header.h";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/NotificationCrypto/lib/$(PLATFORM_NAME)/libnotification_crypto.a",
+				);
 				INFOPLIST_KEY_CFBundleDisplayName = "Notification Service Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
@@ -906,6 +926,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Notification Service Extension/Info.plist";
 				SWIFT_OBJC_BRIDGING_HEADER = "Notification Service Extension/NotificationService-Bridging-Header.h";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/NotificationCrypto/lib/$(PLATFORM_NAME)/libnotification_crypto.a",
+				);
 				INFOPLIST_KEY_CFBundleDisplayName = "Notification Service Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
@@ -947,6 +971,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Notification Service Extension/Info.plist";
 				SWIFT_OBJC_BRIDGING_HEADER = "Notification Service Extension/NotificationService-Bridging-Header.h";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/NotificationCrypto/lib/$(PLATFORM_NAME)/libnotification_crypto.a",
+				);
 				INFOPLIST_KEY_CFBundleDisplayName = "Notification Service Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
