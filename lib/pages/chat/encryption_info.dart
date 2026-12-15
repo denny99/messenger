@@ -5,11 +5,20 @@
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/gestures.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+
+/// Messenger: Nutzer einer Bridge: der Bot (`@whatsappbot:…`) oder ein Ghost
+/// (`@whatsapp_…:…`).
+bool isBridgeUser(String userId) {
+  if (ChatNetwork.ofUserId(userId) != ChatNetwork.matrix) return true;
+  final localpart = userId.split(':').first;
+  return localpart.endsWith('bot');
+}
 
 class EncryptionInfo extends StatelessWidget {
   final Room room;
@@ -20,6 +29,9 @@ class EncryptionInfo extends StatelessWidget {
     if (!room.encrypted) return 0;
     final users = await room.requestParticipants();
     final devicesKeysLists = users
+        // Messenger: Bridge-Bots und Ghosts laufen auf dem eigenen Server;
+        // ihre Geräte sind nie bestätigt und der Hinweis stünde überall.
+        .where((user) => !isBridgeUser(user.id))
         .map((user) => room.client.userDeviceKeys[user.id])
         .nonNulls;
     final devices = devicesKeysLists.fold<List<DeviceKeys>>(
@@ -88,7 +100,7 @@ class EncryptionInfo extends StatelessWidget {
                             recognizer: TapGestureRecognizer()
                               ..onTap = () =>
                                   context.go('/rooms/${room.id}/encryption'),
-                            text: 'Check',
+                            text: 'Prüfen',
                           ),
                         ],
                       ),
