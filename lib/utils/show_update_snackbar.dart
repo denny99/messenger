@@ -101,11 +101,16 @@ abstract class UpdateNotifier {
           barrierDismissible: true,
           context: context,
           builder: (context) => AlertDialog(
-            title: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 256),
+            // App-Logo (CC-BY-4.0, Fabiyamada) statt des Upstream-Banners,
+            // das „All rights reserved“ ist und daher nicht im Fork liegt.
+            title: Center(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
-                child: Image.asset('assets/logo/mini/banner.png'),
+                borderRadius: BorderRadius.circular(96),
+                child: Image.asset(
+                  'assets/logo/mini/logo_mini.png',
+                  width: 96,
+                  height: 96,
+                ),
               ),
             ),
             content: ConstrainedBox(
