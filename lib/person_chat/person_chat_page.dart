@@ -23,6 +23,8 @@ import 'package:fluffychat/pages/chat/attachments/send_attachments.dart';
 import 'package:fluffychat/pages/chat/chat_input_row.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
+import 'package:fluffychat/pages/chat/recording_input_row.dart';
+import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -40,6 +42,9 @@ import 'package:matrix/matrix.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'composer_actions.dart';
+import 'composer_logic.dart';
+import 'composer_widgets.dart';
 import 'person_chat_list_item.dart';
 import 'person_chats.dart';
 
@@ -140,6 +145,11 @@ class _PersonChatPageState extends State<PersonChatPage>
   final _scroll = ScrollController();
   bool _scrolledUp = false;
 
+  // Messenger (Eingabe): Emoji-/Sticker-Auswahl unter dem Feld und das
+  // Einfügen von Dateien im Web (composer_widgets.dart, composer_actions.dart).
+  bool _emojiPicker = false;
+  VoidCallback? _stopWebPaste;
+
   @override
   void initState() {
     super.initState();
@@ -157,6 +167,43 @@ class _PersonChatPageState extends State<PersonChatPage>
     _loadDraft();
     _applyShare();
     _input.addListener(_onInputChanged);
+    // Messenger (Eingabe): Tippen ins Feld schließt die Emoji-Auswahl.
+    _focus.addListener(_onFocusForEmojiPicker);
+    if (kIsWeb) _stopWebPaste = listenWebFilePaste(() => context, _addFiles);
+  }
+
+  void _onFocusForEmojiPicker() {
+    if (_emojiPicker && _focus.hasFocus) setState(() => _emojiPicker = false);
+  }
+
+  /// Messenger (Eingabe): Emoji-Knopf, wie `emojiPickerAction` im Einzelchat.
+  void _toggleEmojiPicker() {
+    if (_emojiPicker) {
+      _focus.requestFocus();
+    } else {
+      _focus.unfocus();
+    }
+    setState(() => _emojiPicker = !_emojiPicker);
+  }
+
+  /// Messenger (Eingabe): Sprachnachricht in den angezeigten Kanal.
+  Future<void> _sendVoice(
+    Room room,
+    String path,
+    int duration,
+    List<int> waveform,
+    String fileName,
+  ) async {
+    final sent = await sendVoiceMessage(
+      context,
+      room,
+      path: path,
+      duration: duration,
+      waveform: waveform,
+      fileName: fileName,
+      inReplyTo: _replyTo,
+    );
+    if (sent && mounted) setState(() => _replyTo = null);
   }
 
   /// Messenger: `?body=` und was beim Teilen/Weiterleiten mitkam
@@ -232,6 +279,7 @@ class _PersonChatPageState extends State<PersonChatPage>
       if (_editing == null) _storeDraft(_input.text);
     }
     _input.removeListener(_onInputChanged);
+    _stopWebPaste?.call(); // Messenger (Eingabe)
     _input.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -664,10 +712,19 @@ class _PersonChatPageState extends State<PersonChatPage>
     final room = _channel?.room;
     final files = List<XFile>.of(_attachments);
     if (room == null || (text.isEmpty && files.isEmpty)) return;
+    // Messenger (Eingabe): nicht in Räume, in die man nicht schreiben kann.
+    if (composerBlockedReason(context, room) != null) return;
     final proceed = await showTrustUserInRoomDialog(context, room);
     if (!mounted || !proceed) return;
+    // Messenger (Eingabe): unbekannter /befehl → nachfragen, ggf. als Text.
+    final parseCommands = await confirmUnknownCommand(context, room, text);
+    if (!mounted || parseCommands == null) return;
     final replyTo = _replyTo;
-    Future<void> sendText() => room.sendTextEvent(text, inReplyTo: replyTo);
+    Future<void> sendText() => room.sendTextEvent(
+      text,
+      inReplyTo: replyTo,
+      parseCommands: parseCommands,
+    );
     if (files.isEmpty) {
       unawaited(
         sendText().catchError(
@@ -702,6 +759,14 @@ class _PersonChatPageState extends State<PersonChatPage>
         AppSettings.sendOnEnter.value) {
       if (event is KeyDownEvent) _send();
       return KeyEventResult.handled;
+    }
+    // Messenger (Eingabe): Enter in einer Markdown-Liste setzt sie fort.
+    if (event is KeyDownEvent && event.logicalKey.keyLabel == 'Enter') {
+      final continued = continueMarkdownList(_input.value);
+      if (continued != null) {
+        _input.value = continued;
+        return KeyEventResult.handled;
+      }
     }
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
@@ -781,7 +846,11 @@ class _PersonChatPageState extends State<PersonChatPage>
             Column(
               children: [
                 Expanded(child: _timeline(context, chat)),
-                _composer(context, chat),
+                // Messenger (Eingabe): Aufnahme der Sprachnachricht.
+                RecordingViewModel(
+                  builder: (context, recording) =>
+                      _composer(context, chat, recording),
+                ),
               ],
             ),
             if (_dragging)
@@ -1136,13 +1205,20 @@ class _PersonChatPageState extends State<PersonChatPage>
         : Localizations.localeOf(context),
   ).fold([], (emojis, category) => emojis..addAll(category.emoji));
 
-  Widget _composer(BuildContext context, PersonChat chat) {
+  Widget _composer(
+    BuildContext context,
+    PersonChat chat,
+    RecordingViewModelState recording,
+  ) {
     final theme = Theme.of(context);
     final channel = _channel ?? chat.newestChat;
     final replyTo = _replyTo;
     final editing = _editing;
     final pendingEmail = _pendingEmailRoomId != null;
+    // Messenger (Eingabe): Grund, warum im Kanal nichts rausgehen kann.
+    final blocked = composerBlockedReason(context, channel.room);
     final canSend =
+        blocked == null &&
         !pendingEmail &&
         (_input.text.trim().isNotEmpty || _attachments.isNotEmpty);
     return SafeArea(
@@ -1178,6 +1254,19 @@ class _PersonChatPageState extends State<PersonChatPage>
                       files: _attachments,
                       onRemove: (file) =>
                           setState(() => _attachments.remove(file)),
+                    ),
+                  // Messenger (Eingabe): laufende Aufnahme über dem Feld.
+                  if (recording.isRecording)
+                    RecordingInputRow(
+                      state: recording,
+                      onSend: (path, duration, waveform, fileName) =>
+                          _sendVoice(
+                            channel.room,
+                            path,
+                            duration,
+                            waveform,
+                            fileName,
+                          ),
                     ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -1262,6 +1351,24 @@ class _PersonChatPageState extends State<PersonChatPage>
                           ),
                         ),
                       ),
+                      // Messenger (Eingabe): Emoji- und Sticker-Auswahl.
+                      SizedBox(
+                        width: 48,
+                        height: _controlHeight,
+                        child: Center(
+                          child: IconButton(
+                            tooltip: L10n.of(context).emojis,
+                            icon: Icon(
+                              _emojiPicker
+                                  ? Icons.keyboard
+                                  : Icons.add_reaction_outlined,
+                            ),
+                            onPressed: blocked == null
+                                ? _toggleEmojiPicker
+                                : null,
+                          ),
+                        ),
+                      ),
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2.0),
@@ -1279,6 +1386,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                               room: channel.room,
                               minLines: 1,
                               maxLines: 8,
+                              // Messenger (Eingabe): gesperrter Kanal.
+                              readOnly: blocked != null,
                               autofocus: !PlatformInfos.isMobile,
                               keyboardType: TextInputType.multiline,
                               textInputAction:
@@ -1307,12 +1416,15 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 counter: const SizedBox.shrink(),
                                 // Im Mail-Chat wird jede Nachricht eine neue
                                 // Mail (vgl. ChatInputRow).
-                                hintText: pendingEmail
-                                    ? 'Mail-Chat wird angelegt …'
-                                    : channel.network == ChatNetwork.email
-                                    ? 'Neue Mail: erste Zeile ist der Betreff'
-                                    : 'Nachricht über ${channel.network.label}',
-                                hintMaxLines: 1,
+                                // Messenger (Eingabe): gesperrter Kanal.
+                                hintText:
+                                    blocked ??
+                                    (pendingEmail
+                                        ? 'Mail-Chat wird angelegt …'
+                                        : channel.network == ChatNetwork.email
+                                        ? 'Neue Mail: erste Zeile ist der Betreff'
+                                        : 'Nachricht über ${channel.network.label}'),
+                                hintMaxLines: blocked == null ? 1 : 3,
                                 border: InputBorder.none,
                                 enabledBorder: InputBorder.none,
                                 focusedBorder: InputBorder.none,
@@ -1325,21 +1437,30 @@ class _PersonChatPageState extends State<PersonChatPage>
                       SizedBox.square(
                         dimension: _controlHeight,
                         child: Center(
-                          child: IconButton(
-                            key: const Key('person_chat_send_button'),
-                            icon: const Icon(Icons.send_outlined),
-                            tooltip: L10n.of(context).send,
-                            onPressed: canSend ? _send : null,
-                            style: canSend
-                                ? IconButton.styleFrom(
-                                    backgroundColor: theme.bubbleColor,
-                                    foregroundColor: theme.onBubbleColor,
-                                  )
-                                : null,
+                          // Messenger (Eingabe): Senden oder Mikrofon.
+                          child: ComposerSendButton(
+                            canSend: canSend,
+                            onSend: _send,
+                            // Keine Sprachnachrichten als Mail.
+                            offerVoice:
+                                blocked == null &&
+                                !pendingEmail &&
+                                editing == null &&
+                                channel.network != ChatNetwork.email,
+                            recording: recording,
+                            room: channel.room,
                           ),
                         ),
                       ),
                     ],
+                  ),
+                  // Messenger (Eingabe): Emoji-/Sticker-Auswahl.
+                  ComposerEmojiPicker(
+                    visible: _emojiPicker && blocked == null,
+                    controller: _input,
+                    room: channel.room,
+                    onStickerSent: () => setState(() => _emojiPicker = false),
+                    onChanged: () => setState(() {}),
                   ),
                 ],
               ),
