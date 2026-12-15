@@ -99,4 +99,41 @@ void main() {
       expect(v.selection.baseOffset, 1);
     });
   });
+
+  group('wrapSelection (#2843)', () {
+    TextEditingValue sel(String text, int start, int end) => TextEditingValue(
+      text: text,
+      selection: TextSelection(baseOffset: start, extentOffset: end),
+    );
+
+    test('ohne Auswahl: Cursor zwischen die Zeichen', () {
+      final v = wrapSelection(_at('Hallo ', 6), '**');
+      expect(v.text, 'Hallo ****');
+      expect(v.selection, const TextSelection.collapsed(offset: 8));
+    });
+
+    test('Auswahl wird fett und bleibt markiert', () {
+      final v = wrapSelection(sel('Hallo Welt', 6, 10), '**');
+      expect(v.text, 'Hallo **Welt**');
+      expect(v.selection.textInside(v.text), 'Welt');
+    });
+
+    test('zweimal drücken nimmt es wieder weg', () {
+      final once = wrapSelection(sel('Hallo Welt', 6, 10), '*');
+      final twice = wrapSelection(once, '*');
+      expect(twice.text, 'Hallo Welt');
+      expect(twice.selection.textInside(twice.text), 'Welt');
+    });
+
+    test('kursiv in fettem Text wird fett und kursiv', () {
+      final v = wrapSelection(sel('**fett**', 2, 6), '*');
+      expect(v.text, '***fett***');
+    });
+
+    test('ohne gültige Auswahl ans Ende', () {
+      final v = wrapSelection(const TextEditingValue(text: 'ab'), '*');
+      expect(v.text, 'ab**');
+      expect(v.selection.baseOffset, 3);
+    });
+  });
 }

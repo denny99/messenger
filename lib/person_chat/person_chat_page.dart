@@ -42,7 +42,8 @@ import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1057,6 +1058,29 @@ class _PersonChatPageState extends State<PersonChatPage>
       final continued = continueMarkdownList(_input.value);
       if (continued != null) {
         _input.value = continued;
+        return KeyEventResult.handled;
+      }
+    }
+    // Messenger (#2843): Markdown-Kürzel am Desktop, ⌘ am Mac, sonst Strg.
+    final keyboard = HardwareKeyboard.instance;
+    final shortcutModifier = defaultTargetPlatform == TargetPlatform.macOS
+        ? keyboard.isMetaPressed && !keyboard.isControlPressed
+        : keyboard.isControlPressed && !keyboard.isMetaPressed;
+    if (event is KeyDownEvent &&
+        shortcutModifier &&
+        !keyboard.isShiftPressed &&
+        !keyboard.isAltPressed) {
+      final marker = switch (event.logicalKey) {
+        LogicalKeyboardKey.keyB => '**',
+        LogicalKeyboardKey.keyI => '*',
+        _ => null,
+      };
+      if (marker != null) {
+        _input.value = wrapSelection(_input.value, marker);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyE) {
+        _toggleEmojiPicker();
         return KeyEventResult.handled;
       }
     }
