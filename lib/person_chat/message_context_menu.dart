@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
+import 'package:fluffychat/pages/chat/emoji_picker_dialog.dart';
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
@@ -249,7 +250,6 @@ Future<void> openMessageMenu(
 
 /// Volle Emoji-Auswahl für eine Reaktion.
 Future<String?> pickReactionEmoji(BuildContext context) {
-  final theme = Theme.of(context);
   return showAdaptiveBottomSheet<String>(
     context: context,
     builder: (context) => Scaffold(
@@ -257,27 +257,11 @@ Future<String?> pickReactionEmoji(BuildContext context) {
         title: const Text('Reagieren'),
         leading: CloseButton(onPressed: () => Navigator.of(context).pop()),
       ),
-      // Messenger: Config.height steht sonst auf 256 und füllt das Blatt nur
-      // halb.
-      body: LayoutBuilder(
-        builder: (context, box) => EmojiPicker(
-          onEmojiSelected: (_, emoji) => Navigator.of(context).pop(emoji.emoji),
-          config: Config(
-            height: box.maxHeight,
-            locale: Localizations.localeOf(context),
-            emojiViewConfig: const EmojiViewConfig(
-              backgroundColor: Colors.transparent,
-            ),
-            bottomActionBarConfig: const BottomActionBarConfig(enabled: false),
-            categoryViewConfig: CategoryViewConfig(
-              initCategory: Category.SMILEYS,
-              iconColor: theme.colorScheme.primary.withAlpha(128),
-              iconColorSelected: theme.colorScheme.primary,
-              indicatorColor: theme.colorScheme.primary,
-              backgroundColor: theme.colorScheme.surface,
-            ),
-          ),
-        ),
+      // Messenger: upstream-PR #3450 (Suche), füllt das Blatt ganz.
+      body: EmojiPickerDialog(
+        onEmojiSelected: (_, emoji) => Navigator.of(context).pop(emoji.emoji),
+        backgroundColor: Colors.transparent,
+        initCategory: Category.SMILEYS,
       ),
     ),
   );
