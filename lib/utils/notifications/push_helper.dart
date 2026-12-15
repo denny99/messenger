@@ -102,7 +102,7 @@ Future<void> pushHelper(
             l10n.incomingMessages,
             number: notification.counts?.unread,
             ticker: l10n.unreadChatsInApp(
-              AppSettings.applicationName.value,
+              AppConfig.appName,
               (notification.counts?.unread ?? 0).toString(),
             ),
             importance: Importance.high,

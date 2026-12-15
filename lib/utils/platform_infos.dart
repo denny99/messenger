@@ -5,7 +5,6 @@
 
 import 'dart:io';
 
-import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
@@ -62,7 +61,7 @@ abstract class PlatformInfos {
   }();
 
   static String get appDisplayName =>
-      '${AppSettings.applicationName.value} ${isWeb ? 'web' : Platform.operatingSystem}${kReleaseMode ? '' : 'Debug'}';
+      '${AppConfig.appName} ${isWeb ? 'web' : Platform.operatingSystem}${kReleaseMode ? '' : 'Debug'}';
 
   static Future<String> getVersion() async {
     var version = kIsWeb ? 'Web' : 'Unknown';
@@ -84,6 +83,12 @@ abstract class PlatformInfos {
           onPressed: () => launchUrlString(AppConfig.sourceCodeUrl),
           icon: const Icon(Icons.source_outlined),
           label: Text(l10n.sourceCode),
+        ),
+        // Messenger: Herkunft des Forks.
+        TextButton.icon(
+          onPressed: () => launchUrlString(AppConfig.upstreamUrl),
+          icon: const Icon(Icons.favorite_outline),
+          label: Text(l10n.basedOnFluffyChat, textAlign: TextAlign.start),
         ),
         Builder(
           builder: (innerContext) {
@@ -118,7 +123,7 @@ abstract class PlatformInfos {
           height: 64,
         ),
       ),
-      applicationName: AppSettings.applicationName.value,
+      applicationName: AppConfig.appName,
     );
   }
 }

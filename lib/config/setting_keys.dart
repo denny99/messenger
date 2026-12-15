@@ -57,6 +57,8 @@ enum AppSettings<T> {
   ),
   displayChatDetailsColumn('chat.fluffy.display_chat_details_column', false),
   // AppConfig-mirrored settings
+  // Messenger: interner Name (Speicherschlüssel, Kontonamen); der sichtbare
+  // Name ist `AppConfig.appName`.
   applicationName<String>('chat.fluffy.application_name', 'Messenger'),
   // Messenger: kein fest eingebauter Server; gemerkt wird der der letzten
   // Anmeldung (lib/pages/sign_in/view_model/sign_in_view_model.dart).

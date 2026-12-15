@@ -1,11 +1,11 @@
 {
-    "name": "FluffyChat",
-    "short_name": "FluffyChat",
+    "name": "Omnigram",
+    "short_name": "Omnigram",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#41a2bc",
-    "description": "The cutest messenger in the Matrix network",
+    "description": "One Messenger To Rule Them All",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

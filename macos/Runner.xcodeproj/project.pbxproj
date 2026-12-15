@@ -385,7 +385,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Manual;
-				PRODUCT_NAME = Messenger;
+				PRODUCT_NAME = Omnigram;
 			};
 			name = Profile;
 		};
@@ -546,7 +546,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Manual;
-				PRODUCT_NAME = Messenger;
+				PRODUCT_NAME = Omnigram;
 			};
 			name = Debug;
 		};
@@ -554,7 +554,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_NAME = Messenger;
+				PRODUCT_NAME = Omnigram;
 			};
 			name = Release;
 		};

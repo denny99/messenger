@@ -961,7 +961,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Neue Nachricht in FluffyChat",
+    "newMessageInFluffyChat": "💬 Neue Nachricht in Omnigram",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -2582,7 +2582,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat verwendet Ende-zu-Ende-Verschlüsselung. Um deine Nachrichten nicht zu verlieren, wähle bitte eine starke Passphrase, um deine Krypto-Identität und dein verschlüsseltes Nachrichten-Backup zu sichern.",
+    "newPassphraseDescription": "Omnigram verwendet Ende-zu-Ende-Verschlüsselung. Um deine Nachrichten nicht zu verlieren, wähle bitte eine starke Passphrase, um deine Krypto-Identität und dein verschlüsseltes Nachrichten-Backup zu sichern.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2858,5 +2858,8 @@
     "appSwitcherPrivacyDescription": "Inhalt der App im App-Umschalter verbergen",
     "appSwitcherPrivacyOff": "Aus",
     "appSwitcherPrivacyAppLock": "Wenn die App-Sperre an ist",
-    "appSwitcherPrivacyAlways": "Immer"
+    "appSwitcherPrivacyAlways": "Immer",
+    "updateThanks": "Omnigram ist auf dem neuesten Stand. Was sich geändert hat, steht im Änderungsprotokoll.",
+    "matrixInviteText": "{username} möchte mit dir chatten. Öffne den Link in einer Matrix-App, zum Beispiel Element oder FluffyChat:\n{link}",
+    "basedOnFluffyChat": "Basiert auf FluffyChat von Christian Kußowski und Mitwirkenden"
 }

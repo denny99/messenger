@@ -125,9 +125,12 @@ extension EncryptedRoomWakeupRuleExtension on Client {
           '${change.roomId}';
       try {
         if (change.add) {
-          await setPushRule(PushRuleKind.override, ruleId, [
-            'notify',
-          ], conditions: encryptedRoomWakeupConditions(change.roomId));
+          await setPushRule(
+            PushRuleKind.override,
+            ruleId,
+            ['notify'],
+            conditions: encryptedRoomWakeupConditions(change.roomId),
+          );
         } else {
           await deletePushRule(PushRuleKind.override, ruleId);
         }

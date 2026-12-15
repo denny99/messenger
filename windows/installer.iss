@@ -13,9 +13,9 @@
 ; Never change the AppId! Inno Setup uses it to detect an existing
 ; installation, so that a new installer updates it in place.
 AppId={{4914EA58-B990-4CA5-BFAA-8EAC9A24F6A5}
-AppName=FluffyChat
+AppName=Omnigram
 AppVersion={#AppVersion}
-AppVerName=FluffyChat {#AppVersion}
+AppVerName=Omnigram {#AppVersion}
 AppPublisher=Christian Kußowski
 AppPublisherURL=https://fluffychat.im
 AppSupportURL=https://github.com/krille-chan/fluffychat/issues

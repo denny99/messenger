@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 
+import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/oidc_session_json_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -42,7 +43,7 @@ Future<void> oidcLoginFlow(
         ? OidcApplicationType.web
         : OidcApplicationType.native,
     clientInformation: OidcClientInformation(
-      clientName: AppSettings.applicationName.value,
+      clientName: AppConfig.appName,
       clientUri: clientUri,
       logoUri: Uri.parse(AppSettings.logoUrl.value),
       tosUri: Uri.parse(AppSettings.tos.value),

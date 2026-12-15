@@ -8,6 +8,12 @@ import 'dart:ui';
 abstract class AppConfig {
   static const Color primaryColor = Color(0xFF261386);
 
+  // Messenger: sichtbarer Name und Slogan der App. Intern (Speicherschlüssel,
+  // Kontonamen, Sitzungssicherung) gilt weiter `AppSettings.applicationName`
+  // = 'Messenger'; den nicht ändern, sonst verwaisen gespeicherte Daten.
+  static const String appName = 'Omnigram';
+  static const String appSlogan = 'One Messenger To Rule Them All';
+
   static const Color chatColor = primaryColor;
   static const double messageFontSize = 16.0;
   static const bool allowOtherHomeservers = false;
@@ -36,11 +42,14 @@ abstract class AppConfig {
   static const String windowsNotificationGuid =
       '4894dfda-c70a-4ebc-b139-acae55f3988d';
 
-  static const String sourceCodeUrl =
-      'https://github.com/krille-chan/fluffychat';
+  // Messenger: Quellcode (AGPL), Fehlerberichte und Änderungen dieses Forks;
+  // das Original nennt der Über-Dialog mit `upstreamUrl`.
+  static const String sourceCodeUrl = 'https://github.com/denny99/omnigram';
+  static const String upstreamUrl = 'https://github.com/krille-chan/fluffychat';
   static const String supportUrl =
-      'https://github.com/krille-chan/fluffychat/issues';
-  static const String changelogUrl = 'https://fluffychat.im/changelog/';
+      'https://github.com/denny99/omnigram/issues';
+  static const String changelogUrl =
+      'https://github.com/denny99/omnigram/commits/main/';
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/krille-chan/fluffychat/releases/latest';
   static const String helpUrl =
@@ -51,7 +60,7 @@ abstract class AppConfig {
   static final Uri newIssueUrl = Uri(
     scheme: 'https',
     host: 'github.com',
-    path: '/krille-chan/fluffychat/issues/new',
+    path: '/denny99/omnigram/issues/new',
   );
 
   static final Uri homeserverList = Uri(
