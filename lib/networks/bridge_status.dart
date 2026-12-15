@@ -99,7 +99,11 @@ class BridgeLogin {
 
   /// „Denny (+49…) – verbunden“
   String get summary {
-    final who = name.isEmpty || name == id ? id : '$name ($id)';
+    final who = id.isEmpty
+        ? 'Konto'
+        : name.isEmpty || name == id
+        ? id
+        : '$name ($id)';
     if (state.isEmpty) return who;
     return '$who – ${describeBridgeState(state).text}';
   }
@@ -116,6 +120,10 @@ class BridgeCheck {
   /// Keine Antwort, kein Bot, Befehl gescheitert …
   final String? error;
 
+  /// Man ist in keinem Bot-Chat der Bridge (etwa verlassen): Es gab nichts
+  /// zu fragen, der Anmeldestand ist unbekannt – nicht „nicht angemeldet“.
+  final bool noBotChat;
+
   /// Antwort, die der Parser nicht verstand (gekürzt), zur Fehlersuche.
   final String? raw;
 
@@ -124,11 +132,13 @@ class BridgeCheck {
     this.logins = const [],
     this.notLoggedIn = false,
     this.error,
+    this.noBotChat = false,
     this.raw,
   });
 
   BridgeHealth get health {
     if (error != null) return BridgeHealth.error;
+    if (noBotChat) return BridgeHealth.unknown;
     if (notLoggedIn) return BridgeHealth.warning;
     if (logins.isEmpty) return BridgeHealth.unknown;
     var worst = BridgeHealth.ok;
@@ -146,6 +156,7 @@ class BridgeCheck {
     'logins': logins.map((l) => l.toJson()).toList(),
     'notLoggedIn': notLoggedIn,
     'error': error,
+    'noBotChat': noBotChat,
     'raw': raw,
   };
 
@@ -159,6 +170,7 @@ class BridgeCheck {
     ],
     notLoggedIn: json['notLoggedIn'] == true,
     error: json['error'] as String?,
+    noBotChat: json['noBotChat'] == true,
     raw: json['raw'] as String?,
   );
 }
@@ -206,7 +218,25 @@ BridgeCheck parseListLoginsReply(String reply, DateTime at) {
   return BridgeCheck(checkedAt: at, raw: _shorten(reply));
 }
 
-final _notLoggedIn = RegExp(r"(not|n't) logged in", caseSensitive: false);
+// „You're not logged in“ (bridgev2, Discord), „That command requires you to
+// be logged in.“ (mautrix-python, Google Chat bei `ping` ohne Anmeldung).
+final _notLoggedIn = RegExp(
+  r"(not|n't) logged in|requires you to be logged in",
+  caseSensitive: false,
+);
+
+// mautrix-python: Befehl außerhalb des Verwaltungsraums.
+final _managementOnly = RegExp(
+  r'you may only run it in management rooms',
+  caseSensitive: false,
+);
+
+// Discord: Token gespeichert, aber keine Verbindung.
+final _loggedInButDead = RegExp(
+  r'logged in, but the .* connection seems to be dead|'
+  r'token stored, but are not connected',
+  caseSensitive: false,
+);
 final _loggedInAs = RegExp(
   r'logged in as\s+(.+?)\s*(?:,\s*but\b|\.\s|\.$|$)',
   caseSensitive: false,
@@ -219,14 +249,40 @@ final _notConnected = RegExp(
 
 /// Liest die Antwort einer alten mautrix-Bridge (Discord, Google Chat) auf
 /// `ping`: „You're logged in as …“ oder „You're not logged in“.
+///
+/// Antworten (Quelltext der Bridges, Stand 15.12.2026):
+/// * Discord v0.7.7: „You're logged in as @%s (`%s`)“, „You're not logged
+///   in“, „You're logged in, but the Discord connection seems to be dead 💥“,
+///   „You have a Discord token stored, but are not connected for some reason“.
+/// * Google Chat: „You're logged in as Name &lt;mail&gt; (id)“; ohne
+///   Anmeldung „That command requires you to be logged in.“
 BridgeCheck parsePingReply(String reply, DateTime at) {
   final text = reply.split('\n').first;
+  if (_managementOnly.hasMatch(text)) {
+    return BridgeCheck(
+      checkedAt: at,
+      error: 'Bot-Chat ist nicht der Verwaltungsraum der Bridge',
+    );
+  }
+  if (_loggedInButDead.hasMatch(text)) {
+    return BridgeCheck(
+      checkedAt: at,
+      logins: const [
+        BridgeLogin(id: '', name: '', state: 'TRANSIENT_DISCONNECT'),
+      ],
+    );
+  }
   if (_notLoggedIn.hasMatch(text)) {
     return BridgeCheck(checkedAt: at, notLoggedIn: true);
   }
   final m = _loggedInAs.firstMatch(text);
   if (m != null) {
-    final who = _unescape(m.group(1)!).replaceAll(RegExp(r'[*`]'), '').trim();
+    final who = _unescape(m.group(1)!)
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&amp;', '&')
+        .replaceAll(RegExp(r'[*`]'), '')
+        .trim();
     return BridgeCheck(
       checkedAt: at,
       logins: [
@@ -315,23 +371,11 @@ BridgeNotice? parseBridgeStateNotice(
   );
 }
 
-/// Räume, in denen der Bot sitzt und außer ihm höchstens einer: die Bot-Chats.
-List<Room> _botChats(Client client, String botId) => client.rooms
-    .where(
-      (r) =>
-          r.membership == Membership.join &&
-          !r.isSpace &&
-          (r.summary.mJoinedMemberCount ?? 0) <= 2 &&
-          r.getState(EventTypes.RoomMember, botId)?.content['membership'] ==
-              'join',
-    )
-    .toList();
-
 /// Die neueste Zustandsmeldung des Bots, nur aus der lokalen Datenbank (kein
 /// Befehl, keine Anfrage an den Server).
 Future<BridgeNotice?> latestBridgeNotice(Client client, String botId) async {
   BridgeNotice? latest;
-  for (final room in _botChats(client, botId)) {
+  for (final room in bridgeBotChats(client, botId)) {
     final List<Event> events;
     try {
       events = await client.database.getEventList(room, limit: 300);
@@ -360,6 +404,33 @@ Future<BridgeNotice?> latestBridgeNotice(Client client, String botId) async {
 }
 
 const _storeKey = 'messenger.bridge_status';
+const _lastRunKey = 'messenger.bridge_status.last_run';
+
+/// Obergrenze für eine ganze Prüfung (Chat suchen, stumm schalten, senden,
+/// Antwort abwarten): Hängt eine Bridge, bekommt sie trotzdem ein Ergebnis.
+const bridgeCheckTimeout = Duration(seconds: 45);
+
+/// [checkBridge] mit [bridgeCheckTimeout]; scheitert nie.
+Future<BridgeCheck> checkBridgeGuarded(
+  Future<BridgeCheck> Function() check, {
+  Duration timeout = bridgeCheckTimeout,
+}) async {
+  try {
+    return await check().timeout(timeout);
+  } on TimeoutException {
+    return BridgeCheck(
+      checkedAt: DateTime.now(),
+      error: 'keine Antwort vom Bot',
+    );
+  } catch (e) {
+    return BridgeCheck(checkedAt: DateTime.now(), error: '$e');
+  }
+}
+
+/// Ob [check] aus einem früheren Lauf stammt als dem letzten „Zustand
+/// prüfen“ (etwa weil die App während der Prüfung geschlossen wurde).
+bool isStaleCheck(BridgeCheck check, DateTime? lastRun) =>
+    lastRun != null && check.checkedAt.isBefore(lastRun);
 
 /// Prüft eine Bridge mit genau einem Befehl an ihren Bot. Ohne Bot auf dem
 /// Server oder ohne Chat mit ihm schickt sie nichts.
@@ -372,9 +443,11 @@ Future<BridgeCheck> checkBridge(Client client, BridgeSpec spec) async {
       error: 'auf dem Server nicht eingerichtet',
     );
   }
-  // Ohne Bot-Chat war hier nie jemand angemeldet; dafür keinen Chat anlegen.
-  if (_botChats(client, botId).isEmpty) {
-    return BridgeCheck(checkedAt: now, notLoggedIn: true);
+  // Ohne Bot-Chat (nie angelegt oder verlassen) gibt es nichts zu fragen;
+  // dafür keinen Chat anlegen. Angemeldet kann man trotzdem sein: Zuhause,
+  // Discord und Google Chat liefen am 15.12.2026 mit verlassenem Bot-Chat.
+  if (bridgeBotChats(client, botId).isEmpty) {
+    return BridgeCheck(checkedAt: now, noBotChat: true);
   }
   try {
     final reply = await bridgeCommandReply(
@@ -419,7 +492,12 @@ class _BridgeStatusSectionState extends State<BridgeStatusSection> {
   Map<String, BridgeCheck> _checks = {};
   final Map<String, BridgeNotice?> _notices = {};
   bool _loaded = false;
-  String? _checking;
+
+  /// Bridges, deren Prüfung gerade läuft (Bot-Localpart).
+  final Set<String> _pending = {};
+
+  /// Beginn des letzten „Zustand prüfen“; ältere Ergebnisse sind veraltet.
+  DateTime? _lastRun;
 
   Client get _client => Matrix.of(context).client;
 
@@ -431,7 +509,12 @@ class _BridgeStatusSectionState extends State<BridgeStatusSection> {
     super.didChangeDependencies();
     if (_cacheRead) return;
     _cacheRead = true;
-    final raw = Matrix.of(context).store.getString(_storeKey);
+    final store = Matrix.of(context).store;
+    final lastRun = store.getInt(_lastRunKey);
+    if (lastRun != null) {
+      _lastRun = DateTime.fromMillisecondsSinceEpoch(lastRun);
+    }
+    final raw = store.getString(_storeKey);
     if (raw != null) {
       try {
         final json = (jsonDecode(raw) as Map).cast<String, Object?>();
@@ -462,24 +545,40 @@ class _BridgeStatusSectionState extends State<BridgeStatusSection> {
     if (mounted) setState(() {});
   }
 
-  /// Nur auf Tipp: je Bridge ein Befehl, nacheinander.
+  /// Nur auf Tipp: je Bridge ein Befehl, alle gleichzeitig, jede mit eigener
+  /// Obergrenze. Eine hängende Bridge hält die anderen nicht auf, und jede
+  /// bekommt ein neues Ergebnis (auch „keine Antwort vom Bot“), statt das
+  /// alte stillschweigend zu behalten.
   Future<void> _checkAll() async {
-    if (_checking != null) return;
+    if (_pending.isNotEmpty) return;
     final client = _client;
     final store = Matrix.of(context).store;
-    for (final spec in bridgeSpecs) {
-      if (!mounted) return;
-      setState(() => _checking = spec.label);
-      _checks[spec.botLocalpart] = await checkBridge(client, spec);
-      await store.setString(
-        _storeKey,
-        jsonEncode({for (final e in _checks.entries) e.key: e.value.toJson()}),
-      );
-    }
+    final started = DateTime.now();
+    setState(() {
+      _lastRun = started;
+      _pending.addAll(bridgeSpecs.map((s) => s.botLocalpart));
+    });
+    await store.setInt(_lastRunKey, started.millisecondsSinceEpoch);
+    Future<void> save() => store.setString(
+      _storeKey,
+      jsonEncode({for (final e in _checks.entries) e.key: e.value.toJson()}),
+    );
+    await Future.wait([
+      for (final spec in bridgeSpecs)
+        checkBridgeGuarded(() => checkBridge(client, spec)).then((check) async {
+          _checks[spec.botLocalpart] = check;
+          if (mounted) {
+            setState(() => _pending.remove(spec.botLocalpart));
+          } else {
+            _pending.remove(spec.botLocalpart);
+          }
+          await save();
+        }),
+    ]);
     // Neue Zustandsmeldungen, die während der Prüfung kamen, mitnehmen.
     _loaded = false;
     await _load();
-    if (mounted) setState(() => _checking = null);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -516,15 +615,17 @@ class _BridgeStatusSectionState extends State<BridgeStatusSection> {
           child: Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.tonalIcon(
-              onPressed: _checking == null ? _checkAll : null,
-              icon: _checking == null
+              onPressed: _pending.isEmpty ? _checkAll : null,
+              icon: _pending.isEmpty
                   ? const Icon(Icons.refresh_outlined)
                   : const SizedBox.square(
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
               label: Text(
-                _checking == null ? 'Zustand prüfen' : 'Prüfe $_checking …',
+                _pending.isEmpty
+                    ? 'Zustand prüfen'
+                    : 'Prüfe ${_pending.length} Bridges …',
               ),
             ),
           ),
@@ -537,12 +638,24 @@ class _BridgeStatusSectionState extends State<BridgeStatusSection> {
     final check = _checks[spec.botLocalpart];
     final notice = _notices[spec.botLocalpart];
     final lines = <String>[];
+    final pending = _pending.contains(spec.botLocalpart);
+    final stale = check != null && isStaleCheck(check, _lastRun);
+    if (pending) lines.add('Prüfe …');
     if (check == null) {
-      lines.add('Noch nicht geprüft');
+      if (!pending) lines.add('Noch nicht geprüft');
     } else {
-      final when = _when(check.checkedAt);
+      // Ein Ergebnis aus einem früheren Lauf als dem letzten ist sichtbar
+      // alt, nicht stillschweigend der aktuelle Stand.
+      final when = stale || pending
+          ? 'Veraltet (${_when(check.checkedAt)})'
+          : _when(check.checkedAt);
       if (check.error != null) {
         lines.add('$when: ${check.error}');
+      } else if (check.noBotChat) {
+        lines.add(
+          '$when: kein Bot-Chat (verlassen?) – Anmeldung unbekannt, '
+          'nichts gefragt',
+        );
       } else if (check.notLoggedIn) {
         lines.add('$when: nicht angemeldet');
       } else if (check.logins.isNotEmpty) {
@@ -552,7 +665,7 @@ class _BridgeStatusSectionState extends State<BridgeStatusSection> {
         lines.add('$when: Antwort nicht verstanden: ${check.raw ?? ''}');
       }
     }
-    if (!spec.isLegacy && _loaded) {
+    if (!spec.isLegacy && _loaded && check?.noBotChat != true) {
       if (notice == null) {
         lines.add('Keine Fehlermeldung der Bridge im Bot-Chat');
       } else {
@@ -569,6 +682,10 @@ class _BridgeStatusSectionState extends State<BridgeStatusSection> {
     final health =
         notice != null && (check == null || notice.at.isAfter(check.checkedAt))
         ? describeBridgeState(notice.state).health
+        : pending
+        ? BridgeHealth.pending
+        : stale
+        ? BridgeHealth.unknown
         : check?.health ?? BridgeHealth.unknown;
     final (icon, color) = switch (health) {
       BridgeHealth.ok => (Icons.check_circle_outline, Colors.green),
