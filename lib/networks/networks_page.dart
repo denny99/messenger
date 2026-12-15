@@ -11,6 +11,7 @@ import 'package:matrix/matrix.dart';
 import 'bridge_status.dart';
 import 'discord_login_page.dart';
 import 'google_chat_login_page.dart';
+import 'login_texts_de.dart';
 import 'network_accounts.dart';
 import 'network_login_page.dart';
 import 'provisioning.dart';
@@ -126,7 +127,11 @@ class _NetworksPageState extends State<NetworksPage> {
           ),
           for (final flow in flows)
             ListTile(
-              title: Text(loginFlowLabel(flow)),
+              title: Text(loginFlowLabel(flow, slug: spec.slug)),
+              subtitle: switch (loginFlowDescription(spec.slug, flow)) {
+                final d? => Text(d),
+                null => null,
+              },
               trailing: const Icon(Icons.chevron_right_outlined),
               onTap: () => Navigator.of(context).pop(flow),
             ),

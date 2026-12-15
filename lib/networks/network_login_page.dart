@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'login_texts_de.dart';
 import 'network_accounts.dart';
 import 'networks_page.dart';
 import 'oauth_redirect_page.dart';
@@ -84,7 +85,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _error = '$e';
+      _error = loginErrorText(e);
     });
   }
 
@@ -137,9 +138,14 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
     if (step == null || !(_formKey.currentState?.validate() ?? true)) return;
     final values = <String, String>{
       for (final f in step.fields)
-        f.id: f.type == 'select'
-            ? (_selected[f.id] ?? '')
-            : _controllers[f.id]!.text.trim(),
+        f.id: loginInputValue(
+          widget.spec.slug,
+          step.stepId,
+          f.id,
+          f.type == 'select'
+              ? (_selected[f.id] ?? '')
+              : _controllers[f.id]!.text,
+        ),
     };
     setState(() => _busy = true);
     try {
@@ -151,7 +157,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = loginErrorText(e);
         });
       }
     }
@@ -217,10 +223,10 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  loginFlowLabel(widget.flow),
-                  style: theme.textTheme.titleMedium,
+                  loginFlowLabel(widget.flow, slug: widget.spec.slug),
+                  style: theme.textTheme.titleLarge,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 if (_error != null) ...[
                   _ErrorBox(message: _error!),
                   const SizedBox(height: 12),
@@ -246,14 +252,15 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
   }
 
   List<Widget> _stepContent(ThemeData theme, BridgeLoginStep step) {
-    final instructions = plainInstructions(step.instructions);
+    final text = loginStepText(
+      widget.spec.slug,
+      step,
+      qrHint: widget.spec.qrHint,
+    );
     switch (step.type) {
       case LoginStepType.userInput:
         return [
-          if (instructions.isNotEmpty) ...[
-            SelectableText(instructions, style: theme.textTheme.bodyMedium),
-            const SizedBox(height: 16),
-          ],
+          _StepIntro(text),
           Form(
             key: _formKey,
             child: AutofillGroup(
@@ -261,28 +268,29 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
                 children: [
                   for (final f in step.fields)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _field(f),
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: _field(step, f),
                     ),
                 ],
               ),
             ),
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: _busy ? null : _submit,
-              child: _busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Weiter'),
+          const SizedBox(height: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
             ),
+            onPressed: _busy ? null : _submit,
+            child: _busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(text.button),
           ),
         ];
       case LoginStepType.displayAndWait:
-        return _displayContent(theme, step, instructions);
+        return _displayContent(theme, step, text);
       case LoginStepType.complete:
         return [
           const SizedBox(height: 24),
@@ -322,13 +330,14 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
   List<Widget> _displayContent(
     ThemeData theme,
     BridgeLoginStep step,
-    String instructions,
+    LoginStepText text,
   ) {
     final data = step.displayData ?? '';
-    final hint = step.displayType == LoginDisplayType.qr
-        ? (widget.spec.qrHint ?? instructions)
-        : instructions;
     return [
+      if (step.displaysUrl && text.lead.isNotEmpty) ...[
+        _MarkdownText(text.lead, style: theme.textTheme.bodyLarge),
+        const SizedBox(height: 16),
+      ],
       if (step.displayType == LoginDisplayType.qr && data.isNotEmpty)
         Center(
           child: Container(
@@ -403,10 +412,8 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
             ],
           ),
         ),
-      const SizedBox(height: 16),
-      if (hint.isNotEmpty && !step.displaysUrl)
-        SelectableText(hint, style: theme.textTheme.bodyMedium),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
+      if (!step.displaysUrl) _StepIntro(text),
       if (_error == null)
         _Progress(
           step.displayType == LoginDisplayType.qr
@@ -416,14 +423,16 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
     ];
   }
 
-  Widget _field(BridgeLoginField f) {
-    final label = f.name.isEmpty ? f.id : f.name;
+  Widget _field(BridgeLoginStep step, BridgeLoginField f) {
+    final text = loginFieldText(widget.spec.slug, step, f);
     if (f.type == 'select' && f.options.isNotEmpty) {
       return DropdownButtonFormField<String>(
         initialValue: _selected[f.id],
         decoration: InputDecoration(
-          labelText: label,
-          helperText: f.description,
+          labelText: text.label,
+          helperText: text.helper,
+          helperMaxLines: 3,
+          border: const OutlineInputBorder(),
         ),
         items: [
           for (final o in f.options) DropdownMenuItem(value: o, child: Text(o)),
@@ -452,14 +461,136 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
         _ => null,
       },
       decoration: InputDecoration(
-        labelText: label,
-        helperText: f.description.isEmpty ? null : f.description,
+        labelText: text.label,
+        helperText: text.helper,
         helperMaxLines: 3,
+        border: const OutlineInputBorder(),
       ),
       validator: (v) => f.validate(v?.trim() ?? ''),
       onFieldSubmitted: (_) => _submit(),
     );
   }
+}
+
+/// Hauptsatz, sichtbare Liste und eingeklappte Hilfe eines Schritts.
+class _StepIntro extends StatelessWidget {
+  final LoginStepText text;
+  const _StepIntro(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (text.problem != null) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: scheme.tertiaryContainer,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              text.problem!,
+              style: TextStyle(color: scheme.onTertiaryContainer),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (text.lead.isNotEmpty) ...[
+          _MarkdownText(text.lead, style: theme.textTheme.bodyLarge),
+          const SizedBox(height: 16),
+        ],
+        if (text.items.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final line in text.items)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: line.header ? 8 : 2,
+                      bottom: line.header ? 4 : 2,
+                    ),
+                    child: Text(
+                      line.text,
+                      style: line.header
+                          ? theme.textTheme.labelLarge
+                          : theme.textTheme.bodyMedium,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (text.help.isNotEmpty) ...[
+          Card.outlined(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              leading: const Icon(Icons.help_outline),
+              title: Text(text.helpTitle),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final h in text.help)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('•  '),
+                        Expanded(
+                          child: _MarkdownText(
+                            h,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ],
+    );
+  }
+}
+
+/// Eine Zeile mit `**fett**` und `` `Code` `` aus den Texten der Bridges.
+class _MarkdownText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  const _MarkdownText(this.text, {this.style});
+
+  @override
+  Widget build(BuildContext context) => SelectableText.rich(
+    TextSpan(
+      style: style,
+      children: [
+        for (final p in inlineMarkdown(text))
+          TextSpan(
+            text: p.text,
+            style: p.bold
+                ? const TextStyle(fontWeight: FontWeight.bold)
+                : p.code
+                ? const TextStyle(fontFamily: 'monospace')
+                : null,
+          ),
+      ],
+    ),
+  );
 }
 
 class _Progress extends StatelessWidget {
