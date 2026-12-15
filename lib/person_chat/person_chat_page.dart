@@ -767,18 +767,36 @@ class _PersonChatPageState extends State<PersonChatPage>
       const PopupMenuDivider(),
       ...addAttachmentMenuItems(context),
     ],
-    icon: Badge(
-      backgroundColor: Colors.transparent,
-      padding: EdgeInsets.zero,
-      offset: const Offset(4, 4),
-      alignment: AlignmentDirectional.bottomEnd,
-      label: pendingEmail
-          ? const SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-            )
-          : NetworkLogo(channel.network, size: 16),
-      child: const Icon(Icons.add_circle_outline),
+    icon: SizedBox.square(
+      dimension: 28,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Center(child: Icon(Icons.add_circle_outline)),
+          // Das Logo unten rechts am ⊕, mit Ring in der Farbe der Eingabe.
+          Positioned(
+            right: -3,
+            bottom: -3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(1.5),
+                child: pendingEmail
+                    ? const SizedBox.square(
+                        dimension: 13,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : NetworkLogo(channel.network, size: 13),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
     iconColor: Theme.of(context).colorScheme.onPrimaryContainer,
   );
