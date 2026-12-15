@@ -299,7 +299,8 @@ class NotificationService: UNNotificationServiceExtension {
         if let known = context.roomName {
             title = known
         } else {
-            title = Self.nonEmpty(await serverRoomName ?? nil) ?? senderDisplayName
+            let fetchedName = await serverRoomName
+            title = Self.nonEmpty(fetchedName) ?? senderDisplayName
             update { notification in
                 notification.title = title
                 notification.userInfo["room_name"] = title
@@ -316,8 +317,9 @@ class NotificationService: UNNotificationServiceExtension {
                 )
             } catch {
                 os_log("[FluffyChatPushHelper] Not decrypted: %{public}@", type: .info, Self.describe(error))
+                let fetchedAvatar = await serverRoomAvatar
                 await attachAvatar(
-                    mxc: context.hasAvatar ? nil : (context.roomAvatarUrl ?? (await serverRoomAvatar ?? nil)),
+                    mxc: context.hasAvatar ? nil : (context.roomAvatarUrl ?? fetchedAvatar),
                     client: client,
                     hasTime: hasTime
                 )
@@ -327,7 +329,7 @@ class NotificationService: UNNotificationServiceExtension {
             payload = MatrixEventPayload(type: type, content: content)
         }
 
-        let ownMemberContent = await ownMember ?? nil
+        let ownMemberContent = await ownMember
         let isDirect = isDirectChat(database: database, roomId: roomId)
             ?? (ownMemberContent?["is_direct"] as? Bool == true)
             || senderDisplayName == title
@@ -342,7 +344,8 @@ class NotificationService: UNNotificationServiceExtension {
         }
 
         if !context.hasAvatar {
-            let roomAvatar = context.roomAvatarUrl ?? (await serverRoomAvatar ?? nil)
+            let fetchedAvatar = await serverRoomAvatar
+            let roomAvatar = context.roomAvatarUrl ?? fetchedAvatar
             await attachAvatar(
                 mxc: roomAvatar ?? (isDirect ? senderAvatar : nil),
                 client: client,
