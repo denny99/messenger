@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart' show Logs;
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'safari_user_agent.dart';
 import 'web_cookies.dart';
@@ -64,8 +66,18 @@ class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
       ..setUserAgent(safariUserAgent)
       ..setNavigationDelegate(
         NavigationDelegate(onPageFinished: (_) => _checkCookies()),
-      )
-      ..loadRequest(Uri.parse('https://chat.google.com/'));
+      );
+    final platform = controller.platform;
+    if (platform is WebKitWebViewController) {
+      try {
+        await WebCookies.hidePasskeys(platform.webViewIdentifier);
+      } on PlatformException catch (e) {
+        // Ohne Skript geht die Anmeldung weiter, nur nicht mit Passkey.
+        Logs().w('Passkeys in der Google-Anmeldung nicht ausgeblendet', e);
+      }
+    }
+    await controller.loadRequest(Uri.parse('https://chat.google.com/'));
+    if (!mounted) return;
     setState(() => _controller = controller);
     _timer = Timer.periodic(const Duration(seconds: 2), (_) => _checkCookies());
   }
