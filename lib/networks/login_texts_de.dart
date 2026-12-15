@@ -359,19 +359,20 @@ const _fields = <String, LoginFieldText>{
   ),
 };
 
-/// Felder nach `id` für ein ganzes Netz: TeamSpeak baut seine Anmeldung
-/// gerade um (Server, Port, Benutzer, Passwort), die Schritte stehen noch
-/// nicht fest.
+/// Felder nach `id` für ein ganzes Netz: TeamSpeak fragt im Schritt
+/// `de.family-price.teamspeak.credentials` Server, Query-Login und Passwort.
 const _netFields = <String, LoginFieldText>{
   'teamspeak/server': LoginFieldText('Server'),
   'teamspeak/host': LoginFieldText('Server'),
   'teamspeak/address': LoginFieldText('Server'),
   'teamspeak/port': LoginFieldText('Port'),
   'teamspeak/query_port': LoginFieldText('Query-Port'),
-  'teamspeak/username': LoginFieldText('Benutzername'),
+  'teamspeak/username': LoginFieldText('Query-Login'),
   'teamspeak/user': LoginFieldText('Benutzername'),
   'teamspeak/login': LoginFieldText('Benutzername'),
-  'teamspeak/password': LoginFieldText('Passwort'),
+  'teamspeak/password': LoginFieldText('Query-Passwort'),
+  'teamspeak/server_port': LoginFieldText('Sprach-Port'),
+  'teamspeak/server_id': LoginFieldText('Server-ID'),
   'teamspeak/nickname': LoginFieldText('Anzeigename'),
   'teamspeak/nick': LoginFieldText('Anzeigename'),
 };
