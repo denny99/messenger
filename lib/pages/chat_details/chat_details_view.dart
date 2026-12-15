@@ -11,6 +11,7 @@ import 'package:fluffychat/pages/chat_details/participant_list_item.dart';
 import 'package:fluffychat/pages/settings/settings.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/verified_room_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
@@ -292,13 +293,15 @@ class ChatDetailsView extends StatelessWidget {
                                 label: L10n.of(context).stickers,
                                 icon: Icons.emoji_emotions_outlined,
                               ),
-                              if (room.pushRuleState == PushRuleState.notify)
+                              if (room.effectivePushRuleState ==
+                                  PushRuleState.notify)
                                 _MainChatDetailsButton(
                                   onPressed: () => showFutureLoadingDialog(
                                     context: context,
-                                    future: () => room.setPushRuleState(
-                                      PushRuleState.mentionsOnly,
-                                    ),
+                                    future: () =>
+                                        room.setEffectivePushRuleState(
+                                          PushRuleState.mentionsOnly,
+                                        ),
                                   ),
                                   label: L10n.of(context).mute,
                                   icon: Icons.notifications_on_outlined,
@@ -307,9 +310,10 @@ class ChatDetailsView extends StatelessWidget {
                                 _MainChatDetailsButton(
                                   onPressed: () => showFutureLoadingDialog(
                                     context: context,
-                                    future: () => room.setPushRuleState(
-                                      PushRuleState.notify,
-                                    ),
+                                    future: () =>
+                                        room.setEffectivePushRuleState(
+                                          PushRuleState.notify,
+                                        ),
                                   ),
                                   label: L10n.of(context).unmuteChat,
                                   icon: Icons.notifications_off_outlined,

@@ -21,6 +21,7 @@ import 'package:fluffychat/utils/notifications/cancel_notifications_on_sync.dart
 import 'package:fluffychat/utils/notifications/notification_avatar_extension.dart';
 import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -191,7 +192,16 @@ Future<void> _tryPushHelper(
 
   Logs().v('Push helper got notification event of type ${event.type}.');
 
-  if (!client.pushruleEvaluator.match(event).notify) {
+  // Upstream-PR #3160: in verschlüsselten Räumen auf „nur Erwähnungen“ weckt
+  // die Regel `encrypted_wakeup.<raum>` das Gerät für jede Nachricht; gezeigt
+  // wird nur, was nach dem Entschlüsseln hervorgehoben ist (Erwähnung,
+  // Schlüsselwort). Nicht entschlüsselt passt noch die Weck-Regel (notify ohne
+  // highlight), das fällt hier ebenfalls heraus.
+  final pushRuleResult = client.pushruleEvaluator.match(event);
+  final mentionsOnly =
+      event.room.encrypted &&
+      event.room.effectivePushRuleState == PushRuleState.mentionsOnly;
+  if (mentionsOnly ? !pushRuleResult.highlight : !pushRuleResult.notify) {
     Logs().i('Push helper: filtered by client-side push rules.');
     return;
   }

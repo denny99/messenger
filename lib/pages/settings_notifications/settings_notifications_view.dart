@@ -10,6 +10,7 @@ import 'package:fluffychat/pages/settings_notifications/push_rule_extensions.dar
 import 'package:fluffychat/utils/notifications/background_push.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/settings_switch_list_tile.dart';
 import 'package:flutter/foundation.dart';
@@ -29,10 +30,17 @@ class SettingsNotificationsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pushRules = Matrix.of(context).client.globalPushRules;
+    final client = Matrix.of(context).client;
+    final pushRules = client.globalPushRules;
+    // Upstream-PR #3160: die Weck-Regeln je Raum nicht als eigene Schalter zeigen.
+    final overrideRules =
+        pushRules?.override
+            ?.where((rule) => !client.isEncryptedRoomWakeupRule(rule))
+            .toList() ??
+        [];
     final pushCategories = [
-      if (pushRules?.override?.isNotEmpty ?? false)
-        (rules: pushRules?.override ?? [], kind: PushRuleKind.override),
+      if (overrideRules.isNotEmpty)
+        (rules: overrideRules, kind: PushRuleKind.override),
       if (pushRules?.content?.isNotEmpty ?? false)
         (rules: pushRules?.content ?? [], kind: PushRuleKind.content),
       if (pushRules?.sender?.isNotEmpty ?? false)

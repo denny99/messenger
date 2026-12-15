@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -438,7 +439,7 @@ Future<String> bridgeCommandReply(
   // Push auf andere Geräte. Die Regel gilt auf dem Server für alle Geräte.
   if (room.pushRuleState != PushRuleState.dontNotify) {
     await room
-        .setPushRuleState(PushRuleState.dontNotify)
+        .setEffectivePushRuleState(PushRuleState.dontNotify)
         .catchError((Object e) => Logs().w('Bot-Chat nicht stumm', e));
   }
   final candidates = <Event>[];
