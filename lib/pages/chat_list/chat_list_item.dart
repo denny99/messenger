@@ -344,7 +344,11 @@ class ChatListItem extends StatelessWidget {
                                 plaintextBody: true,
                                 removeMarkdown: true,
                               );
-                              if (StaleLastEvents.isPlaceholder(lastEvent)) {
+                              if (StaleLastEvents.isHiddenPreview(lastEvent)) {
+                                body = null;
+                              } else if (StaleLastEvents.isPlaceholder(
+                                lastEvent,
+                              )) {
                                 body = '…';
                               } else if (lastEvent != null &&
                                   body != null &&

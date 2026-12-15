@@ -8,6 +8,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -204,8 +205,10 @@ class PersonChat {
   ContactChat get previewChat {
     ContactChat? best;
     for (final c in chats) {
-      final time = c.room.lastEvent?.originServerTs;
-      if (time == null) continue;
+      final last = c.room.lastEvent;
+      // Messenger: „Chat geöffnet“ macht einen Raum nicht zur Vorschau.
+      if (last == null || StaleLastEvents.isHiddenPreview(last)) continue;
+      final time = last.originServerTs;
       if (best == null || time.isAfter(best.room.lastEvent!.originServerTs)) {
         best = c;
       }

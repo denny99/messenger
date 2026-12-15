@@ -54,6 +54,11 @@ class StaleLastEvents {
   /// Ereignisse ohne Inhalt für Menschen, die nie Vorschau sein sollen.
   static const hiddenPreviewTypes = {'com.deltastone.viewing_chat'};
 
+  /// Ob [event] nie als Vorschau erscheinen soll (ein Chat ohne echte
+  /// Nachricht behält es, weil es nichts davor gibt).
+  static bool isHiddenPreview(Event? event) =>
+      event != null && hiddenPreviewTypes.contains(event.type);
+
   static bool _needsRetime(Event? event) =>
       event != null &&
       (_isEdit(event.content) || hiddenPreviewTypes.contains(event.type)) &&

@@ -61,7 +61,9 @@ class PersonChatListItem extends StatelessWidget {
       plaintextBody: true,
       removeMarkdown: true,
     );
-    if (StaleLastEvents.isPlaceholder(lastEvent)) {
+    if (StaleLastEvents.isHiddenPreview(lastEvent)) {
+      body = null;
+    } else if (StaleLastEvents.isPlaceholder(lastEvent)) {
       body = '…';
     } else if (body != null && lastEvent?.senderId == room.client.userID) {
       body = l10n.senderMessage(l10n.you, body);
