@@ -99,8 +99,14 @@ class Message extends StatelessWidget {
     super.key,
   });
 
+  // Messenger: auf breiten Fenstern nutzt die Zeile die ganze Breite des
+  // Verlaufs und die Blase bis zu 65 % davon (FluffyThemes.bubbleMaxWidth).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, outer) => _buildMessage(context, outer.maxWidth),
+  );
+
+  Widget _buildMessage(BuildContext context, double timelineWidth) {
     final theme = Theme.of(context);
 
     if (!{
@@ -249,9 +255,8 @@ class Message extends StatelessWidget {
         rightToLeft: AppSettings.swipeRightToLeftToReply.value,
         onReply: onSwipe,
         child: Container(
-          constraints: const BoxConstraints(
-            maxWidth: FluffyThemes.maxTimelineWidth,
-          ),
+          // Messenger: keine Höchstbreite der Zeile (FluffyChat: 760 px
+          // mittig), sonst enden die Blasen auf breiten Fenstern weit vom Rand.
           padding: EdgeInsets.only(
             left: 8.0,
             right: 8.0,
@@ -532,10 +537,11 @@ class Message extends StatelessWidget {
                                                       AppConfig.borderRadius,
                                                     ),
                                               ),
-                                              constraints: const BoxConstraints(
+                                              constraints: BoxConstraints(
                                                 maxWidth:
-                                                    FluffyThemes.columnWidth *
-                                                    1.5,
+                                                    FluffyThemes.bubbleMaxWidth(
+                                                      timelineWidth,
+                                                    ),
                                               ),
                                               child: Column(
                                                 mainAxisSize: .min,

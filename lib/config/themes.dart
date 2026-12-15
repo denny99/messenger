@@ -15,6 +15,23 @@ abstract class FluffyThemes {
 
   static const double navRailWidth = 80.0;
 
+  /// Messenger: Anteil des Verlaufs, den eine Blase auf breiten Fenstern
+  /// höchstens einnimmt.
+  static const double wideBubbleWidthFactor = 0.65;
+
+  /// Messenger: Höchstbreite einer Blase im Verlauf der Breite
+  /// [timelineWidth]. Auf dem Handy und in schmalen Fenstern (bis
+  /// [maxTimelineWidth]) wie bei FluffyChat 1,5 Spalten, im breiteren Verlauf
+  /// bis zu [wideBubbleWidthFactor] davon.
+  static double bubbleMaxWidth(double timelineWidth) {
+    const narrow = columnWidth * 1.5;
+    if (!timelineWidth.isFinite || timelineWidth <= maxTimelineWidth) {
+      return narrow;
+    }
+    final wide = timelineWidth * wideBubbleWidthFactor;
+    return wide > narrow ? wide : narrow;
+  }
+
   static bool isColumnModeByWidth(double width) =>
       width > columnWidth * 2 + navRailWidth;
 
