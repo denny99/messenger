@@ -1,6 +1,8 @@
 import 'package:collection/collection.dart';
+import 'package:fluffychat/claude_inbox/claude_inbox.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/confirm_delete.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -10,6 +12,7 @@ import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Aktionen auf ausgewählten Nachrichten im Personen-Chat, portiert aus
 /// FluffyChats ChatController (lib/pages/chat/chat.dart), aber für einen
@@ -171,6 +174,50 @@ String _plainBody(BuildContext context, Event event, Timeline? timeline) =>
           plaintextBody: true,
           removeMarkdown: true,
         );
+
+/// Messenger („An Claude“): legt die Nachricht in die Claude-Inbox
+/// ([ClaudeInbox]); Claude liest sie über den MCP-Server der Mac-App.
+Future<void> sendToClaude(
+  BuildContext context,
+  Event event,
+  Timeline? timeline,
+) async {
+  final l10n = L10n.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final client = event.room.client;
+  final item = ClaudeInboxItem.ofEvent(
+    event,
+    chat: event.room.getDisplayNameWithoutBots(MatrixLocals(l10n)),
+    sender: event.senderId == client.userID
+        ? l10n.you
+        : event.senderFromMemoryOrFallback.calcDisplayname(),
+    text: _plainBody(context, event, timeline),
+  );
+  try {
+    await ClaudeInbox.add(client, item);
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text('Konnte nicht an Claude gehen: $e')),
+    );
+    return;
+  }
+  // Danach Claude öffnen, mit der Nachricht als Auftrag. Ohne Claude-App
+  // bleibt sie nur in der Inbox.
+  var opened = false;
+  try {
+    opened = await launchUrl(
+      claudeLinkFor(item),
+      mode: LaunchMode.externalApplication,
+    );
+  } catch (_) {}
+  if (!opened) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Für Claude gemerkt (Claude-App nicht gefunden)'),
+      ),
+    );
+  }
+}
 
 /// Kopiert die Auswahl in die Zwischenablage (vgl. copyEventsAction).
 Future<void> copyMessages(

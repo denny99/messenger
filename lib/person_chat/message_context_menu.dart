@@ -113,6 +113,7 @@ List<MessageMenuEntry> messageMenuEntries({
   VoidCallback? onReplyInThread,
   required VoidCallback onCopy,
   required VoidCallback onForward,
+  required VoidCallback onClaude,
   required VoidCallback onEdit,
   required VoidCallback onPin,
   required VoidCallback onSave,
@@ -136,6 +137,8 @@ List<MessageMenuEntry> messageMenuEntries({
   if (actions.copy) MessageMenuEntry(Icons.copy_outlined, 'Kopieren', onCopy),
   if (actions.forward)
     MessageMenuEntry(Icons.forward_outlined, 'Weiterleiten', onForward),
+  if (!event.redacted)
+    MessageMenuEntry(Icons.auto_awesome_outlined, 'An Claude', onClaude),
   if (actions.edit) MessageMenuEntry(Icons.edit_outlined, 'Bearbeiten', onEdit),
   if (actions.pin)
     actions.pinned
@@ -218,6 +221,7 @@ Future<void> openMessageMenu(
               : () => onReplyInThread(event),
           onCopy: () => copyMessages(context, [event], timelineOf),
           onForward: () => forwardMessages(context, [event], timelineOf),
+          onClaude: () => sendToClaude(context, event, timeline),
           onEdit: () => onEdit(event),
           onPin: () => togglePinMessage(context, event),
           onSave: () => event.saveFile(context),
