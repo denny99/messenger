@@ -1,6 +1,5 @@
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:fluffychat/utils/messenger_keepalive.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('Termine alle 9 Tage um 19 Uhr ab dem 14.12.2026', () {

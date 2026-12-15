@@ -1,6 +1,5 @@
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:fluffychat/contacts/network_reach.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('Raum-ID aus der Antwort auf start-chat', () {
