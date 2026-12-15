@@ -52,6 +52,12 @@ extension IsStateExtension on Event {
   }.contains(type);
 
   bool get isKnownHiddenStates =>
-      {PollEventContent.responseType}.contains(type) ||
+      {
+        PollEventContent.responseType,
+        // Messenger: Signal „Chat geöffnet“ an die WhatsApp-Bridge
+        // (person_status.dart); hat keinen Inhalt und gehört nicht in den
+        // Verlauf, auch nicht als Träger von Lesebestätigungen.
+        'com.deltastone.viewing_chat',
+      }.contains(type) ||
       type.startsWith('m.key.verification.');
 }

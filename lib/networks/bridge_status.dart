@@ -415,7 +415,15 @@ bool isStaleCheck(BridgeCheck check, DateTime? lastRun) =>
 
 /// Prüft eine Bridge mit genau einem Befehl an ihren Bot. Ohne Bot auf dem
 /// Server oder ohne Chat mit ihm schickt sie nichts.
-Future<BridgeCheck> checkBridge(Client client, BridgeSpec spec) async {
+///
+/// Mit [createBotChat] legt sie einen fehlenden Bot-Chat an (stumm, in der
+/// Chatliste versteckt) und fragt dann: für Discord und Google Chat, die keine
+/// Provisioning-API haben und deren Bot-Chat verlassen sein kann.
+Future<BridgeCheck> checkBridge(
+  Client client,
+  BridgeSpec spec, {
+  bool createBotChat = false,
+}) async {
   final now = DateTime.now();
   final botId = '@${spec.botLocalpart}:${client.userID!.domain}';
   if (!await bridgeBotExists(client, botId)) {
@@ -427,7 +435,7 @@ Future<BridgeCheck> checkBridge(Client client, BridgeSpec spec) async {
   // Ohne Bot-Chat (nie angelegt oder verlassen) gibt es nichts zu fragen;
   // dafür keinen Chat anlegen. Angemeldet kann man trotzdem sein: Zuhause,
   // Discord und Google Chat liefen am 15.12.2026 mit verlassenem Bot-Chat.
-  if (bridgeBotChats(client, botId).isEmpty) {
+  if (!createBotChat && bridgeBotChats(client, botId).isEmpty) {
     return BridgeCheck(checkedAt: now, noBotChat: true);
   }
   try {

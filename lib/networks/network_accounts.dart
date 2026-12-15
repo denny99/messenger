@@ -173,6 +173,9 @@ class NetworkOverview {
   final NetworkSource source;
   final DateTime? checkedAt;
 
+  /// bridgev2 ohne Bot-Chat und ohne API: angemeldet oder nicht, ist offen.
+  final bool loginUnknown;
+
   const NetworkOverview({
     required this.spec,
     this.accounts = const [],
@@ -182,6 +185,7 @@ class NetworkOverview {
     this.provisioningUnavailable = false,
     this.source = NetworkSource.provisioning,
     this.checkedAt,
+    this.loginUnknown = false,
   });
 
   factory NetworkOverview.fromWhoami(
@@ -210,6 +214,7 @@ class NetworkOverview {
     provisioningUnavailable: provisioningUnavailable,
     source: NetworkSource.botChat,
     checkedAt: check.checkedAt,
+    loginUnknown: check.noBotChat,
   );
 
   bool get connected => accounts.isNotEmpty;
@@ -230,6 +235,9 @@ class NetworkOverview {
     if (accounts.isEmpty) {
       if (error != null) return error!;
       if (checkedAt == null) return 'Noch nicht geprüft';
+      if (loginUnknown) {
+        return 'Unbekannt: kein Bot-Chat. „Alle prüfen“ fragt nach';
+      }
       return 'Nicht verbunden';
     }
     final problems = accounts
@@ -317,7 +325,14 @@ Future<NetworkOverview> loadNetworkOverview(
   }
   final BridgeCheck? check;
   if (viaBotChat) {
-    check = await checkBridgeGuarded(() => checkBridge(client, spec.bridge));
+    check = await checkBridgeGuarded(
+      () => checkBridge(
+        client,
+        spec.bridge,
+        // Discord und Google Chat gehen nur über den Bot-Chat.
+        createBotChat: spec.bridge.isLegacy,
+      ),
+    );
     await storeBridgeCheck(store, spec.bridge, check);
   } else {
     check = storedBridgeChecks(store)[spec.botLocalpart];
