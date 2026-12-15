@@ -25,6 +25,19 @@ class MainFlutterWindow: NSWindow {
 
     super.awakeFromNib()
   }
+
+  /// Messenger: Schließen blendet die App nur aus, sonst kämen keine
+  /// Mitteilungen mehr. Dock, Cmd-Tab und Mitteilungen holen sie zurück, Cmd-Q
+  /// beendet sie. Im Vollbild lässt sich eine App nicht ausblenden: dort
+  /// verlässt der erste Klick nur das Vollbild.
+  @objc func windowShouldClose(_ sender: NSWindow) -> Bool {
+    if styleMask.contains(.fullScreen) {
+      toggleFullScreen(nil)
+    } else {
+      NSApp.hide(nil)
+    }
+    return false
+  }
 }
 
 /// Zahl am Dock-Symbol (lib/utils/notifications/push_helper.dart). Eine Mitteilung mit
