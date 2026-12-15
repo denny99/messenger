@@ -45,15 +45,16 @@ Nur Text: Bilder und Sprachnachrichten lehnt die Bridge mit einem Hinweis ab.
    Von außen geht dasselbe per REST: `POST /api/events/zuhause_notice` mit dem JSON als Body. Jede Person,
    die mit diesem HA verbunden ist, bekommt die Meldung.
 6. **Freigaben** (optional): Schalter (`switch`), die ein Attribut `pangolin_resource_id` haben oder
-   `switch.pangolin_…` heißen. Im ursprünglichen Setup kommen sie von einer eigenen HA-Integration für
-   Pangolin (schaltet, ob eine Seite von außen erreichbar ist); jede andere Integration, die solche Schalter
-   anlegt, geht auch. Der Name im Chat ist der Name des Schalters ohne „Freigabe aktiv“. Ohne solche Schalter
+   `switch.pangolin_…` heißen. Sie kommen von der HA-Integration für Pangolin, einem eigenen Repo:
+   [`denny99/ha-pangolin`](https://github.com/denny99/ha-pangolin) (privat, Zugang bei Denny). Sie schaltet,
+   ob ein Dienst über den Pangolin-Tunnel von außen erreichbar ist; jede andere Integration, die solche
+   Schalter anlegt, geht auch. Der Name im Chat ist der Name des Schalters ohne „Freigabe aktiv“. Ohne solche Schalter
    antwortet `freigaben` mit einer leeren Liste.
 
 ## Hermes (optional)
 
-Hermes ist ein KI-Agent mit OpenAI-kompatibler Responses-API (im ursprünglichen Setup `hermes-agent` in einem
-eigenen Container). Die Bridge schickt `POST <url>/v1/responses` mit `{"input", "conversation", "store": true}`
+Hermes ist ein KI-Agent mit OpenAI-kompatibler Responses-API. Ein minimales Setup (Compose-Dienst, Config,
+`.env`-Vorlage) steht in [`server/hermes/`](../../hermes/README.md). Die Bridge schickt `POST <url>/v1/responses` mit `{"input", "conversation", "store": true}`
 und, wenn gesetzt, `Authorization: Bearer <key>`. `conversation` ist `zuhause:<Matrix-ID>`, so hat jede Person
 ihr eigenes Gespräch. Hermes braucht oft 5–30 s (`timeout_seconds`). Ohne `network.hermes.url` bleibt der Chat da,
 antwortet aber nur mit einem Hinweis.
@@ -87,7 +88,7 @@ In `config.yaml`:
 | `bridge.permissions` | `<domain>: user`, dein Konto `admin` |
 | `encryption` | `allow: true`, `default: true`, `pickle_key` auf einen Zufallswert |
 | `network.default_ha_url` | Adresse deines HA, wie die Bridge sie erreicht |
-| `network.hermes.url` / `.key` | optional, siehe oben |
+| `network.hermes.url` / `.key` | optional: `http://hermes:8642` und `API_SERVER_KEY`, siehe [`server/hermes/`](../../hermes/README.md) |
 | `network.status.pv_power` / `.battery_soc` | optional, feste Sensoren für `status` |
 
 ## Anmelden

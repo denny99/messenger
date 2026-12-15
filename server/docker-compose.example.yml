@@ -94,7 +94,23 @@ services:
     image: local/zuhause:0.1.0
     restart: unless-stopped
     volumes: [./data/zuhause:/data]
-    networks: [matrix]         # Home Assistant (und Hermes) müssen von diesem Container aus erreichbar sein
+    networks: [matrix]         # Home Assistant muss von diesem Container aus erreichbar sein
+
+  hermes:                      # optional: KI-Agent für den Chat „Hermes“ der Zuhause-Bridge (hermes/README.md)
+    image: nousresearch/hermes-agent:v0.23.6
+    restart: unless-stopped
+    command: gateway run
+    environment:
+      HERMES_UID: '1000'         # Besitzer von data/hermes
+      HERMES_GID: '1000'
+      TZ: Europe/Berlin
+      API_SERVER_ENABLED: 'true'
+      API_SERVER_HOST: 0.0.0.0
+      API_SERVER_PORT: '8642'
+      API_SERVER_MODEL_NAME: hermes
+    volumes: [./data/hermes:/opt/data]
+    mem_limit: 2g
+    networks: [matrix]           # kein Port nach außen; die Bridge erreicht ihn als http://hermes:8642
 
 networks:
   matrix:

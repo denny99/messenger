@@ -1,3 +1,15 @@
+diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
+index 80b9d95..fcb9020 100644
+--- a/pkg/connector/connector.go
++++ b/pkg/connector/connector.go
+@@ -168,6 +168,7 @@ func (wa *WhatsAppConnector) Start(ctx context.Context) error {
+ 	if err != nil {
+ 		return fmt.Errorf("failed to migrate Meta AI portals: %w", err)
+ 	}
++	wa.messengerInitViewing() // Messenger-Patch
+ 	go func() {
+ 		err = wa.syncMismatchingGhosts(wa.Bridge.BackgroundCtx)
+ 		if err != nil {
 diff --git a/pkg/connector/handlematrix.go b/pkg/connector/handlematrix.go
 index 8419850..74c00e7 100644
 --- a/pkg/connector/handlematrix.go
@@ -198,4 +210,76 @@ index 0000000..73fb837
 +			_ = intent.Matrix().SetPresence(ctx, mautrix.ReqPresence{Presence: event.PresenceOnline})
 +		}
 +	}
++}
+diff --git a/pkg/connector/messenger_viewing.go b/pkg/connector/messenger_viewing.go
+new file mode 100644
+index 0000000..b599cf2
+--- /dev/null
++++ b/pkg/connector/messenger_viewing.go
+@@ -0,0 +1,66 @@
++// Messenger-Patch: „Chat geöffnet“ aus der App.
++//
++// Upstream ruft HandleMatrixViewingChat nur über Beepers eigene Wege auf, im
++// normalen bridgev2 nie. Ohne dieses Signal abonniert messengerActive den
++// Online-Status eines Kontakts erst, wenn man in seinem Chat etwas Neues
++// liest oder tippt; ein bloß geöffneter Chat zeigte deshalb nie „online“ oder
++// „zuletzt online“. Die App schickt beim Öffnen eines WhatsApp-Einzelchats
++// (höchstens alle paar Minuten) ein Event com.deltastone.viewing_chat in den
++// Raum; es erscheint nicht als Nachricht und erzeugt keinen Push. Die Bridge
++// geht dann wie beim Lesen kurz online und abonniert den Kontakt.
++
++package connector
++
++import (
++	"context"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/matrix"
++	"maunium.net/go/mautrix/event"
++
++	"go.mau.fi/mautrix-whatsapp/pkg/waid"
++)
++
++// MessengerViewingChatEventType ist das Event, das die App beim Öffnen schickt.
++var MessengerViewingChatEventType = event.Type{Type: "com.deltastone.viewing_chat", Class: event.MessageEventType}
++
++// messengerInitViewing meldet den Handler an (nach Matrix.Init, also in Start).
++func (wa *WhatsAppConnector) messengerInitViewing() {
++	mc, ok := wa.Bridge.Matrix.(*matrix.Connector)
++	if !ok || mc.EventProcessor == nil {
++		wa.Bridge.Log.Warn().Msg("Kein EventProcessor: „Chat geöffnet“ aus der App wird nicht ausgewertet")
++		return
++	}
++	mc.EventProcessor.On(MessengerViewingChatEventType, wa.messengerHandleViewing)
++}
++
++func (wa *WhatsAppConnector) messengerHandleViewing(ctx context.Context, evt *event.Event) {
++	if wa.Bridge.IsGhostMXID(evt.Sender) {
++		return
++	}
++	log := wa.Bridge.Log.With().Str("component", "messenger_presence").Stringer("room_id", evt.RoomID).Logger()
++	portal, err := wa.Bridge.GetPortalByMXID(ctx, evt.RoomID)
++	if err != nil || portal == nil {
++		return
++	}
++	// Portale ohne Receiver (nicht aufgeteilt): das Standard-Konto des Absenders.
++	var login *bridgev2.UserLogin
++	if portal.Receiver != "" {
++		login, _ = wa.Bridge.GetExistingUserLoginByID(ctx, portal.Receiver)
++	} else if user, err := wa.Bridge.GetExistingUserByMXID(ctx, evt.Sender); err == nil && user != nil {
++		login = user.GetDefaultLogin()
++	}
++	if login == nil || login.UserMXID != evt.Sender {
++		return
++	}
++	client, ok := login.Client.(*WhatsAppClient)
++	if !ok || client == nil {
++		return
++	}
++	portalJID, err := waid.ParsePortalID(portal.ID)
++	if err != nil {
++		return
++	}
++	log.Debug().Stringer("jid", portalJID).Msg("Chat in der App geöffnet")
++	client.messengerActive(ctx, portalJID)
 +}

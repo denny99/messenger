@@ -1,0 +1,31 @@
+# Hermes Agent – minimale Konfiguration für den Chat „Hermes“ der Zuhause-Bridge.
+# Kommt nach data/hermes/config.yaml (im Container /opt/data/config.yaml). Nur Abweichungen von den
+# Hermes-Vorgaben; den Rest ergänzt Hermes beim Start. Prüfen: docker compose exec hermes hermes config show
+
+model:
+  # Anbieter und Modell nach Wahl; der Schlüssel steht in .env (hier ANTHROPIC_API_KEY).
+  provider: "anthropic"
+  default: "claude-haiku-5-5"
+  context_length: 100000
+
+agent:
+  # Schutz gegen Endlosschleifen.
+  max_turns: 25
+
+approvals:
+  # Über die API ist niemand da, der gefährliche Befehle freigeben könnte: sofort ablehnen statt warten.
+  unattended_mode: deny
+
+auxiliary:
+  # Automatische Gesprächstitel kosten je Gespräch einen zusätzlichen Aufruf und nützen im Chat nichts.
+  title_generation:
+    enabled: false
+
+# Optional: Hermes darf Home Assistant lesen und schalten (HASS_URL und HASS_TOKEN in .env, am besten ein
+# eigener HA-Benutzer „Hermes“). Keine watch_*-Einstellungen: jedes weitergeleitete Ereignis wäre ein
+# bezahlter Lauf.
+# platforms:
+#   homeassistant:
+#     enabled: true
+#     extra:
+#       url: "http://homeassistant.local:8123"

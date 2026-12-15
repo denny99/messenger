@@ -25,6 +25,7 @@ In diesem Ordner:
 | `sygnal.example.yaml` | Push-Gateway für Apple Push |
 | `bridges/<bridge>/` | Eigene Images: Dockerfile plus Patch auf eine gepinnte Upstream-Version, siehe [Patches](#patches) |
 | `bridges/teamspeak/`, `bridges/zuhause/` | Eigene Bridges (Go, Quelltext hier), je mit README |
+| `hermes/` | Minimales Setup für den KI-Agenten Hermes (optional, für den Chat „Hermes“ der Zuhause-Bridge) |
 
 > Die Dockerfiles bauen aus den Upstream-Repos (GitHub) und wenden die Patches an. Kommentare darin nennen
 > Pfade des ursprünglichen Setups (`~/IdeaProjects/privat/…`), die du nicht brauchst.
@@ -164,7 +165,9 @@ Besonderheiten:
   `network.password_file`; `network.matrix_user` bekommt die Verbindung beim Start. Die Dateien gehören UID 1337.
 - **Zuhause** (eigene Bridge, Quelltext und alles zu Home Assistant in
   [`bridges/zuhause/README.md`](bridges/zuhause/README.md)): drei Chats je Person, *Zuhause* (Assist, `status`),
-  *Server* (Meldungen aus HA, Freigaben) und *Hermes* (KI-Agent, optional). Jede Person meldet sich mit ihrem
+  *Server* (Meldungen aus HA, Freigaben) und *Hermes* (KI-Agent, optional, Setup in [`hermes/`](hermes/README.md)).
+  Die Freigaben kommen von der HA-Integration [`denny99/ha-pangolin`](https://github.com/denny99/ha-pangolin)
+  (eigenes Repo, nur nötig mit einem Pangolin-Tunnel). Jede Person meldet sich mit ihrem
   eigenen HA-Benutzer und einem langlebigen Token an; für Meldungen muss der Benutzer in HA Administrator sein.
   Die Dateien gehören UID 1337.
 - **Discord** (v0.7.x) nutzt noch das alte Config-Format: Bot, Ghosts und Namen stehen unter `appservice` und `bridge` statt unter `network`.
@@ -237,9 +240,9 @@ prüfen, ob der Patch noch passt (`git apply --check`).
 | Bridge | Patch | Was er tut |
 |---|---|---|
 | WhatsApp, Signal | `messenger-chat-zurueck.patch` | **Gelöschter Chat kommt zurück, aber nur mit einer Nachricht:** upstream holt jedes Ereignis des Netzes (Tippen, Lesebestätigung, Reaktion) einen verlassenen Chat zurück. Der Patch gilt für mautrix-go (v0.33.0) und wird in beiden Dockerfiles per `replace` eingebunden; Signal baut dafür libsignal mit |
-| WhatsApp | `messenger-presence.patch` | **Online-Status:** Liest oder tippt man in einem Einzelchat, gilt man 90 s als online und abonniert den Status des Kontakts (WhatsApp meldet ihn nur dann). Die Bridge setzt ihn als Matrix-Presence auf den Ghost: online oder offline mit `last_seen:<Unix-Sekunden>` als Statusnachricht |
+| WhatsApp | `messenger-presence.patch` | **Online-Status:** Liest oder tippt man in einem Einzelchat, gilt man 90 s als online und abonniert den Status des Kontakts (WhatsApp meldet ihn nur dann). Schon das Öffnen eines Einzelchats zählt: Die App schickt dann (höchstens alle paar Minuten) das unsichtbare Event `com.deltastone.viewing_chat` in den Raum, ohne Push und ohne Eintrag im Verlauf. Die Bridge setzt ihn als Matrix-Presence auf den Ghost: online oder offline mit `last_seen:<Unix-Sekunden>` als Statusnachricht |
 | Telegram | `messenger-presence.patch` | **Online-Status:** Die Bridge setzt den Telegram-Status der Kontakte als Matrix-Presence auf den Ghost: online oder offline mit `last_seen:<Unix-Sekunden>` als Statusnachricht (ohne, wenn der Kontakt ihn verbirgt). Liest oder tippt man in einem Einzelchat, gilt man 90 s als online und die Bridge holt den Status des Kontakts. Verbirgt man selbst „zuletzt online“, meldet Telegram ohne Premium von niemandem eine Zeit |
-| Steam | `messenger-left-portals.patch` | **Verlassene Chats bleiben verlassen:** upstream tritt man ihnen bei jedem Neustart wieder bei; eine neue Nachricht holt einen weiterhin zurück |
+| Steam | `messenger-left-portals.patch` | **Verlassene Chats bleiben verlassen:** upstream tritt man ihnen bei jedem Neustart wieder bei; eine neue Nachricht holt einen weiterhin zurück. Dazu der Befehl `friends` (ganze Freundesliste in einer Antwort, für die Kontakte der App) und der **Online-Status** der Freunde als Presence ihrer Ghosts (online, abwesend, zuletzt online) |
 | Mail | `strato.patch`, `login.patch`, `sentfolder.patch`, `body.patch`, `kontakte.patch` | Strato-Server erkennen, Login in einer Zeile, Gesendet-Ordner suchen, HTML-Mails richtig dekodieren, **ein Chat je Kontakt** statt je Mail-Verlauf (Betreff in jeder Nachricht, Antworten werden Mail-Antworten, gelesen/gelöscht wird per IMAP oder bei Gmail-OAuth-Konten per Gmail-API abgeglichen, Anhänge auch bei Gmail-API-Konten), verlassene Räume wie bei Steam; **Chat verlassen legt alle Mails des Chats in den Papierkorb** (setzt `bridge_matrix_leave` fest an) |
 | Google Chat | `fix_world_sections.py`, `retry_initial_backfill.py` | Fix für [mautrix/googlechat#119](https://github.com/mautrix/googlechat/issues/119) (keine Räume nach Neustart) und erneuter Versuch, wenn der erste Abruf des Verlaufs scheitert |
 
@@ -247,4 +250,4 @@ prüfen, ob der Patch noch passt (`git apply --check`).
 
 - Personen-Chats, Kontakte, Zusammenführen, Filter: alles in der App (Kontodaten `com.deltastone.contacts`).
 - Telegram: in der App vorbereitet, Bridge `mautrix-telegram` mit Bot `telegrambot` genügt.
-- Status: Matrix-Nutzer liefern ihn von selbst, WhatsApp und Telegram mit Patch; Signal, Discord, Google Chat und Mail gar nicht.
+- Status: Matrix-Nutzer liefern ihn von selbst, WhatsApp, Telegram und Steam mit Patch; Signal, Discord, Google Chat und Mail gar nicht.

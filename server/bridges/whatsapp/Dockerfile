@@ -1,4 +1,4 @@
-# mautrix-whatsapp v0.2611.0 mit Messenger-Patch (Online-Status der Kontakte nach Matrix), siehe
+# mautrix-whatsapp v0.2611.0 mit Messenger-Patch (Online-Status der Kontakte nach Matrix, auch beim bloßen Öffnen eines Chats in der App), siehe
 # messenger-presence.patch. Quelltext mit dem Patch als Commit: ~/IdeaProjects/privat/mautrix-whatsapp,
 # Branch messenger-presence. Dazu der Messenger-Patch für mautrix-go (messenger-chat-zurueck.patch, gleich bei
 # Signal): einen mit „Chat löschen“ verlassenen Chat holt nur eine neue Nachricht zurück, nicht Tippen oder

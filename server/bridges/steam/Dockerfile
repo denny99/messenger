@@ -1,6 +1,7 @@
 # matrix-steam-bridge 1.5.0 mit Messenger-Patch (messenger-left-portals.patch): Chats, die man verlassen
 # hat, lädt die Bridge beim Start nicht wieder ein; eine neue Nachricht holt einen zurück. Dazu der Befehl
-# `friends` (ganze Freundesliste in einer Antwort, für die Kontakte der Messenger-App). Quelltext mit
+# `friends` (ganze Freundesliste in einer Antwort, für die Kontakte der Messenger-App) und der
+# Online-Status der Freunde als Matrix-Status ihrer Ghosts (online / abwesend / zuletzt online). Quelltext mit
 # dem Patch als Commit: ~/IdeaProjects/privat/matrix-steam-bridge, Branch messenger. Gebaut wird nur das
 # Go-Programm, der C#-Dienst (steamkit-service) kommt unverändert aus dem Original-Image.
 FROM ubuntu:24.04 AS go-builder
