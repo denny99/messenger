@@ -44,12 +44,12 @@ abstract class AppConfig {
 
   // Messenger: Quellcode (AGPL), Fehlerberichte und Änderungen dieses Forks;
   // das Original nennt der Über-Dialog mit `upstreamUrl`.
-  static const String sourceCodeUrl = 'https://github.com/denny99/messenger';
+  static const String sourceCodeUrl = 'https://github.com/denny99/omnigram';
   static const String upstreamUrl = 'https://github.com/krille-chan/fluffychat';
   static const String supportUrl =
-      'https://github.com/denny99/messenger/issues';
+      'https://github.com/denny99/omnigram/issues';
   static const String changelogUrl =
-      'https://github.com/denny99/messenger/commits/main/';
+      'https://github.com/denny99/omnigram/commits/main/';
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/krille-chan/fluffychat/releases/latest';
   static const String helpUrl =
@@ -60,7 +60,7 @@ abstract class AppConfig {
   static final Uri newIssueUrl = Uri(
     scheme: 'https',
     host: 'github.com',
-    path: '/denny99/messenger/issues/new',
+    path: '/denny99/omnigram/issues/new',
   );
 
   static final Uri homeserverList = Uri(
