@@ -1,11 +1,14 @@
 package connector
 
 import (
+	"bufio"
+	"context"
 	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"unicode/utf8"
 
@@ -312,5 +315,38 @@ func TestLoginFieldsAndAccess(t *testing.T) {
 	c.Meta.Password = "p"
 	if a, err := c.access(); err != nil || a.Nickname != "Matrix" || c.fromConfig() {
 		t.Fatalf("%+v %v", a, err)
+	}
+}
+
+func TestSetNicknameCountsPastTaken(t *testing.T) {
+	cli, srv := net.Pipe()
+	var mu sync.Mutex
+	var tried []string
+	go func() {
+		w := bufio.NewWriter(srv)
+		sc := bufio.NewScanner(srv)
+		for sc.Scan() {
+			name := strings.TrimPrefix(sc.Text(), "clientupdate client_nickname=")
+			mu.Lock()
+			tried = append(tried, name)
+			mu.Unlock()
+			// Elf Namen sind belegt, wie bei elf Kanal-Verbindungen.
+			if len(tried) <= 11 {
+				w.WriteString("error id=513 msg=nickname\\sis\\salready\\sin\\suse\n")
+			} else {
+				w.WriteString("error id=0 msg=ok\n")
+			}
+			w.Flush()
+		}
+	}()
+	conn := tsquery.NewConn(cli, nil, nil)
+	defer conn.Close()
+	if err := setNickname(context.Background(), conn, "mrvn (Matrix)", 26); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(tried) != 12 || tried[11] != `mrvn\s(Matrix)\s(12)` {
+		t.Fatalf("tried = %q", tried)
 	}
 }

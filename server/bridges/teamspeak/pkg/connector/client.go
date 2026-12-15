@@ -227,24 +227,32 @@ func (c *TSClient) setup(ctx context.Context, conn *tsquery.Conn) (tsquery.Recor
 	if _, err := conn.Run(ctx, "use", a.useArgs()...); err != nil {
 		return nil, fmt.Errorf("use %s: %w", strings.Join(a.useArgs(), "="), err)
 	}
-	for i := 0; i < 5; i++ {
-		name := nick
-		if i > 0 {
-			name = fmt.Sprintf("%s (%d)", nick, i+1)
-		}
-		_, err := conn.Run(ctx, "clientupdate", "client_nickname", name)
-		if err == nil || !tsquery.IsCode(err, tsquery.ErrNicknameInUse) {
-			if err != nil {
-				c.log.Warn().Err(err).Msg("Nickname setzen fehlgeschlagen")
-			}
-			break
-		}
+	// Je Kanal eine Verbindung plus die Hauptverbindung, alle mit eigenem Namen.
+	if err := setNickname(ctx, conn, nick, c.Main.Config.MaxChannels+1); err != nil {
+		c.log.Warn().Err(err).Msg("Nickname setzen fehlgeschlagen")
 	}
 	recs, err := conn.Run(ctx, "whoami")
 	if err != nil || len(recs) == 0 {
 		return nil, fmt.Errorf("whoami: %w", err)
 	}
 	return recs[0], nil
+}
+
+// setNickname setzt nick, bei Kollision "nick (2)", "nick (3)" … bis tries
+// Versuche. Nicknames sind serverweit eindeutig.
+func setNickname(ctx context.Context, conn *tsquery.Conn, nick string, tries int) error {
+	var err error
+	for i := 0; i < tries; i++ {
+		name := nick
+		if i > 0 {
+			name = fmt.Sprintf("%s (%d)", nick, i+1)
+		}
+		_, err = conn.Run(ctx, "clientupdate", "client_nickname", name)
+		if err == nil || !tsquery.IsCode(err, tsquery.ErrNicknameInUse) {
+			return err
+		}
+	}
+	return err
 }
 
 func (c *TSClient) mainOnce(ctx context.Context) error {
