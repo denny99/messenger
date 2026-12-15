@@ -62,6 +62,31 @@ class _PersonStatusState extends State<PersonStatus> {
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
     });
+    _announceViewing();
+    _viewingTick = Timer.periodic(
+      viewingChatInterval,
+      (_) => _announceViewing(),
+    );
+  }
+
+  Timer? _viewingTick;
+
+  /// WhatsApp meldet den Status eines Kontakts nur, wenn die Bridge ihn
+  /// abonniert hat; das tut sie beim Event „Chat geöffnet“ (Patch der Bridge,
+  /// messenger_viewing.go). Nur im Vordergrund, damit WhatsApp einen nicht
+  /// dauerhaft als online sieht.
+  void _announceViewing() {
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    for (final room in widget.rooms) {
+      if (roomNetwork(room) != ChatNetwork.whatsapp ||
+          room.directChatMatrixID == null ||
+          room.membership != Membership.join) {
+        continue;
+      }
+      unawaited(announceViewingChat(room));
+    }
   }
 
   @override
@@ -69,6 +94,7 @@ class _PersonStatusState extends State<PersonStatus> {
     _presenceSub?.cancel();
     _syncSub?.cancel();
     _tick?.cancel();
+    _viewingTick?.cancel();
     super.dispose();
   }
 
@@ -89,6 +115,36 @@ class _PersonStatusState extends State<PersonStatus> {
       overflow: TextOverflow.ellipsis,
       style: widget.style,
     );
+  }
+}
+
+/// Event „Chat geöffnet“ an die WhatsApp-Bridge (messenger_viewing.go).
+const viewingChatEventType = 'com.deltastone.viewing_chat';
+
+/// Wie oft ein offener Chat das Event wiederholt (die Bridge bleibt nach
+/// jedem Event 90 Sekunden online und erneuert das Abo alle 10 Minuten).
+const viewingChatInterval = Duration(minutes: 3);
+
+final _lastViewing = <String, DateTime>{};
+
+/// Schickt „Chat geöffnet“ in [room], höchstens einmal je [viewingChatInterval]
+/// (auch über mehrere offene Ansichten hinweg). Fehler nur ins Log.
+Future<void> announceViewingChat(Room room, {DateTime? now}) async {
+  final at = now ?? DateTime.now();
+  final last = _lastViewing[room.id];
+  if (last != null &&
+      at.difference(last) < viewingChatInterval - const Duration(seconds: 5)) {
+    return;
+  }
+  _lastViewing[room.id] = at;
+  try {
+    await room.sendEvent(
+      const {},
+      type: viewingChatEventType,
+      displayPendingEvent: false,
+    );
+  } catch (e, s) {
+    Logs().w('„Chat geöffnet“ nicht gesendet', e, s);
   }
 }
 
