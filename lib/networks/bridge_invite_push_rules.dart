@@ -61,3 +61,33 @@ Future<void> ensureBridgeInvitePushRules(Client client) async {
     }
   }
 }
+
+/// Messenger: Ein Raum ohne sichtbare Nachricht und ohne eigene
+/// Lesebestätigung zählt auf dem Server oft noch die Einladung des
+/// Bridge-Bots (vor den Regeln oben auch mit Mitteilung). Die App sieht dort 0,
+/// Synapse schickt sie aber mit jedem Push als Zahl ans iPhone-Symbol, und ohne
+/// Nachricht setzt die App nie eine Lesebestätigung. Deshalb einmal je Start
+/// bis zum letzten Ereignis des Raums als gelesen markieren.
+Future<void> clearInviteOnlyNotifications(Client client) async {
+  final rooms = client.rooms.where(
+    (r) =>
+        r.membership == Membership.join &&
+        r.lastEvent == null &&
+        r.receiptState.global.latestOwnReceipt == null,
+  );
+  for (final room in rooms.toList()) {
+    try {
+      final eventId = await latestEventId(client, room.id);
+      if (eventId == null) continue;
+      await room.setReadMarker(eventId, mRead: eventId, public: false);
+    } catch (e) {
+      Logs().w('Einladungs-Zähler in ${room.id} nicht gelöscht', e);
+    }
+  }
+}
+
+/// Das neueste Ereignis eines Raums vom Server, auch ein Zustandsereignis.
+Future<String?> latestEventId(Client client, String roomId) async {
+  final resp = await client.getRoomEvents(roomId, Direction.b, limit: 1);
+  return resp.chunk.firstOrNull?.eventId;
+}

@@ -1036,6 +1036,8 @@ class ChatListController extends State<ChatList>
         waitForFirstSync = true;
       });
     }
+    // Messenger: Zähler alter Bridge-Einladungen in Räumen ohne Nachricht.
+    unawaited(clearInviteOnlyNotifications(client));
     if (!mounted) return;
     setState(() {
       waitForFirstSync = true;
