@@ -1,0 +1,79 @@
+{
+  "id": "claude",
+  "display_name": "Claude",
+  "avatar": "wave.webp",
+  "attribution": null,
+  "license": "Original artwork for this app, same license as the repository. Not affiliated with or endorsed by Anthropic.",
+  "stickers": [
+    {
+      "key": "wave",
+      "body": "Claude winkt",
+      "file": "wave.webp"
+    },
+    {
+      "key": "thinking",
+      "body": "Claude denkt nach",
+      "file": "thinking.webp"
+    },
+    {
+      "key": "thumbsup",
+      "body": "Claude: Daumen hoch",
+      "file": "thumbsup.webp"
+    },
+    {
+      "key": "laptop",
+      "body": "Claude tippt am Laptop",
+      "file": "laptop.webp"
+    },
+    {
+      "key": "party",
+      "body": "Claude feiert",
+      "file": "party.webp"
+    },
+    {
+      "key": "sleep",
+      "body": "Claude schläft",
+      "file": "sleep.webp"
+    },
+    {
+      "key": "heart",
+      "body": "Claude mit Herz",
+      "file": "heart.webp"
+    },
+    {
+      "key": "lgtm",
+      "body": "Claude: LGTM",
+      "file": "lgtm.webp"
+    },
+    {
+      "key": "shipit",
+      "body": "Claude: Ship it!",
+      "file": "shipit.webp"
+    },
+    {
+      "key": "coffee",
+      "body": "Claude trinkt Kaffee",
+      "file": "coffee.webp"
+    },
+    {
+      "key": "merge_panic",
+      "body": "Claude in Panik: Merge-Konflikt",
+      "file": "merge_panic.webp"
+    },
+    {
+      "key": "bug",
+      "body": "Claude hat einen Bug gefunden",
+      "file": "bug.webp"
+    },
+    {
+      "key": "confused",
+      "body": "Claude ist verwirrt",
+      "file": "confused.webp"
+    },
+    {
+      "key": "facepalm",
+      "body": "Claude: Facepalm",
+      "file": "facepalm.webp"
+    }
+  ]
+}

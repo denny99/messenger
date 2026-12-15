@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Generates the SVG sources of the `claude` sticker pack (own original character "Klecks").
+
+Run:  python3 gen.py   -> writes <key>.svg next to this file.
+The white sticker border and the shadow are added when rendering (see ../render.py).
+"""
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+OR = '#D97757'    # body terracotta
+ORD = '#BF6243'   # body shade
+ORL = '#EE9C7C'   # body highlight
+CR = '#F7EDDF'    # cream
+INK = '#2A211D'   # outline
+CHEEK = '#F2A487'
+SW = 11           # outline width
+FONT = "font-family=\"Avenir Next, Arial Rounded MT Bold, Arial, sans-serif\" font-weight=\"800\""
+
+BODY = 'M256,150 C342,150 380,192 380,277 C380,362 342,402 256,402 C170,402 132,362 132,277 C132,192 170,150 256,150 Z'
+
+
+def limb(pts, w=30, col=OR):
+    d = 'M' + ' L'.join(f'{x},{y}' for x, y in pts)
+    return (f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="{w + 2 * SW}" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+def feet():
+    return (f'<ellipse cx="208" cy="400" rx="36" ry="22" fill="{ORD}" stroke="{INK}" stroke-width="{SW}"/>'
+            f'<ellipse cx="304" cy="400" rx="36" ry="22" fill="{ORD}" stroke="{INK}" stroke-width="{SW}"/>')
+
+
+def antenna(bulb=CR):
+    return (f'<path d="M256,152 L256,112" stroke="{INK}" stroke-width="{SW}" stroke-linecap="round"/>'
+            f'<circle cx="256" cy="102" r="17" fill="{bulb}" stroke="{INK}" stroke-width="{SW}"/>')
+
+
+def body(belly=True):
+    s = (f'<clipPath id="bc"><path d="{BODY}"/></clipPath>'
+         f'<path d="{BODY}" fill="{OR}"/>'
+         f'<g clip-path="url(#bc)"><ellipse cx="256" cy="430" rx="170" ry="70" fill="{ORD}"/>'
+         f'<ellipse cx="200" cy="190" rx="46" ry="24" fill="{ORL}" transform="rotate(-25 200 190)"/></g>'
+         f'<path d="{BODY}" fill="none" stroke="{INK}" stroke-width="{SW}"/>')
+    if belly:
+        s += (f'<rect x="206" y="300" width="100" height="62" rx="18" fill="{CR}" stroke="{INK}" stroke-width="8"/>'
+              f'<path d="M228,316 L246,331 L228,346" fill="none" stroke="{ORD}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>'
+              f'<path d="M256,347 L284,347" stroke="{ORD}" stroke-width="8" stroke-linecap="round"/>')
+    return s
+
+
+def cheeks(op=0.8):
+    return (f'<ellipse cx="190" cy="262" rx="17" ry="10" fill="{CHEEK}" opacity="{op}"/>'
+            f'<ellipse cx="322" cy="262" rx="17" ry="10" fill="{CHEEK}" opacity="{op}"/>')
+
+
+def eyes(kind='dot', dx=0, dy=0):
+    L, R, Y = 214, 298, 236
+    if kind == 'dot':
+        return ''.join(f'<ellipse cx="{x + dx}" cy="{Y + dy}" rx="13" ry="16" fill="{INK}"/>'
+                       f'<circle cx="{x + dx + 4}" cy="{Y + dy - 6}" r="4.5" fill="#fff"/>' for x in (L, R))
+    if kind == 'happy':  # ^ ^
+        return ''.join(f'<path d="M{x - 15},{Y + 6} Q{x},{Y - 16} {x + 15},{Y + 6}" fill="none" stroke="{INK}" stroke-width="9" stroke-linecap="round"/>' for x in (L, R))
+    if kind == 'closed':  # sleeping
+        return ''.join(f'<path d="M{x - 15},{Y} Q{x},{Y + 14} {x + 15},{Y}" fill="none" stroke="{INK}" stroke-width="9" stroke-linecap="round"/>' for x in (L, R))
+    if kind == 'wink':
+        return (f'<ellipse cx="{L}" cy="{Y}" rx="13" ry="16" fill="{INK}"/><circle cx="{L + 4}" cy="{Y - 6}" r="4.5" fill="#fff"/>'
+                f'<path d="M{R - 16},{Y + 2} Q{R},{Y - 12} {R + 16},{Y + 2}" fill="none" stroke="{INK}" stroke-width="9" stroke-linecap="round"/>')
+    if kind == 'panic':
+        return ''.join(f'<circle cx="{x}" cy="{Y - 4}" r="25" fill="#fff" stroke="{INK}" stroke-width="8"/>'
+                       f'<circle cx="{x}" cy="{Y - 4}" r="7" fill="{INK}"/>' for x in (L, R))
+    if kind == 'confused':
+        return (f'<ellipse cx="{L}" cy="{Y}" rx="11" ry="13" fill="{INK}"/>'
+                f'<ellipse cx="{R}" cy="{Y - 2}" rx="16" ry="20" fill="{INK}"/><circle cx="{R + 5}" cy="{Y - 10}" r="5" fill="#fff"/>'
+                f'<path d="M{L - 18},{Y - 30} L{L + 14},{Y - 24}" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>'
+                f'<path d="M{R - 18},{Y - 38} Q{R},{Y - 52} {R + 18},{Y - 40}" fill="none" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>')
+    if kind == 'half':  # content, half closed
+        return ''.join(f'<path d="M{x - 15},{Y} L{x + 15},{Y}" stroke="{INK}" stroke-width="9" stroke-linecap="round"/>'
+                       f'<path d="M{x - 13},{Y + 2} Q{x},{Y + 16} {x + 13},{Y + 2}" fill="{INK}"/>' for x in (L, R))
+    raise ValueError(kind)
+
+
+def mouth(kind='smile'):
+    if kind == 'smile':
+        return f'<path d="M238,264 Q256,282 274,264" fill="none" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>'
+    if kind == 'grin':
+        return (f'<path d="M232,260 Q256,262 280,260 Q276,292 256,292 Q236,292 232,260 Z" fill="#7A2E22" stroke="{INK}" stroke-width="7" stroke-linejoin="round"/>'
+                f'<path d="M243,284 Q256,277 269,284 Q262,291 256,291 Q250,291 243,284 Z" fill="#E8776B"/>')
+    if kind == 'o':
+        return f'<ellipse cx="256" cy="272" rx="9" ry="11" fill="#7A2E22" stroke="{INK}" stroke-width="6"/>'
+    if kind == 'scream':
+        return f'<ellipse cx="256" cy="278" rx="18" ry="22" fill="#7A2E22" stroke="{INK}" stroke-width="7"/>'
+    if kind == 'wavy':
+        return f'<path d="M234,272 Q242,262 250,272 Q258,282 266,272 Q274,262 280,270" fill="none" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>'
+    if kind == 'flat':
+        return f'<path d="M240,276 Q256,270 272,276" fill="none" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>'
+    if kind == 'hmm':
+        return f'<path d="M244,272 L268,268" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>'
+    if kind == 'focus':
+        return f'<path d="M246,270 Q256,276 266,270" fill="none" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>'
+    raise ValueError(kind)
+
+
+def text(x, y, s, size, fill, stroke=INK, sw=10, anchor='middle', rot=0):
+    tr = f' transform="rotate({rot} {x} {y})"' if rot else ''
+    return (f'<text x="{x}" y="{y}" font-size="{size}" {FONT} text-anchor="{anchor}" fill="{fill}" stroke="{stroke}" '
+            f'stroke-width="{sw}" stroke-linejoin="round" paint-order="stroke"{tr}>{s}</text>')
+
+
+def sparkle(x, y, r, col='#F7C548'):
+    """A small round 4-point twinkle (own simple design)."""
+    k = r * 0.28
+    d = (f'M{x},{y - r} Q{x + k},{y - k} {x + r},{y} Q{x + k},{y + k} {x},{y + r} '
+         f'Q{x - k},{y + k} {x - r},{y} Q{x - k},{y - k} {x},{y - r} Z')
+    return f'<path d="{d}" fill="{col}" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>'
+
+
+def char(face, back='', front='', belly=True, bulb=CR, extra_back=''):
+    return extra_back + back + feet() + antenna(bulb) + body(belly) + face + front
+
+
+def svg(inner, vb='-40 -40 592 592'):
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="512" height="512">{inner}</svg>\n'
+
+
+# ---------------------------------------------------------------- poses
+S = {}
+
+S['base'] = char(eyes() + mouth() + cheeks(),
+                 back=limb([(146, 292), (112, 340)]) + limb([(366, 292), (400, 340)]))
+
+S['wave'] = char(eyes('happy') + mouth('grin') + cheeks(),
+                 back=limb([(146, 292), (110, 342)]) + limb([(366, 286), (418, 212), (426, 168)]),
+                 front=(f'<path d="M448,128 Q470,150 468,182" fill="none" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>'
+                        f'<path d="M470,110 Q500,142 494,190" fill="none" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>'))
+
+bubble = (f'<ellipse cx="420" cy="110" rx="78" ry="56" fill="#fff" stroke="{INK}" stroke-width="{SW}"/>'
+          f'<circle cx="352" cy="180" r="14" fill="#fff" stroke="{INK}" stroke-width="8"/>'
+          f'<circle cx="332" cy="206" r="8" fill="#fff" stroke="{INK}" stroke-width="7"/>'
+          + ''.join(f'<circle cx="{x}" cy="112" r="11" fill="{INK}"/>' for x in (386, 420, 454)))
+S['thinking'] = char(eyes('dot', 8, -8) + mouth('hmm') + cheeks(0.5)
+                     + f'<path d="M282,200 L314,192" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>',
+                     back=limb([(366, 292), (400, 340)]),
+                     front=limb([(150, 300), (196, 318), (226, 298)]) + f'<circle cx="230" cy="296" r="22" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>' + bubble)
+
+thumb = (f'<rect x="398" y="226" width="62" height="56" rx="20" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>'
+         f'<path d="M410,232 L410,180" stroke="{INK}" stroke-width="{26 + 2 * SW}" stroke-linecap="round"/>'
+         f'<path d="M410,232 L410,180" stroke="{OR}" stroke-width="26" stroke-linecap="round"/>'
+         f'<rect x="398" y="226" width="62" height="56" rx="20" fill="{OR}"/>'
+         f'<path d="M420,246 L452,246 M420,262 L452,262" stroke="{INK}" stroke-width="6" stroke-linecap="round"/>'
+         f'<path d="M398,246 Q398,226 418,226 L440,226 Q460,226 460,246 L460,262 Q460,282 440,282 L418,282 Q398,282 398,262 Z" fill="none" stroke="{INK}" stroke-width="{SW}"/>')
+S['thumbsup'] = char(eyes('wink') + mouth('grin') + cheeks(),
+                     back=limb([(146, 292), (110, 342)]),
+                     front=limb([(366, 296), (410, 266)]) + thumb + sparkle(470, 150, 26))
+
+laptop = (f'<path d="M150,300 L362,300 L380,410 L132,410 Z" fill="#8E9AAB" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
+          f'<path d="M164,314 L348,314 L362,396 L150,396 Z" fill="#A9B4C2"/>'
+          f'<circle cx="256" cy="356" r="16" fill="{CR}" stroke="{INK}" stroke-width="6"/>'
+          f'<path d="M250,350 L256,356 L250,362" fill="none" stroke="{ORD}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+          f'<path d="M100,410 L412,410 L398,434 L114,434 Z" fill="#6E7A8C" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>')
+S['laptop'] = char(eyes('dot', 0, 10) + mouth('focus') + cheeks(0.6)
+                   + f'<path d="M196,206 L228,214 M316,206 L284,214" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>',
+                   back=limb([(146, 292), (128, 340)]) + limb([(366, 292), (384, 340)]),
+                   front=laptop + limb([(150, 330), (182, 398)]) + limb([(362, 330), (330, 398)])
+                   + f'<path d="M130,372 L104,360 M126,392 L98,394 M382,372 L408,360 M386,392 L414,394" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>')
+
+conf = ''
+import random
+random.seed(7)
+cols = ['#F7C548', '#5BB8E8', '#E5484D', '#7BC67B', '#B48BE0', '#F7EDDF']
+for i, (x, y) in enumerate([(70, 90), (120, 40), (200, 30), (330, 36), (420, 60), (470, 140), (46, 180), (480, 250), (60, 300), (450, 330), (150, 110), (370, 120)]):
+    c = cols[i % len(cols)]
+    if i % 3 == 0:
+        conf += f'<circle cx="{x}" cy="{y}" r="11" fill="{c}" stroke="{INK}" stroke-width="5"/>'
+    else:
+        conf += f'<rect x="{x - 8}" y="{y - 16}" width="16" height="32" rx="4" fill="{c}" stroke="{INK}" stroke-width="5" transform="rotate({random.randint(-60, 60)} {x} {y})"/>'
+hat = (f'<path d="M222,160 L262,40 L300,158 Z" fill="#5BB8E8" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round" transform="rotate(14 260 150)"/>'
+       f'<path d="M248,90 L278,98 M236,124 L290,136" stroke="#F7C548" stroke-width="12" transform="rotate(14 260 150)"/>'
+       f'<circle cx="262" cy="38" r="15" fill="#F7C548" stroke="{INK}" stroke-width="7" transform="rotate(14 260 150)"/>')
+S['party'] = (conf + limb([(150, 280), (96, 196), (92, 150)]) + limb([(362, 280), (416, 196), (420, 150)])
+              + feet() + body() + hat + eyes('happy') + mouth('grin') + cheeks())
+
+zzz = (text(350, 150, 'Z', 70, '#fff', rot=-10) + text(410, 96, 'z', 54, '#fff', rot=-10) + text(452, 52, 'z', 40, '#fff', rot=-10))
+S['sleep'] = ('<g transform="rotate(-8 256 300)">' + char(eyes('closed') + mouth('o') + cheeks(0.6),
+              back=limb([(146, 300), (130, 352)]) + limb([(366, 300), (382, 352)]), bulb='#B9AFA4')
+              + '</g>' + zzz)
+
+heart = ('<path d="M256,408 C200,372 150,334 150,290 C150,258 176,240 200,240 C224,240 244,254 256,276 '
+         'C268,254 288,240 312,240 C336,240 362,258 362,290 C362,334 312,372 256,408 Z" '
+         f'fill="#E5484D" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round" transform="translate(0,4)"/>'
+         '<ellipse cx="198" cy="282" rx="16" ry="10" fill="#fff" opacity="0.7" transform="rotate(-40 198 282)"/>')
+S['heart'] = char(eyes('happy') + mouth('smile') + cheeks(1.0),
+                  front=heart + limb([(146, 300), (170, 318)]) + limb([(366, 300), (342, 318)])
+                  + sparkle(96, 170, 22, '#FF8FA3') + sparkle(426, 150, 28, '#FF8FA3'))
+
+sign = (f'<rect x="96" y="276" width="320" height="140" rx="22" fill="#fff" stroke="{INK}" stroke-width="{SW}"/>'
+        + text(256, 374, 'LGTM', 92, '#2E9E5B', stroke='#2E9E5B', sw=3)
+        + f'<path d="M400,262 L420,282 L462,234" fill="none" stroke="{INK}" stroke-width="{24 + 2 * 8}" stroke-linecap="round" stroke-linejoin="round"/>'
+          f'<path d="M400,262 L420,282 L462,234" fill="none" stroke="#3CC274" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>')
+S['lgtm'] = char(eyes('happy') + mouth('grin') + cheeks(), belly=False,
+                 front=sign + f'<circle cx="104" cy="300" r="22" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>'
+                 f'<circle cx="408" cy="380" r="22" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>')
+
+rocket = ('<g transform="rotate(30 410 220)">'
+          f'<path d="M392,292 Q410,350 428,292 Z" fill="#F7C548" stroke="{INK}" stroke-width="8" stroke-linejoin="round"/>'
+          f'<path d="M398,292 Q410,326 422,292 Z" fill="#E5484D"/>'
+          f'<path d="M378,250 L356,296 L384,290 Z M442,250 L464,296 L436,290 Z" fill="#E5484D" stroke="{INK}" stroke-width="8" stroke-linejoin="round"/>'
+          f'<path d="M410,120 Q446,170 442,262 L442,292 L378,292 L378,262 Q374,170 410,120 Z" fill="#fff" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
+          f'<path d="M410,120 Q428,142 436,166 L384,166 Q392,142 410,120 Z" fill="#E5484D" stroke="{INK}" stroke-width="8" stroke-linejoin="round"/>'
+          f'<circle cx="410" cy="210" r="18" fill="#5BB8E8" stroke="{INK}" stroke-width="8"/>'
+          '</g>')
+S['shipit'] = (char(eyes('happy') + mouth('grin') + cheeks(),
+                    back=limb([(150, 292), (112, 340)]),
+                    front=limb([(366, 290), (404, 250)]) + f'<circle cx="406" cy="246" r="22" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>')
+               + '<g transform="translate(14,-70)">' + rocket + '</g>'
+               + f'<path d="M300,150 L330,180 M336,128 L366,158 M276,182 L300,206" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>'
+               + text(256, 482, 'SHIP IT!', 74, '#F7C548', rot=-4))
+
+steam = ''.join(f'<path d="M{x},250 Q{x - 14},230 {x},212 Q{x + 14},194 {x},174" fill="none" stroke="#B9AFA4" stroke-width="9" stroke-linecap="round" transform="translate(0,-36)"/>' for x in (370, 404))
+mug = ('<g transform="translate(384,-6) scale(0.8) translate(-256,0)">'
+       f'<path d="M318,316 Q362,312 360,344 Q358,374 316,372" fill="none" stroke="{INK}" stroke-width="{16 + 2 * SW}" stroke-linecap="round"/>'
+       f'<path d="M318,316 Q362,312 360,344 Q358,374 316,372" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/>'
+       f'<path d="M190,290 L322,290 L314,396 Q312,412 296,412 L216,412 Q200,412 198,396 Z" fill="#fff" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
+       f'<ellipse cx="256" cy="292" rx="64" ry="10" fill="#6B3E26" stroke="{INK}" stroke-width="6"/>'
+       f'<path d="M232,340 Q232,326 244,326 Q256,326 256,338 Q256,326 268,326 Q280,326 280,340 Q280,356 256,370 Q232,356 232,340 Z" fill="{OR}"/>'
+       '</g>')
+S['coffee'] = char(eyes('closed') + mouth('smile') + cheeks(1.0),
+                   back=limb([(146, 292), (112, 342)]),
+                   front=limb([(366, 300), (380, 322)]) + mug + f'<circle cx="384" cy="326" r="20" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>' + steam)
+
+drops = (f'<path d="M140,190 Q126,214 140,222 Q154,214 140,190 Z" fill="#8FD3F4" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>'
+         f'<path d="M374,176 Q358,204 374,214 Q390,204 374,176 Z" fill="#8FD3F4" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>')
+gitg = ('<g transform="translate(8,6)">'
+        f'<path d="M40,150 L40,40 M40,120 Q40,90 90,80 L110,76" fill="none" stroke="{INK}" stroke-width="22" stroke-linecap="round"/>'
+        f'<path d="M40,150 L40,40 M40,120 Q40,90 90,80 L110,76" fill="none" stroke="#7BC67B" stroke-width="10" stroke-linecap="round"/>'
+        f'<circle cx="40" cy="40" r="15" fill="#5BB8E8" stroke="{INK}" stroke-width="7"/>'
+        f'<circle cx="112" cy="76" r="15" fill="#B48BE0" stroke="{INK}" stroke-width="7"/>'
+        f'<circle cx="40" cy="152" r="15" fill="#7BC67B" stroke="{INK}" stroke-width="7"/>'
+        '</g>')
+boom = (f'<path d="M430,40 L446,78 L486,66 L462,100 L496,124 L456,130 L462,170 L434,142 L406,170 L408,130 L370,126 L402,100 L380,66 L418,78 Z" '
+        f'fill="#E5484D" stroke="{INK}" stroke-width="8" stroke-linejoin="round"/>' + text(433, 130, '!', 64, '#fff', sw=8))
+S['merge_panic'] = (gitg + boom + char(eyes('panic') + mouth('scream') + drops,
+                    back=limb([(150, 280), (100, 220), (92, 186)]) + limb([(362, 280), (412, 226), (430, 196)])))
+
+bug = ('<g transform="rotate(-20 420 150)">'
+       + ''.join(f'<path d="M{a},{b} L{c},{d}" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>' for a, b, c, d in
+                 [(396, 140, 368, 126), (394, 160, 364, 162), (398, 180, 372, 198), (444, 140, 472, 126), (446, 160, 476, 162), (442, 180, 468, 198),
+                  (410, 98, 396, 72), (430, 98, 444, 72)])
+       + f'<ellipse cx="420" cy="160" rx="34" ry="44" fill="#6FBF5E" stroke="{INK}" stroke-width="8"/>'
+       f'<path d="M420,124 L420,202" stroke="{INK}" stroke-width="6"/>'
+       f'<circle cx="406" cy="152" r="6" fill="{INK}"/><circle cx="434" cy="176" r="6" fill="{INK}"/><circle cx="406" cy="184" r="5" fill="{INK}"/>'
+       f'<circle cx="420" cy="112" r="18" fill="#3F7F37" stroke="{INK}" stroke-width="8"/>'
+       f'<circle cx="413" cy="108" r="4" fill="#fff"/><circle cx="427" cy="108" r="4" fill="#fff"/>'
+       '</g>')
+S['bug'] = char(eyes('dot', 10, -6) + mouth('grin') + cheeks()
+                + f'<path d="M196,204 L226,198 M290,192 L322,186" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>',
+                back=limb([(146, 292), (110, 342)]),
+                front=limb([(366, 290), (404, 240)]) + bug + f'<circle cx="400" cy="244" r="22" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>')
+
+qs = text(402, 150, '?', 120, '#F7C548', sw=12, rot=12) + text(462, 96, '?', 70, '#F7C548', sw=10, rot=18)
+S['confused'] = ('<g transform="rotate(8 256 300)">' + char(eyes('confused') + mouth('wavy'),
+                 back=limb([(146, 292), (112, 342)]),
+                 front=limb([(370, 292), (414, 232), (376, 180)]) + f'<circle cx="370" cy="176" r="22" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>')
+                 + '</g>' + qs)
+
+palm = (''.join(limb([(x0, y0), (x1, y1)], w=18) for x0, y0, x1, y1 in
+                [(300, 208, 196, 200), (304, 226, 186, 224), (304, 244, 190, 248), (300, 262, 204, 270)])
+        + ''.join(f'<path d="M{x0},{y0} L{x1},{y1}" stroke="{OR}" stroke-width="18" stroke-linecap="round"/>' for x0, y0, x1, y1 in
+                [(300, 208, 196, 200), (304, 226, 186, 224), (304, 244, 190, 248), (300, 262, 204, 270)])
+        + f'<ellipse cx="300" cy="236" rx="38" ry="44" fill="{OR}" stroke="{INK}" stroke-width="{SW}"/>'
+        + f'<path d="M262,214 L262,258" stroke="{OR}" stroke-width="20"/>')
+S['facepalm'] = char(mouth('wavy') + f'<path d="M386,178 Q372,202 386,210 Q400,202 386,178 Z" fill="#8FD3F4" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>',
+                     back=limb([(146, 292), (112, 342)]),
+                     front=limb([(366, 300), (372, 280), (330, 260)]) + palm)
+
+if __name__ == '__main__':
+    for k, v in S.items():
+        with open(os.path.join(HERE, f'{k}.svg'), 'w') as f:
+            f.write(svg(v))
+    print(' '.join(S))

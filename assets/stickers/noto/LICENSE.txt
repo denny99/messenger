@@ -1,0 +1,10 @@
+Noto Animated Emoji by Google
+Source: https://googlefonts.github.io/noto-emoji-animation/
+Files: https://fonts.gstatic.com/s/e/notoemoji/latest/<codepoint>/512.webp
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: re-encoded as 512x512 animated WebP stickers with a transparent margin,
+every second frame dropped (frame durations merged) and lossy-compressed to keep
+each sticker under 500 KB.

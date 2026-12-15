@@ -1,0 +1,159 @@
+{
+  "id": "noto",
+  "display_name": "Noto Animated",
+  "avatar": "joy.webp",
+  "attribution": "Noto Animated Emoji by Google, CC BY 4.0",
+  "license": "CC BY 4.0",
+  "stickers": [
+    {
+      "key": "joy",
+      "body": "Tränen gelacht",
+      "file": "joy.webp"
+    },
+    {
+      "key": "rofl",
+      "body": "Lacht sich kaputt",
+      "file": "rofl.webp"
+    },
+    {
+      "key": "heart_eyes",
+      "body": "Verliebt",
+      "file": "heart_eyes.webp"
+    },
+    {
+      "key": "hearts",
+      "body": "Voller Liebe",
+      "file": "hearts.webp"
+    },
+    {
+      "key": "kiss",
+      "body": "Kuss",
+      "file": "kiss.webp"
+    },
+    {
+      "key": "cool",
+      "body": "Cool",
+      "file": "cool.webp"
+    },
+    {
+      "key": "thinking",
+      "body": "Nachdenklich",
+      "file": "thinking.webp"
+    },
+    {
+      "key": "sob",
+      "body": "Heult",
+      "file": "sob.webp"
+    },
+    {
+      "key": "scream",
+      "body": "Schreit vor Angst",
+      "file": "scream.webp"
+    },
+    {
+      "key": "angry",
+      "body": "Wütend",
+      "file": "angry.webp"
+    },
+    {
+      "key": "party",
+      "body": "Party",
+      "file": "party.webp"
+    },
+    {
+      "key": "starstruck",
+      "body": "Begeistert",
+      "file": "starstruck.webp"
+    },
+    {
+      "key": "eyeroll",
+      "body": "Augenrollen",
+      "file": "eyeroll.webp"
+    },
+    {
+      "key": "sweat",
+      "body": "Puh, knapp",
+      "file": "sweat.webp"
+    },
+    {
+      "key": "grimace",
+      "body": "Autsch",
+      "file": "grimace.webp"
+    },
+    {
+      "key": "pleading",
+      "body": "Bitte bitte",
+      "file": "pleading.webp"
+    },
+    {
+      "key": "mindblown",
+      "body": "Kopf explodiert",
+      "file": "mindblown.webp"
+    },
+    {
+      "key": "yawn",
+      "body": "Gähnt",
+      "file": "yawn.webp"
+    },
+    {
+      "key": "skull",
+      "body": "Totgelacht",
+      "file": "skull.webp"
+    },
+    {
+      "key": "thumbsup",
+      "body": "Daumen hoch",
+      "file": "thumbsup.webp"
+    },
+    {
+      "key": "clap",
+      "body": "Applaus",
+      "file": "clap.webp"
+    },
+    {
+      "key": "pray",
+      "body": "Bitte und danke",
+      "file": "pray.webp"
+    },
+    {
+      "key": "fire",
+      "body": "Feuer",
+      "file": "fire.webp"
+    },
+    {
+      "key": "heart",
+      "body": "Herz",
+      "file": "heart.webp"
+    },
+    {
+      "key": "party_popper",
+      "body": "Konfetti",
+      "file": "party_popper.webp"
+    },
+    {
+      "key": "hundred",
+      "body": "Hundert Punkte",
+      "file": "hundred.webp"
+    },
+    {
+      "key": "eyes",
+      "body": "Augen",
+      "file": "eyes.webp"
+    },
+    {
+      "key": "wave",
+      "body": "Winkt",
+      "file": "wave.webp"
+    },
+    {
+      "key": "hug",
+      "body": "Umarmung",
+      "file": "hug.webp"
+    },
+    {
+      "key": "melting",
+      "body": "Schmilzt dahin",
+      "file": "melting.webp"
+    }
+  ]
+}

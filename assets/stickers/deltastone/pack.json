@@ -1,0 +1,59 @@
+{
+  "id": "deltastone",
+  "display_name": "deltastone",
+  "avatar": "hello.webp",
+  "attribution": "deltastone digital solutions",
+  "license": "© deltastone digital solutions. Logo and signet are trademarks of deltastone; all rights reserved.",
+  "stickers": [
+    {
+      "key": "hello",
+      "body": "deltastone winkt",
+      "file": "hello.webp"
+    },
+    {
+      "key": "hug",
+      "body": "deltastone: Umarmung",
+      "file": "hug.webp"
+    },
+    {
+      "key": "feierabend",
+      "body": "Feierabend!",
+      "file": "feierabend.webp"
+    },
+    {
+      "key": "deploy",
+      "body": "Deploy läuft…",
+      "file": "deploy.webp"
+    },
+    {
+      "key": "meeting",
+      "body": "Meeting? Erst Kaffee",
+      "file": "meeting.webp"
+    },
+    {
+      "key": "done",
+      "body": "Ticket erledigt",
+      "file": "done.webp"
+    },
+    {
+      "key": "rocket",
+      "body": "deltastone hebt ab",
+      "file": "rocket.webp"
+    },
+    {
+      "key": "prod_down",
+      "body": "Prod ist down!",
+      "file": "prod_down.webp"
+    },
+    {
+      "key": "review",
+      "body": "Code Review",
+      "file": "review.webp"
+    },
+    {
+      "key": "logo",
+      "body": "deltastone digital solutions Logo",
+      "file": "logo.webp"
+    }
+  ]
+}

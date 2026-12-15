@@ -1,0 +1,209 @@
+{
+  "id": "fluent",
+  "display_name": "Fluent Emoji",
+  "avatar": "joy.webp",
+  "attribution": "Fluent Emoji by Microsoft",
+  "license": "MIT, © Microsoft Corporation",
+  "stickers": [
+    {
+      "key": "joy",
+      "body": "Tränen gelacht",
+      "file": "joy.webp"
+    },
+    {
+      "key": "rofl",
+      "body": "Lacht sich kaputt",
+      "file": "rofl.webp"
+    },
+    {
+      "key": "heart_eyes",
+      "body": "Verliebt",
+      "file": "heart_eyes.webp"
+    },
+    {
+      "key": "hearts",
+      "body": "Voller Liebe",
+      "file": "hearts.webp"
+    },
+    {
+      "key": "kiss",
+      "body": "Kuss",
+      "file": "kiss.webp"
+    },
+    {
+      "key": "cool",
+      "body": "Cool",
+      "file": "cool.webp"
+    },
+    {
+      "key": "thinking",
+      "body": "Nachdenklich",
+      "file": "thinking.webp"
+    },
+    {
+      "key": "sob",
+      "body": "Heult",
+      "file": "sob.webp"
+    },
+    {
+      "key": "holding_tears",
+      "body": "Gerührt",
+      "file": "holding_tears.webp"
+    },
+    {
+      "key": "scream",
+      "body": "Schreit vor Angst",
+      "file": "scream.webp"
+    },
+    {
+      "key": "angry",
+      "body": "Wütend",
+      "file": "angry.webp"
+    },
+    {
+      "key": "steam",
+      "body": "Schnaubt vor Wut",
+      "file": "steam.webp"
+    },
+    {
+      "key": "party",
+      "body": "Party",
+      "file": "party.webp"
+    },
+    {
+      "key": "starstruck",
+      "body": "Begeistert",
+      "file": "starstruck.webp"
+    },
+    {
+      "key": "eyeroll",
+      "body": "Augenrollen",
+      "file": "eyeroll.webp"
+    },
+    {
+      "key": "sweat",
+      "body": "Puh, knapp",
+      "file": "sweat.webp"
+    },
+    {
+      "key": "grimace",
+      "body": "Autsch",
+      "file": "grimace.webp"
+    },
+    {
+      "key": "pleading",
+      "body": "Bitte bitte",
+      "file": "pleading.webp"
+    },
+    {
+      "key": "mindblown",
+      "body": "Kopf explodiert",
+      "file": "mindblown.webp"
+    },
+    {
+      "key": "yawn",
+      "body": "Gähnt",
+      "file": "yawn.webp"
+    },
+    {
+      "key": "sleeping",
+      "body": "Schläft",
+      "file": "sleeping.webp"
+    },
+    {
+      "key": "melting",
+      "body": "Schmilzt dahin",
+      "file": "melting.webp"
+    },
+    {
+      "key": "skull",
+      "body": "Totgelacht",
+      "file": "skull.webp"
+    },
+    {
+      "key": "facepalm",
+      "body": "Facepalm",
+      "file": "facepalm.webp"
+    },
+    {
+      "key": "shrug",
+      "body": "Schulterzucken",
+      "file": "shrug.webp"
+    },
+    {
+      "key": "thumbsup",
+      "body": "Daumen hoch",
+      "file": "thumbsup.webp"
+    },
+    {
+      "key": "thumbsdown",
+      "body": "Daumen runter",
+      "file": "thumbsdown.webp"
+    },
+    {
+      "key": "clap",
+      "body": "Applaus",
+      "file": "clap.webp"
+    },
+    {
+      "key": "pray",
+      "body": "Bitte und danke",
+      "file": "pray.webp"
+    },
+    {
+      "key": "raise_hands",
+      "body": "Hurra",
+      "file": "raise_hands.webp"
+    },
+    {
+      "key": "muscle",
+      "body": "Stark",
+      "file": "muscle.webp"
+    },
+    {
+      "key": "fire",
+      "body": "Feuer",
+      "file": "fire.webp"
+    },
+    {
+      "key": "heart",
+      "body": "Herz",
+      "file": "heart.webp"
+    },
+    {
+      "key": "broken_heart",
+      "body": "Gebrochenes Herz",
+      "file": "broken_heart.webp"
+    },
+    {
+      "key": "party_popper",
+      "body": "Konfetti",
+      "file": "party_popper.webp"
+    },
+    {
+      "key": "hundred",
+      "body": "Hundert Punkte",
+      "file": "hundred.webp"
+    },
+    {
+      "key": "eyes",
+      "body": "Augen",
+      "file": "eyes.webp"
+    },
+    {
+      "key": "wave",
+      "body": "Winkt",
+      "file": "wave.webp"
+    },
+    {
+      "key": "hug",
+      "body": "Umarmung",
+      "file": "hug.webp"
+    },
+    {
+      "key": "shush",
+      "body": "Pssst",
+      "file": "shush.webp"
+    }
+  ]
+}
