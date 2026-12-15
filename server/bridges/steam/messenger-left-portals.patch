@@ -59,6 +59,139 @@ index 1263b45..4f15f73 100644
 +		GetChatInfoFunc: sc.GetChatInfo,
 +	})
 +}
+diff --git a/pkg/connector/commands.go b/pkg/connector/commands.go
+index ff04ad7..12e8ba6 100644
+--- a/pkg/connector/commands.go
++++ b/pkg/connector/commands.go
+@@ -84,5 +84,5 @@ var CommandVisible = &commands.FullHandler{
+ 
+ // RegisterPresenceCommands registers the presence-related commands with the bridge
+ func RegisterPresenceCommands(proc *commands.Processor) {
+-	proc.AddHandlers(CommandInvisible, CommandVisible)
++	proc.AddHandlers(CommandInvisible, CommandVisible, CommandFriends) // Messenger-Patch: friends
+ }
+diff --git a/pkg/connector/commands_friends.go b/pkg/connector/commands_friends.go
+new file mode 100644
+index 0000000..89795f0
+--- /dev/null
++++ b/pkg/connector/commands_friends.go
+@@ -0,0 +1,80 @@
++package connector
++
++import (
++	"fmt"
++	"sort"
++	"strings"
++
++	"maunium.net/go/mautrix/bridgev2/commands"
++
++	"go.shadowdrake.org/steam/pkg/steamapi"
++)
++
++// Messenger-Patch: `friends` gibt die ganze Freundesliste in einer Antwort.
++// `search` holt dieselbe Liste, schneidet aber bei zehn Treffern ab; die
++// Messenger-App musste die Freunde deshalb mit vielen Suchen zusammensetzen,
++// und jede Antwort des Bots war eine Nachricht.
++
++// friendsListHeader leitet die Antwort ein; die App erkennt daran, dass der
++// Befehl verstanden wurde.
++const friendsListHeader = "Steam friends"
++
++// CommandFriends listet alle Steam-Freunde (SteamID64 und Name).
++var CommandFriends = &commands.FullHandler{
++	Func: func(ce *commands.Event) {
++		login := ce.User.GetDefaultLogin()
++		if login == nil {
++			ce.Reply("You're not logged in to Steam")
++			return
++		}
++		client, ok := login.Client.(*SteamClient)
++		if !ok || client.userClient == nil {
++			ce.Reply("Steam client not ready")
++			return
++		}
++		resp, err := client.userClient.GetFriendsList(ce.Ctx, &steamapi.FriendsListRequest{
++			SteamId: client.steamID(),
++		})
++		if err != nil {
++			ce.Reply("Failed to get friends list: %v", err)
++			return
++		}
++		ce.Reply("%s", formatFriendsList(resp.GetFriends()))
++	},
++	Name: "friends",
++	Help: commands.HelpMeta{
++		Section:     commands.HelpSectionGeneral,
++		Description: "List all your Steam friends (SteamID64 and name)",
++	},
++}
++
++// formatFriendsList baut die Antwort: eine Kopfzeile mit der Zahl, dann je
++// Freund „* `SteamID64` / Name“ wie bei `search`, nach Namen sortiert. Nur
++// echte Freunde, keine offenen Anfragen oder Blockierten.
++func formatFriendsList(friends []*steamapi.Friend) string {
++	var list []*steamapi.Friend
++	seen := map[uint64]bool{}
++	for _, f := range friends {
++		if f == nil || seen[f.GetSteamId()] {
++			continue
++		}
++		switch f.GetRelationship() {
++		case steamapi.FriendRelationship_FRIEND, steamapi.FriendRelationship_IGNORED_FRIEND:
++		default:
++			continue
++		}
++		seen[f.GetSteamId()] = true
++		list = append(list, f)
++	}
++	sort.SliceStable(list, func(i, j int) bool {
++		return strings.ToLower(list[i].GetPersonaName()) < strings.ToLower(list[j].GetPersonaName())
++	})
++	var b strings.Builder
++	fmt.Fprintf(&b, "%s (%d):", friendsListHeader, len(list))
++	for _, f := range list {
++		name := strings.Join(strings.Fields(f.GetPersonaName()), " ")
++		name = strings.ReplaceAll(name, "`", "'")
++		fmt.Fprintf(&b, "\n* `%d` / %s", f.GetSteamId(), name)
++	}
++	return b.String()
++}
+diff --git a/pkg/connector/commands_friends_test.go b/pkg/connector/commands_friends_test.go
+new file mode 100644
+index 0000000..b608726
+--- /dev/null
++++ b/pkg/connector/commands_friends_test.go
+@@ -0,0 +1,30 @@
++package connector
++
++import (
++	"testing"
++
++	"go.shadowdrake.org/steam/pkg/steamapi"
++)
++
++func TestFormatFriendsList(t *testing.T) {
++	friends := []*steamapi.Friend{
++		{SteamId: 76561198000000002, PersonaName: "zora", Relationship: steamapi.FriendRelationship_FRIEND},
++		{SteamId: 76561198000000001, PersonaName: "Anna  `x`\nB", Relationship: steamapi.FriendRelationship_FRIEND},
++		{SteamId: 76561198000000003, PersonaName: "Anfrage", Relationship: steamapi.FriendRelationship_REQUEST_RECIPIENT},
++		{SteamId: 76561198000000002, PersonaName: "zora", Relationship: steamapi.FriendRelationship_FRIEND},
++		nil,
++	}
++	got := formatFriendsList(friends)
++	want := "Steam friends (2):\n" +
++		"* `76561198000000001` / Anna 'x' B\n" +
++		"* `76561198000000002` / zora"
++	if got != want {
++		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
++	}
++}
++
++func TestFormatFriendsListEmpty(t *testing.T) {
++	if got := formatFriendsList(nil); got != "Steam friends (0):" {
++		t.Fatalf("got %q", got)
++	}
++}
 diff --git a/pkg/connector/messaging.go b/pkg/connector/messaging.go
 index 079dc6e..2d3b2a7 100644
 --- a/pkg/connector/messaging.go

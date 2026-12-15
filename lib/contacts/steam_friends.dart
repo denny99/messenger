@@ -20,12 +20,13 @@ class SteamFriend {
 
 /// Die Steam-Freunde, auch die ohne Chat.
 ///
-/// Die Steam-Bridge legt Chats erst an, wenn darin etwas geschrieben wird,
-/// und hat keinen Befehl für die ganze Freundesliste. Ihr `search` sucht aber
-/// in den Freunden, auch nach der SteamID, und alle SteamID64 beginnen mit
-/// 7656119. Die App fragt also nach diesem Anfang und, wo die Bridge bei zehn
-/// Treffern abschneidet, nach den nächsten Ziffern weiter. Das Ergebnis hält
-/// sie einen halben Tag vor.
+/// Die Steam-Bridge legt Chats erst an, wenn darin etwas geschrieben wird.
+/// Mit dem Messenger-Patch (server/bridges/steam) liefert ihr Befehl
+/// `friends` die ganze Freundesliste in einer Antwort. Ohne den Patch bleibt
+/// `search`: Es sucht in den Freunden, auch nach der SteamID, und alle
+/// SteamID64 beginnen mit 7656119. Die App fragt dann nach diesem Anfang und,
+/// wo die Bridge bei zehn Treffern abschneidet, nach den nächsten Ziffern
+/// weiter. Das Ergebnis hält sie einen halben Tag vor.
 class SteamFriends {
   SteamFriends._();
 
@@ -79,7 +80,16 @@ class SteamFriends {
     if (!await bridgeBotExists(client, botId)) return;
     final found = <String, SteamFriend>{};
     try {
-      await _search(client, '7656119', found, _SearchBudget(maxSearches));
+      // Messenger-Patch der Steam-Bridge: `friends` liefert alle Freunde in
+      // einer Antwort. Ohne den Patch („Unknown command“) wie früher suchen.
+      final reply = await bridgeCommandReply(client, _botLocalpart, 'friends');
+      if (isSteamFriendsReply(reply)) {
+        for (final f in parseSteamSearchReply(reply)) {
+          found[f.steamId] = f;
+        }
+      } else {
+        await _search(client, '7656119', found, _SearchBudget(maxSearches));
+      }
     } catch (e, s) {
       Logs().w('Steam-Freunde nicht geladen', e, s);
       return;
@@ -174,6 +184,11 @@ class _SearchBudget {
     return true;
   }
 }
+
+/// Ob [reply] die Antwort auf `friends` ist („Steam friends (13): …“).
+@visibleForTesting
+bool isSteamFriendsReply(String reply) =>
+    RegExp(r'^Steam friends \(\d+\):', multiLine: true).hasMatch(reply);
 
 /// Ob nach [prefix] feiner gesucht werden muss: nur wenn die Bridge bei zehn
 /// Treffern abgeschnitten hat, die wirklich mit [prefix] beginnen. Die Suche

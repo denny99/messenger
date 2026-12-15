@@ -25,4 +25,19 @@ void main() {
   test('Suchgrenze ist klein', () {
     expect(SteamFriends.maxSearches, lessThanOrEqualTo(20));
   });
+
+  test('Antwort auf friends wird erkannt und gelesen', () {
+    const reply =
+        'Steam friends (2):\n'
+        '* `76561198000000001` / Anna\n'
+        '* `76561198000000002` / zora\n'
+        '<p>Steam friends (2):</p>';
+    expect(isSteamFriendsReply(reply), isTrue);
+    final list = parseSteamSearchReply(reply);
+    expect(list.map((f) => f.name), ['Anna', 'zora']);
+    expect(
+      isSteamFriendsReply('Unknown command, use the `help` command for help.'),
+      isFalse,
+    );
+  });
 }
