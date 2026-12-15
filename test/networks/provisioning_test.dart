@@ -247,7 +247,7 @@ void main() {
         homeserver: Uri.parse('https://family-price.de'),
         slug: 'whatsapp',
         userId: '@denny:family-price.de',
-        accessToken: 'tok',
+        accessToken: () => 'tok',
         httpClient: MockClient((r) async {
           seen = r;
           return http.Response(jsonEncode(_whoami), 200);
@@ -263,13 +263,35 @@ void main() {
       expect(w.logins, hasLength(2));
     });
 
+    test(
+      'Token je Anfrage frisch (Synapse erneuert ihn alle paar Minuten)',
+      () async {
+        final seen = <String?>[];
+        var token = 'alt';
+        final api = BridgeProvisioning(
+          homeserver: Uri.parse('https://family-price.de'),
+          slug: 'teamspeak',
+          userId: '@denny:family-price.de',
+          accessToken: () => token,
+          httpClient: MockClient((r) async {
+            seen.add(r.headers['Authorization']);
+            return http.Response(jsonEncode(_whoami), 200);
+          }),
+        );
+        await api.whoami();
+        token = 'neu';
+        await api.whoami();
+        expect(seen, ['Bearer alt', 'Bearer neu']);
+      },
+    );
+
     test('Eingaben gehen an den richtigen Schritt', () async {
       late http.Request seen;
       final api = BridgeProvisioning(
         homeserver: Uri.parse('https://family-price.de'),
         slug: 'email',
         userId: '@denny:family-price.de',
-        accessToken: 'tok',
+        accessToken: () => 'tok',
         httpClient: MockClient((r) async {
           seen = r;
           return http.Response(
@@ -304,7 +326,7 @@ void main() {
         homeserver: Uri.parse('https://family-price.de'),
         slug: 'signal',
         userId: '@denny:family-price.de',
-        accessToken: 'tok',
+        accessToken: () => 'tok',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({
@@ -332,7 +354,7 @@ void main() {
         homeserver: Uri.parse('https://family-price.de'),
         slug: 'steam',
         userId: '@denny:family-price.de',
-        accessToken: 'tok',
+        accessToken: () => 'tok',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({'errcode': 'M_FORBIDDEN', 'error': 'nope'}),

@@ -19,7 +19,10 @@ class BridgeProvisioning {
   final Uri homeserver;
   final String slug;
   final String userId;
-  final String accessToken;
+
+  /// Liefert den aktuellen Zugangstoken; Synapse erneuert ihn alle paar
+  /// Minuten, ein Login-Dialog bleibt länger offen.
+  final String Function() accessToken;
   final http.Client _http;
 
   BridgeProvisioning({
@@ -42,7 +45,7 @@ class BridgeProvisioning {
     Duration timeout = const Duration(seconds: 30),
   }) async {
     final request = http.Request(method, _uri(path))
-      ..headers['Authorization'] = 'Bearer $accessToken';
+      ..headers['Authorization'] = 'Bearer ${accessToken()}';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
