@@ -38,6 +38,9 @@ import 'package:matrix/matrix.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'delete_on_read.dart';
+import 'delete_on_read_watcher.dart';
+import 'delete_on_read_widgets.dart';
 import 'person_chat_list_item.dart';
 import 'person_chats.dart';
 
@@ -114,6 +117,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Anhänge, die mit dem nächsten Senden in den gewählten Kanal gehen; ein
   /// Kanalwechsel nimmt sie mit.
   final List<XFile> _attachments = [];
+
+  /// Die nächste Nachricht wird nach dem Lesen gelöscht (Schalter im
+  /// Eingabefeld, gilt für ein Senden).
+  bool _deleteOnRead = false;
   bool _dragging = false;
   final _readMarkerSent = <String, String>{};
   final _input = TextEditingController();
@@ -560,7 +567,12 @@ class _PersonChatPageState extends State<PersonChatPage>
     final proceed = await showTrustUserInRoomDialog(context, room);
     if (!mounted || !proceed) return;
     final replyTo = _replyTo;
-    Future<void> sendText() => room.sendTextEvent(text, inReplyTo: replyTo);
+    // Mails lassen sich nicht zurückholen.
+    final deleteOnRead =
+        _deleteOnRead && _channel?.network != ChatNetwork.email;
+    Future<void> sendText() => deleteOnRead
+        ? sendDeleteOnReadText(room, text, inReplyTo: replyTo)
+        : room.sendTextEvent(text, inReplyTo: replyTo);
     if (files.isEmpty) {
       unawaited(
         sendText().catchError(
@@ -578,6 +590,7 @@ class _PersonChatPageState extends State<PersonChatPage>
           text: text,
           sendText: sendText,
           inReplyTo: replyTo,
+          extraContent: deleteOnRead ? {deleteOnReadContentKey: true} : null,
         ),
       );
     }
@@ -585,6 +598,7 @@ class _PersonChatPageState extends State<PersonChatPage>
       _input.clear();
       _replyTo = null;
       _attachments.clear();
+      _deleteOnRead = false;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -1184,6 +1198,18 @@ class _PersonChatPageState extends State<PersonChatPage>
                           ),
                         ),
                       ),
+                      if (editing == null &&
+                          channel.network != ChatNetwork.email)
+                        SizedBox.square(
+                          dimension: _controlHeight,
+                          child: Center(
+                            child: DeleteOnReadToggle(
+                              value: _deleteOnRead,
+                              onChanged: (v) =>
+                                  setState(() => _deleteOnRead = v),
+                            ),
+                          ),
+                        ),
                       SizedBox.square(
                         dimension: _controlHeight,
                         child: Center(

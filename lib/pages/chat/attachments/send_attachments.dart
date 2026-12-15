@@ -22,6 +22,9 @@ const int _minSizeToCompress = 20 * 1000;
 /// [caption] goes into `body` of the last file (Matrix v1.10 captions; the
 /// file name stays in `filename`), [inReplyTo] onto the first.
 ///
+/// Messenger: [extraContent] goes into every file event (e.g. the
+/// „Nach dem Lesen löschen“ mark).
+///
 /// Does not ask the trust-user question: callers run
 /// `showTrustUserInRoomDialog` first. Throws on errors such as a file that is
 /// too big or a room whose other party cannot receive messages.
@@ -34,6 +37,7 @@ Future<void> sendAttachments({
   Event? inReplyTo,
   String? threadRootEventId,
   String? threadLastEventId,
+  Map<String, Object?>? extraContent,
 }) async {
   if (files.isEmpty) return;
   final l10n = L10n.of(context);
@@ -94,7 +98,10 @@ Future<void> sendAttachments({
         thumbnail: thumbnail,
         inReplyTo: i == 0 ? inReplyTo : null,
         shrinkImageMaxDimension: compress ? 1600 : null,
-        extraContent: label == null || label.isEmpty ? null : {'body': label},
+        extraContent: {
+          ...?extraContent,
+          if (label != null && label.isNotEmpty) 'body': label,
+        },
         threadRootEventId: threadRootEventId,
         threadLastEventId: threadLastEventId,
       );
@@ -137,6 +144,7 @@ Future<void> sendAttachmentsThenText({
   Event? inReplyTo,
   String? threadRootEventId,
   String? threadLastEventId,
+  Map<String, Object?>? extraContent,
 }) async {
   final scaffoldMessenger = ScaffoldMessenger.of(context);
   final caption = allowCaption
@@ -153,6 +161,7 @@ Future<void> sendAttachmentsThenText({
       inReplyTo: caption != null || !hasText ? inReplyTo : null,
       threadRootEventId: threadRootEventId,
       threadLastEventId: threadLastEventId,
+      extraContent: extraContent,
     );
     if (caption != null) textSent = true;
   } catch (e, s) {
