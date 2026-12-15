@@ -15,6 +15,7 @@ import 'package:fluffychat/contacts/messenger_links.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_view.dart';
+import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
@@ -547,16 +548,22 @@ class ChatListController extends State<ChatList>
   }
 
   /// Messenger: [allRooms] sind alle Räume eines Personen-Chats; Stumm,
-  /// Gelesen/Ungelesen, Anheften und Niedrige Priorität gelten dann für alle,
-  /// Verlassen gibt es dort nicht (welcher Raum wäre gemeint?).
+  /// Gelesen/Ungelesen, Anheften, Archivieren, Chat löschen und Niedrige
+  /// Priorität gelten dann für alle. [name] ist der Name der Person für den
+  /// Löschen-Dialog. „Gruppe verlassen“ gibt es nur für reine Matrix-Gruppen;
+  /// bei Bridge-Räumen verwirft die Bridge das Verlassen (siehe
+  /// chat_removal.dart), dort heißt es ehrlich „Chat löschen“.
   Future<void> chatContextAction(
     Room room,
     BuildContext posContext, [
     Room? space,
     List<Room>? allRooms,
+    String? name,
   ]) async {
     final rooms = allRooms ?? [room];
     final multi = rooms.length > 1;
+    final leaveGroup = !multi && isPlainMatrixGroup(room);
+    final archived = allArchived(rooms);
     final overlay =
         Overlay.of(posContext).context.findRenderObject() as RenderBox;
 
@@ -661,10 +668,47 @@ class ChatListController extends State<ChatList>
                 ],
               ),
             ),
+          PopupMenuItem(
+            value: ChatContextAction.archive,
+            child: Row(
+              mainAxisSize: .min,
+              children: [
+                Icon(
+                  archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+                ),
+                const SizedBox(width: 12),
+                Text(archived ? 'Aus dem Archiv holen' : 'Archivieren'),
+              ],
+            ),
+          ),
         ],
-        if (!multi)
+        if (room.membership == Membership.invite || leaveGroup)
           PopupMenuItem(
             value: ChatContextAction.leave,
+            child: Row(
+              mainAxisSize: .min,
+              children: [
+                Icon(
+                  room.membership == Membership.invite
+                      ? Icons.delete_outlined
+                      : Icons.logout_outlined,
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  room.membership == Membership.invite
+                      ? L10n.of(context).delete
+                      : 'Gruppe verlassen',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (room.membership == Membership.join)
+          PopupMenuItem(
+            value: ChatContextAction.deleteChat,
             child: Row(
               mainAxisSize: .min,
               children: [
@@ -674,9 +718,7 @@ class ChatListController extends State<ChatList>
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  room.membership == Membership.invite
-                      ? L10n.of(context).delete
-                      : L10n.of(context).leave,
+                  'Chat löschen',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onErrorContainer,
                   ),
@@ -841,6 +883,12 @@ class ChatListController extends State<ChatList>
 
         await showFutureLoadingDialog(context: context, future: room.leave);
 
+        return;
+      case ChatContextAction.archive:
+        await toggleArchive(context, rooms);
+        return;
+      case ChatContextAction.deleteChat:
+        await deleteChats(context, rooms, name: name);
         return;
       case ChatContextAction.addToSpace:
         final space = await showModalActionPopup(
@@ -1145,6 +1193,8 @@ enum ChatContextAction {
   markUnread,
   mute,
   leave,
+  archive,
+  deleteChat,
   addToSpace,
   block,
   showMore,
