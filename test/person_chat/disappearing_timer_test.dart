@@ -163,11 +163,34 @@ void main() {
     });
 
     test('Kurzform', () {
-      expect(disappearingShortLabel(const Duration(days: 90)), '90 T');
-      expect(disappearingShortLabel(const Duration(days: 7)), '7 T');
+      expect(disappearingShortLabel(const Duration(days: 90)), '90 Tage');
+      expect(disappearingShortLabel(const Duration(days: 7)), '7 Tage');
       expect(disappearingShortLabel(const Duration(hours: 24)), '24 Std');
       expect(disappearingShortLabel(const Duration(minutes: 30)), '30 Min');
       expect(disappearingShortLabel(const Duration(seconds: 10)), '10 s');
+    });
+
+    test('Tooltip im Chatkopf', () {
+      expect(
+        disappearingTooltip(const Duration(days: 90)),
+        'Nachrichten verschwinden nach 90 Tagen',
+      );
+      expect(
+        disappearingTooltip(const Duration(hours: 24)),
+        'Nachrichten verschwinden nach 24 Stunden',
+      );
+      expect(
+        disappearingTooltip(const Duration(hours: 1)),
+        'Nachrichten verschwinden nach 1 Stunde',
+      );
+      expect(
+        disappearingTooltip(const Duration(minutes: 30)),
+        'Nachrichten verschwinden nach 30 Minuten',
+      );
+      expect(
+        disappearingTooltip(const Duration(seconds: 10)),
+        'Nachrichten verschwinden nach 10 Sekunden',
+      );
     });
 
     test('mehrere Netze: Liste, gemeinsame Dauern, gemeinsamer Timer', () {
