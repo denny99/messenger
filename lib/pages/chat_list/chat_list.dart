@@ -24,6 +24,7 @@ import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/position_from_build_context.dart';
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/utils/show_update_snackbar.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
@@ -606,13 +607,13 @@ class ChatListController extends State<ChatList>
               mainAxisSize: .min,
               children: [
                 Icon(
-                  room.pushRuleState == PushRuleState.notify
+                  room.effectivePushRuleState == PushRuleState.notify
                       ? Icons.notifications_off_outlined
                       : Icons.notifications_off,
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  room.pushRuleState == PushRuleState.notify
+                  room.effectivePushRuleState == PushRuleState.notify
                       ? L10n.of(context).muteChat
                       : L10n.of(context).unmuteChat,
                 ),
@@ -822,8 +823,8 @@ class ChatListController extends State<ChatList>
           context: context,
           future: () => Future.wait([
             for (final r in rooms)
-              r.setPushRuleState(
-                room.pushRuleState == PushRuleState.notify
+              r.setEffectivePushRuleState(
+                room.effectivePushRuleState == PushRuleState.notify
                     ? PushRuleState.mentionsOnly
                     : PushRuleState.notify,
               ),
@@ -991,6 +992,10 @@ class ChatListController extends State<ChatList>
     await client.accountDataLoading;
     // Messenger: keine Mitteilungen für Einladungen von Bridges.
     unawaited(ensureBridgeInvitePushRules(client));
+    // Messenger: Weck-Regeln für verschlüsselte Räume auf „nur Erwähnungen“
+    // (Upstream-PR #3160), auch für schon stumme und von Bridges stumm
+    // geschaltete Räume.
+    unawaited(client.ensureEncryptedRoomWakeupRules());
     await client.userDeviceKeysLoading;
     if (client.prevBatch == null) {
       await client.onSyncStatus.stream.firstWhere(

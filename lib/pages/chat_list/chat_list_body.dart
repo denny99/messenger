@@ -15,6 +15,7 @@ import 'package:fluffychat/pages/chat_list/search_title.dart';
 import 'package:fluffychat/pages/chat_list/space_view.dart';
 import 'package:fluffychat/person_chat/person_chat_list_item.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/public_room_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -72,7 +73,7 @@ class ChatListViewBody extends StatelessWidget {
       key: ValueKey(client.userID.toString()),
       stream: PersonChats.of(client).withChanges(
         client.onSync.stream
-            .where((s) => s.hasRoomUpdate)
+            .where((s) => s.hasRoomUpdate || s.hasPushRuleStateUpdate)
             .rateLimit(const Duration(seconds: 1)),
       ),
       builder: (context, _) {

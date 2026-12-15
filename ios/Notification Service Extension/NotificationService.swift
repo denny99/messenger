@@ -19,6 +19,10 @@ class NotificationService: UNNotificationServiceExtension {
     private var bestAttemptContent: UNMutableNotificationContent?
     private var delivered = false
     private var enrichTask: Task<Void, Never>?
+    /// Messenger (Upstream-PR #3160): Raum auf „nur Erwähnungen“ mit
+    /// Weck-Regel. Solange keine Erwähnung feststeht, wird statt der Mitteilung
+    /// ein leerer Inhalt ausgeliefert (auch bei Fehlern und Zeitablauf).
+    private var suppressUnlessMentioned = false
 
     override func didReceive(
         _ request: UNNotificationRequest,
@@ -139,6 +143,15 @@ class NotificationService: UNNotificationServiceExtension {
             return
         }
 
+        // Messenger (Upstream-PR #3160): verschlüsselter Raum auf „nur
+        // Erwähnungen“? Dann hat die Weck-Regel den Push ausgelöst, und erst
+        // das entschlüsselte Event entscheidet (enrich, MentionCheck).
+        let pushRules = getPushRulesFromDatabase(database: database)
+        if MentionCheck.hasWakeupRule(pushRules: pushRules, roomId: roomId) {
+            suppressUnlessMentioned = true
+            os_log("[FluffyChatPushHelper] Mentions-only room, waiting for decryption")
+        }
+
         // Get room name:
         var roomName = getRoomNameFromDatabase(
             database: database,
@@ -196,7 +209,8 @@ class NotificationService: UNNotificationServiceExtension {
             eventId: eventId,
             roomName: roomKnown ? roomName : nil,
             roomAvatarUrl: roomAvatarUrl,
-            hasAvatar: hasAvatar
+            hasAvatar: hasAvatar,
+            pushRules: pushRules
         )
         enrichTask = Task { [weak self] in
             await self?.enrich(context: context, database: database)
@@ -222,6 +236,14 @@ class NotificationService: UNNotificationServiceExtension {
             let bestAttemptContent = bestAttemptContent
         else { return }
         delivered = true
+        if suppressUnlessMentioned {
+            // Messenger: keine Erwähnung in einem Raum auf „nur Erwähnungen“.
+            // Leerer Inhalt ohne Titel und Text zeigt iOS nicht an; das Badge
+            // bleibt unverändert (der Server zählt hier jede Nachricht mit).
+            os_log("[FluffyChatPushHelper] Suppressed: no mention in mentions-only room")
+            contentHandler(UNMutableNotificationContent())
+            return
+        }
         contentHandler(bestAttemptContent)
     }
 
@@ -230,6 +252,12 @@ class NotificationService: UNNotificationServiceExtension {
     /// Schlüssel; die Mitteilung zeigt dann „Neue Nachricht“.
     private func logFailure(_ reason: String) {
         os_log("[FluffyChatPushHelper] Kein Mitteilungstext: %{public}@", reason)
+    }
+
+    private func isSuppressingUnlessMentioned() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return suppressUnlessMentioned
     }
 
     /// Ändert die Mitteilung, solange sie noch nicht ausgeliefert ist.
@@ -250,6 +278,8 @@ class NotificationService: UNNotificationServiceExtension {
         let roomName: String?
         let roomAvatarUrl: String?
         let hasAvatar: Bool
+        /// Inhalt von `m.push_rules` aus der Datenbank (für MentionCheck).
+        let pushRules: [String: Any]?
     }
 
     /// Holt das Event, entschlüsselt es mit der gespeicherten Megolm-Sitzung und
@@ -311,6 +341,13 @@ class NotificationService: UNNotificationServiceExtension {
         }
         let senderDisplayName = senderName ?? Self.localpart(sender)
 
+        // Messenger (Upstream-PR #3160): unverschlüsselte Events hat der
+        // Server selbst nach den Regeln bewertet; die Weck-Regel passt nur auf
+        // `m.room.encrypted`.
+        if type != "m.room.encrypted" {
+            update { _ in suppressUnlessMentioned = false }
+        }
+
         // Einladung (unverschlüsselt): „<Name> möchte chatten“.
         if type == "m.room.member", content["membership"] as? String == "invite",
             event["state_key"] as? String == credentials.userId
@@ -361,6 +398,27 @@ class NotificationService: UNNotificationServiceExtension {
             }
         } else {
             payload = MatrixEventPayload(type: type, content: content)
+        }
+
+        // Messenger (Upstream-PR #3160): im Raum auf „nur Erwähnungen“ nur
+        // weiter, wenn das entschlüsselte Event den Nutzer hervorhebt.
+        if type == "m.room.encrypted", isSuppressingUnlessMentioned() {
+            let ownName = Self.nonEmpty(
+                getUserFromDatabase(database: database, userId: credentials.userId, roomId: roomId)?
+                    .content.displayname
+            )
+            guard MentionCheck.isHighlight(
+                event: payload,
+                sender: sender,
+                userId: credentials.userId,
+                displayName: ownName,
+                pushRules: context.pushRules
+            ) else {
+                os_log("[FluffyChatPushHelper] No mention in mentions-only room")
+                return
+            }
+            update { _ in suppressUnlessMentioned = false }
+            os_log("[FluffyChatPushHelper] Mention in mentions-only room")
         }
 
         // Pass the event to the Dart SDK so it does not download it again.
@@ -519,6 +577,16 @@ class NotificationService: UNNotificationServiceExtension {
             let userId = values["user_id"]
         else { return nil }
         return MatrixCredentials(homeserver: homeserver, accessToken: token, userId: userId)
+    }
+
+    /// Messenger: Inhalt von `m.push_rules` aus `box_account_data`; nil, wenn
+    /// er fehlt oder nicht lesbar ist.
+    func getPushRulesFromDatabase(database: SqlCipherDatabase) -> [String: Any]? {
+        guard let json = try? database.scalar(
+                query: "SELECT v FROM box_account_data WHERE k=?", args: ["m.push_rules"]
+            )
+        else { return nil }
+        return try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
     }
 
     /// true/false, wenn `m.direct` in der Datenbank steht; nil sonst.

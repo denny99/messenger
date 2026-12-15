@@ -7,6 +7,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/app_switcher_privacy.dart';
 import 'package:fluffychat/utils/beautify_string_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
@@ -134,6 +135,42 @@ class SettingsSecurityView extends StatelessWidget {
                       ),
                     ],
                   ],
+                  // Upstream-PR #3063: Inhalt im App-Umschalter verbergen.
+                  if (PlatformInfos.isMobile) ...[
+                    ListTile(
+                      title: Text(L10n.of(context).appSwitcherPrivacy),
+                      subtitle: Text(
+                        L10n.of(context).appSwitcherPrivacyDescription,
+                      ),
+                    ),
+                    ListTile(
+                      title: Material(
+                        borderRadius: BorderRadius.circular(
+                          AppConfig.borderRadius / 2,
+                        ),
+                        color: theme.colorScheme.onInverseSurface,
+                        child: DropdownButton<AppSwitcherPrivacyMode>(
+                          isExpanded: true,
+                          padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                          borderRadius: BorderRadius.circular(
+                            AppConfig.borderRadius / 2,
+                          ),
+                          underline: const SizedBox.shrink(),
+                          value: AppSettings
+                              .appSwitcherPrivacy
+                              .appSwitcherPrivacyMode,
+                          items: [
+                            for (final mode in AppSwitcherPrivacyMode.values)
+                              DropdownMenuItem<AppSwitcherPrivacyMode>(
+                                value: mode,
+                                child: Text(mode.localized(L10n.of(context))),
+                              ),
+                          ],
+                          onChanged: controller.setAppSwitcherPrivacyMode,
+                        ),
+                      ),
+                    ),
+                  ],
 
                   Divider(color: theme.dividerColor),
                   ListTile(
@@ -234,6 +271,19 @@ class SettingsSecurityView extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+extension on AppSwitcherPrivacyMode {
+  String localized(L10n l10n) {
+    switch (this) {
+      case AppSwitcherPrivacyMode.off:
+        return l10n.appSwitcherPrivacyOff;
+      case AppSwitcherPrivacyMode.appLock:
+        return l10n.appSwitcherPrivacyAppLock;
+      case AppSwitcherPrivacyMode.always:
+        return l10n.appSwitcherPrivacyAlways;
+    }
   }
 }
 

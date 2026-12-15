@@ -15,6 +15,7 @@ import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/messenger_keepalive.dart';
 import 'package:fluffychat/utils/notification_reply.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 import 'package:go_router/go_router.dart';
@@ -192,7 +193,7 @@ Future<void> notificationTap(
           // Messenger: nach der Antwort gilt der Raum als gelesen.
           await sendReplyFromNotification(room, input);
         case FluffyChatNotificationActions.mute:
-          await room.setPushRuleState(PushRuleState.mentionsOnly);
+          await room.setEffectivePushRuleState(PushRuleState.mentionsOnly);
         case FluffyChatNotificationActions.open:
           router?.go('/rooms/$roomId?client=${client.clientName}');
         case FluffyChatNotificationActions.enterCall:

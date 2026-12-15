@@ -14,6 +14,7 @@ import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/space_list_item.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/position_from_build_context.dart';
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/public_room_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -293,20 +294,20 @@ class _SpaceViewState extends State<SpaceView> {
         if (room != null && room.membership == Membership.join) ...[
           if (!room.isSpace)
             PopupMenuItem(
-              value: room.pushRuleState == PushRuleState.notify
+              value: room.effectivePushRuleState == PushRuleState.notify
                   ? SpaceChildAction.mute
                   : SpaceChildAction.unmute,
               child: Row(
                 mainAxisSize: .min,
                 children: [
                   Icon(
-                    room.pushRuleState == PushRuleState.notify
+                    room.effectivePushRuleState == PushRuleState.notify
                         ? Icons.notifications_off_outlined
                         : Icons.notifications_on_outlined,
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    room.pushRuleState == PushRuleState.notify
+                    room.effectivePushRuleState == PushRuleState.notify
                         ? L10n.of(context).muteChat
                         : L10n.of(context).unmuteChat,
                   ),
@@ -409,12 +410,13 @@ class _SpaceViewState extends State<SpaceView> {
       case SpaceChildAction.mute:
         await showFutureLoadingDialog(
           context: context,
-          future: () => room!.setPushRuleState(PushRuleState.mentionsOnly),
+          future: () =>
+              room!.setEffectivePushRuleState(PushRuleState.mentionsOnly),
         );
       case SpaceChildAction.unmute:
         await showFutureLoadingDialog(
           context: context,
-          future: () => room!.setPushRuleState(PushRuleState.notify),
+          future: () => room!.setEffectivePushRuleState(PushRuleState.notify),
         );
       case SpaceChildAction.markAsUnread:
         await showFutureLoadingDialog(
@@ -448,7 +450,7 @@ class _SpaceViewState extends State<SpaceView> {
           ? const Center(child: Icon(Icons.search_outlined, size: 80))
           : StreamBuilder(
               stream: room.client.onSync.stream
-                  .where((s) => s.hasRoomUpdate)
+                  .where((s) => s.hasRoomUpdate || s.hasPushRuleStateUpdate)
                   .rateLimit(const Duration(seconds: 1)),
               builder: (context, snapshot) {
                 return CustomScrollView(
