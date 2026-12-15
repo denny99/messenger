@@ -103,6 +103,16 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>INIntentsSupported</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
+	<key>NSSiriUsageDescription</key>
+	<string>Damit Siri Nachrichten vorlesen und Antworten senden kann.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>voip</string>

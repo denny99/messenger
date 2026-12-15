@@ -424,6 +424,15 @@ class BackgroundPush {
       Logs().w('[Push] Mitteilungen nicht erlaubt');
       return;
     }
+    // Messenger: direkt nach der Erlaubnis für Mitteilungen, damit Siri sie
+    // vorlesen und beantworten kann; ohne Warten, die Antwort ändert am Push
+    // nichts.
+    unawaited(
+      ApnsPush.requestSiri().catchError((Object e, StackTrace s) {
+        Logs().w('[Push] Siri nicht erlaubt', e, s);
+        return false;
+      }),
+    );
     final String? token;
     try {
       token = await ApnsPush.token();

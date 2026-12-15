@@ -24,6 +24,12 @@ abstract final class ApnsPush {
   /// Entwicklungsprofil) statt für Produktion (App Store, TestFlight).
   static Future<bool> isSandbox() async =>
       await _channel.invokeMethod<String>('environment') == 'development';
+
+  /// Fragt einmal, ob Siri Nachrichten vorlesen (auch in CarPlay) und
+  /// Antworten senden darf. iOS zeigt die Frage nur, solange sie noch nicht
+  /// beantwortet ist; danach kommt sofort der gespeicherte Stand zurück.
+  static Future<bool> requestSiri() async =>
+      await _channel.invokeMethod<bool>('requestSiri') ?? false;
 }
 
 /// Macht aus dem Hex-Token von iOS den pushkey, den Sygnal versteht. Sygnal

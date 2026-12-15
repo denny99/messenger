@@ -12,8 +12,10 @@ You also need your own Matrix server with the bridges and a push gateway; see [`
 
 In your Apple developer account (Certificates, Identifiers & Profiles):
 
-1. **App ID** for the app, e.g. `com.example.messenger`, with the capabilities **Push Notifications** and
-   **App Groups**.
+1. **App ID** for the app, e.g. `com.example.messenger`, with the capabilities **Push Notifications**,
+   **App Groups**, **Siri** and **Communication Notifications**. The last two let notifications show the sender's
+   picture and let Siri read messages aloud and send replies (also in CarPlay and on AirPods); without them the
+   profile does not match `ios/Runner/Runner.entitlements` and signing fails.
 2. **App IDs for the two iOS extensions**, below the app's ID:
    - `com.example.messenger.NotificationService` (App Groups)
    - `com.example.messenger.Share` (App Groups)
@@ -29,6 +31,7 @@ In your Apple developer account (Certificates, Identifiers & Profiles):
 | `macos/Runner/Configs/AppInfo.xcconfig` and the macOS Runner target in Xcode | `com.deltastone.chat-dev`, team `E59CLLVNGE` | your app ID and team |
 | `ios/Runner/Runner.entitlements`, `ios/Notification Service Extension/Notification Service Extension.entitlements`, `ios/FluffyChat Share/FluffyChat Share.entitlements` | `group.com.deltastone.chat-dev` | your App Group |
 | `ios/Notification Service Extension/NotificationService.swift` | `group.com.deltastone.chat-dev` | your App Group |
+| `ios/Runner/SiriConversations.swift` | `group.com.deltastone.chat-dev` | your App Group |
 | `lib/utils/matrix_sdk_extensions/flutter_matrix_dart_sdk_database/builder.dart` and `cipher.dart` | `group.com.deltastone.chat-dev` | your App Group |
 | `lib/config/app_config.dart` → `appId`, `pushNotificationsAppId` | `com.deltastone.chat-dev` | your app ID |
 | `ios/Runner/Info.plist`, `macos/Runner/Info.plist` (URL schemes) | `com.deltastone.chat-dev`, `com.deltastone.chat-dev.uris` | your app ID |
