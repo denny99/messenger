@@ -184,41 +184,54 @@ class ComposerSendButton extends StatelessWidget {
       context: context,
       position: position,
       popUpAnimationStyle: AnimationStyle.noAnimation,
+      constraints: const BoxConstraints(minWidth: 240, maxWidth: 280),
       items: [
         if (onDeleteOnReadChanged != null) ...[
-          CheckedPopupMenuItem<Object>(
+          PopupMenuItem<Object>(
             value: toggleDeleteOnRead,
-            checked: deleteOnRead,
-            child: const ListTile(
-              leading: Icon(Icons.local_fire_department_outlined),
-              title: Text('Nach dem Lesen löschen'),
-              subtitle: Text('Nur die nächste Nachricht'),
-              contentPadding: EdgeInsets.zero,
+            height: 44,
+            child: _optionRow(
+              context,
+              deleteOnRead
+                  ? Icons.local_fire_department
+                  : Icons.local_fire_department_outlined,
+              'Nach dem Lesen löschen',
+              iconColor: deleteOnRead
+                  ? Theme.of(context).colorScheme.error
+                  : null,
+              trailing: deleteOnRead ? const Icon(Icons.check, size: 18) : null,
             ),
           ),
-          if (onSchedule != null) const PopupMenuDivider(),
+          if (onSchedule != null) const PopupMenuDivider(height: 8),
         ],
         if (onSchedule != null) ...[
-          const PopupMenuItem<Object>(
-            enabled: false,
-            child: Text('Später senden'),
-          ),
           for (final preset in schedulePresets(now))
             PopupMenuItem<Object>(
               value: preset,
-              child: ListTile(
-                leading: const Icon(Icons.schedule_outlined),
-                title: Text(preset.label),
-                subtitle: Text(formatScheduleTime(preset.sendAt, now)),
-                contentPadding: EdgeInsets.zero,
+              height: 44,
+              child: _optionRow(
+                context,
+                Icons.schedule_outlined,
+                preset.label,
+                // „In einer Stunde“ nennt die Uhrzeit nicht selbst.
+                trailing: preset.label.contains(':')
+                    ? null
+                    : Text(
+                        formatScheduleTime(
+                          preset.sendAt,
+                          now,
+                        ).replaceFirst('heute ', ''),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
               ),
             ),
-          const PopupMenuItem<Object>(
+          PopupMenuItem<Object>(
             value: custom,
-            child: ListTile(
-              leading: Icon(Icons.edit_calendar_outlined),
-              title: Text('Datum und Uhrzeit wählen …'),
-              contentPadding: EdgeInsets.zero,
+            height: 44,
+            child: _optionRow(
+              context,
+              Icons.edit_calendar_outlined,
+              'Später senden …',
             ),
           ),
         ],
@@ -234,6 +247,24 @@ class ComposerSendButton extends StatelessWidget {
       if (sendAt != null) onSchedule?.call(sendAt);
     }
   }
+
+  /// Eine Zeile im Sendeoptionen-Menü: Symbol, Text, rechts optional mehr.
+  Widget _optionRow(
+    BuildContext context,
+    IconData icon,
+    String label, {
+    Color? iconColor,
+    Widget? trailing,
+  }) => Row(
+    children: [
+      Icon(icon, size: 20, color: iconColor),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      ?trailing,
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -290,24 +321,57 @@ class ComposerSendButton extends StatelessWidget {
       style: canSend ? activeStyle : null,
     );
     if (!_hasOptions) return send;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        send,
-        Builder(
-          builder: (context) => SizedBox(
-            width: 22,
-            child: IconButton(
-              key: const Key('person_chat_send_options'),
-              padding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Sendeoptionen',
-              icon: const Icon(Icons.expand_less, size: 20),
-              onPressed: () => _openOptions(context),
+    // Wie bei Signal: eine Pille aus Senden und Chevron, durch einen feinen
+    // Strich getrennt.
+    final fg = theme.onBubbleColor;
+    return Material(
+      color: theme.bubbleColor,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Tooltip(
+              message: flame
+                  ? '${L10n.of(context).send} (wird nach dem Lesen gelöscht)'
+                  : L10n.of(context).send,
+              child: InkWell(
+                key: const Key('person_chat_send_button'),
+                onTap: onSend,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 12, right: 8),
+                  child: Badge(
+                    isLabelVisible: flame,
+                    backgroundColor: theme.colorScheme.error,
+                    label: const Icon(
+                      Icons.local_fire_department,
+                      size: 10,
+                      color: Colors.white,
+                    ),
+                    child: Icon(Icons.send_outlined, color: fg, size: 22),
+                  ),
+                ),
+              ),
             ),
-          ),
+            Container(width: 1, height: 22, color: fg.withAlpha(70)),
+            Builder(
+              builder: (context) => Tooltip(
+                message: 'Sendeoptionen',
+                child: InkWell(
+                  key: const Key('person_chat_send_options'),
+                  onTap: () => _openOptions(context),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4, right: 8),
+                    child: Icon(Icons.expand_less, color: fg, size: 20),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

@@ -253,20 +253,25 @@ Future<String?> pickReactionEmoji(BuildContext context) {
         title: const Text('Reagieren'),
         leading: CloseButton(onPressed: () => Navigator.of(context).pop()),
       ),
-      body: EmojiPicker(
-        onEmojiSelected: (_, emoji) => Navigator.of(context).pop(emoji.emoji),
-        config: Config(
-          locale: Localizations.localeOf(context),
-          emojiViewConfig: const EmojiViewConfig(
-            backgroundColor: Colors.transparent,
-          ),
-          bottomActionBarConfig: const BottomActionBarConfig(enabled: false),
-          categoryViewConfig: CategoryViewConfig(
-            initCategory: Category.SMILEYS,
-            iconColor: theme.colorScheme.primary.withAlpha(128),
-            iconColorSelected: theme.colorScheme.primary,
-            indicatorColor: theme.colorScheme.primary,
-            backgroundColor: theme.colorScheme.surface,
+      // Messenger: Config.height steht sonst auf 256 und füllt das Blatt nur
+      // halb.
+      body: LayoutBuilder(
+        builder: (context, box) => EmojiPicker(
+          onEmojiSelected: (_, emoji) => Navigator.of(context).pop(emoji.emoji),
+          config: Config(
+            height: box.maxHeight,
+            locale: Localizations.localeOf(context),
+            emojiViewConfig: const EmojiViewConfig(
+              backgroundColor: Colors.transparent,
+            ),
+            bottomActionBarConfig: const BottomActionBarConfig(enabled: false),
+            categoryViewConfig: CategoryViewConfig(
+              initCategory: Category.SMILEYS,
+              iconColor: theme.colorScheme.primary.withAlpha(128),
+              iconColorSelected: theme.colorScheme.primary,
+              indicatorColor: theme.colorScheme.primary,
+              backgroundColor: theme.colorScheme.surface,
+            ),
           ),
         ),
       ),

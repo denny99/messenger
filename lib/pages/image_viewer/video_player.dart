@@ -82,9 +82,19 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
         }
         videoPlayerController = VideoPlayerController.file(file);
       }
+      // Messenger: Viewer schon zu, während geladen wurde → nie abspielen
+      // (sonst läuft das Video unsichtbar weiter und lässt sich nicht stoppen).
+      if (!mounted) {
+        await videoPlayerController.dispose();
+        return;
+      }
       _videoPlayerController = videoPlayerController;
 
       await videoPlayerController.initialize();
+      if (!mounted || _videoPlayerController != videoPlayerController) {
+        await videoPlayerController.dispose();
+        return;
+      }
 
       // Create a ChewieController on top.
       setState(() {
@@ -109,6 +119,8 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
   }
 
   void _disposeControllers() {
+    // Messenger: erst anhalten, dann freigeben (macOS spielt sonst weiter).
+    _videoPlayerController?.pause();
     _chewieController?.dispose();
     _videoPlayerController?.dispose();
     _chewieController = null;
@@ -119,6 +131,17 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
   void dispose() {
     _disposeControllers();
     super.dispose();
+  }
+
+  // Messenger: Ein anderes Video an derselben Stelle (Galerie lädt nach)
+  // bekommt einen frischen Player.
+  @override
+  void didUpdateWidget(EventVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.event.eventId != widget.event.eventId) {
+      _disposeControllers();
+      _downloadProgress = null;
+    }
   }
 
   @override
