@@ -144,6 +144,31 @@
       "key": "halloween",
       "body": "Claude als Gespenst: Buh!",
       "file": "halloween.webp"
+    },
+    {
+      "key": "wave_anim",
+      "body": "Claude winkt (animiert)",
+      "file": "wave_anim.webp"
+    },
+    {
+      "key": "huepfen_anim",
+      "body": "Claude hüpft vor Freude (animiert)",
+      "file": "huepfen_anim.webp"
+    },
+    {
+      "key": "tests_green_anim",
+      "body": "Claude: Tests grün (animiert)",
+      "file": "tests_green_anim.webp"
+    },
+    {
+      "key": "laptop_anim",
+      "body": "Claude tippt am Laptop (animiert)",
+      "file": "laptop_anim.webp"
+    },
+    {
+      "key": "inspect_anim",
+      "body": "Claude: Ich prüf das (animiert)",
+      "file": "inspect_anim.webp"
     }
   ]
 }

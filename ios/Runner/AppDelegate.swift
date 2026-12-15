@@ -193,7 +193,14 @@ class ApnsPushPlugin: NSObject, FlutterPlugin {
     case "openNotificationSettings":
       // Messenger: die Mitteilungs-Seite dieser App in den iOS-Einstellungen;
       // dort steht „Mitteilungen ankündigen“, sobald es global an ist.
-      if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+      // Unter iOS 16 gibt es den Link nicht, dann die App-Einstellungen.
+      let link: String
+      if #available(iOS 16.0, *) {
+        link = UIApplication.openNotificationSettingsURLString
+      } else {
+        link = UIApplication.openSettingsURLString
+      }
+      if let url = URL(string: link) {
         UIApplication.shared.open(url) { result($0) }
       } else {
         result(false)

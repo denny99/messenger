@@ -114,6 +114,31 @@
       "key": "halloween",
       "body": "Buh!",
       "file": "halloween.webp"
+    },
+    {
+      "key": "servus_anim",
+      "body": "Servus! (animiert)",
+      "file": "servus_anim.webp"
+    },
+    {
+      "key": "huepfen_anim",
+      "body": "Poolmeier hüpft vor Freude (animiert)",
+      "file": "huepfen_anim.webp"
+    },
+    {
+      "key": "prost_anim",
+      "body": "Prost! (animiert)",
+      "file": "prost_anim.webp"
+    },
+    {
+      "key": "poolparty_anim",
+      "body": "Poolparty! (animiert)",
+      "file": "poolparty_anim.webp"
+    },
+    {
+      "key": "pegel_anim",
+      "body": "Poolpegel sinkt… (animiert)",
+      "file": "pegel_anim.webp"
     }
   ]
 }

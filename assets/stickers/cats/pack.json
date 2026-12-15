@@ -124,6 +124,31 @@
       "key": "halloween",
       "body": "Katze mit Kürbis: Buh!",
       "file": "halloween.webp"
+    },
+    {
+      "key": "tail_anim",
+      "body": "Katze schwingt den Schwanz (animiert)",
+      "file": "tail_anim.webp"
+    },
+    {
+      "key": "purr_anim",
+      "body": "Katze schnurrt mit Herzen (animiert)",
+      "file": "purr_anim.webp"
+    },
+    {
+      "key": "cup_anim",
+      "body": "Katze schubst die Tasse vom Tisch (animiert)",
+      "file": "cup_anim.webp"
+    },
+    {
+      "key": "keyboard_anim",
+      "body": "Katze schläft auf der Tastatur (animiert)",
+      "file": "keyboard_anim.webp"
+    },
+    {
+      "key": "loaf_anim",
+      "body": "Katze in Brotlaib-Position atmet (animiert)",
+      "file": "loaf_anim.webp"
     }
   ]
 }
