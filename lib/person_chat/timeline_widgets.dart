@@ -1,0 +1,260 @@
+import 'dart:ui' as ui;
+
+import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/utils/account_config.dart';
+import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:fluffychat/widgets/typing_animation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+/// Widgets des gemischten Verlaufs im Personen-Chat, nachgebaut aus dem
+/// Einzelchat (lib/pages/chat/), der wegfällt.
+
+/// Wer gerade tippt, über alle Räume der Person, je mit dem Logo des Netzes
+/// (vgl. `TypingIndicators` im Einzelchat, das nur einen Raum kennt).
+class PersonTypingIndicators extends StatelessWidget {
+  final List<Room> rooms;
+
+  /// Netz je Raum-ID, für das kleine Logo neben dem Bild.
+  final Map<String, ChatNetwork> networks;
+
+  const PersonTypingIndicators({
+    required this.rooms,
+    required this.networks,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (rooms.isEmpty) return const SizedBox.shrink();
+    final client = rooms.first.client;
+    final roomIds = {for (final r in rooms) r.id};
+    return StreamBuilder<Object>(
+      stream: client.onSync.stream.where(
+        (update) => roomIds.any(
+          (id) =>
+              update.rooms?.join?[id]?.ephemeral?.any(
+                (e) => e.type == 'm.typing',
+              ) ??
+              false,
+        ),
+      ),
+      builder: (context, _) {
+        final typing = <(User, ChatNetwork?)>[
+          for (final room in rooms)
+            for (final user in room.typingUsers)
+              if (user.id != client.userID) (user, networks[room.id]),
+        ];
+        return _TypingRow(typing);
+      },
+    );
+  }
+}
+
+class _TypingRow extends StatelessWidget {
+  final List<(User, ChatNetwork?)> typing;
+
+  const _TypingRow(this.typing);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const avatarSize = Avatar.defaultSize / 2;
+    final first = typing.firstOrNull;
+    final network = first?.$2;
+    return Container(
+      width: double.infinity,
+      alignment: Alignment.center,
+      child: AnimatedContainer(
+        constraints: const BoxConstraints(
+          maxWidth: FluffyThemes.maxTimelineWidth,
+        ),
+        height: typing.isEmpty ? 0 : avatarSize + 8,
+        duration: FluffyThemes.animationDuration,
+        curve: FluffyThemes.animationCurve,
+        alignment: Alignment.topLeft,
+        clipBehavior: Clip.hardEdge,
+        decoration: const BoxDecoration(),
+        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+        child: Row(
+          children: [
+            SizedBox(
+              height: avatarSize,
+              width: Avatar.defaultSize,
+              child: Stack(
+                children: [
+                  if (first != null)
+                    Avatar(
+                      size: avatarSize,
+                      mxContent: first.$1.avatarUrl,
+                      name: first.$1.calcDisplayname(),
+                    ),
+                  if (typing.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Avatar(
+                        size: avatarSize,
+                        mxContent: typing.length == 2
+                            ? typing.last.$1.avatarUrl
+                            : null,
+                        name: typing.length == 2
+                            ? typing.last.$1.calcDisplayname()
+                            : '+${typing.length - 1}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Material(
+              color: theme.colorScheme.surfaceContainerHigh,
+              borderRadius: const BorderRadius.all(
+                Radius.circular(AppConfig.borderRadius),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: typing.isEmpty ? null : const TypingAnimation(),
+              ),
+            ),
+            if (network != null) ...[
+              const SizedBox(width: 6),
+              NetworkLogo(network, size: 13),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Hintergrundbild des Kontos hinter dem Verlauf, wie im Einzelchat.
+class TimelineWallpaper extends StatelessWidget {
+  final Client client;
+
+  const TimelineWallpaper(this.client, {super.key});
+
+  static bool isSet(Client client) =>
+      client.applicationAccountConfig.wallpaperUrl != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final config = client.applicationAccountConfig;
+    final url = config.wallpaperUrl;
+    if (url == null) return const SizedBox.shrink();
+    final blur = config.wallpaperBlur ?? 0.0;
+    return Opacity(
+      opacity: config.wallpaperOpacity ?? 0.5,
+      child: ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: MxcImage(
+          cacheKey: url.toString(),
+          uri: url,
+          fit: BoxFit.cover,
+          height: MediaQuery.sizeOf(context).height,
+          width: MediaQuery.sizeOf(context).width,
+          isThumbnail: false,
+          placeholder: (_) => Container(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Knopf „nach unten“ mit der Zahl ungelesener Nachrichten.
+class ScrollDownButton extends StatelessWidget {
+  final int unread;
+  final VoidCallback onPressed;
+
+  const ScrollDownButton({
+    required this.unread,
+    required this.onPressed,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Badge.count(
+      count: unread,
+      isLabelVisible: unread > 0,
+      child: FloatingActionButton.small(
+        onPressed: onPressed,
+        heroTag: null,
+        tooltip: 'Nach unten',
+        backgroundColor: theme.colorScheme.surface,
+        foregroundColor: theme.colorScheme.onSurface,
+        child: const Icon(Icons.arrow_downward_outlined),
+      ),
+    );
+  }
+}
+
+/// Leiste oben im Verlauf: die erste ungelesene Nachricht liegt weiter oben
+/// als das Geladene (vgl. `jumpToLastReadMessage` im Einzelchat).
+class UnreadBanner extends StatelessWidget {
+  final VoidCallback onJump;
+  final VoidCallback onClose;
+
+  const UnreadBanner({required this.onJump, required this.onClose, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainer,
+      elevation: 1,
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.close),
+            color: theme.colorScheme.onSurfaceVariant,
+            tooltip: 'Schließen',
+            onPressed: onClose,
+          ),
+          const Expanded(
+            child: Text(
+              'Weiter oben gibt es ungelesene Nachrichten',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(onPressed: onJump, child: const Text('Springen')),
+          const SizedBox(width: 8),
+        ],
+      ),
+    );
+  }
+}
+
+/// Knopf unten im Verlauf nach einem Sprung: neuere Nachrichten laden.
+class LoadNewerButton extends StatelessWidget {
+  final bool loading;
+  final VoidCallback onPressed;
+
+  const LoadNewerButton({
+    required this.loading,
+    required this.onPressed,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: TextButton.icon(
+        onPressed: loading ? null : onPressed,
+        icon: loading
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+              )
+            : const Icon(Icons.arrow_downward_outlined),
+        label: const Text('Neuere Nachrichten laden'),
+      ),
+    ),
+  );
+}

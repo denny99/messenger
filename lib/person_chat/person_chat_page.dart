@@ -20,11 +20,13 @@ import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/pages/chat/attachments/send_attachments.dart';
 import 'package:fluffychat/pages/chat/chat_input_row.dart';
+import 'package:fluffychat/pages/chat/encryption_info.dart';
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
 import 'package:fluffychat/pages/chat/recording_input_row.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
+import 'package:fluffychat/pages/chat/seen_by_row.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
@@ -41,6 +43,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:pasteboard/pasteboard.dart';
+import 'package:scroll_to_index/scroll_to_index.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'composer_actions.dart';
@@ -53,6 +56,11 @@ import 'person_chats.dart';
 import 'pinned_events_bar.dart';
 import 'room_state.dart';
 import 'room_state_widgets.dart';
+// Messenger (Verlauf): Sprung, ungelesen, Statusgruppen, Tippen …
+import 'timeline_features.dart';
+import 'timeline_widgets.dart';
+
+part 'person_chat_timeline.dart';
 
 /// Ein Verlauf für alle Einzelchats einer Person, wie Beepers zusammengeführte
 /// Chats: WhatsApp, Signal, Discord … in einer Zeitleiste, darunter ein
@@ -70,8 +78,8 @@ class PersonChatPage extends StatefulWidget {
   /// von `/rooms/<id>`).
   final String? roomId;
 
-  /// Ereignis, zu dem gesprungen werden soll (`?event=`). Vorerst wählt es nur
-  /// seinen Raum als Kanal; der Sprung selbst kommt später.
+  /// Ereignis, zu dem gesprungen werden soll (`?event=`): der Verlauf springt
+  /// dorthin und hebt es hervor (`jumpToEvent` in person_chat_timeline.dart).
   final String? eventId;
 
   /// Text für das Eingabefeld (`?body=`).
@@ -108,13 +116,9 @@ class _Item {
   const _Item(this.event, this.timeline);
 }
 
-/// Nur echte Nachrichten; Statusereignisse (Beitritte, Namensänderungen der
-/// Bridge-Ghosts …) wären bei mehreren Räumen nur Rauschen.
-const _shownTypes = {
-  EventTypes.Message,
-  EventTypes.Sticker,
-  PollEventContent.startType,
-};
+// Messenger (Verlauf): Welche Ereignisse der Verlauf zeigt, steht in
+// isShownInPersonChat (timeline_features.dart): auch Statusereignisse
+// (zusammengeklappt) und nicht entschlüsselbare Nachrichten.
 
 const _historyCount = 30;
 
@@ -124,7 +128,7 @@ final Set<String> _bigEmojis = defaultEmojiSet.fold(
 );
 
 class _PersonChatPageState extends State<PersonChatPage>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, _PersonChatTimeline {
   late final Client _client;
   late final PersonChats _personChats;
   PersonChat? _chat;
@@ -161,7 +165,8 @@ class _PersonChatPageState extends State<PersonChatPage>
   final _readMarkerSent = <String, String>{};
   final _input = TextEditingController();
   late final FocusNode _focus = FocusNode(onKeyEvent: _onKey);
-  final _scroll = ScrollController();
+  // Messenger (Verlauf): AutoScrollController für den Sprung zu Nachrichten.
+  final _scroll = AutoScrollController();
   bool _scrolledUp = false;
 
   // Messenger (Eingabe): Emoji-/Sticker-Auswahl unter dem Feld und das
@@ -311,6 +316,7 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   void _onInputChanged() {
+    _onTypingInput(_input.text); // Messenger (Verlauf): Tipp-Meldung
     if (_editing != null) return;
     final text = _input.text;
     _draftTimer?.cancel();
@@ -393,7 +399,11 @@ class _PersonChatPageState extends State<PersonChatPage>
       // Messenger (Raum): ein archivierter Raum bringt seine Zeitleiste mit.
       timeline = widget.archived?.room.id == room.id
           ? widget.archived!.timeline
-          : await room.getTimeline(onUpdate: () => _onUpdate(room.id));
+          : await room.getTimeline(
+              onUpdate: () => _onUpdate(room.id),
+              // Messenger (Verlauf): neue Nachrichten gleiten herein.
+              onInsert: (i) => _onInsert(room.id, i),
+            );
     } catch (e, s) {
       Logs().w('Zeitleiste für ${room.id} nicht geladen', e, s);
       _loading.remove(room.id);
@@ -412,11 +422,13 @@ class _PersonChatPageState extends State<PersonChatPage>
       unawaited(timeline.requestHistory(historyCount: _historyCount));
     }
     if (room.markedUnread) unawaited(room.markUnread(false));
+    _captureUnread(room); // Messenger (Verlauf): Linie „ungelesen“
     setState(() {
       _historyStalled = false;
       _merge();
       _pickDefaultChannel();
     });
+    _positionInitially(); // Messenger (Verlauf): Sprungziel oder ungelesen
     _setReadMarkers();
   }
 
@@ -444,7 +456,8 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// haben; so landet Nachgeladenes immer oben und nie mitten im Verlauf.
   DateTime? _historyCutoff() {
     DateTime? cutoff;
-    for (final timeline in _timelines.values) {
+    // Messenger (Verlauf): im Sprungmodus nur die Sprung-Zeitleisten.
+    for (final timeline in _windowTimelines) {
       if (!_canLoadMore(timeline) || timeline.events.isEmpty) continue;
       final oldest = timeline.events.last.originServerTs;
       if (cutoff == null || oldest.isAfter(cutoff)) cutoff = oldest;
@@ -456,6 +469,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     // Messenger (Raum): im Thread nur dessen Nachrichten, ohne Grenze.
     final thread = _thread;
     final cutoff = thread == null ? _historyCutoff() : null;
+    final upper = _windowUpper(); // Messenger (Verlauf): Sprungfenster
     final items = <_Item>[];
     for (final timeline in _timelines.values) {
       for (final event in personChatVisibleEvents(
@@ -463,7 +477,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         timeline.events,
         thread,
       )) {
-        if (!_shownTypes.contains(event.type)) continue;
+        if (!_showInMerge(event, upper)) continue; // Messenger (Verlauf)
         if (cutoff != null && event.originServerTs.isBefore(cutoff)) continue;
         items.add(_Item(event, timeline));
       }
@@ -476,7 +490,7 @@ class _PersonChatPageState extends State<PersonChatPage>
           b.event.originServerTs.compareTo(a.event.originServerTs),
     );
     _items = items;
-    _hasMoreHistory = _timelines.values.any(_canLoadMore);
+    _hasMoreHistory = _windowTimelines.any(_canLoadMore); // Messenger (Verlauf)
   }
 
   int get _eventCount =>
@@ -485,7 +499,8 @@ class _PersonChatPageState extends State<PersonChatPage>
   Future<void> _requestHistory({bool force = false}) async {
     if (_loadingHistory || (_historyStalled && !force)) return;
     final cutoff = _historyCutoff();
-    final timelines = _timelines.values
+    // Messenger (Verlauf): im Sprungmodus nur die Sprung-Zeitleisten.
+    final timelines = _windowTimelines
         .where(
           (t) =>
               _canLoadMore(t) &&
@@ -529,7 +544,8 @@ class _PersonChatPageState extends State<PersonChatPage>
   void _onScroll() {
     final scrolledUp = _scroll.hasClients && _scroll.position.pixels > 64;
     if (scrolledUp == _scrolledUp) return;
-    _scrolledUp = scrolledUp;
+    // Messenger (Verlauf): setState für den Knopf „nach unten“.
+    setState(() => _scrolledUp = scrolledUp);
     if (!scrolledUp) _setReadMarkers();
   }
 
@@ -540,12 +556,11 @@ class _PersonChatPageState extends State<PersonChatPage>
       return;
     }
     if (_scrolledUp) return;
+    if (!_mayReadMarkers) return; // Messenger (Verlauf): erst positionieren
     for (final timeline in _timelines.values) {
       final room = timeline.room;
-      if (!room.hasNewMessages && room.notificationCount == 0) continue;
-      final eventId = timeline.events
-          .firstWhereOrNull((e) => e.status.isSynced)
-          ?.eventId;
+      // Messenger (Verlauf): Ziel wie im Einzelchat (Push-Regeln, Sprungmodus).
+      final eventId = _readMarkerTarget(timeline);
       if (eventId == null || _readMarkerSent[room.id] == eventId) continue;
       _readMarkerSent[room.id] = eventId;
       timeline
@@ -588,7 +603,8 @@ class _PersonChatPageState extends State<PersonChatPage>
     }
     final me = _client.userID;
     var roomId = _items
-        .firstWhereOrNull((i) => i.event.senderId != me)
+        // Messenger (Verlauf): Statusereignisse der Bridge wählen keinen Kanal.
+        .firstWhereOrNull((i) => i.event.senderId != me && _isMessage(i.event))
         ?.timeline
         .room
         .id;
@@ -857,7 +873,8 @@ class _PersonChatPageState extends State<PersonChatPage>
       _replyTo = null;
       _attachments.clear();
     });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    // Messenger (Verlauf): auch aus dem Sprungmodus zurück in die Gegenwart.
+    unawaited(_scrollToBottom());
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -952,11 +969,11 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   /// Messenger (Aktionen): Sprung zu einer Nachricht, etwa aus der Leiste
-  /// der angehefteten Nachrichten. TODO(merge): an jumpToEvent(roomId,
-  /// eventId) aus Slice 2 anschließen; bis dahin wird nur der Raum Kanal.
+  /// der angehefteten Nachrichten; der Raum wird dabei Kanal.
   void _jumpToEvent(String roomId, String eventId) {
     if (_chat?.chatOf(roomId) == null) return;
     _selectChannel(roomId);
+    jumpToEvent(roomId, eventId);
   }
 
   @override
@@ -1039,7 +1056,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                 Expanded(
                   child: banner == RoomStateBanner.invite
                       ? RoomInviteCard(stateRoom)
-                      : _timeline(context, chat),
+                      // Messenger (Verlauf): Hintergrund, Leiste, Knopf „nach unten“.
+                      : _timelineOverlays(_timeline(context, chat)),
                 ),
                 if (banner != RoomStateBanner.none)
                   RoomStateBar(room: stateRoom, banner: banner),
@@ -1255,6 +1273,10 @@ class _PersonChatPageState extends State<PersonChatPage>
     final horizontalPadding = FluffyThemes.isColumnMode(context) ? 8.0 : 0.0;
     final networks = {for (final c in chat.chats) c.room.id: c.network};
     final items = _items;
+    // Messenger (Verlauf): Linie „ungelesen“, „gesehen von“, Hintergrundbild.
+    final readMarkerIndex = _readMarkerIndex();
+    final latestOwn = _latestOwnEventIds();
+    final hasWallpaper = TimelineWallpaper.isSet(_client);
     return SelectionArea(
       child: MediaQuery(
         data: MediaQuery.of(context).copyWith(
@@ -1281,11 +1303,19 @@ class _PersonChatPageState extends State<PersonChatPage>
             final displayDate =
                 older == null ||
                 !event.originServerTs.sameDay(older.event.originServerTs);
-            return Column(
-              key: ValueKey(event.transactionId ?? event.eventId),
+            // Messenger (Verlauf): Statusgruppen wie in chat_event_list.dart.
+            final collapse = collapseState(
+              isState: event.isCollapsedState,
+              newerIsState: newer?.event.isCollapsedState,
+              olderIsState: older?.event.isCollapsedState,
+              expanded: _expandedEventIds.contains(event.eventId),
+            );
+            final key = event.transactionId ?? event.eventId;
+            final tile = Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (displayDate) _DateChip(event.originServerTs),
+                if (displayDate && !collapse.isCollapsed)
+                  _DateChip(event.originServerTs),
                 Message(
                   event,
                   // Nachbarn nur aus demselben Raum: so beginnt bei jedem
@@ -1303,7 +1333,19 @@ class _PersonChatPageState extends State<PersonChatPage>
                   onMention: () => _mention(event),
                   onEdit: () => _startEdit(event),
                   onSelect: _onSelect,
-                  scrollToEventId: (_) {},
+                  // Messenger (Verlauf): Tippen auf die Antwort-Vorlage.
+                  scrollToEventId: (id) => jumpToEvent(event.room.id, id),
+                  highlightMarker: _highlightEventId == event.eventId,
+                  animateIn: key == _animateInKey,
+                  displayReadMarker: i == readMarkerIndex,
+                  wallpaperMode: hasWallpaper,
+                  isCollapsed: collapse.isCollapsed,
+                  onExpand: collapse.canExpand
+                      ? () => _expandFrom(
+                          i,
+                          !_expandedEventIds.contains(event.eventId),
+                        )
+                      : null,
                   longPressSelect: _selectedEvents.isNotEmpty,
                   selected: _isSelected(event),
                   singleSelected:
@@ -1319,7 +1361,18 @@ class _PersonChatPageState extends State<PersonChatPage>
                       ? null
                       : NetworkLogo(network, size: 13),
                 ),
+                // Messenger (Verlauf): gesehen von, Tippen, Verschlüsselung.
+                if (latestOwn.contains(event.eventId))
+                  SeenByRow(event: event, timeline: item.timeline),
+                if (i == 0) _timelineBottom(networks),
               ],
+            );
+            // Messenger (Verlauf): AutoScrollTag für jumpToEvent.
+            return AutoScrollTag(
+              key: ValueKey(key),
+              index: i,
+              controller: _scroll,
+              child: tile,
             );
           },
         ),
