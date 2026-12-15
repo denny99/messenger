@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/apns_push.dart';
 //<GOOGLE_SERVICES>import 'package:fcm_shared_isolate/fcm_shared_isolate.dart';
 import 'package:fluffychat/utils/messenger_keepalive.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/utils/notification_reply.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -116,6 +117,18 @@ class BackgroundPush {
         onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
       );
       Logs().v('Flutter Local Notifications initialized');
+      // Messenger: Antworten aus Push-Mitteilungen am iPhone erledigt die
+      // laufende App mit ihren Clients (lib/utils/notification_reply.dart).
+      if (PlatformInfos.isIOS) {
+        listenForNotificationReplies(
+          (response) => notificationTap(
+            response,
+            clients: clients,
+            router: FluffyChatApp.router,
+            l10n: l10n,
+          ),
+        );
+      }
       await MessengerKeepalive.schedule(_flutterLocalNotificationsPlugin);
       //<GOOGLE_SERVICES>firebase.setListeners(
       //<GOOGLE_SERVICES>  onMessage: (message) => pushHelper(

@@ -9,6 +9,7 @@ import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/utils/notification_reply.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
@@ -138,6 +139,13 @@ extension LocalNotificationsExtension on MatrixState {
         macOS: DarwinNotificationDetails(
           badgeNumber: unreadRooms,
           threadIdentifier: '${client.clientName}_$roomId',
+          // Messenger: Antworten und Als gelesen markieren in der Mitteilung.
+          categoryIdentifier: switch (event.type) {
+            EventTypes.Message ||
+            EventTypes.Encrypted ||
+            EventTypes.Sticker => messageNotificationCategoryId,
+            _ => null,
+          },
         ),
         web: WebNotificationDetails(
           renotify: true,
