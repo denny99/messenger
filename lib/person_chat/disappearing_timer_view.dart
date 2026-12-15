@@ -1,0 +1,186 @@
+// Messenger: selbstlöschende Nachrichten – Auswahl im Chat-Menü und Hinweis im
+// Chatkopf. Die Logik steht in disappearing_timer.dart.
+
+import 'dart:async';
+
+import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import 'disappearing_timer.dart';
+
+/// Die Fähigkeit des Raums, wenn die App den Timer dort umstellen darf.
+DisappearingCapability? editableDisappearingCapability(Room room) {
+  if (room.membership != Membership.join) return null;
+  if (!room.canChangeStateEvent(disappearingTimerStateType)) return null;
+  return disappearingCapabilityOf(room);
+}
+
+/// Auswahl Aus / 24 Stunden / 7 Tage / 90 Tage, Rückfrage, dann der Zustand
+/// `com.beeper.disappearing_timer`; die Bridge stellt den Chat im Netz um.
+Future<void> showDisappearingTimerDialog(
+  BuildContext context,
+  Room room,
+) async {
+  await room.postLoad();
+  final cap = disappearingCapabilityOf(room);
+  if (cap == null || !context.mounted) return;
+  final current = disappearingTimerOf(room);
+  final presets = cap.presets;
+  var selected = disappearingPreselection(
+    presets,
+    current: current,
+    standard: DisappearingPreset.ofDays(
+      AppSettings.disappearingTimerDefaultDays.value,
+    ),
+  );
+  final choice = await showDialog<DisappearingPreset>(
+    context: context,
+    useRootNavigator: true,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: const Text('Selbstlöschende Nachrichten'),
+        content: SingleChildScrollView(
+          child: RadioGroup<DisappearingPreset>(
+            groupValue: selected,
+            onChanged: (p) => setState(() => selected = p ?? selected),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final p in presets)
+                  RadioListTile<DisappearingPreset>.adaptive(
+                    value: p,
+                    title: Text(p.label),
+                    subtitle:
+                        p ==
+                            (DisappearingPreset.ofDuration(current) ??
+                                DisappearingPreset.off)
+                        ? const Text('Aktuell')
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(L10n.of(context).cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(selected),
+            child: const Text('Übernehmen'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  if (choice.duration == (current ?? Duration.zero)) return;
+
+  final network = ContactChat.fromRoom(room)?.network.label ?? 'dem Netz';
+  final confirmed = await showOkCancelAlertDialog(
+    context: context,
+    title: choice == DisappearingPreset.off
+        ? 'Selbstlöschende Nachrichten ausschalten?'
+        : 'Selbstlöschende Nachrichten einschalten?',
+    message: disappearingConfirmText(
+      name: room.getLocalizedDisplayname(MatrixLocals(L10n.of(context))),
+      network: network,
+      isDirect: cap.isDirect,
+      choice: choice,
+    ),
+    okLabel: choice == DisappearingPreset.off ? 'Ausschalten' : 'Einschalten',
+    cancelLabel: L10n.of(context).cancel,
+  );
+  if (confirmed != OkCancelResult.ok || !context.mounted) return;
+  await showFutureLoadingDialog(
+    context: context,
+    future: () => room.client.setRoomStateWithKey(
+      room.id,
+      disappearingTimerStateType,
+      '',
+      buildDisappearingTimerContent(cap, choice.duration),
+    ),
+  );
+}
+
+/// Kleiner Hinweis „⏱ 90 T“, solange im Raum ein Timer läuft.
+class DisappearingTimerHint extends StatefulWidget {
+  final Room room;
+  final double size;
+
+  const DisappearingTimerHint(this.room, {this.size = 11, super.key});
+
+  @override
+  State<DisappearingTimerHint> createState() => _DisappearingTimerHintState();
+}
+
+class _DisappearingTimerHintState extends State<DisappearingTimerHint> {
+  StreamSubscription<SyncUpdate>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(DisappearingTimerHint oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.room != widget.room) {
+      _sub?.cancel();
+      _listen();
+    }
+  }
+
+  void _listen() {
+    final roomId = widget.room.id;
+    _sub = widget.room.client.onSync.stream
+        .where((sync) => sync.rooms?.join?.containsKey(roomId) ?? false)
+        .listen((_) {
+          if (mounted) setState(() {});
+        });
+    // Der Zustand ist nicht „wichtig“ und liegt erst nach postLoad im Speicher.
+    if (widget.room.partial) {
+      widget.room.postLoad().then((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final timer = disappearingTimerOf(widget.room);
+    if (timer == null) return const SizedBox.shrink();
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Tooltip(
+      message: 'Selbstlöschende Nachrichten: ${disappearingShortLabel(timer)}',
+      child: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.timer_outlined, size: widget.size + 2, color: color),
+            const SizedBox(width: 2),
+            Text(
+              disappearingShortLabel(timer),
+              style: TextStyle(fontSize: widget.size, color: color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

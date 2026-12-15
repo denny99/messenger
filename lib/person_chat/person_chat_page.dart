@@ -53,6 +53,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'composer_actions.dart';
 import 'composer_logic.dart';
 import 'composer_widgets.dart';
+import 'disappearing_timer_view.dart';
 import 'message_actions.dart';
 import 'message_selection_bar.dart';
 import 'person_chat_list_item.dart';
@@ -1188,6 +1189,9 @@ class _PersonChatPageState extends State<PersonChatPage>
                         ),
                       ),
                     const SizedBox(width: 4),
+                    // Messenger: Timer selbstlöschender Nachrichten im
+                    // gewählten Raum.
+                    DisappearingTimerHint((_channel ?? chat.newestChat).room),
                     Flexible(
                       child: PersonStatus(
                         [for (final c in chat.chats) c.room],
