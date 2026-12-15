@@ -98,13 +98,21 @@ def hair(x0, y0, x1, y1, w=5, bend=0.15, col=FDD):
 
 
 def locks(pts, k=0.2):
-    """Path data through start, tip, valley, tip, ..., end: each lock is a curved, pointed strand tip.
-    Assumes the current point is pts[0]; k bows the strands (sign = sweep direction)."""
+    """Path data through start, tip, valley, tip, ..., end: each (valley, tip, valley) becomes one soft, rounded lock
+    (a single cubic through the tip, so the end is round, not pointed). A trailing end point is joined with a gentle
+    curve. Assumes the current point is pts[0]; k bows the joining curve (sign = sweep direction)."""
     d = ''
-    for i in range(1, len(pts)):
+    i = 1
+    while i + 1 < len(pts):
+        (ax, ay), (tx, ty), (bx, by) = pts[i - 1], pts[i], pts[i + 1]
+        mx, my = (ax + bx) / 2, (ay + by) / 2
+        vx, vy = (tx - mx) * 4 / 3, (ty - my) * 4 / 3
+        # the lock leans with its tip: the leading side starts steeper, the trailing side drops off softly
+        d += f' C{f(ax + vx * 0.85)},{f(ay + vy * 0.85)} {f(bx + vx * 1.15)},{f(by + vy * 1.15)} {f(bx)},{f(by)}'
+        i += 2
+    if i < len(pts):
         (ax, ay), (bx, by) = pts[i - 1], pts[i]
-        kk = k if i % 2 else -k * 0.5
-        cx, cy = (ax + bx) / 2 - (by - ay) * kk, (ay + by) / 2 + (bx - ax) * kk
+        cx, cy = (ax + bx) / 2 - (by - ay) * k * 0.5, (ay + by) / 2 + (bx - ax) * k * 0.5
         d += f' Q{f(cx)},{f(cy)} {f(bx)},{f(by)}'
     return d
 
@@ -290,7 +298,7 @@ SHOULDER = (354, 304)
 
 def tail_floor():
     s = fur('M166,434 C120,444 72,434 34,424 C16,420 0,420 -14,426'
-            + locks([(-14, 426), (14, 466), (28, 446), (54, 478), (66, 454), (98, 484), (106, 460), (140, 482), (146, 462), (172, 470)], -0.13)
+            + locks([(-14, 426), (-26, 468), (34, 454), (22, 496), (92, 464), (90, 498), (148, 468), (172, 470)], -0.13)
             + ' Z', FM)
     s += hair(146, 446, 34, 436, 6, 0.04, FD) + hair(130, 460, 50, 454, 5, -0.04, FD) + hair(150, 442, 70, 436, 5, 0.04, FL)
     return s
@@ -299,7 +307,7 @@ def tail_floor():
 def tail_up():
     """Wagging plume raised behind the rump."""
     s = fur('M160,392 C140,374 124,340 118,304 C114,280 110,262 100,248'
-            + locks([(100, 248), (62, 268), (88, 284), (52, 306), (84, 320), (54, 350), (90, 356), (66, 390), (104, 388), (96, 420), (130, 410)], 0.13)
+            + locks([(100, 248), (54, 292), (88, 304), (50, 356), (86, 356), (70, 410), (104, 400), (130, 410)], 0.13)
             + ' Z', FM)
     s += hair(122, 394, 92, 300, 5, -0.05, FD)
     return s
@@ -315,9 +323,9 @@ def foreleg(x0, y0, x1, y1, col=FM, w0=44, w1=26, toes=True):
     P = lambda t, o: (x0 + dx * t + bx * o, y0 + dy * t + by * o)
     W = lambda t: (w0 + (w1 - w0) * t) / 2
     pts = [P(0.12, W(0.12) * 0.85)]
-    for t in (0.28, 0.44, 0.6):   # feathering on the back of the leg: three pointed locks
-        tip = P(t, W(t) + 24)
-        pts += [(tip[0] + ux * 26, tip[1] + uy * 26), P(t + 0.06, W(t) * 0.85)]
+    for t in (0.22, 0.46):   # feathering on the back of the leg: two soft, long locks swept down
+        tip = P(t + 0.12, W(t + 0.12) + 22)
+        pts += [(tip[0] + ux * 34, tip[1] + uy * 34), P(t + 0.22, W(t + 0.22) * 0.85)]
     pts[-1] = P(0.72, W(0.72) * 0.85)
     e, b0 = P(0.72, 0), P(0.12, 0)
     s = fur(f'M{f(pts[0][0])},{f(pts[0][1])}' + locks(pts, 0.2 if by < 0 else -0.2) + f' L{f(e[0])},{f(e[1])} L{f(b0[0])},{f(b0[1])} Z', col)
@@ -344,7 +352,7 @@ def dog_sit(hd, front='', back='', raise_=None, raise_far=None, tail='floor', ov
           + hair(286, 150, 246, 236, 6, 0.08, FD) + hair(240, 236, 190, 300, 5, 0.06, FD) + hair(318, 200, 312, 270, 5, -0.1, FD)
           + '</g>' + f'<path d="{SIT}" fill="none" stroke="{LINE}" stroke-width="{LW}" stroke-linejoin="round"/>')
     s += paw(262, 449, 34, 11, 0, FM)
-    s += fur('M156,352' + locks([(156, 352), (118, 374), (142, 386), (110, 412), (136, 420), (112, 448), (150, 448)], 0.13) + ' Z', FM)
+    s += fur('M156,352' + locks([(156, 352), (110, 394), (140, 402), (104, 448), (150, 448)], 0.13) + ' Z', FM)
     s += shape(THIGH, FM, 0) + ln('M210,312 C246,320 272,346 278,386 C286,430 264,454 232,456', LINE, LW)
     s += ln('M138,340 C150,326 170,316 196,312', FD, 5) + f'<path d="M150,344 C186,318 242,330 258,370" fill="none" stroke="{FL}" stroke-width="11" stroke-linecap="round"/>'
     s += hair(176, 384, 244, 424, 5, -0.1, FD) + hair(166, 414, 222, 442, 5, -0.1, FD)
@@ -404,13 +412,13 @@ def dog_lie(hk=None, back='', front='', trees=False, down=False, paws=True, fron
     if trees:   # three firs standing behind the back, as in the logo
         s += fir(244, 280, 160) + fir(330, 260, 215) + fir(414, 240, 142)
     # long feathered tail sweeping down to the left, feathering underneath swept towards the tip
-    s += fur(saw((252, 350), (8, 404), 6, 30, 0.9, -1, 0.16) + ' C90,344 180,290 262,256 Z', FM)
+    s += fur(saw((252, 350), (8, 404), 3, 36, 0.8, -1, 0.16) + ' C90,344 180,290 262,256 Z', FM)
     s += hair(240, 282, 50, 388, 7, 0.03, FD) + hair(246, 296, 110, 376, 6, 0.02, FL)
     # far front leg (shade), stretched forward
     if paws:
         s += limb(650, 300, 54, 826, 344, 30, FD) + paw(846, 348, 40, 13, 8, FD)
     # belly feathering, swept backwards
-    s += fur(saw((326, 372), (612, 330), 6, 24, 0.1, 1, 0.16) + ' L600,310 L320,350 Z', FM)
+    s += fur(saw((326, 372), (612, 330), 2, 13, 0.3, 1, 0.16) + ' L600,310 L320,350 Z', FM)
     body = LIE_DOWN if down else LIE_UP
     s += f'<clipPath id="lc"><path d="{body}"/></clipPath><path d="{body}" fill="{FM}"/>'
     s += (f'<g clip-path="url(#lc)">'
@@ -426,11 +434,11 @@ def dog_lie(hk=None, back='', front='', trees=False, down=False, paws=True, fron
     s += f'<path d="M276,284 C310,256 370,252 410,268" fill="none" stroke="{FL}" stroke-width="16" stroke-linecap="round"/>'
     s += hair(300, 310, 420, 340, 8, -0.1, FD) + hair(290, 340, 380, 362, 6, -0.08, FD)
     if paws:   # near front leg, stretched forward, feathering underneath
-        s += fur(saw((598, 348), (730, 370), 4, 22, 0.1, 1, 0.16) + ' L720,340 L600,330 Z', FM)
+        s += fur(saw((598, 348), (730, 370), 2, 22, 0.25, 1, 0.16) + ' L720,340 L600,330 Z', FM)
         s += limb(600, 326, 60, 830, 366, 34, FM) + paw(852, 370, 42, 14, 6, FM)
         s += hair(650, 338, 790, 360, 6, 0.03, FD)
     if not down:   # chest mane over the top of the legs
-        s += mane('M718,96 C746,150 750,214 732,262 ' + saw((732, 262), (640, 290), 4, 32, 0.8, -1, 0.18)[1:].split(' ', 1)[1],
+        s += mane('M718,96 C746,150 750,214 732,262 ' + saw((732, 262), (640, 290), 3, 36, 0.75, -1, 0.18)[1:].split(' ', 1)[1],
                   ' C620,240 650,150 718,96 Z', ((690, 130, 706, 250), (716, 160, 726, 290), (664, 170, 672, 280), (730, 200, 730, 250)))
     s += front_logo
     if hk:
