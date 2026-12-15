@@ -11,8 +11,14 @@ import os
 
 class NotificationService: UNNotificationServiceExtension {
 
-    var contentHandler: ((UNNotificationContent) -> Void)?
-    var bestAttemptContent: UNMutableNotificationContent?
+    // Messenger: die Mitteilung wird genau einmal ausgeliefert, entweder wenn
+    // das Anreichern (Entschlüsseln, Namen vom Server) fertig ist oder kurz vor
+    // Ablauf des Zeitbudgets mit dem bis dahin besten Stand.
+    private let lock = NSLock()
+    private var contentHandler: ((UNNotificationContent) -> Void)?
+    private var bestAttemptContent: UNMutableNotificationContent?
+    private var delivered = false
+    private var enrichTask: Task<Void, Never>?
 
     override func didReceive(
         _ request: UNNotificationRequest,
@@ -23,10 +29,12 @@ class NotificationService: UNNotificationServiceExtension {
         bestAttemptContent =
             (request.content.mutableCopy() as? UNMutableNotificationContent)
 
-        guard let bestAttemptContent = bestAttemptContent else { return }
+        guard let bestAttemptContent = bestAttemptContent else {
+            contentHandler(request.content)
+            return
+        }
 
-        // Uncomment to read the push message payload:
-        // os_log("[FluffyChatPushHelper] New message received: %{public}@", log: .default, type: .error, bestAttemptContent.userInfo)
+        // Messenger: Inhalt der Push-Nachricht nie loggen (keine Inhalte, keine Schlüssel).
         os_log("[FluffyChatPushHelper] New message received")
 
         // Check if notification contains room ID and event ID:
@@ -84,7 +92,7 @@ class NotificationService: UNNotificationServiceExtension {
         }
         guard let clientName = clientName else {
             bestAttemptContent.userInfo["error"] = "No client_name found in Push Notification!"
-            contentHandler(bestAttemptContent)
+            deliver()
             return
         }
 
@@ -95,11 +103,11 @@ class NotificationService: UNNotificationServiceExtension {
                 forSecurityApplicationGroupIdentifier: "group.com.deltastone.chat-dev"
             ) else {
                 os_log("[FluffyChatPushHelper] Unable to get container path!")
-                contentHandler(bestAttemptContent)
+                deliver()
                 return
         }
         let databasePath = containerPath.appendingPathComponent("\(clientName).sqlite").path
-        
+
         // Open database:
         let database: SqlCipherDatabase
         do {
@@ -107,7 +115,7 @@ class NotificationService: UNNotificationServiceExtension {
         } catch {
             os_log("[FluffyChatPushHelper] Unable to open database: %{public}@", type: .error, String(describing: error))
             bestAttemptContent.userInfo["error"] = String(describing: error)
-            contentHandler(bestAttemptContent)
+            deliver()
             return
         }
 
@@ -117,6 +125,9 @@ class NotificationService: UNNotificationServiceExtension {
             roomId: roomId
         )
         var roomAvatarUrl = getRoomAvatarFromDatabase(database: database, roomId: roomId)
+        // Messenger: Raum noch nicht in der Datenbank (z. B. neue Mail von
+        // jemand Neuem): Name und Bild holt enrich() vom Server.
+        var roomKnown = true
 
         // Fall back to room heroes if no explicit room name
         if roomName == nil || roomAvatarUrl == nil {
@@ -136,6 +147,7 @@ class NotificationService: UNNotificationServiceExtension {
                     roomName = roomName ?? String(localized: "Empty chat")
                 }
             } else {
+                roomKnown = roomName != nil
                 roomName = roomName ?? String(localized: "New chat")
             }
         }
@@ -144,28 +156,303 @@ class NotificationService: UNNotificationServiceExtension {
             bestAttemptContent.title = roomName
             bestAttemptContent.userInfo["room_name"] = roomName
         }
-        
+
+        var hasAvatar = false
         if let roomAvatarUrl = roomAvatarUrl {
             bestAttemptContent.userInfo["room_avatar"] = roomAvatarUrl
             do {
                 let attachment = try downloadAttachment(url: roomAvatarUrl, containerPath: containerPath)
                 bestAttemptContent.attachments = [attachment]
+                hasAvatar = true
             } catch {
-                os_log("[FluffyChatPushHelper] Unable to download avatar!")
+                os_log("[FluffyChatPushHelper] Avatar not in cache")
             }
         }
 
-        contentHandler(bestAttemptContent)
+        // Messenger: Absender und Text entschlüsseln, fehlende Namen vom Server.
+        let context = PushContext(
+            roomId: roomId,
+            eventId: eventId,
+            roomName: roomKnown ? roomName : nil,
+            roomAvatarUrl: roomAvatarUrl,
+            hasAvatar: hasAvatar
+        )
+        enrichTask = Task { [weak self] in
+            await self?.enrich(context: context, database: database)
+            self?.deliver()
+        }
     }
 
     override func serviceExtensionTimeWillExpire() {
         // Called just before the extension will be terminated by the system.
         // Use this as an opportunity to deliver your "best attempt" at modified content, otherwise the original push payload will be used.
-        if let contentHandler = contentHandler,
+        os_log("[FluffyChatPushHelper] Time will expire, delivering best attempt")
+        enrichTask?.cancel()
+        deliver()
+    }
+
+    // MARK: - Messenger: Ausliefern
+
+    private func deliver() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !delivered, let contentHandler = contentHandler,
             let bestAttemptContent = bestAttemptContent
-        {
-            contentHandler(bestAttemptContent)
+        else { return }
+        delivered = true
+        contentHandler(bestAttemptContent)
+    }
+
+    /// Ändert die Mitteilung, solange sie noch nicht ausgeliefert ist.
+    private func update(_ change: (UNMutableNotificationContent) -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !delivered, let bestAttemptContent = bestAttemptContent else { return }
+        change(bestAttemptContent)
+    }
+
+    // MARK: - Messenger: Anreichern
+
+    struct PushContext {
+        let roomId: String
+        let eventId: String
+        /// Name aus der Datenbank; nil, wenn der Raum dort fehlt.
+        let roomName: String?
+        let roomAvatarUrl: String?
+        let hasAvatar: Bool
+    }
+
+    /// Holt das Event, entschlüsselt es mit der gespeicherten Megolm-Sitzung und
+    /// setzt Titel, Text und Bild. Jeder Fehler lässt den bisherigen Stand stehen.
+    private func enrich(context: PushContext, database: SqlCipherDatabase) async {
+        let started = Date()
+        let hasTime = { Date().timeIntervalSince(started) < 15 }
+
+        guard let credentials = getCredentialsFromDatabase(database: database) else {
+            os_log("[FluffyChatPushHelper] No credentials in database")
+            return
         }
+        let client = MatrixPushClient(credentials: credentials)
+        let roomId = context.roomId
+        let roomKnown = context.roomName != nil
+
+        // Event und, für unbekannte Räume, Name und eigene Mitgliedschaft parallel.
+        async let eventRequest = client.event(roomId: roomId, eventId: context.eventId)
+        async let serverRoomName = roomKnown
+            ? nil : Self.optional { try await client.stateContent(roomId: roomId, type: "m.room.name")?["name"] as? String }
+        async let ownMember = roomKnown
+            ? nil : Self.optional { try await client.stateContent(roomId: roomId, type: "m.room.member", stateKey: credentials.userId) }
+        async let serverRoomAvatar = roomKnown || context.roomAvatarUrl != nil
+            ? nil : Self.optional { try await client.stateContent(roomId: roomId, type: "m.room.avatar")?["url"] as? String }
+
+        let event: [String: Any]
+        do {
+            event = try await eventRequest
+        } catch {
+            os_log("[FluffyChatPushHelper] Unable to fetch event: %{public}@", type: .error, Self.describe(error))
+            return
+        }
+        guard let type = event["type"] as? String,
+            let sender = event["sender"] as? String,
+            let content = event["content"] as? [String: Any]
+        else {
+            os_log("[FluffyChatPushHelper] Event without type, sender or content")
+            return
+        }
+
+        // Absender: Datenbank, sonst Mitglieds-Event vom Server, sonst Profil.
+        let storedSender = getUserFromDatabase(database: database, userId: sender, roomId: roomId)
+        var senderName = Self.nonEmpty(storedSender?.content.displayname)
+        var senderAvatar = storedSender?.content.avatar_url
+        if senderName == nil, hasTime() {
+            let member = await Self.optional {
+                try await client.stateContent(roomId: roomId, type: "m.room.member", stateKey: sender)
+            } ?? nil
+            senderName = Self.nonEmpty(member?["displayname"] as? String)
+            senderAvatar = senderAvatar ?? (member?["avatar_url"] as? String)
+            if senderName == nil, hasTime() {
+                let profile = await Self.optional { try await client.profile(userId: sender) }
+                senderName = Self.nonEmpty(profile?["displayname"] as? String)
+                senderAvatar = senderAvatar ?? (profile?["avatar_url"] as? String)
+            }
+        }
+        let senderDisplayName = senderName ?? Self.localpart(sender)
+
+        // Einladung (unverschlüsselt): „<Name> möchte chatten“.
+        if type == "m.room.member", content["membership"] as? String == "invite",
+            event["state_key"] as? String == credentials.userId
+        {
+            update { notification in
+                if !roomKnown { notification.title = senderDisplayName }
+                notification.body = NotificationText.inviteBody(inviterName: senderDisplayName)
+            }
+            await attachAvatar(
+                mxc: context.hasAvatar ? nil : (context.roomAvatarUrl ?? senderAvatar),
+                client: client,
+                hasTime: hasTime
+            )
+            return
+        }
+
+        // Titel für Räume, die die App noch nicht kennt.
+        let title: String
+        if let known = context.roomName {
+            title = known
+        } else {
+            let fetchedName = await serverRoomName
+            title = Self.nonEmpty(fetchedName) ?? senderDisplayName
+            update { notification in
+                notification.title = title
+                notification.userInfo["room_name"] = title
+            }
+        }
+
+        // Inhalt: entschlüsseln oder (unverschlüsselt) direkt nehmen.
+        let payload: MatrixEventPayload
+        if type == "m.room.encrypted" {
+            do {
+                payload = try decrypt(
+                    content: content, roomId: roomId, database: database,
+                    userId: credentials.userId
+                )
+            } catch {
+                os_log("[FluffyChatPushHelper] Not decrypted: %{public}@", type: .info, Self.describe(error))
+                let fetchedAvatar = await serverRoomAvatar
+                await attachAvatar(
+                    mxc: context.hasAvatar ? nil : (context.roomAvatarUrl ?? fetchedAvatar),
+                    client: client,
+                    hasTime: hasTime
+                )
+                return
+            }
+        } else {
+            payload = MatrixEventPayload(type: type, content: content)
+        }
+
+        let ownMemberContent = await ownMember
+        let isDirect = isDirectChat(database: database, roomId: roomId)
+            ?? (ownMemberContent?["is_direct"] as? Bool == true)
+            || senderDisplayName == title
+
+        if let body = NotificationText.body(
+            for: payload, senderName: senderDisplayName, isDirect: isDirect
+        ) {
+            update { $0.body = body }
+            os_log("[FluffyChatPushHelper] Notification text set")
+        } else {
+            os_log("[FluffyChatPushHelper] Event type without text: %{public}@", payload.type)
+        }
+
+        if !context.hasAvatar {
+            let fetchedAvatar = await serverRoomAvatar
+            let roomAvatar = context.roomAvatarUrl ?? fetchedAvatar
+            await attachAvatar(
+                mxc: roomAvatar ?? (isDirect ? senderAvatar : nil),
+                client: client,
+                hasTime: hasTime
+            )
+        }
+    }
+
+    private func decrypt(
+        content: [String: Any],
+        roomId: String,
+        database: SqlCipherDatabase,
+        userId: String
+    ) throws -> MatrixEventPayload {
+        guard content["algorithm"] as? String == "m.megolm.v1.aes-sha2",
+            let sessionId = content["session_id"] as? String
+        else { throw DecryptError.unsupportedAlgorithm }
+        guard let row = try database.scalar(
+                query: "SELECT v FROM box_inbound_group_session WHERE k=?",
+                args: [sessionId]
+            ),
+            let session = StoredMegolmSession(json: row)
+        else { throw DecryptError.unknownSession }
+        guard session.roomId == roomId else { throw DecryptError.wrongRoom }
+        return try MegolmDecryptor.fromAppBundle().decryptEvent(
+            content: content, roomId: roomId, session: session, userId: userId
+        )
+    }
+
+    /// Lädt ein Vorschaubild vom Server und hängt es an die Mitteilung.
+    private func attachAvatar(
+        mxc: String?, client: MatrixPushClient, hasTime: () -> Bool
+    ) async {
+        guard let mxc = mxc, hasTime(), !Task.isCancelled else { return }
+        do {
+            let data = try await client.thumbnail(mxc: mxc)
+            let fileUrl = FileManager.default.temporaryDirectory
+                .appendingPathComponent("notification_avatar_\(UUID().uuidString).jpg")
+            try data.write(to: fileUrl)
+            let attachment = try UNNotificationAttachment(
+                identifier: "image", url: fileUrl, options: nil
+            )
+            update { notification in
+                notification.attachments = [attachment]
+                notification.userInfo["room_avatar"] = mxc
+            }
+        } catch {
+            os_log("[FluffyChatPushHelper] Unable to download avatar: %{public}@", Self.describe(error))
+        }
+    }
+
+    enum DecryptError: Error { case unsupportedAlgorithm, unknownSession, wrongRoom }
+
+    /// Fehlerart ohne Inhalte für das Log.
+    private static func describe(_ error: Error) -> String {
+        switch error {
+        case let error as MatrixPushClient.Failure: return "http \(error)"
+        case let error as DecryptError: return "\(error)"
+        case let error as MegolmDecryptor.Failure: return "vodozemac \(error)"
+        case let error as URLError: return "url \(error.code.rawValue)"
+        default: return String(describing: type(of: error))
+        }
+    }
+
+    private static func optional<T>(_ body: () async throws -> T?) async -> T? {
+        try? await body()
+    }
+
+    private static func nonEmpty(_ text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty
+        else { return nil }
+        return text
+    }
+
+    /// „@marvin:example.org“ → „marvin“.
+    private static func localpart(_ userId: String) -> String {
+        let withoutSigil = userId.hasPrefix("@") ? String(userId.dropFirst()) : userId
+        return withoutSigil.split(separator: ":").first.map(String.init) ?? userId
+    }
+
+    /// Zugangsdaten aus `box_client` (Strings werden dort roh gespeichert).
+    func getCredentialsFromDatabase(database: SqlCipherDatabase) -> MatrixCredentials? {
+        guard let rows = try? database.execute(
+                query: "SELECT k, v FROM box_client WHERE k IN ('homeserver_url', 'token', 'user_id')"
+            )
+        else { return nil }
+        var values: [String: String] = [:]
+        for row in rows where row.count == 2 {
+            if let key = row[0], let value = row[1] { values[key] = value }
+        }
+        guard let homeserver = values["homeserver_url"].flatMap(URL.init(string:)),
+            let token = values["token"], !token.isEmpty,
+            let userId = values["user_id"]
+        else { return nil }
+        return MatrixCredentials(homeserver: homeserver, accessToken: token, userId: userId)
+    }
+
+    /// true/false, wenn `m.direct` in der Datenbank steht; nil sonst.
+    func isDirectChat(database: SqlCipherDatabase, roomId: String) -> Bool? {
+        guard let json = try? database.scalar(
+                query: "SELECT v FROM box_account_data WHERE k=?", args: ["m.direct"]
+            ),
+            let direct = try? JSONSerialization.jsonObject(with: Data(json.utf8))
+                as? [String: Any]
+        else { return nil }
+        let isDirect = direct.values.contains { ($0 as? [String])?.contains(roomId) == true }
+        return isDirect ? true : nil
     }
 
     func getDatabase(path: String) throws -> SqlCipherDatabase {

@@ -1,0 +1,45 @@
+{
+  "user_id": "@denny:example.org",
+  "room_id": "!raum:example.org",
+  "session_id": "hIQpOlFypiEofKbm+une3d1jH7D/Itoz2QctGPO4ArU",
+  "pickle": "hlQPD780ua0AlAbOMZMLXR5SHEvKaF3xC9TKBlNXACSG/kPmR4eM+5PXwnHDd004+/Eaqo1SU49CTYZMTBs1Onp5cReqSgxAr1IgWXkL+PQ5Vbwb/fPIshDXfpy2BeAPnujc/5j/WTVk4JpQOmQoxG2Hc1oXeDxKIL4NnI9gkC9XsyNgUGCTwmFHLtM3VMV/B1nMsT6OOpgPuyWqUspTAgwXIZVIxipVHZ0b+BwMwfwSj5GH9nauCZQBqTTQ2pIp7X41vkgKw3EJQS+ZmJqjVZJeot5nwmL+y1XTW30dSWax/dhWukafEetfIya6yW6Ohncc8LoSwIaDHyylsNRlXyqfVsaWhiucWJRW1nXT6uFElz5EUgJCmONIzF7T0p7ba9vtO43d36WnrvEkf8ZDO6YZgr39yUNp00FgiL6r7nhJ58U846oV+sEB5cQm/i6wapO0M1ebDgxENqqq3VIQBgfLHNEvN7R1HdCU41jb6GvM9At58cEGFqiUQSqDgR4BjT99/i63EB2L1ZbFjetawb0+Pf9Qa00H/luSIg2ctyDbjrZjO+NbJGg3dhx/zat+a79Ave0Sf374svZw04CA0S0v8uYQX/TuZ4Kfs5OmpYrxC8+df81B/6s/WWQ4K8+GHyp8Y5js1IjIajIuq5kXkI1Md515wfz8pZStCvABx2E8Ny81v8y0hq5jxj143OfFPuVHP9FDYOHMM36Z3Qd4DhQ19tw4XsCFNWek1r0tN3iCzgKj8dTIsfzO9WtBBsVzMYMFlgWnwc6OYLCPRUeU9/oPkhWE3HxMweUy6qgrDJcThX8DkF/uDua0Wx95l2kEzYBE5sNMane8DZ6fERBhCt7mzNdY/Z8tqiOivhPIBFs8Ip4IjxPWK2Mrl42q1EdnIbp08BEDgeSrzkVNlw1a6jmfdYlHLJ5/",
+  "messages": [
+    {
+      "message_index": 0,
+      "ciphertext": "AwgAEpABXVVysXYjZUZLCnqAfy++ciUBcvWO9Ju/qM+axh8wArgKNwdG/Q78FEF1GYmICCMZQURRXP55e2eJIQ3syFwKbcVrocTj2Gk191H+rQNr8nbXlOp2GDBaWf6sLbLLpErjxfjzeROjUa8gi0/JJESRClAaOqMPgrM4U8P4nbMj4Of8+Dlfvr3pwWgeUq6XbCk1SezexHLeu+B5ORE/6yipGI1n55f72G2I5gAkdu7E7wL0gdWKyLADCOnllqdTEOj88X4o+Oe/tbm9HJ6XlW0UA/VHuYv6aDUL",
+      "plaintext_event": {
+        "type": "m.room.message",
+        "content": {
+          "msgtype": "m.text",
+          "body": "Hallo Denny, kommst du heute? 🍕"
+        },
+        "room_id": "!raum:example.org"
+      }
+    },
+    {
+      "message_index": 1,
+      "ciphertext": "AwgBEnDXompgym62at8+KXF3I8OcNG68DEQEh+CD9XvYm2p0W66lRdPIA6rk8ucHh1rHWng0Vo+hwW47sZswvE02pSgyYSTvN/uNMi1Hc/q5MpGzhs9+hdCRzhsLLxKVtAnB4QfwuiLusxOCsYYA/XcX4ExCSINX12srW74EIQpw1NVDUr0v1PhSg9aodDgzous/Sdj6B9zI4tpAAZ2mLdo5vpQwtCrxqg0NYa2K8iliRxRd52O9abug8+wF",
+      "plaintext_event": {
+        "type": "m.room.message",
+        "content": {
+          "msgtype": "m.image",
+          "body": "IMG_0001.jpg"
+        },
+        "room_id": "!raum:example.org"
+      }
+    },
+    {
+      "message_index": 2,
+      "ciphertext": "AwgCEqABE6Xirq8aQxSLYS95eWtT9usgeRjAZoWVCxoGOFCnJycEKugPDsqrXWfFI/Zbxnzy6w6aZcBoKJ6nsdZszoRe5SNJZ62umlXQTBqmFducg3FUvsBKd7RCaec0ocDdvCn5l6MtPO24NGmKQ1jwdDKC/11rZJJbGQK3hqkxFObKWML7Uf0geaRtnUdqWsxxIX19ABlaYCCXTGIgAZB7Ik/hTvcG2Z3oH5AZlHOISrHCFL61S/cQjYlBlSy0jQvHgWVESUK1r6NOGe5qXRvu8OqVFYzSkY0eMhg16RUd/8vaB5IWQmLKbDzJBQ",
+      "plaintext_event": {
+        "type": "m.room.message",
+        "content": {
+          "msgtype": "m.audio",
+          "body": "Voice message.ogg",
+          "org.matrix.msc3245.voice": {}
+        },
+        "room_id": "!raum:example.org"
+      }
+    }
+  ]
+}
