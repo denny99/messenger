@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 
 import 'composer_actions.dart';
 import 'composer_logic.dart';
+import 'scheduled_messages_bar.dart';
 
 /// Emoji- und Sticker-Auswahl unter dem Eingabefeld, wie `ChatEmojiPicker`
 /// im früheren Einzelchat, aber an einem [TextEditingController] und dem
@@ -138,14 +139,24 @@ class ComposerSendButton extends StatelessWidget {
   /// Raum, in den die Sprachnachricht geht (der gewählte Kanal).
   final Room room;
 
+  /// Messenger (Später senden): lange drücken oder Rechtsklick auf Senden
+  /// öffnet das Zeitmenü; `null`, wenn gerade nichts geplant werden kann.
+  final ValueChanged<DateTime>? onSchedule;
+
   const ComposerSendButton({
     required this.canSend,
     required this.onSend,
     required this.offerVoice,
     required this.recording,
     required this.room,
+    this.onSchedule,
     super.key,
   });
+
+  Future<void> _schedule(BuildContext context) async {
+    final sendAt = await showScheduleMenu(context);
+    if (sendAt != null) onSchedule?.call(sendAt);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -182,12 +193,21 @@ class ComposerSendButton extends StatelessWidget {
         ),
       );
     }
-    return IconButton(
+    final schedule = canSend && onSchedule != null;
+    final button = IconButton(
       key: const Key('person_chat_send_button'),
       icon: const Icon(Icons.send_outlined),
-      tooltip: L10n.of(context).send,
+      tooltip: schedule
+          ? '${L10n.of(context).send} (lange drücken: später senden)'
+          : L10n.of(context).send,
       onPressed: canSend ? onSend : null,
+      onLongPress: schedule ? () => _schedule(context) : null,
       style: canSend ? activeStyle : null,
+    );
+    if (!schedule) return button;
+    return GestureDetector(
+      onSecondaryTap: () => _schedule(context),
+      child: button,
     );
   }
 }

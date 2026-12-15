@@ -64,6 +64,7 @@ import 'person_chats.dart';
 import 'pinned_events_bar.dart';
 import 'room_state.dart';
 import 'room_state_widgets.dart';
+import 'scheduled_messages_bar.dart';
 // Messenger (Verlauf): Sprung, ungelesen, Statusgruppen, Tippen …
 import 'timeline_features.dart';
 import 'timeline_widgets.dart';
@@ -916,6 +917,34 @@ class _PersonChatPageState extends State<PersonChatPage>
     unawaited(_scrollToBottom());
   }
 
+  // Messenger (Später senden): Text als verzögertes Event (MSC4140) in den
+  // gewählten Kanal, mit Antwort und Thread wie _send.
+  Future<void> _scheduleSend(DateTime sendAt) async {
+    final room = _channel?.room;
+    final text = _input.text.trim();
+    if (room == null || text.isEmpty || _editing != null) return;
+    final thread = _thread?.roomId == room.id ? _thread : null;
+    final ok = await scheduleTextMessage(
+      context,
+      room: room,
+      text: text,
+      sendAt: sendAt,
+      replyTo: _replyTo,
+      threadRootEventId: thread?.rootEventId,
+      threadLastEventId: thread == null
+          ? null
+          : threadLastEventIdOf(
+              _timelines[room.id]?.events ?? const [],
+              thread.rootEventId,
+            ),
+    );
+    if (!mounted || !ok) return;
+    setState(() {
+      _input.clear();
+      _replyTo = null;
+    });
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event.logicalKey.keyLabel == 'Enter' &&
         !HardwareKeyboard.instance.isShiftPressed &&
@@ -1092,6 +1121,11 @@ class _PersonChatPageState extends State<PersonChatPage>
                 // Messenger (Aktionen): angeheftete Nachrichten des Kanals.
                 if (pinnedRoom != null && banner == RoomStateBanner.none)
                   PinnedEventsBar(room: pinnedRoom, onJump: _jumpToEvent),
+                // Messenger (Später senden): geplante Nachrichten des Chats.
+                if (banner == RoomStateBanner.none)
+                  ScheduledMessagesBar(
+                    rooms: [for (final c in chat.chats) c.room],
+                  ),
                 Expanded(
                   child: banner == RoomStateBanner.invite
                       ? RoomInviteCard(stateRoom)
@@ -1749,6 +1783,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 channel.network != ChatNetwork.email,
                             recording: recording,
                             room: channel.room,
+                            // Messenger (Später senden): nur Text, keine
+                            // Anhänge, Änderungen oder Mails.
+                            onSchedule:
+                                _attachments.isEmpty &&
+                                    editing == null &&
+                                    channel.network != ChatNetwork.email
+                                ? _scheduleSend
+                                : null,
                           ),
                         ),
                       ),
