@@ -90,7 +90,10 @@ class PersonChatListItem extends StatelessWidget {
             ),
             title: Row(
               children: [
-                Flexible(
+                // Messenger: Expanded statt Flexible + Spacer, sonst teilen
+                // sich beide den freien Platz und die Zeit rückt bei kurzen
+                // Namen nach links.
+                Expanded(
                   child: Text(
                     chat.name,
                     maxLines: 1,
@@ -98,7 +101,6 @@ class PersonChatListItem extends StatelessWidget {
                     softWrap: false,
                   ),
                 ),
-                const Spacer(),
                 if (chat.isMuted)
                   const Padding(
                     padding: EdgeInsets.only(left: 4.0),
