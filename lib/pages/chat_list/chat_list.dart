@@ -13,6 +13,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/messenger_links.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/bridge_invite_push_rules.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_view.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
@@ -1022,6 +1023,8 @@ class ChatListController extends State<ChatList>
     // Messenger: stehen gebliebene „Lade …“-Vorschauen nachladen.
     StaleLastEvents.watch(client);
     await client.accountDataLoading;
+    // Messenger: keine Mitteilungen für Einladungen von Bridges.
+    unawaited(ensureBridgeInvitePushRules(client));
     await client.userDeviceKeysLoading;
     if (client.prevBatch == null) {
       await client.onSyncStatus.stream.firstWhere(
