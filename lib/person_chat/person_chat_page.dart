@@ -13,7 +13,6 @@ import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/contacts/network_reach.dart';
 import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/networks/confirm_delete.dart';
 import 'package:fluffychat/networks/person_status.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
@@ -21,6 +20,7 @@ import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/pages/chat/attachments/send_attachments.dart';
 import 'package:fluffychat/pages/chat/chat_input_row.dart';
+import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
 import 'package:fluffychat/pages/chat/recording_input_row.dart';
@@ -45,8 +45,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'composer_actions.dart';
 import 'composer_logic.dart';
 import 'composer_widgets.dart';
+import 'message_actions.dart';
+import 'message_selection_bar.dart';
 import 'person_chat_list_item.dart';
 import 'person_chats.dart';
+import 'pinned_events_bar.dart';
 
 /// Ein Verlauf für alle Einzelchats einer Person, wie Beepers zusammengeführte
 /// Chats: WhatsApp, Signal, Discord … in einer Zeitleiste, darunter ein
@@ -133,7 +136,10 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   /// Die eigene Nachricht, die gerade bearbeitet wird; Senden ersetzt sie.
   Event? _editing;
-  Event? _selected;
+
+  // Messenger (Aktionen): Mehrfachauswahl wie ChatController.selectedEvents,
+  // zeitlich sortiert, auch über mehrere Räume.
+  final List<Event> _selectedEvents = [];
 
   /// Anhänge, die mit dem nächsten Senden in den gewählten Kanal gehen; ein
   /// Kanalwechsel nimmt sie mit.
@@ -633,46 +639,59 @@ class _PersonChatPageState extends State<PersonChatPage>
     _focus.requestFocus();
   }
 
-  /// Bearbeiten wie im normalen Chat: nur eigene, gesendete Textnachrichten.
-  /// Die Bridge gibt die Änderung ans Netz weiter, soweit es das kann.
-  bool _canEdit(Event event) =>
-      event.senderId == _client.userID &&
-      event.status.isSent &&
-      !event.redacted &&
-      event.type == EventTypes.Message &&
-      event.messageType == MessageTypes.Text &&
-      event.room.canSendDefaultMessages;
+  // Messenger (Aktionen): Was bearbeitet werden darf, steht in
+  // message_actions.dart (canEditMessage: Text, Notiz, Emote; keine Medien).
+  // Löschen, Kopieren usw. der Auswahl erledigt MessageSelectionBar.
+
+  /// Der Text, mit dem das Bearbeiten von [event] beginnt.
+  String _editText(Event event) {
+    final timeline = _timelines[event.room.id];
+    return (timeline == null ? event : event.getDisplayEvent(timeline))
+        .calcLocalizedBody(MatrixLocals(L10n.of(context)), hideReply: true);
+  }
 
   void _startEdit(Event event) {
-    final timeline = _timelines[event.room.id];
     setState(() {
       _editing = event;
       _replyTo = null;
-      _selected = null;
+      _selectedEvents.clear();
       _channelRoomId = event.room.id;
       _channelPicked = true;
-      _input.text = (timeline == null ? event : event.getDisplayEvent(timeline))
-          .calcLocalizedBody(MatrixLocals(L10n.of(context)), hideReply: true);
+      _input.text = _editText(event);
     });
     _focus.requestFocus();
   }
 
-  /// Löschen wie im normalen Chat: gesendete Nachrichten werden zurückgezogen
-  /// (die Bridges löschen sie im Netz für alle, soweit es das erlaubt),
-  /// ungesendete verworfen.
-  Future<void> _delete(Event event) async {
-    if (event.status.isSent) {
-      if (!await confirmDeleteMessages(context, event.room) || !mounted) {
-        return;
-      }
-      await showFutureLoadingDialog(
-        context: context,
-        future: () => event.redactEvent(),
-      );
-    } else {
-      await event.cancelSend();
-    }
-    if (mounted) setState(() => _selected = null);
+  /// Messenger (Aktionen): Pfeil hoch im leeren Eingabefeld bearbeitet die
+  /// letzte eigene Textnachricht im gewählten Kanal (vgl.
+  /// ChatController._editLastSentMessage).
+  bool _editLastMessage() {
+    final timeline = _timelines[_channelRoomId];
+    if (timeline == null) return false;
+    final event = lastEditableMessage(
+      timeline.events.filterByVisibleInGui(),
+      _client.userID,
+    );
+    if (event == null) return false;
+    _startEdit(event);
+    return true;
+  }
+
+  /// Messenger (Aktionen): Bearbeiten beenden, bei geändertem Text erst nach
+  /// Rückfrage (vgl. ChatController._cancelEditWithConfirmation).
+  Future<void> _cancelEdit() async {
+    final editing = _editing;
+    if (editing == null) return;
+    final discard = await confirmDiscardEdit(
+      context,
+      original: _editText(editing),
+      current: _input.text,
+    );
+    if (!discard || !mounted || _editing != editing) return;
+    setState(() {
+      _editing = null;
+      _input.clear();
+    });
   }
 
   /// Antworten geht nur im Raum der Nachricht: der Kanal wechselt dorthin.
@@ -681,7 +700,7 @@ class _PersonChatPageState extends State<PersonChatPage>
       if (_editing != null) _input.clear();
       _editing = null;
       _replyTo = event;
-      _selected = null;
+      _selectedEvents.clear();
       _channelRoomId = event.room.id;
       _channelPicked = true;
     });
@@ -768,6 +787,29 @@ class _PersonChatPageState extends State<PersonChatPage>
         return KeyEventResult.handled;
       }
     }
+    // Messenger (Aktionen): Pfeil hoch bearbeitet die letzte eigene
+    // Nachricht, Esc beendet Bearbeiten bzw. Auswahl.
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.arrowUp &&
+        !PlatformInfos.isMobile &&
+        _editing == null &&
+        _replyTo == null &&
+        _input.text.isEmpty &&
+        _editLastMessage()) {
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        _editing != null) {
+      _cancelEdit();
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        _selectedEvents.isNotEmpty) {
+      setState(_selectedEvents.clear);
+      return KeyEventResult.handled;
+    }
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
         _attachments.isNotEmpty) {
@@ -781,24 +823,43 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// …); `/rooms/<id>` selbst führt ja wieder hierher.
   void _openDetails(String roomId) => context.push('/rooms/$roomId/details');
 
-  void _onSelect(Event event) => setState(
-    () => _selected = _selected?.eventId == event.eventId ? null : event,
-  );
+  /// Messenger (Aktionen): Auswahl umschalten wie
+  /// ChatController.onSelectMessage; gelöschte Nachrichten nicht.
+  void _onSelect(Event event) {
+    if (event.redacted) return;
+    setState(() {
+      if (_selectedEvents.any((e) => e.eventId == event.eventId)) {
+        _selectedEvents.removeWhere((e) => e.eventId == event.eventId);
+      } else {
+        _selectedEvents.add(event);
+      }
+      _selectedEvents.sortBy((e) => e.originServerTs);
+    });
+  }
 
-  Future<void> _copy(Event event) async {
-    await Clipboard.setData(
-      ClipboardData(
-        text: event
-            .getDisplayEvent(_timelines[event.room.id]!)
-            .calcLocalizedBody(
-              MatrixLocals(L10n.of(context)),
-              hideReply: true,
-              plaintextBody: true,
-              removeMarkdown: true,
-            ),
-      ),
+  bool _isSelected(Event event) =>
+      _selectedEvents.any((e) => e.eventId == event.eventId);
+
+  /// Messenger (Aktionen): Tipp auf ein Absenderbild erwähnt die Person im
+  /// Raum der Nachricht (vgl. onMention in chat_event_list.dart); der Kanal
+  /// wechselt dorthin, denn die Erwähnung gilt nur dort.
+  void _mention(Event event) {
+    if (_editing != null && _editing!.room.id != event.room.id) return;
+    if (_channelRoomId != event.room.id) _selectChannel(event.room.id);
+    _input.value = insertMention(
+      _input.value,
+      '${event.senderFromMemoryOrFallback.mention} ',
     );
-    if (mounted) setState(() => _selected = null);
+    setState(() {});
+    _focus.requestFocus();
+  }
+
+  /// Messenger (Aktionen): Sprung zu einer Nachricht, etwa aus der Leiste
+  /// der angehefteten Nachrichten. TODO(merge): an jumpToEvent(roomId,
+  /// eventId) aus Slice 2 anschließen; bis dahin wird nur der Raum Kanal.
+  void _jumpToEvent(String roomId, String eventId) {
+    if (_chat?.chatOf(roomId) == null) return;
+    _selectChannel(roomId);
   }
 
   @override
@@ -829,10 +890,30 @@ class _PersonChatPageState extends State<PersonChatPage>
     OpenPersonChat.set(this, {
       for (final c in chat.chats) c.room.id,
     }, _channel?.room.id);
-    final selected = _selected;
+    // Messenger (Aktionen): Zurück leert erst die Auswahl (vgl. chat_view).
+    return PopScope(
+      canPop: _selectedEvents.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_selectedEvents.clear);
+      },
+      child: _scaffold(context, chat),
+    );
+  }
+
+  Widget _scaffold(BuildContext context, PersonChat chat) {
+    final pinnedRoom = _channel?.room;
     return Scaffold(
-      appBar: selected != null
-          ? _selectionAppBar(context, selected)
+      appBar: _selectedEvents.isNotEmpty
+          ? MessageSelectionBar(
+              events: List.of(_selectedEvents),
+              myUserId: _client.userID,
+              timelineOf: (roomId) => _timelines[roomId],
+              onDone: () {
+                if (mounted) setState(_selectedEvents.clear);
+              },
+              onReply: _reply,
+              onEdit: _startEdit,
+            )
           : _appBar(context, chat),
       body: DropTarget(
         onDragDone: (details) {
@@ -845,6 +926,9 @@ class _PersonChatPageState extends State<PersonChatPage>
           children: [
             Column(
               children: [
+                // Messenger (Aktionen): angeheftete Nachrichten des Kanals.
+                if (pinnedRoom != null)
+                  PinnedEventsBar(room: pinnedRoom, onJump: _jumpToEvent),
                 Expanded(child: _timeline(context, chat)),
                 // Messenger (Eingabe): Aufnahme der Sprachnachricht.
                 RecordingViewModel(
@@ -1023,44 +1107,6 @@ class _PersonChatPageState extends State<PersonChatPage>
     );
   }
 
-  PreferredSizeWidget _selectionAppBar(BuildContext context, Event event) {
-    final theme = Theme.of(context);
-    return AppBar(
-      automaticallyImplyLeading: false,
-      backgroundColor: theme.colorScheme.tertiaryContainer,
-      leading: IconButton(
-        icon: const Icon(Icons.close),
-        tooltip: L10n.of(context).close,
-        onPressed: () => setState(() => _selected = null),
-      ),
-      actions: [
-        if (event.room.canSendDefaultMessages && event.status.isSynced)
-          IconButton(
-            icon: const Icon(Icons.reply_outlined),
-            tooltip: 'Antworten',
-            onPressed: () => _reply(event),
-          ),
-        if (_canEdit(event))
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: 'Bearbeiten',
-            onPressed: () => _startEdit(event),
-          ),
-        IconButton(
-          icon: const Icon(Icons.copy_outlined),
-          tooltip: 'Kopieren',
-          onPressed: () => _copy(event),
-        ),
-        if (!event.status.isSent || event.canRedact)
-          IconButton(
-            icon: const Icon(Icons.delete_outlined),
-            tooltip: 'Löschen',
-            onPressed: () => _delete(event),
-          ),
-      ],
-    );
-  }
-
   Widget _timeline(BuildContext context, PersonChat chat) {
     final theme = Theme.of(context);
     final colors = [theme.secondaryBubbleColor, theme.bubbleColor];
@@ -1110,13 +1156,16 @@ class _PersonChatPageState extends State<PersonChatPage>
                       : null,
                   bigEmojis: _bigEmojis,
                   onSwipe: () => _reply(event),
-                  onInfoTab: (_) {},
-                  onMention: () {},
-                  onEdit: () {},
+                  // Messenger (Aktionen): Info, Erwähnen, Mehrfachauswahl.
+                  onInfoTab: (e) => e.showInfoDialog(context),
+                  onMention: () => _mention(event),
+                  onEdit: () => _startEdit(event),
                   onSelect: _onSelect,
                   scrollToEventId: (_) {},
-                  selected: _selected?.eventId == event.eventId,
-                  singleSelected: _selected?.eventId == event.eventId,
+                  longPressSelect: _selectedEvents.isNotEmpty,
+                  selected: _isSelected(event),
+                  singleSelected:
+                      _selectedEvents.singleOrNull?.eventId == event.eventId,
                   timeline: item.timeline,
                   scrollController: _scroll,
                   colors: colors,
@@ -1242,10 +1291,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                       context,
                       editing,
                       label: 'Bearbeiten',
-                      onClose: () => setState(() {
-                        _editing = null;
-                        _input.clear();
-                      }),
+                      // Messenger (Aktionen): mit Rückfrage bei Änderungen.
+                      onClose: _cancelEdit,
                     )
                   else if (replyTo != null)
                     _replyBar(context, replyTo),
