@@ -87,6 +87,15 @@ class ImageBubble extends StatelessWidget {
             child: Stack(
               alignment: Alignment.center,
               children: [
+                // Messenger (#3153): Hochformat mit Bildtext füllt die ganze
+                // Breite, die Ränder füllt der Blurhash.
+                if (fileDescription != null)
+                  _ImageBubblePlaceholder(
+                    event: event,
+                    width: width,
+                    height: height,
+                    fit: BoxFit.cover,
+                  ),
                 Hero(
                   tag: event.eventId,
                   child:
