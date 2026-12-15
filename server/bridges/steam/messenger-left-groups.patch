@@ -1,0 +1,144 @@
+diff --git a/pkg/connector/groups.go b/pkg/connector/groups.go
+index ba7fb17..e2bebda 100644
+--- a/pkg/connector/groups.go
++++ b/pkg/connector/groups.go
+@@ -45,6 +45,7 @@ func (sc *SteamClient) syncGroups(ctx context.Context) error {
+ 				Msg("Failed to sync group channels, skipping")
+ 		}
+ 	}
++	sc.messengerDeleteLeftGroups(ctx, resp.Groups)
+ 
+ 	return nil
+ }
+diff --git a/pkg/connector/messenger_left_groups.go b/pkg/connector/messenger_left_groups.go
+new file mode 100644
+index 0000000..eb7db80
+--- /dev/null
++++ b/pkg/connector/messenger_left_groups.go
+@@ -0,0 +1,78 @@
++package connector
++
++import (
++	"context"
++	"slices"
++
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/bridgev2/simplevent"
++
++	"go.shadowdrake.org/steam/pkg/steamapi"
++)
++
++// Messenger-Patch: Gruppen, aus denen man in Steam ausgetreten ist, verschwinden beim nächsten Start.
++// Upstream legt Gruppen nur an, und Steam meldet den Austritt nicht. Space und Kanäle teilen sich alle
++// Logins der Gruppe: Der Space geht erst, wenn kein anderer Login mehr Kanäle darunter hat; sonst nur
++// die eigenen Kanäle.
++func (sc *SteamClient) messengerDeleteLeftGroups(ctx context.Context, groups []*steamapi.ChatGroup) {
++	userPortals, err := sc.br.DB.UserPortal.GetAllForLogin(ctx, sc.UserLogin.UserLogin)
++	if err != nil {
++		sc.br.Log.Err(err).Msg("Failed to get user portals for left group cleanup")
++		return
++	}
++	for _, groupID := range messengerLeftGroups(userPortals, groups) {
++		space := networkid.PortalKey{ID: makeSpacePortalID(groupID)}
++		children, err := sc.br.DB.Portal.GetChildren(ctx, space)
++		if err != nil {
++			sc.br.Log.Err(err).Uint64("chat_group_id", groupID).Msg("Failed to get channels of left group")
++			continue
++		}
++		own, shared := messengerOwnChannels(children, sc.UserLogin.ID)
++		if shared {
++			for _, key := range own {
++				sc.messengerQueueDelete(key, false)
++			}
++		} else {
++			sc.messengerQueueDelete(space, true)
++		}
++	}
++}
++
++func (sc *SteamClient) messengerQueueDelete(key networkid.PortalKey, children bool) {
++	sc.br.Log.Info().Str("portal_id", string(key.ID)).Msg("Deleting portal of a group the user has left")
++	sc.UserLogin.QueueRemoteEvent(&simplevent.ChatDelete{
++		EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatDelete, PortalKey: key},
++		Children:  children,
++	})
++}
++
++// messengerLeftGroups: Gruppen mit Space oder Kanal dieses Logins, die Steam nicht mehr liefert.
++func messengerLeftGroups(userPortals []*database.UserPortal, groups []*steamapi.ChatGroup) []uint64 {
++	current := make(map[uint64]bool, len(groups))
++	for _, g := range groups {
++		current[g.ChatGroupId] = true
++	}
++	var left []uint64
++	for _, up := range userPortals {
++		kind, groupID, _, err := parsePortalID(up.Portal.ID)
++		if err == nil && kind != PortalIDTypeDM && !current[groupID] && !slices.Contains(left, groupID) {
++			left = append(left, groupID)
++		}
++	}
++	return left
++}
++
++// messengerOwnChannels: Kanäle des Logins mit Raum, und ob andere Logins Kanäle im selben Space haben.
++func messengerOwnChannels(children []*database.Portal, login networkid.UserLoginID) (own []networkid.PortalKey, shared bool) {
++	for _, ch := range children {
++		switch {
++		case ch.Receiver != login:
++			shared = true
++		case ch.MXID != "":
++			own = append(own, ch.PortalKey)
++		}
++	}
++	return own, shared
++}
+diff --git a/pkg/connector/messenger_left_groups_test.go b/pkg/connector/messenger_left_groups_test.go
+new file mode 100644
+index 0000000..da1c8fd
+--- /dev/null
++++ b/pkg/connector/messenger_left_groups_test.go
+@@ -0,0 +1,42 @@
++package connector
++
++import (
++	"testing"
++
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/id"
++
++	"go.shadowdrake.org/steam/pkg/steamapi"
++)
++
++func TestMessengerLeftGroups(t *testing.T) {
++	up := func(id string) *database.UserPortal {
++		return &database.UserPortal{Portal: networkid.PortalKey{ID: networkid.PortalID(id)}}
++	}
++	ups := []*database.UserPortal{up("space:1"), up("1:10"), up("space:2"), up("2:20"), up("3:30"), up("76561198000000000")}
++	left := messengerLeftGroups(ups, []*steamapi.ChatGroup{{ChatGroupId: 1}})
++	if len(left) != 2 || left[0] != 2 || left[1] != 3 {
++		t.Fatalf("got %v, want [2 3] (group 3 only has a channel row)", left)
++	}
++	if left := messengerLeftGroups(ups, []*steamapi.ChatGroup{{ChatGroupId: 1}, {ChatGroupId: 2}, {ChatGroupId: 3}}); len(left) != 0 {
++		t.Fatalf("all groups current: got %v", left)
++	}
++}
++
++func TestMessengerOwnChannels(t *testing.T) {
++	ch := func(portalID, receiver, mxid string) *database.Portal {
++		return &database.Portal{
++			PortalKey: networkid.PortalKey{ID: networkid.PortalID(portalID), Receiver: networkid.UserLoginID(receiver)},
++			MXID:      id.RoomID(mxid),
++		}
++	}
++	own, shared := messengerOwnChannels([]*database.Portal{ch("1:10", "a", "!r1"), ch("1:11", "a", "")}, "a")
++	if shared || len(own) != 1 || own[0].ID != "1:10" {
++		t.Fatalf("only own: got %v shared=%v, want [1:10] (no room skipped) and not shared", own, shared)
++	}
++	own, shared = messengerOwnChannels([]*database.Portal{ch("1:10", "a", "!r1"), ch("1:10", "b", "!r2")}, "a")
++	if !shared || len(own) != 1 || own[0].Receiver != "a" {
++		t.Fatalf("shared: got %v shared=%v, want own [1:10/a] and shared", own, shared)
++	}
++}

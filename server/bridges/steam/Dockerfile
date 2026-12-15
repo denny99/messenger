@@ -2,7 +2,10 @@
 # hat, lädt die Bridge beim Start nicht wieder ein; eine neue Nachricht holt einen zurück. Dazu der Befehl
 # `friends` (ganze Freundesliste in einer Antwort, für die Kontakte der Messenger-App) und der
 # Online-Status der Freunde als Matrix-Status ihrer Ghosts (online / abwesend / zuletzt online). Quelltext mit
-# dem Patch als Commit: ~/IdeaProjects/privat/matrix-steam-bridge, Branch messenger. Gebaut wird nur das
+# dem Patch als Commit: ~/IdeaProjects/privat/matrix-steam-bridge, Branch messenger. messenger-left-groups.patch:
+# Gruppen, aus denen man in Steam ausgetreten ist, löscht die Bridge beim Start samt Kanälen.
+# messenger-sync-dms.patch: Befehl `sync-dms [Tage]` legt Chats mit Verlauf für Freunde an, mit denen es zuletzt
+# Nachrichten gab. Gebaut wird nur das
 # Go-Programm, der C#-Dienst (steamkit-service) kommt unverändert aus dem Original-Image.
 FROM ubuntu:24.04 AS go-builder
 
@@ -15,8 +18,8 @@ RUN apt-get update && \
 
 RUN git clone --branch v1.5.0 --depth 1 https://github.com/jasonlaguidice/matrix-steam-bridge /src
 WORKDIR /src
-COPY messenger-left-portals.patch /tmp/
-RUN git apply /tmp/messenger-left-portals.patch && \
+COPY messenger-left-portals.patch messenger-left-groups.patch messenger-sync-dms.patch /tmp/
+RUN git apply /tmp/messenger-left-portals.patch /tmp/messenger-left-groups.patch /tmp/messenger-sync-dms.patch && \
     MAUTRIX_VERSION=$(grep 'maunium.net/go/mautrix ' go.mod | awk '{print $2}' | head -n1) && \
     go build -ldflags="-s -w -X main.Tag=v1.5.0 -X main.Commit=$(git rev-parse HEAD) -X 'main.BuildTime=$(date -Iseconds)' -X 'maunium.net/go/mautrix.GoModVersion=$MAUTRIX_VERSION'" -o steam ./cmd/steam
 
