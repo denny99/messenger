@@ -1,4 +1,4 @@
-// ignore_for_file: depend_on_referenced_packages
+// ignore_for_file: depend_on_referenced_packages, invalid_use_of_internal_member
 
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:flutter_test/flutter_test.dart';

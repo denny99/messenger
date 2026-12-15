@@ -21,20 +21,35 @@ enum ChatNetwork {
   googleChat('Google Chat', 'googlechat'),
   email('E-Mail', 'email'),
   zuhause('Zuhause', 'zuhause'),
+  // Messenger: Sitzungen von Claude Code (mautrix-claudecode), ein Ghost je
+  // Sitzung (@claudecode_<uuid>); das Logo ist das von „An Claude“.
+  claudeCode('Claude Code', 'claudecode', logo: 'claude'),
   matrix('Matrix', null);
 
   final String label;
+
+  /// Anfang der Ghost-IDs (`@<prefix>_…`), für Matrix keiner.
+  final String? _prefix;
+
+  /// Name des Logos unter assets/networks/, meist gleich [_prefix].
   final String? _logo;
 
-  const ChatNetwork(this.label, this._logo);
+  const ChatNetwork(this.label, this._prefix, {String? logo})
+    : _logo = logo ?? _prefix;
 
   /// Logo unter assets/networks/, für Matrix keins.
   String? get logoAsset => _logo == null ? null : 'assets/networks/$_logo.png';
 
+  /// Chats, die keine Person sind: Jede Claude-Code-Sitzung hat ihren eigenen
+  /// Ghost, und alle Sitzungen eines Projekts heißen gleich („Claude ·
+  /// messenger“). Sie bleiben einzelne Räume ohne Person, werden also weder
+  /// zusammengeführt noch zum Zusammenführen vorgeschlagen.
+  bool get isSessionNetwork => this == claudeCode;
+
   static ChatNetwork ofUserId(String userId) {
     for (final network in values) {
-      final logo = network._logo;
-      if (logo != null && userId.startsWith('@${logo}_')) return network;
+      final prefix = network._prefix;
+      if (prefix != null && userId.startsWith('@${prefix}_')) return network;
     }
     return matrix;
   }
@@ -226,12 +241,16 @@ class ContactChat {
   static ContactChat? fromRoom(Room room) {
     final partner = directChatPartner(room);
     if (partner == null) return null;
+    final network = ChatNetwork.ofUserId(partner);
+    // Messenger: eine Claude-Code-Sitzung ist keine Person, siehe
+    // [ChatNetwork.isSessionNetwork].
+    if (network.isSessionNetwork) return null;
     final user = room.getState(EventTypes.RoomMember, partner)?.asUser(room);
     final name = stripNetworkSuffix(
       user?.displayName ?? room.getDisplayNameWithoutBots(),
     );
     return ContactChat(
-      network: ChatNetwork.ofUserId(partner),
+      network: network,
       room: room,
       userId: partner,
       name: name.isEmpty ? partner : name,

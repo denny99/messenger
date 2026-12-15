@@ -141,6 +141,7 @@ Namen von Bot und Ghosts je Netz:
 | E-Mail | `@emailbot` | `@email_…` | `matrimail` (mit Patches) |
 | TeamSpeak | `@teamspeakbot` | `@teamspeak_<uid hex>` | eigene Bridge `bridges/teamspeak/` (nur Text, SSH-Query) |
 | Zuhause | `@zuhausebot` | `@zuhause_…` | eigene Bridge `bridges/zuhause/` (Home Assistant, Hermes) |
+| Claude Code | `@claudecodebot` | `@claudecode_<Sitzungs-ID>` | eigene Bridge [`mautrix-claudecode`](https://github.com/denny99/mautrix-claudecode) (eigenes Repo) |
 
 Registrierung erzeugen und bei Synapse eintragen:
 
@@ -176,6 +177,12 @@ Besonderheiten:
   (eigenes Repo, über HACS installierbar, nur nötig mit einem Pangolin-Tunnel). Jede Person meldet sich mit ihrem
   eigenen HA-Benutzer und einem langlebigen Token an; für Meldungen muss der Benutzer in HA Administrator sein.
   Die Dateien gehören UID 1337.
+- **Claude Code** (eigene Bridge in eigenem Repo: [denny99/mautrix-claudecode](https://github.com/denny99/mautrix-claudecode),
+  Einrichtung mit `setup.sh` dort, README auf Englisch): jede Claude-Code-Sitzung am Rechner ist ein Chat mit eigenem
+  Ghost „Claude · <Projekt>“; Antworten dort gehen als Prompt in die Sitzung. Gegenstück ist der Mod
+  [`claudecode-bridge`](https://github.com/denny99/claude-plugins/tree/main/plugins/claudecode-bridge), der über eine
+  kleine HTTP-API mit geteiltem Token spricht; Port 29343 nur im LAN freigeben. Die App zeigt jede Sitzung als eigenen
+  Chat, nie als Person. Die Dateien gehören UID 1337.
 - **Discord** (v0.7.x) nutzt noch das alte Config-Format: Bot, Ghosts und Namen stehen unter `appservice` und `bridge` statt unter `network`.
 
 ## 4. Push fürs iPhone und den Mac

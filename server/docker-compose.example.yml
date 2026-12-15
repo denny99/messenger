@@ -89,6 +89,14 @@ services:
     volumes: [./data/teamspeak:/data]
     networks: [matrix]
 
+  claudecode-bridge:          # eigene Bridge in eigenem Repo: github.com/denny99/mautrix-claudecode (Einrichtung dort)
+    build: https://github.com/denny99/mautrix-claudecode.git
+    image: local/claudecode-bridge:0.1.0
+    restart: unless-stopped
+    volumes: [./data/claudecode:/data]
+    ports: ["<LAN-IP>:29343:29343"]   # API für den Claude-Code-Mod, nur im LAN
+    networks: [matrix]
+
   zuhause:                     # eigene Bridge für Home Assistant und Hermes (bridges/zuhause/README.md)
     build: ./bridges/zuhause
     image: local/zuhause:0.1.0

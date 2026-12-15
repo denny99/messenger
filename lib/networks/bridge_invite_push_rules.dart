@@ -17,6 +17,7 @@ const bridgeInviteSenderPatterns = <String, String>{
   'email': '@email_*',
   'teamspeak': '@teamspeak_*',
   'zuhause': '@zuhause_*',
+  'claudecode': '@claudecode_*',
 };
 
 const _rulePrefix = 'de.deltastone.bridge_invite.';

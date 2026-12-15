@@ -1,6 +1,5 @@
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('Netz-Endungen fallen weg, anderes bleibt', () {
