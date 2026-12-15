@@ -43,6 +43,7 @@ class McpController extends ChangeNotifier {
   String? _token;
   Future<void> _pending = Future.value();
   StreamSubscription<LoginState>? _loginSub;
+  Timer? _retryTimer;
 
   bool get enabled =>
       isSupported && (AppSettings.store.getBool(_enabledKey) ?? false);
@@ -56,6 +57,8 @@ class McpController extends ChangeNotifier {
   /// Von [MatrixState.dispose].
   Future<void> detach() {
     _client = null;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _loginSub?.cancel();
     _loginSub = null;
     return _serialized(_stop);
@@ -104,9 +107,18 @@ class McpController extends ChangeNotifier {
     try {
       client = _client?.call();
     } catch (_) {
+      client = null;
+    }
+    // Messenger: Gleich nach dem App-Start gibt es oft noch keinen Client
+    // (der Getter wirft); ohne neuen Versuch startete der Server dann nie.
+    if (client == null) {
+      if (_client != null) {
+        _retryTimer?.cancel();
+        _retryTimer = Timer(const Duration(seconds: 2), sync);
+      }
       return;
     }
-    _loginSub = client?.onLoginStateChanged.stream
+    _loginSub = client.onLoginStateChanged.stream
         .where((state) => state == LoginState.loggedIn)
         .take(1)
         .listen((_) => sync());
