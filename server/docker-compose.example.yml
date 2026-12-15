@@ -38,15 +38,16 @@ services:
 
   # --- Bridges: nur die, die du brauchst. Jede bekommt eine eigene Datenbank in matrix-postgres. ---
 
-  mautrix-whatsapp:            # mit Online-Status-Patch
+  mautrix-whatsapp:            # mit Online-Status-Patch und „gelöschter Chat kommt zurück“
     build: ./bridges/whatsapp
     image: local/mautrix-whatsapp:v0.2611.0-presence
     restart: unless-stopped
     volumes: [./data/whatsapp:/data]
     networks: [matrix]
 
-  mautrix-signal:
-    image: dock.mau.dev/mautrix/signal:v0.2611.0
+  mautrix-signal:              # mit „gelöschter Chat kommt zurück“ (baut libsignal mit, dauert)
+    build: ./bridges/signal
+    image: local/mautrix-signal:v0.2611.0-chat-zurueck
     restart: unless-stopped
     volumes: [./data/signal:/data]
     networks: [matrix]
@@ -80,6 +81,20 @@ services:
       - ./data/steam/config:/app/config
       - ./data/steam/data:/app/data
     networks: [matrix]
+
+  teamspeak-bridge:            # eigene Bridge, nur Text über die SSH-Query (bridges/teamspeak/README.md)
+    build: ./bridges/teamspeak
+    image: local/teamspeak-bridge:0.1.0
+    restart: unless-stopped
+    volumes: [./data/teamspeak:/data]
+    networks: [matrix]
+
+  zuhause:                     # eigene Bridge für Home Assistant und Hermes (bridges/zuhause/README.md)
+    build: ./bridges/zuhause
+    image: local/zuhause:0.1.0
+    restart: unless-stopped
+    volumes: [./data/zuhause:/data]
+    networks: [matrix]         # Home Assistant (und Hermes) müssen von diesem Container aus erreichbar sein
 
 networks:
   matrix:

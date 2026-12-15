@@ -1,0 +1,20 @@
+# Vorgabe für die Home-Assistant-Adresse beim Login (Antwort "-" übernimmt sie).
+default_ha_url: http://192.168.0.253:8123
+
+# Hermes (hermes-agent, OpenAI-kompatible Responses-API) für den Chat "Hermes".
+hermes:
+    # Adresse im Docker-Netz pi.
+    url: http://172.20.0.13:8642
+    # API_SERVER_KEY aus /opt/data/hermes/.env auf dem Pi. Leer = ohne Authorization-Header.
+    key: ""
+    # Modell bzw. Route bei Hermes. Leer = Vorgabe von Hermes.
+    model: ""
+    # Wie lange auf eine Antwort gewartet wird (Hermes braucht oft 5–30 s).
+    timeout_seconds: 180
+
+# Antwort auf "status" im Chat "Zuhause". Leer = Heuristik (siehe pkg/connector/status.go).
+status:
+    # Sensor mit der aktuellen PV-Leistung (W oder kW).
+    pv_power: ""
+    # Sensor mit dem Ladestand des Hausspeichers in %.
+    battery_soc: ""

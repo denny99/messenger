@@ -45,8 +45,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Server for this fork (bridges)
 
-WhatsApp, Signal, Discord, Google Chat, Steam and mail come in through bridges on your own Matrix server. How to
-set that up, including the bridge patches this app relies on: [server/README.md](server/README.md) (German).
+WhatsApp, Signal, Telegram, Discord, Google Chat, Steam, mail and TeamSpeak come in through bridges on your own
+Matrix server. How to set that up, including the bridge patches this app relies on, the Home Assistant bridge
+„Zuhause“ and the Rust prerequisite for the iPhone build: [server/README.md](server/README.md) (German).
 
 # Installation
 

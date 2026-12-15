@@ -1,7 +1,8 @@
 # Server für den Messenger aufsetzen
 
-Der Messenger ist ein Matrix-Client. Alles, was er aus WhatsApp, Signal, Discord, Google Chat, Steam und Mail
-zeigt, kommt über **Bridges** auf einem eigenen Matrix-Server. Diese Anleitung baut den Server dafür auf:
+Der Messenger ist ein Matrix-Client. Alles, was er aus WhatsApp, Signal, Telegram, Discord, Google Chat, Steam,
+Mail und TeamSpeak zeigt, kommt über **Bridges** auf einem eigenen Matrix-Server; dazu optional **Zuhause**
+(Home Assistant und der KI-Agent Hermes). Diese Anleitung baut den Server dafür auf:
 Synapse, Postgres, die Bridges, Push fürs iPhone. Am Ende meldest du dich in der App an und verbindest die
 Netze unter *Einstellungen → Netze verbinden*.
 
@@ -11,7 +12,9 @@ Was du brauchst:
   eine Familie);
 - eine eigene Domain, unter der der Server von außen per HTTPS erreichbar ist (Reverse Proxy mit Zertifikat,
   z. B. Caddy, nginx, Traefik oder ein Tunnel wie Pangolin/Cloudflare, wenn du zu Hause keine öffentliche IP hast);
-- für Push auf iPhone/Mac: einen Apple-Developer-Account (eigene App-Kennung, eigene Push-Zertifikate).
+- für Push auf iPhone/Mac: einen Apple-Developer-Account (eigene App-Kennung, App Group, eigene Push-Zertifikate);
+- zum Bauen der App: Flutter, Xcode und für das iPhone **Rust** (siehe [5.](#5-die-app-für-deinen-server-bauen));
+- für Zuhause: ein Home Assistant, den der Server erreicht (siehe [bridges/zuhause/README.md](bridges/zuhause/README.md)).
 
 In diesem Ordner:
 
@@ -21,6 +24,7 @@ In diesem Ordner:
 | `doublepuppet.example.yaml` | Registrierung für Double Puppeting (eine für alle Bridges) |
 | `sygnal.example.yaml` | Push-Gateway für Apple Push |
 | `bridges/<bridge>/` | Eigene Images: Dockerfile plus Patch auf eine gepinnte Upstream-Version, siehe [Patches](#patches) |
+| `bridges/teamspeak/`, `bridges/zuhause/` | Eigene Bridges (Go, Quelltext hier), je mit README |
 
 > Die Dockerfiles bauen aus den Upstream-Repos (GitHub) und wenden die Patches an. Kommentare darin nennen
 > Pfade des ursprünglichen Setups (`~/IdeaProjects/privat/…`), die du nicht brauchst.
@@ -122,13 +126,14 @@ Namen von Bot und Ghosts je Netz:
 | Netz | Bot | Ghosts | Bridge |
 |---|---|---|---|
 | WhatsApp | `@whatsappbot` | `@whatsapp_…` | `mautrix-whatsapp` (mit Patch) |
-| Signal | `@signalbot` | `@signal_…` | `mautrix-signal` |
+| Signal | `@signalbot` | `@signal_…` | `mautrix-signal` (mit Patch) |
 | Telegram | `@telegrambot` | `@telegram_…` | `mautrix-telegram` (mit Patch, nicht im Beispiel) |
 | Discord | `@discordbot` | `@discord_…` | `mautrix-discord` |
 | Google Chat | `@googlechatbot` | `@googlechat_…` | `mautrix-googlechat` (mit Fix) |
 | Steam | `@steambot` | `@steam_…` | `matrix-steam-bridge` (mit Patch) |
 | E-Mail | `@emailbot` | `@email_…` | `matrimail` (mit Patches) |
 | TeamSpeak | `@teamspeakbot` | `@teamspeak_<uid hex>` | eigene Bridge `bridges/teamspeak/` (nur Text, SSH-Query) |
+| Zuhause | `@zuhausebot` | `@zuhause_…` | eigene Bridge `bridges/zuhause/` (Home Assistant, Hermes) |
 
 Registrierung erzeugen und bei Synapse eintragen:
 
@@ -157,6 +162,11 @@ Besonderheiten:
   SSH-Query (TS3 ab 3.3, TS6 mit `TSSERVER_QUERY_SSH_ENABLED=1`, Port 10022). Ein Raum je Kanal, je Kanal eine
   Query-Verbindung. Der Query-Login steht unter `network.user`, das Passwort nur in der Datei
   `network.password_file`; `network.matrix_user` bekommt die Verbindung beim Start. Die Dateien gehören UID 1337.
+- **Zuhause** (eigene Bridge, Quelltext und alles zu Home Assistant in
+  [`bridges/zuhause/README.md`](bridges/zuhause/README.md)): drei Chats je Person, *Zuhause* (Assist, `status`),
+  *Server* (Meldungen aus HA, Freigaben) und *Hermes* (KI-Agent, optional). Jede Person meldet sich mit ihrem
+  eigenen HA-Benutzer und einem langlebigen Token an; für Meldungen muss der Benutzer in HA Administrator sein.
+  Die Dateien gehören UID 1337.
 - **Discord** (v0.7.x) nutzt noch das alte Config-Format: Bot, Ghosts und Namen stehen unter `appservice` und `bridge` statt unter `network`.
 
 ## 4. Push fürs iPhone und den Mac
@@ -169,6 +179,14 @@ Die App schickt Push über ein eigenes Gateway, das Synapse intern aufruft (nie 
 3. Die IP des Sygnal-Containers muss in `ip_range_whitelist` der `homeserver.yaml` liegen (oben: das ganze
    Docker-Netz `172.16.0.0/12`; enger geht mit einer festen IP).
 
+Was in der Mitteilung steht: Der Server schickt nur Raum- und Event-ID (`event_id_only`), nie Inhalt an Apple.
+Auf dem iPhone holt die *Notification Service Extension* (`ios/Notification Service Extension/`) das Event mit
+den Zugangsdaten der App, entschlüsselt es und zeigt Absender, Chat und Text. Den Schlüssel nimmt sie aus der
+Datenbank der App (App Group). Fehlt er dort (neuer Chat, Schlüsselwechsel), holt sie die ausstehenden
+Schlüssel selbst vom Server (`/sync` ab dem Stand der App, ohne ihn zu übernehmen) und entschlüsselt sie mit
+dem Geräteschlüssel; die App bekommt dieselben Schlüssel danach wie gewohnt. Dafür linkt die Extension eine
+kleine Rust-Bibliothek (`ios/NotificationCrypto/`, vodozemac), die Xcode beim Bauen selbst übersetzt.
+
 ## 5. Die App für deinen Server bauen
 
 In diesem Repo anpassen:
@@ -178,7 +196,16 @@ In diesem Repo anpassen:
 | `lib/config/setting_keys.dart` → `defaultHomeserver` | deine Domain |
 | `lib/config/setting_keys.dart` → `pushNotificationsGatewayUrl` | `http://<sygnal-container>:5000/_matrix/push/v1/notify` (so, wie Synapse Sygnal erreicht) |
 | `lib/config/app_config.dart` → `pushNotificationsAppId` | deine App-Kennung (wie in `sygnal.yaml`) |
-| `ios/` und `macos/` in Xcode | Bundle-ID und Team auf deine ändern |
+| `ios/` und `macos/` in Xcode | Bundle-ID und Team auf deine ändern (Runner, Share-Extension, Notification Service Extension) |
+| App Group `group.com.deltastone.chat-dev` | durch deine ersetzen: die drei `.entitlements` in `ios/`, `ios/Notification Service Extension/NotificationService.swift`, `lib/utils/matrix_sdk_extensions/flutter_matrix_dart_sdk_database/builder.dart` und `cipher.dart`. Ohne gemeinsame App Group sieht die Extension die Datenbank nicht und Mitteilungen bleiben ohne Text |
+
+Fürs iPhone braucht es einmalig Rust mit den iOS-Zielen. Xcode ruft beim Bauen der Notification Service
+Extension `ios/NotificationCrypto/build.sh` auf (Schritt „Build NotificationCrypto“); fehlt Rust, schlägt der
+iPhone-Build fehl. Für Mac und Android braucht es kein Rust.
+
+```bash
+brew install rustup && rustup default stable && rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+```
 
 Bauen mit Flutter (die Versionen stehen in `pubspec.yaml`):
 
@@ -187,9 +214,19 @@ flutter pub get
 flutter run --release            # oder in Xcode/Android Studio bauen und aufs Gerät installieren
 ```
 
+Die Rust-Bibliothek allein prüfen: `cd ios/NotificationCrypto && cargo test`.
+
 Danach in der App anmelden und unter **Einstellungen → Netze verbinden** jedes Netz verbinden: Die App schreibt
 den Bot an und zeigt QR-Code bzw. Anmeldung. WhatsApp und Signal hängen am Handy: Öffne beide regelmäßig auf
 dem Telefon, sonst trennen sie irgendwann das verknüpfte Gerät (die App erinnert alle 9 Tage daran).
+
+Was die App selbst einrichtet, ohne dass du etwas tun musst:
+
+- **Keine Mitteilungen für Einladungen von Bridges:** Beim ersten Sync legt sie Push-Regeln an
+  (`de.deltastone.bridge_invite.*`), die Einladungen von Bots (`@…bot`) und Ghosts (`@whatsapp_…` usw.) stumm
+  schalten. Eigene Regeln mit diesem Namen überschreibt sie nicht.
+- **Bot-Chats:** Bei Discord und Google Chat (alte Bridges ohne Provisioning-API) legt „Netze verbinden“ den
+  Chat mit dem Bot beim Prüfen an, wenn er fehlt.
 
 ## Patches
 
@@ -199,6 +236,7 @@ prüfen, ob der Patch noch passt (`git apply --check`).
 
 | Bridge | Patch | Was er tut |
 |---|---|---|
+| WhatsApp, Signal | `messenger-chat-zurueck.patch` | **Gelöschter Chat kommt zurück, aber nur mit einer Nachricht:** upstream holt jedes Ereignis des Netzes (Tippen, Lesebestätigung, Reaktion) einen verlassenen Chat zurück. Der Patch gilt für mautrix-go (v0.33.0) und wird in beiden Dockerfiles per `replace` eingebunden; Signal baut dafür libsignal mit |
 | WhatsApp | `messenger-presence.patch` | **Online-Status:** Liest oder tippt man in einem Einzelchat, gilt man 90 s als online und abonniert den Status des Kontakts (WhatsApp meldet ihn nur dann). Die Bridge setzt ihn als Matrix-Presence auf den Ghost: online oder offline mit `last_seen:<Unix-Sekunden>` als Statusnachricht |
 | Telegram | `messenger-presence.patch` | **Online-Status:** Die Bridge setzt den Telegram-Status der Kontakte als Matrix-Presence auf den Ghost: online oder offline mit `last_seen:<Unix-Sekunden>` als Statusnachricht (ohne, wenn der Kontakt ihn verbirgt). Liest oder tippt man in einem Einzelchat, gilt man 90 s als online und die Bridge holt den Status des Kontakts. Verbirgt man selbst „zuletzt online“, meldet Telegram ohne Premium von niemandem eine Zeit |
 | Steam | `messenger-left-portals.patch` | **Verlassene Chats bleiben verlassen:** upstream tritt man ihnen bei jedem Neustart wieder bei; eine neue Nachricht holt einen weiterhin zurück |
