@@ -1,13 +1,23 @@
 # mautrix-whatsapp v0.2611.0 mit Messenger-Patch (Online-Status der Kontakte nach Matrix), siehe
 # messenger-presence.patch. Quelltext mit dem Patch als Commit: ~/IdeaProjects/privat/mautrix-whatsapp,
-# Branch messenger-presence. Sonst wie das Upstream-Dockerfile.
+# Branch messenger-presence. Dazu der Messenger-Patch für mautrix-go (messenger-chat-zurueck.patch, gleich bei
+# Signal): einen mit „Chat löschen“ verlassenen Chat holt nur eine neue Nachricht zurück, nicht Tippen oder
+# Lesebestätigungen. Quelltext: ~/IdeaProjects/privat/mautrix-go, Branch messenger (auf v0.33.0). Sonst wie das
+# Upstream-Dockerfile.
 FROM golang:1-alpine3.24 AS builder
 
 RUN apk add --no-cache git ca-certificates build-base olm-dev
 RUN git clone --branch v0.2611.0 --depth 1 https://github.com/mautrix/whatsapp /build
 WORKDIR /build
 COPY messenger-presence.patch /tmp/
-RUN git apply /tmp/messenger-presence.patch && ./build.sh
+COPY messenger-chat-zurueck.patch /tmp/
+# mautrix-go aus dem Modul-Cache kopieren, patchen und per replace einbinden (Version bleibt die aus go.mod).
+RUN git apply /tmp/messenger-presence.patch && \
+    go mod download maunium.net/go/mautrix && \
+    cp -r "$(go list -m -f '{{.Dir}}' maunium.net/go/mautrix)" /mautrix && chmod -R u+w /mautrix && \
+    (cd /mautrix && git apply /tmp/messenger-chat-zurueck.patch) && \
+    go mod edit -replace maunium.net/go/mautrix=/mautrix && \
+    ./build.sh
 
 FROM alpine:3.24
 

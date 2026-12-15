@@ -1,0 +1,137 @@
+diff --git a/bridgev2/messenger.go b/bridgev2/messenger.go
+new file mode 100644
+index 0000000..4e56fe7
+--- /dev/null
++++ b/bridgev2/messenger.go
+@@ -0,0 +1,64 @@
++package bridgev2
++
++// Messenger-Patch: „Chat löschen“ in der Messenger-App verlässt und vergisst den Portal-Raum, der Chat
++// bleibt im Netz (WhatsApp, Signal) bestehen. Schreibt die Person wieder, soll der Chat sofort wieder
++// da sein.
++//
++// Das Zurückholen selbst kann bridgev2 schon: Verlässt der Nutzer den Raum, löscht handleMatrixMembership
++// das Portal aus inPortalCache (auch mit bridge_matrix_leave: false). Beim nächsten Ereignis aus dem Netz
++// ruft QueueRemoteEvent MarkInPortal auf; das lässt das Double Puppet wieder beitreten (EnsureJoined:
++// Beitritt verboten → der Bot lädt ein → Beitritt), bevor das Ereignis in den Raum geht.
++//
++// Nur kann das jedes Ereignis sein: „tippt“, Lese- und Zustellbestätigungen, Reaktionen. Der gelöschte
++// Chat käme dann schon zurück, wenn die Person die letzte Nachricht liest, ohne dass etwas Neues darin
++// steht. Darum holt den Nutzer nur eine neue Nachricht zurück (auch eine eigene, vom Handy geschrieben).
++// Andere Ereignisse in einem verlassenen Raum laufen weiter wie bisher, nur ohne Beitritt.
++
++import (
++	"context"
++
++	"github.com/rs/zerolog"
++
++	"maunium.net/go/mautrix/event"
++)
++
++// messengerBringsUserBack: Holt ein Ereignis dieses Typs den Nutzer in einen verlassenen Chat zurück?
++func messengerBringsUserBack(evtType RemoteEventType) bool {
++	switch evtType {
++	case RemoteEventMessage, RemoteEventMessageUpsert:
++		return true
++	default:
++		return false
++	}
++}
++
++// messengerStaysOut: Soll der Nutzer für dieses Ereignis draußen bleiben? mayLookup sagt, ob das Portal
++// einen Raum hat und nicht im Cache steht; nur dann und nur für Ereignisse, die ihn nicht zurückholen,
++// wird die Mitgliedschaft nachgeschlagen (eine Zeile in mx_user_profile im State Store der Bridge, keine
++// Anfrage an Synapse). Draußen bleibt er, wenn er den Raum verlassen hat oder gebannt ist.
++func messengerStaysOut(evtType RemoteEventType, mayLookup bool, getMember func() (*event.MemberEventContent, error)) bool {
++	if messengerBringsUserBack(evtType) || !mayLookup {
++		return false
++	}
++	member, err := getMember()
++	return err == nil && member != nil &&
++		(member.Membership == event.MembershipLeave || member.Membership == event.MembershipBan)
++}
++
++// messengerMarkInPortalFor ersetzt in QueueRemoteEvent den Aufruf von MarkInPortal. Ist das Portal im
++// Cache (Nutzer ist drin), kostet es nichts. Hat der Nutzer den Raum verlassen, lässt ein Ereignis ohne
++// neue Nachricht ihn draußen, und das Portal bleibt aus dem Cache, damit die nächste Nachricht ihn
++// zurückholt.
++func (ul *UserLogin) messengerMarkInPortalFor(ctx context.Context, portal *Portal, evtType RemoteEventType) {
++	mayLookup := portal.MXID != "" && !ul.inPortalCache.Has(portal.PortalKey)
++	if messengerStaysOut(evtType, mayLookup, func() (*event.MemberEventContent, error) {
++		return ul.Bridge.Matrix.GetMemberInfo(ctx, portal.MXID, ul.UserMXID)
++	}) {
++		zerolog.Ctx(ctx).Debug().
++			Stringer("event_type", evtType).
++			Stringer("room_id", portal.MXID).
++			Msg("Messenger-Patch: user has left portal, not rejoining for non-message event")
++		return
++	}
++	ul.MarkInPortal(ctx, portal)
++}
+diff --git a/bridgev2/messenger_test.go b/bridgev2/messenger_test.go
+new file mode 100644
+index 0000000..928160a
+--- /dev/null
++++ b/bridgev2/messenger_test.go
+@@ -0,0 +1,47 @@
++package bridgev2
++
++import (
++	"errors"
++	"testing"
++
++	"maunium.net/go/mautrix/event"
++)
++
++// Messenger-Patch: Tests für messengerStaysOut, siehe messenger.go.
++func TestMessengerStaysOut(t *testing.T) {
++	member := func(m event.Membership) func() (*event.MemberEventContent, error) {
++		return func() (*event.MemberEventContent, error) { return &event.MemberEventContent{Membership: m}, nil }
++	}
++	failing := func() (*event.MemberEventContent, error) { return nil, errors.New("db down") }
++	mustNotLookup := func() (*event.MemberEventContent, error) {
++		t.Fatal("membership looked up although not needed")
++		return nil, nil
++	}
++
++	tests := []struct {
++		name      string
++		evtType   RemoteEventType
++		mayLookup bool
++		getMember func() (*event.MemberEventContent, error)
++		want      bool
++	}{
++		{"neue Nachricht holt zurück", RemoteEventMessage, true, mustNotLookup, false},
++		{"Upsert holt zurück", RemoteEventMessageUpsert, true, mustNotLookup, false},
++		{"im Cache: kein Nachschlagen", RemoteEventTyping, false, mustNotLookup, false},
++		{"Tippen im verlassenen Chat", RemoteEventTyping, true, member(event.MembershipLeave), true},
++		{"Lesebestätigung im verlassenen Chat", RemoteEventReadReceipt, true, member(event.MembershipLeave), true},
++		{"Zustellbestätigung im verlassenen Chat", RemoteEventDeliveryReceipt, true, member(event.MembershipLeave), true},
++		{"Reaktion im verlassenen Chat", RemoteEventReaction, true, member(event.MembershipLeave), true},
++		{"gebannt", RemoteEventTyping, true, member(event.MembershipBan), true},
++		{"beigetreten", RemoteEventTyping, true, member(event.MembershipJoin), false},
++		{"eingeladen", RemoteEventReadReceipt, true, member(event.MembershipInvite), false},
++		{"Fehler beim Nachschlagen: wie bisher", RemoteEventTyping, true, failing, false},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			if got := messengerStaysOut(tt.evtType, tt.mayLookup, tt.getMember); got != tt.want {
++				t.Errorf("messengerStaysOut(%v) = %v, want %v", tt.evtType, got, tt.want)
++			}
++		})
++	}
++}
+diff --git a/bridgev2/queue.go b/bridgev2/queue.go
+index f8e144f..aad88ad 100644
+--- a/bridgev2/queue.go
++++ b/bridgev2/queue.go
+@@ -267,7 +267,8 @@ func (br *Bridge) QueueRemoteEvent(login *UserLogin, evt RemoteEvent) EventHandl
+ 		return EventHandlingResultIgnored
+ 	}
+ 	// TODO put this in a better place, and maybe cache to avoid constant db queries
+-	login.MarkInPortal(ctx, portal)
++	// Messenger-Patch: Einen verlassenen Chat holt nur eine neue Nachricht zurück, siehe messenger.go.
++	login.messengerMarkInPortalFor(ctx, portal, evt.GetType())
+ 	return portal.queueEvent(ctx, &portalRemoteEvent{
+ 		evt:    evt,
+ 		source: login,
