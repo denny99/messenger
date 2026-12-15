@@ -49,6 +49,25 @@ void main() {
       expect(payload.eventId, '\$event');
     });
 
+    test('Nachricht von Siri ohne Event', () {
+      // AppDelegate.swift (SiriMessageHandler) kennt nicht immer ein Event.
+      final response = notificationResponseFromNative({
+        'action': 'reply',
+        'input': 'Bin unterwegs',
+        'payload': 'konto|!raum:x|',
+      })!;
+      final payload = FluffyChatPushPayload.fromString(response.payload!);
+      expect(payload.clientName, 'konto');
+      expect(payload.roomId, '!raum:x');
+      expect(payload.eventId, isNull);
+      expect(payload.toString(), 'konto|!raum:x|');
+      final back = NotificationResponseJson.fromJsonString(
+        response.toJsonString(),
+      );
+      expect(back.input, 'Bin unterwegs');
+      expect(back.payload, 'konto|!raum:x|');
+    });
+
     test('Als gelesen markieren ohne Text', () {
       final response = notificationResponseFromNative({
         'action': 'markAsRead',

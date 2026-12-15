@@ -459,11 +459,17 @@ class FluffyChatPushPayload {
     if (parts.length != 3) {
       return FluffyChatPushPayload(null, null, null);
     }
-    return FluffyChatPushPayload(parts.first, parts[1], parts[2]);
+    // Messenger: Nachrichten von Siri (AppDelegate.swift, SiriMessageHandler)
+    // kennen nicht immer ein Event; leer heißt dann „keins“.
+    return FluffyChatPushPayload(
+      parts.first,
+      parts[1],
+      parts[2].isEmpty ? null : parts[2],
+    );
   }
 
   @override
-  String toString() => '$clientName|$roomId|$eventId';
+  String toString() => '$clientName|$roomId|${eventId ?? ''}';
 }
 
 /// Creates a shortcut for Android platform but does not block displaying the

@@ -1,6 +1,7 @@
 import UIKit
 import Contacts
 import Flutter
+import Intents
 import UserNotifications
 import WebKit
 import webview_flutter_wkwebview
@@ -21,6 +22,16 @@ import webview_flutter_wkwebview
     NotificationReply.registerCategories()
     setNotificationDelegate()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Messenger: Siri schickt Nachrichten (Antwort auf eine vorgelesene
+  /// Mitteilung, auch in CarPlay) an die App selbst, ohne Intents-Extension.
+  private let siriMessageHandler = SiriMessageHandler()
+
+  // `override` nur, weil FlutterAppDelegate UIApplicationDelegate übernimmt;
+  // es implementiert die Methode nicht, daher kein Aufruf von super.
+  override func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
+    intent is INSendMessageIntent ? siriMessageHandler : nil
   }
 
   private func setNotificationDelegate() {
@@ -175,6 +186,12 @@ class ApnsPushPlugin: NSObject, FlutterPlugin {
       DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
     case "environment":
       result(apnsEnvironment())
+    case "requestSiri":
+      // Messenger: Siri darf Nachrichten vorlesen und Antworten senden. iOS
+      // fragt nur, solange noch nicht entschieden ist; danach sofort zurück.
+      INPreferences.requestSiriAuthorization { status in
+        DispatchQueue.main.async { result(status == .authorized) }
+      }
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -615,7 +632,10 @@ final class NotificationReply {
     // Sperrbildschirm wenigstens den Chatnamen.
     let mute = UNNotificationAction(identifier: muteAction, title: "Stumm", options: [])
     let category = UNNotificationCategory(
-      identifier: categoryId, actions: [reply, markAsRead, mute], intentIdentifiers: [],
+      // Messenger: INSendMessageIntent, damit Siri auf vorgelesene
+      // Mitteilungen antworten kann (SiriMessageHandler).
+      identifier: categoryId, actions: [reply, markAsRead, mute],
+      intentIdentifiers: [INSendMessageIntentIdentifier],
       options: [.hiddenPreviewsShowTitle])
     UNUserNotificationCenter.current().setNotificationCategories([category])
   }
@@ -654,6 +674,15 @@ final class NotificationReply {
     startIfNeeded()
     removeDelivered(thread: "\(clientName)_\(roomId)")
     return true
+  }
+
+  /// Messenger: Nachricht von Siri (SiriMessageHandler) in dieselbe
+  /// Warteschlange wie „Antworten“ aus der Mitteilung; `notificationReplyMain`
+  /// schickt sie mit den Clients der App. Nur auf dem Hauptthread aufrufen.
+  func enqueueSiriReply(payload: String, text: String, thread: String) {
+    queue.append(["action": Self.replyAction, "payload": payload, "input": text])
+    startIfNeeded()
+    removeDelivered(thread: thread)
   }
 
   /// Die übrigen Mitteilungen des Raums weg (gleiche threadIdentifier wie in
@@ -722,6 +751,79 @@ final class NotificationReply {
     if backgroundTask != .invalid {
       UIApplication.shared.endBackgroundTask(backgroundTask)
       backgroundTask = .invalid
+    }
+  }
+}
+
+/// Messenger: Nachrichten mit Siri senden, auch in CarPlay, über das Senden
+/// aus der Mitteilung (NotificationReply). Der Raum kommt aus
+/// `conversationIdentifier` (Antwort auf eine vorgelesene Mitteilung) oder aus
+/// der MXID, die die Notification Service Extension als `customIdentifier`
+/// des Absenders gesetzt hat (dessen Einzelchat). Beides hat die Extension in
+/// SiriConversations gespeichert; was dort fehlt, ist `.unsupported`.
+final class SiriMessageHandler: NSObject, INSendMessageIntentHandling {
+
+  private func target(for intent: INSendMessageIntent) -> SiriConversations.Entry? {
+    SiriConversations.target(
+      conversationIdentifier: intent.conversationIdentifier,
+      recipientIds: (intent.recipients ?? []).map { $0.customIdentifier },
+      in: SiriConversations.load()
+    )
+  }
+
+  func resolveRecipients(
+    for intent: INSendMessageIntent,
+    with completion: @escaping ([INSendMessageRecipientResolutionResult]) -> Void
+  ) {
+    let recipients = intent.recipients ?? []
+    guard target(for: intent) != nil else {
+      // Ohne Empfänger fragt Siri nach; Personen ohne bekannten Einzelchat
+      // (z. B. aus dem Adressbuch) kann die App nicht anschreiben.
+      completion(
+        recipients.isEmpty
+          ? [.needsValue()]
+          : recipients.map { _ in .unsupported() })
+      return
+    }
+    completion(
+      recipients.isEmpty
+        ? [.notRequired()]
+        : recipients.map { .success(with: $0) })
+  }
+
+  func resolveContent(
+    for intent: INSendMessageIntent,
+    with completion: @escaping (INStringResolutionResult) -> Void
+  ) {
+    let text = intent.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    completion(text.isEmpty ? .needsValue() : .success(with: text))
+  }
+
+  func confirm(
+    intent: INSendMessageIntent,
+    completion: @escaping (INSendMessageIntentResponse) -> Void
+  ) {
+    completion(
+      INSendMessageIntentResponse(
+        code: target(for: intent) == nil ? .failure : .ready, userActivity: nil))
+  }
+
+  func handle(
+    intent: INSendMessageIntent,
+    completion: @escaping (INSendMessageIntentResponse) -> Void
+  ) {
+    let text = intent.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard let target = target(for: intent), !text.isEmpty else {
+      completion(INSendMessageIntentResponse(code: .failure, userActivity: nil))
+      return
+    }
+    // In die Warteschlange und gleich `.success`: gesendet wird im
+    // Hintergrund (höchstens 28 s, wie die Antwort aus der Mitteilung).
+    DispatchQueue.main.async {
+      NotificationReply.shared.enqueueSiriReply(
+        payload: target.replyPayload, text: text,
+        thread: "\(target.clientName)_\(target.roomId)")
+      completion(INSendMessageIntentResponse(code: .success, userActivity: nil))
     }
   }
 }

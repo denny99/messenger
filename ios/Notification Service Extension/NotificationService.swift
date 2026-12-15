@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Intents
 import UserNotifications
 import os
 
@@ -23,6 +24,13 @@ class NotificationService: UNNotificationServiceExtension {
     /// Weck-Regel. Solange keine Erwähnung feststeht, wird statt der Mitteilung
     /// ein leerer Inhalt ausgeliefert (auch bei Fehlern und Zeitablauf).
     private var suppressUnlessMentioned = false
+    /// Messenger: Kommunikations-Mitteilung (Absenderbild, Fokus nach Person,
+    /// Siri liest vor, auch in CarPlay). `replacesAttachment`: das Bild der
+    /// Person bzw. Gruppe ersetzt das angehängte Bild. Gesetzt erst, wenn der
+    /// Text feststeht und die Mitteilung nicht unterdrückt wird.
+    private var communication: (intent: INSendMessageIntent, replacesAttachment: Bool)?
+    /// Messenger: geladene Bilder je mxc-URL (Anhang und Intent laden sie nur einmal).
+    private var avatarData: [String: Data] = [:]
 
     override func didReceive(
         _ request: UNNotificationRequest,
@@ -210,7 +218,8 @@ class NotificationService: UNNotificationServiceExtension {
             roomName: roomKnown ? roomName : nil,
             roomAvatarUrl: roomAvatarUrl,
             hasAvatar: hasAvatar,
-            pushRules: pushRules
+            pushRules: pushRules,
+            containerPath: containerPath
         )
         enrichTask = Task { [weak self] in
             await self?.enrich(context: context, database: database)
@@ -244,7 +253,25 @@ class NotificationService: UNNotificationServiceExtension {
             contentHandler(UNMutableNotificationContent())
             return
         }
-        contentHandler(bestAttemptContent)
+        contentHandler(communicationContent(bestAttemptContent))
+    }
+
+    /// Messenger: die Mitteilung als Kommunikations-Mitteilung; bei jedem
+    /// Fehler der bisherige Inhalt.
+    private func communicationContent(
+        _ content: UNMutableNotificationContent
+    ) -> UNNotificationContent {
+        guard let communication = communication else { return content }
+        do {
+            guard let base = content.mutableCopy() as? UNMutableNotificationContent else {
+                return content
+            }
+            if communication.replacesAttachment { base.attachments = [] }
+            return try base.updating(from: communication.intent)
+        } catch {
+            os_log("[FluffyChatPushHelper] No communication notification: %{public}@", Self.describe(error))
+            return content
+        }
     }
 
     /// Messenger: Warum die Mitteilung ohne Text bleibt, nur ins Systemprotokoll
@@ -280,6 +307,8 @@ class NotificationService: UNNotificationServiceExtension {
         let hasAvatar: Bool
         /// Inhalt von `m.push_rules` aus der Datenbank (für MentionCheck).
         let pushRules: [String: Any]?
+        /// Ordner der App Group (Bild-Cache der App).
+        let containerPath: URL
     }
 
     /// Holt das Event, entschlüsselt es mit der gespeicherten Megolm-Sitzung und
@@ -435,25 +464,128 @@ class NotificationService: UNNotificationServiceExtension {
             ?? (ownMemberContent?["is_direct"] as? Bool == true)
             || senderDisplayName == title
 
+        let hasBody: Bool
         if let body = NotificationText.body(
             for: payload, senderName: senderDisplayName, isDirect: isDirect
         ) {
             update { $0.body = body }
+            hasBody = true
             os_log("[FluffyChatPushHelper] Notification text set")
         } else {
+            hasBody = false
             os_log("[FluffyChatPushHelper] Event type without text: %{public}@", payload.type)
             logFailure("Typ \(payload.type)")
         }
 
+        let fetchedAvatar = await serverRoomAvatar
+        let roomAvatar = context.roomAvatarUrl ?? fetchedAvatar
         if !context.hasAvatar {
-            let fetchedAvatar = await serverRoomAvatar
-            let roomAvatar = context.roomAvatarUrl ?? fetchedAvatar
             await attachAvatar(
                 mxc: roomAvatar ?? (isDirect ? senderAvatar : nil),
                 client: client,
                 hasTime: hasTime
             )
         }
+
+        // Messenger: Kommunikations-Mitteilung für Siri, CarPlay und Fokus;
+        // nur mit Text (sonst bleibt „Neue Nachricht“, das soll Siri nicht
+        // vorlesen) und nie für unterdrückte Pushes (oben schon zurück).
+        if hasBody,
+            let text = NotificationText.body(for: payload, senderName: senderDisplayName, isDirect: true)
+        {
+            await prepareCommunication(
+                context: context,
+                sender: sender,
+                senderName: senderDisplayName,
+                senderAvatar: senderAvatar,
+                ownUserId: credentials.userId,
+                groupName: isDirect ? nil : title,
+                roomAvatar: roomAvatar,
+                text: text,
+                client: client,
+                hasTime: hasTime
+            )
+        }
+    }
+
+    /// Messenger: baut den INSendMessageIntent der eingehenden Nachricht,
+    /// spendet ihn als INInteraction (Siri lernt Person und Unterhaltung) und
+    /// merkt sich den Raum für Antworten mit Siri (SiriConversations). Was
+    /// fehlschlägt, lässt die bisherige Mitteilung stehen.
+    private func prepareCommunication(
+        context: PushContext,
+        sender: String,
+        senderName: String,
+        senderAvatar: String?,
+        ownUserId: String,
+        groupName: String?,
+        roomAvatar: String?,
+        text: String,
+        client: MatrixPushClient,
+        hasTime: () -> Bool
+    ) async {
+        guard !Task.isCancelled else { return }
+        let senderImage = await loadAvatar(
+            mxc: senderAvatar, containerPath: context.containerPath, client: client, hasTime: hasTime
+        ).map { INImage(imageData: $0) }
+        let person = SiriConversations.person(
+            userId: sender, displayName: senderName, image: senderImage
+        )
+        let intent = SiriConversations.incomingMessage(
+            sender: person, ownUserId: ownUserId, roomId: context.roomId,
+            groupName: groupName, text: text
+        )
+        var replacesAttachment = groupName == nil && senderImage != nil
+        if groupName != nil,
+            let groupImage = await loadAvatar(
+                mxc: roomAvatar, containerPath: context.containerPath, client: client, hasTime: hasTime
+            )
+        {
+            intent.setImage(INImage(imageData: groupImage), forParameterNamed: \.speakableGroupName)
+            replacesAttachment = true
+        }
+
+        let interaction = INInteraction(intent: intent, response: nil)
+        interaction.direction = .incoming
+        do {
+            try await interaction.donate()
+        } catch {
+            // Ohne Spende zeigt iOS die Mitteilung trotzdem mit Absender.
+            os_log("[FluffyChatPushHelper] Interaction not donated: %{public}@", Self.describe(error))
+        }
+
+        SiriConversations.record(
+            SiriConversations.Entry(
+                clientName: context.clientName,
+                roomId: context.roomId,
+                eventId: context.eventId,
+                directUserId: groupName == nil ? sender : nil,
+                time: Date().timeIntervalSince1970
+            )
+        )
+        update { _ in communication = (intent, replacesAttachment) }
+    }
+
+    /// Bild zu einer mxc-URL: aus dem Cache der App, sonst vom Server (wenn
+    /// noch Zeit ist); nil, wenn es keins gibt.
+    private func loadAvatar(
+        mxc: String?, containerPath: URL, client: MatrixPushClient, hasTime: () -> Bool
+    ) async -> Data? {
+        guard let mxc = mxc else { return nil }
+        if let known = withLock({ avatarData[mxc] }) { return known }
+        var data = cachedAvatarUrl(mxc: mxc, containerPath: containerPath)
+            .flatMap { try? Data(contentsOf: $0) }
+        if data == nil, hasTime(), !Task.isCancelled {
+            data = try? await client.thumbnail(mxc: mxc)
+        }
+        if let data = data { withLock { avatarData[mxc] = data } }
+        return data
+    }
+
+    private func withLock<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
     }
 
     /// Wie `decrypt`; fehlt der Schlüssel in der Datenbank, sucht
@@ -513,7 +645,13 @@ class NotificationService: UNNotificationServiceExtension {
     ) async {
         guard let mxc = mxc, hasTime(), !Task.isCancelled else { return }
         do {
-            let data = try await client.thumbnail(mxc: mxc)
+            let data: Data
+            if let known = withLock({ avatarData[mxc] }) {
+                data = known
+            } else {
+                data = try await client.thumbnail(mxc: mxc)
+                withLock { avatarData[mxc] = data }
+            }
             let fileUrl = FileManager.default.temporaryDirectory
                 .appendingPathComponent("notification_avatar_\(UUID().uuidString).jpg")
             try data.write(to: fileUrl)
@@ -832,18 +970,21 @@ class NotificationService: UNNotificationServiceExtension {
         return heroes
     }
     
-    func downloadAttachment(url: String, containerPath: URL) throws -> UNNotificationAttachment {
+    /// Messenger: Datei des Bildes im Cache der App (gleicher Name wie bisher
+    /// in downloadAttachment); nil bei einer ungültigen mxc-URL.
+    func cachedAvatarUrl(mxc url: String, containerPath: URL) -> URL? {
         let downloadDirectory = containerPath.appendingPathComponent("fluffychat_download_cache")
-        
         let mxcComponents = url.replacingOccurrences(of: "mxc://", with: "").split(separator: "/")
-        guard mxcComponents.count == 2 else {
-            throw NSError(domain: "FamedlyPushHelper", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid MXC URL format"])
-        }
-        
+        guard mxcComponents.count == 2 else { return nil }
         let host = String(mxcComponents[0]).replacingOccurrences(of: ".", with: "_")
         let mediaId = String(mxcComponents[1])
-        let fileName = "notification_\(host)_\(mediaId).png"
-        let fileUrl = downloadDirectory.appendingPathComponent(fileName)
+        return downloadDirectory.appendingPathComponent("notification_\(host)_\(mediaId).png")
+    }
+
+    func downloadAttachment(url: String, containerPath: URL) throws -> UNNotificationAttachment {
+        guard let fileUrl = cachedAvatarUrl(mxc: url, containerPath: containerPath) else {
+            throw NSError(domain: "FamedlyPushHelper", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid MXC URL format"])
+        }
 
         // UNNotificationAttachment moves the file, so attach a copy to keep the cache:
         let tmpUrl = FileManager.default.temporaryDirectory
