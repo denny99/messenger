@@ -1,5 +1,6 @@
 // ignore_for_file: depend_on_referenced_packages
 
+import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/person_media.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
@@ -252,6 +253,188 @@ void main() {
       await m.loadMore();
       expect(m.ready.map((i) => i.id), ['g1']);
       expect(m.endReached, isTrue);
+    });
+  });
+
+  group('MediaGallery', () {
+    late Room roomA, roomB;
+    setUpAll(() async {
+      final client = Client(
+        'media_gallery_test',
+        database: await MatrixSdkDatabase.init(
+          'media_gallery_test',
+          database: await databaseFactoryFfi.openDatabase(':memory:'),
+          sqfliteFactory: databaseFactoryFfi,
+        ),
+      );
+      roomA = Room(id: '!a:x', client: client);
+      roomB = Room(id: '!b:x', client: client);
+    });
+
+    /// Ein Fund: [kind] image/video/file, [ts] Zeit, Raum A oder B.
+    SharedMedia media(
+      String id,
+      int ts, {
+      String kind = 'image',
+      bool a = true,
+    }) {
+      final msgtype = switch (kind) {
+        'video' => MessageTypes.Video,
+        'file' => MessageTypes.File,
+        _ => MessageTypes.Image,
+      };
+      final event = Event(
+        type: EventTypes.Message,
+        content: {'msgtype': msgtype, 'body': id, 'url': 'mxc://x/$id'},
+        eventId: '\$$id',
+        senderId: '@a:x',
+        originServerTs: DateTime.fromMillisecondsSinceEpoch(ts),
+        room: a ? roomA : roomB,
+      );
+      return SharedMedia(event, sharedMediaKind(event)!, ChatNetwork.matrix);
+    }
+
+    /// Zwei Räume als Quellen, je Seite eine Liste, neueste zuerst; dazu
+    /// die Sammlung wie im Raster ([MediaMerger.ready], nur Visuelles).
+    ({MediaMerger<SharedMedia> merger, MediaGallery gallery}) setup(
+      Map<String, List<List<SharedMedia>>> pages, {
+      bool videos = true,
+      List<String>? calls,
+    }) {
+      final merger = MediaMerger<SharedMedia>(
+        sources: pages.keys.toList(),
+        timeOf: (m) => m.time,
+        idOf: (m) => m.event.eventId,
+        maxFetchesPerLoad: 1,
+        fetch: (source, batch) async {
+          calls?.add('$source:${batch ?? 0}');
+          final index = batch == null ? 0 : int.parse(batch);
+          final list = pages[source]!;
+          final page = list[index];
+          return (
+            items: page,
+            nextBatch: index == list.length - 1 ? null : '${index + 1}',
+            // Knapp hinter dem ältesten Fund: die Seite ist ganz fertig.
+            until: page.isEmpty
+                ? null
+                : page.last.time.subtract(const Duration(milliseconds: 1)),
+          );
+        },
+      );
+      final gallery = MediaGallery(
+        visuals: () => [
+          for (final m in merger.ready)
+            if (m.kind.isVisual) m,
+        ],
+        loadMore: () =>
+            merger.loadMore(count: 2, where: (m) => m.kind.isVisual),
+        endReached: () => merger.endReached,
+        videos: videos,
+      );
+      return (merger: merger, gallery: gallery);
+    }
+
+    List<String> ids(List<Event> events) => [
+      for (final e in events) e.eventId.substring(1),
+    ];
+
+    test('Reihenfolge des Rasters über alle Räume, ohne Dateien', () async {
+      final s = setup({
+        'A': [
+          [media('a1', 90), media('a2', 50, kind: 'file'), media('a3', 30)],
+        ],
+        'B': [
+          [media('b1', 70, kind: 'video', a: false), media('b2', 40, a: false)],
+        ],
+      });
+      await s.merger.loadMore();
+      expect(ids(s.gallery.events), ['a1', 'b1', 'b2', 'a3']);
+      // Ohne Videoplayer keine Videos.
+      final noVideo = MediaGallery(
+        visuals: () => [
+          for (final m in s.merger.ready)
+            if (m.kind.isVisual) m,
+        ],
+        loadMore: () async => 0,
+        endReached: () => true,
+        videos: false,
+      );
+      expect(ids(noVideo.events), ['a1', 'b2', 'a3']);
+    });
+
+    test('lädt nahe am Ende nach, hängt hinten an', () async {
+      final s = setup({
+        'A': [
+          [media('a1', 100), media('a2', 90), media('a3', 80)],
+          [media('a4', 40), media('a5', 30)],
+        ],
+        'B': [
+          [media('b1', 95, a: false), media('b2', 85, a: false)],
+          [media('b3', 35, a: false)],
+        ],
+      });
+      await s.merger.loadMore();
+      final first = s.gallery.events;
+      // a3 wartet, bis B so weit zurück gelesen ist.
+      expect(ids(first), ['a1', 'b1', 'a2', 'b2']);
+      // Weit vom Ende: nichts tun.
+      expect(s.gallery.shouldLoadMore(0, 10), isFalse);
+      expect(await s.gallery.maybeLoadMore(0, 10), isNull);
+      // Innerhalb von preloadDistance: nachladen.
+      final index = first.length - 1 - MediaGallery.preloadDistance;
+      expect(s.gallery.shouldLoadMore(index, first.length), isTrue);
+      final more = await s.gallery.maybeLoadMore(index, first.length);
+      expect(more, isNotNull);
+      // Was schon da war, bleibt vorn in derselben Reihenfolge.
+      expect(ids(more!).take(first.length), ids(first));
+      expect(more.length, greaterThan(first.length));
+      // Bis zum Ende: alles da, dann kein Nachladen mehr.
+      var list = more;
+      while (!s.merger.endReached) {
+        list = await s.gallery.more();
+      }
+      expect(ids(list), ['a1', 'b1', 'a2', 'b2', 'a3', 'a4', 'b3', 'a5']);
+      expect(s.gallery.shouldLoadMore(list.length - 1, list.length), isFalse);
+    });
+
+    test('findet ein Lauf nichts Zeigbares, sucht er weiter', () async {
+      final calls = <String>[];
+      final s = setup(
+        {
+          'A': [
+            [media('a1', 100)],
+            [media('v1', 80, kind: 'video'), media('v2', 70, kind: 'video')],
+            [media('a2', 60)],
+          ],
+        },
+        videos: false,
+        calls: calls,
+      );
+      await s.merger.loadMore(count: 1, where: (m) => m.kind.isVisual);
+      expect(ids(s.gallery.events), ['a1']);
+      final more = await s.gallery.maybeLoadMore(0, 1);
+      // Die Videos zählen nicht; es wird weitergesucht bis a2.
+      expect(ids(more!), ['a1', 'a2']);
+      expect(calls, ['A:0', 'A:1', 'A:2']);
+    });
+
+    test('ohne Fund erst wieder am letzten Eintrag', () async {
+      var loads = 0;
+      final gallery = MediaGallery(
+        visuals: () => [media('x1', 100), media('x2', 90), media('x3', 80)],
+        loadMore: () async {
+          loads++;
+          return 0;
+        },
+        endReached: () => false,
+        videos: true,
+      );
+      expect(await gallery.maybeLoadMore(1, 3), isNotNull);
+      expect(loads, 1);
+      // Nichts gefunden: vorletzter Eintrag lädt nicht mehr von selbst …
+      expect(gallery.shouldLoadMore(1, 3), isFalse);
+      // … der letzte schon.
+      expect(gallery.shouldLoadMore(2, 3), isTrue);
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/pages/chat/events/audio_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
@@ -104,7 +105,7 @@ class _PersonMediaSectionState extends State<PersonMediaSection> {
                   separatorBuilder: (_, _) => const SizedBox(width: 6),
                   itemBuilder: (context, i) => SizedBox.square(
                     dimension: 88,
-                    child: SharedMediaTile(visuals[i]),
+                    child: SharedMediaTile(visuals[i], loader: _loader),
                   ),
                 ),
               ),
@@ -247,7 +248,8 @@ class _MediaTabState extends State<_MediaTab>
                           crossAxisSpacing: 4,
                         ),
                     itemCount: items.length,
-                    itemBuilder: (context, i) => SharedMediaTile(items[i]),
+                    itemBuilder: (context, i) =>
+                        SharedMediaTile(items[i], loader: loader),
                   ),
                 )
               else
@@ -315,22 +317,34 @@ class _Footer extends StatelessWidget {
 }
 
 /// Vorschau eines Fotos oder Videos; Tippen öffnet die Vollansicht der App
-/// (Videos, wo es keinen Player gibt: speichern).
+/// (Videos, wo es keinen Player gibt: speichern). Mit [loader] wischt die
+/// Vollansicht durch die ganze Sammlung der Person (Reihenfolge des Rasters)
+/// und lädt am Ende nach.
 class SharedMediaTile extends StatelessWidget {
   final SharedMedia media;
+  final PersonMediaLoader? loader;
 
-  const SharedMediaTile(this.media, {super.key});
+  const SharedMediaTile(this.media, {this.loader, super.key});
 
   void _open(BuildContext context) {
     final event = media.event;
-    if (media.kind == SharedMediaKind.video &&
-        !PlatformInfos.supportsVideoPlayer) {
+    final videos = PlatformInfos.supportsVideoPlayer;
+    if (media.kind == SharedMediaKind.video && !videos) {
       event.saveFile(context);
       return;
     }
+    final loader = this.loader;
+    final gallery = loader == null
+        ? null
+        : MediaGallery.ofLoader(loader, videos: videos);
     showDialog(
       context: context,
-      builder: (_) => ImageViewer(event, outerContext: context),
+      builder: (_) => ImageViewer(
+        event,
+        outerContext: context,
+        events: gallery?.events,
+        loadMore: gallery?.maybeLoadMore,
+      ),
     );
   }
 
@@ -379,8 +393,16 @@ class SharedMediaTile extends StatelessWidget {
   }
 }
 
+/// Ob [AudioPlayerWidget] hier abspielen kann (wie im Chat).
+bool get _canPlayAudio =>
+    PlatformInfos.isMobile ||
+    PlatformInfos.isMacOS ||
+    PlatformInfos.isWeb ||
+    PlatformInfos.isLinux;
+
 /// Eine Datei oder Sprachnachricht: Name, Größe, Netz und Datum; Tippen
-/// öffnet bzw. speichert sie.
+/// öffnet bzw. speichert sie. Audio (auch Sprachnachrichten) spielt gleich
+/// hier mit dem Player aus dem Chat; Speichern dann per langem Tippen.
 class SharedFileTile extends StatelessWidget {
   final SharedMedia media;
 
@@ -406,7 +428,8 @@ class SharedFileTile extends StatelessWidget {
       ?event.sizeString,
       event.originServerTs.localizedTime(context),
     ].join(' · ');
-    return ListTile(
+    final playable = media.kind == SharedMediaKind.audio && _canPlayAudio;
+    final tile = ListTile(
       leading: CircleAvatar(
         radius: 20,
         backgroundColor: theme.colorScheme.secondaryContainer,
@@ -420,7 +443,27 @@ class SharedFileTile extends StatelessWidget {
       ),
       subtitle: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: NetworkLogo(media.network, size: 20),
-      onTap: () => event.saveFile(context),
+      onTap: playable ? null : () => event.saveFile(context),
+      onLongPress: playable ? () => event.saveFile(context) : null,
+    );
+    if (!playable) return tile;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tile,
+        Padding(
+          // Unter dem Text, rechts neben dem Symbol.
+          padding: const EdgeInsets.only(left: 60, right: 8, bottom: 4),
+          child: AudioPlayerWidget(
+            event,
+            key: ValueKey(event.eventId),
+            color: theme.colorScheme.onSurface,
+            linkColor: theme.colorScheme.primary,
+            fontSize: theme.textTheme.bodyMedium?.fontSize ?? 14,
+          ),
+        ),
+      ],
     );
   }
 }
