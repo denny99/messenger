@@ -20,6 +20,7 @@ import 'contact_index.dart';
 import 'contact_merges.dart';
 import 'contact_widgets.dart';
 import 'network_reach.dart';
+import 'person_media_view.dart';
 import 'write_email.dart';
 
 /// Kontakte: Adressbuch und Chat-Partner aus allen Netzen in einer Liste, mit
@@ -803,6 +804,10 @@ class _PersonSheet extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right_outlined),
                 onTap: () => _openChat(context, chat),
               ),
+          ],
+          if (person.chats.isNotEmpty) ...[
+            _sectionTitle(context, 'Medien und Dateien'),
+            PersonMediaSection(person),
           ],
           if (startOptions.isNotEmpty || person.pending.isNotEmpty) ...[
             _sectionTitle(context, 'Chat beginnen'),
