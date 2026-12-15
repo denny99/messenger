@@ -6,6 +6,8 @@
 import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/person_chat/disappearing_timer.dart';
+import 'package:fluffychat/person_chat/disappearing_timer_view.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:go_router/go_router.dart';
@@ -14,7 +16,14 @@ import 'package:matrix/matrix.dart';
 
 import 'matrix.dart';
 
-enum ChatPopupMenuActions { details, encryption, leave, search }
+enum ChatPopupMenuActions {
+  details,
+  encryption,
+  // Messenger: selbstlöschende Nachrichten (nur Bridges, die es können).
+  disappearing,
+  leave,
+  search,
+}
 
 class ChatSettingsPopupMenu extends StatefulWidget {
   final Room room;
@@ -85,6 +94,9 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
               case ChatPopupMenuActions.encryption:
                 context.go('/rooms/${widget.room.id}/encryption');
                 break;
+              case ChatPopupMenuActions.disappearing:
+                await showDisappearingTimerDialog(context, widget.room);
+                break;
             }
           },
           itemBuilder: (BuildContext context) => [
@@ -118,6 +130,25 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                     const Icon(Icons.lock_outlined),
                     const SizedBox(width: 12),
                     Text(L10n.of(context).encryption),
+                  ],
+                ),
+              ),
+            // Messenger: selbstlöschende Nachrichten, mit dem aktuellen Wert.
+            if (editableDisappearingCapability(widget.room) != null)
+              PopupMenuItem<ChatPopupMenuActions>(
+                value: ChatPopupMenuActions.disappearing,
+                child: Row(
+                  children: [
+                    const Icon(Icons.timer_outlined),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(switch (disappearingTimerOf(widget.room)) {
+                        null => 'Selbstlöschende Nachrichten',
+                        final timer =>
+                          'Selbstlöschende Nachrichten '
+                              '(${disappearingShortLabel(timer)})',
+                      }),
+                    ),
                   ],
                 ),
               ),

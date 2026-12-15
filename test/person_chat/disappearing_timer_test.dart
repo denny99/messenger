@@ -1,0 +1,240 @@
+// ignore_for_file: depend_on_referenced_packages
+
+import 'package:fluffychat/person_chat/disappearing_timer.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+// Inhalte von `com.beeper.room_features`, wie sie die Bridges auf dem Server
+// setzen (gekürzt auf das, was hier zählt).
+const _whatsappDm = <String, Object?>{
+  'id': 'fi.mau.whatsapp.capabilities.2026_10_01+ffmpeg+dm',
+  'disappearing_timer': {
+    'types': ['after_send'],
+    'timers': [86400000, 604800000, 7776000000],
+  },
+};
+const _signalGroup = <String, Object?>{
+  'id': 'fi.mau.signal.capabilities.2026_10_21+ffmpeg',
+  'disappearing_timer': {
+    'types': ['after_read'],
+  },
+};
+const _mail = <String, Object?>{'id': 'matrimail-email-v2'};
+
+void main() {
+  group('Fähigkeit aus den Raumfunktionen', () {
+    test('WhatsApp: nach dem Senden, nur 24 h, 7 T, 90 T, Einzelchat', () {
+      final cap = DisappearingCapability.fromRoomFeatures(_whatsappDm)!;
+      expect(cap.type, 'after_send');
+      expect(cap.isDirect, isTrue);
+      expect(cap.presets, DisappearingPreset.values);
+      expect(cap.supports(const Duration(days: 30)), isFalse);
+      expect(cap.supports(Duration.zero), isTrue);
+    });
+
+    test('Signal: nach dem Lesen, jeder Wert, Gruppe', () {
+      final cap = DisappearingCapability.fromRoomFeatures(_signalGroup)!;
+      expect(cap.type, 'after_read');
+      expect(cap.timers, isNull);
+      expect(cap.isDirect, isFalse);
+      expect(cap.supports(const Duration(days: 30)), isTrue);
+      expect(cap.presets, DisappearingPreset.values);
+    });
+
+    test('Mail, Steam, leere Typen: nichts', () {
+      expect(DisappearingCapability.fromRoomFeatures(_mail), isNull);
+      expect(DisappearingCapability.fromRoomFeatures(const {}), isNull);
+      expect(
+        DisappearingCapability.fromRoomFeatures(const {
+          'disappearing_timer': {'types': <String>[]},
+        }),
+        isNull,
+      );
+    });
+
+    test('nur erlaubte Vorgaben im Menü', () {
+      const cap = DisappearingCapability(
+        types: ['after_send'],
+        timers: [Duration(days: 7)],
+      );
+      expect(cap.presets, [DisappearingPreset.off, DisappearingPreset.days7]);
+    });
+
+    test('mehrere Bridges im Raum: die erste mit Timer', () {
+      final cap = disappearingCapabilityFrom([_mail, _whatsappDm]);
+      expect(cap?.type, 'after_send');
+      expect(disappearingCapabilityFrom([_mail]), isNull);
+    });
+  });
+
+  group('Zustand com.beeper.disappearing_timer', () {
+    test('lesen: an, aus, Bridge-Variante mit exclude_from_timeline', () {
+      expect(
+        parseDisappearingTimer(const {
+          'com.beeper.exclude_from_timeline': true,
+          'timer': 7776000000,
+          'type': 'after_send',
+        }),
+        const Duration(days: 90),
+      );
+      expect(
+        parseDisappearingTimer(const {
+          'com.beeper.exclude_from_timeline': true,
+        }),
+        isNull,
+      );
+      expect(parseDisappearingTimer(const {}), isNull);
+      expect(parseDisappearingTimer(null), isNull);
+      expect(
+        parseDisappearingTimer(const {'type': 'after_read', 'timer': 0}),
+        isNull,
+      );
+    });
+
+    test('bauen: Typ der Bridge, Timer in ms, aus = {}', () {
+      final wa = DisappearingCapability.fromRoomFeatures(_whatsappDm)!;
+      final signal = DisappearingCapability.fromRoomFeatures(_signalGroup)!;
+      expect(buildDisappearingTimerContent(wa, const Duration(days: 90)), {
+        'type': 'after_send',
+        'timer': 7776000000,
+      });
+      expect(buildDisappearingTimerContent(signal, const Duration(hours: 24)), {
+        'type': 'after_read',
+        'timer': 86400000,
+      });
+      expect(buildDisappearingTimerContent(wa, Duration.zero), isEmpty);
+      // Hin und zurück.
+      expect(
+        parseDisappearingTimer(
+          buildDisappearingTimerContent(wa, const Duration(days: 7)),
+        ),
+        const Duration(days: 7),
+      );
+    });
+  });
+
+  group('Vorauswahl und Texte', () {
+    const all = DisappearingPreset.values;
+
+    test('Standard, solange aus; sonst der eingestellte Wert', () {
+      expect(
+        disappearingPreselection(
+          all,
+          current: null,
+          standard: DisappearingPreset.days90,
+        ),
+        DisappearingPreset.days90,
+      );
+      expect(
+        disappearingPreselection(
+          all,
+          current: const Duration(days: 7),
+          standard: DisappearingPreset.days90,
+        ),
+        DisappearingPreset.days7,
+      );
+      // Unbekannter Wert (am Telefon gesetzt): Standard.
+      expect(
+        disappearingPreselection(
+          all,
+          current: const Duration(days: 30),
+          standard: DisappearingPreset.hours24,
+        ),
+        DisappearingPreset.hours24,
+      );
+      // Standard nicht erlaubt: der längste angebotene.
+      expect(
+        disappearingPreselection(
+          const [DisappearingPreset.off, DisappearingPreset.days7],
+          current: null,
+          standard: DisappearingPreset.days90,
+        ),
+        DisappearingPreset.days7,
+      );
+    });
+
+    test('Einstellung in Tagen', () {
+      expect(DisappearingPreset.ofDays(90), DisappearingPreset.days90);
+      expect(DisappearingPreset.ofDays(1), DisappearingPreset.hours24);
+      expect(DisappearingPreset.ofDays(0), DisappearingPreset.off);
+      expect(DisappearingPreset.ofDays(5), DisappearingPreset.days90);
+      expect(DisappearingPreset.hours24.days, 1);
+    });
+
+    test('Kurzform', () {
+      expect(disappearingShortLabel(const Duration(days: 90)), '90 T');
+      expect(disappearingShortLabel(const Duration(days: 7)), '7 T');
+      expect(disappearingShortLabel(const Duration(hours: 24)), '24 Std');
+      expect(disappearingShortLabel(const Duration(minutes: 30)), '30 Min');
+      expect(disappearingShortLabel(const Duration(seconds: 10)), '10 s');
+    });
+
+    test('Rückfrage sagt, dass der Kontakt es sieht', () {
+      final on = disappearingConfirmText(
+        name: 'Anna',
+        network: 'WhatsApp',
+        isDirect: true,
+        choice: DisappearingPreset.days90,
+      );
+      expect(on, contains('Anna sieht in WhatsApp'));
+      expect(on, contains('selbstlöschende Nachrichten eingeschaltet hast'));
+      expect(on, contains('nach 90 Tagen'));
+      final off = disappearingConfirmText(
+        name: 'Familie',
+        network: 'Signal',
+        isDirect: false,
+        choice: DisappearingPreset.off,
+      );
+      expect(off, startsWith('Alle in „Familie“ sehen in Signal'));
+      expect(off, contains('ausgeschaltet'));
+    });
+  });
+
+  group('aus dem Raum', () {
+    late Client client;
+    setUpAll(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      // Ohne vodozemac (prepareTestClient braucht die native Bibliothek).
+      client = Client(
+        'disappearing_timer_test',
+        database: await MatrixSdkDatabase.init(
+          'disappearing_timer_test',
+          database: await databaseFactoryFfi.openDatabase(':memory:'),
+          sqfliteFactory: databaseFactoryFfi,
+        ),
+      );
+    });
+
+    StrippedStateEvent state(
+      String type,
+      Map<String, Object?> content, [
+      String stateKey = '',
+    ]) => StrippedStateEvent(
+      type: type,
+      content: content,
+      senderId: '@whatsappbot:x',
+      stateKey: stateKey,
+    );
+
+    test('Raumfunktionen je Bridge-Schlüssel und Timer', () {
+      final room = Room(id: '!wa:x', client: client)
+        ..setState(state(roomFeaturesStateType, _whatsappDm, 'x/whatsapp'))
+        ..setState(
+          state(disappearingTimerStateType, const {
+            'type': 'after_send',
+            'timer': 604800000,
+          }),
+        );
+      expect(disappearingCapabilityOf(room)?.type, 'after_send');
+      expect(disappearingTimerOf(room), const Duration(days: 7));
+    });
+
+    test('Mail-Raum: keine Fähigkeit, kein Timer', () {
+      final room = Room(id: '!mail:x', client: client)
+        ..setState(state(roomFeaturesStateType, _mail, 'x/matrimail'));
+      expect(disappearingCapabilityOf(room), isNull);
+      expect(disappearingTimerOf(room), isNull);
+    });
+  });
+}

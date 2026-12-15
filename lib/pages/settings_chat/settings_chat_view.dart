@@ -7,6 +7,7 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/person_chat/disappearing_timer.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
@@ -134,6 +135,21 @@ class SettingsChatView extends StatelessWidget {
                     }
                   },
                 ),
+              // Messenger: Vorauswahl im Chat-Menü „Selbstlöschende
+              // Nachrichten“; stellt keinen Chat um.
+              ListTile(
+                leading: const Icon(Icons.timer_outlined),
+                title: const Text('Standard für selbstlöschende Nachrichten'),
+                subtitle: const Text(
+                  'Vorauswahl, wenn du sie in einem Chat einschaltest',
+                ),
+                trailing: Text(
+                  DisappearingPreset.ofDays(
+                    AppSettings.disappearingTimerDefaultDays.value,
+                  ).label,
+                ),
+                onTap: () => _pickDisappearingDefault(context),
+              ),
               Divider(color: theme.dividerColor),
               ListTile(
                 title: Text(
@@ -158,5 +174,37 @@ class SettingsChatView extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  // Messenger: Standard für selbstlöschende Nachrichten wählen.
+  Future<void> _pickDisappearingDefault(BuildContext context) async {
+    final current = DisappearingPreset.ofDays(
+      AppSettings.disappearingTimerDefaultDays.value,
+    );
+    final choice = await showDialog<DisappearingPreset>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Standard für selbstlöschende Nachrichten'),
+        children: [
+          RadioGroup<DisappearingPreset>(
+            groupValue: current,
+            onChanged: (p) => Navigator.of(context).pop(p),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final p in DisappearingPreset.values)
+                  RadioListTile<DisappearingPreset>.adaptive(
+                    value: p,
+                    title: Text(p.label),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || choice == current) return;
+    await AppSettings.disappearingTimerDefaultDays.setItem(choice.days);
+    controller.updateState();
   }
 }
