@@ -124,6 +124,31 @@
       "key": "halloween",
       "body": "deltastone mit Kürbis: Buh!",
       "file": "halloween.webp"
+    },
+    {
+      "key": "hello_anim",
+      "body": "deltastone winkt (animiert)",
+      "file": "hello_anim.webp"
+    },
+    {
+      "key": "release_day_anim",
+      "body": "Release Day (animiert)",
+      "file": "release_day_anim.webp"
+    },
+    {
+      "key": "meeting_anim",
+      "body": "Meeting? Erst Kaffee (animiert)",
+      "file": "meeting_anim.webp"
+    },
+    {
+      "key": "laeuft_anim",
+      "body": "Läuft bei mir (animiert)",
+      "file": "laeuft_anim.webp"
+    },
+    {
+      "key": "deploy_anim",
+      "body": "Deploy läuft… (animiert)",
+      "file": "deploy_anim.webp"
     }
   ]
 }
