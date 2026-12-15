@@ -15,6 +15,9 @@
 # (com.deltastone.email.subject), Matrix-Antwort = Mail-Antwort, sonst neue Mail. Gelesen in Matrix setzt
 # \Seen per IMAP, Löschen verschiebt die Mail in den Papierkorb.
 # Verlassene Räume: beim Start nicht wieder einladen, eine neue Mail (nicht die eigene) holt einen zurück.
+# Chat verlassen (in der App „Chat löschen“) legt alle Mails des Chats in den Papierkorb (auch gesendete);
+# dafür setzt der Patch bridge_matrix_leave fest auf an. Gmail-API-Konten: Anhänge, gelesen und
+# Papierkorb über die Gmail-API. Eingebettete Fotos (JPEG/HEIC ab 100 KB) kommen zusätzlich als Bild.
 FROM golang:1.25-bookworm AS builder
 RUN apt-get update -y && apt-get install -y --no-install-recommends libolm-dev && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch v1.9.3 https://github.com/Leicas/matrimail /build \

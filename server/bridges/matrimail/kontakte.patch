@@ -1,8 +1,606 @@
+diff --git a/pkg/connector/chat_leave.go b/pkg/connector/chat_leave.go
+new file mode 100644
+index 0000000..54073f5
+--- /dev/null
++++ b/pkg/connector/chat_leave.go
+@@ -0,0 +1,265 @@
++package connector
++
++// Patch "kontakte": Verlässt der Nutzer einen Mail-Chat ("Chat löschen" in
++// der App), wandern alle Mails dieses Chats in den Papierkorb des Postfachs,
++// empfangene wie eigene gesendete. Nur Papierkorb (IMAP: MOVE in den
++// Papierkorb-Ordner, Gmail-API: messages.trash), nie endgültig löschen.
++//
++// Der Weg: bridgev2 reicht ein Matrix-Verlassen nur an den Connector weiter,
++// wenn bridge.bridge_matrix_leave an ist (Init setzt das) und der Client
++// MembershipHandlingNetworkAPI erfüllt (HandleMatrixMembership hier).
++// Eine neue Mail holt den Nutzer danach wie bisher zurück (RejoinIfLeft).
++
++import (
++	"context"
++	"errors"
++	"sort"
++	"strings"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/appservice"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++
++	"github.com/Leicas/matrimail/pkg/email"
++	"github.com/Leicas/matrimail/pkg/imap"
++)
++
++var _ bridgev2.MembershipHandlingNetworkAPI = (*EmailClient)(nil)
++
++const (
++	// chatTrashBaseTimeout plus chatTrashPerMail je Mail begrenzen die
++	// Arbeit nach einem Verlassen; höchstens chatTrashMaxTimeout.
++	chatTrashBaseTimeout = 90 * time.Second
++	chatTrashPerMail     = 2 * time.Second
++	chatTrashMaxTimeout  = 30 * time.Minute
++	// maxChatTrashParts begrenzt die geladenen Nachrichtenteile eines Chats.
++	maxChatTrashParts = 50000
++)
++
++// imapBatchTrasher ist der IMAP-Teil (erfüllt von *imap.Client, in Tests ein Fake).
++type imapBatchTrasher interface {
++	MoveManyToTrash(ctx context.Context, refs []imap.MailRef) (imap.TrashBatchResult, error)
++}
++
++// chatTrashStats zählt Mails (nicht Nachrichtenteile) eines verlassenen Chats.
++type chatTrashStats struct {
++	Total   int // verschiedene Mails im Chat
++	Own     int // davon eigene gesendete
++	Moved   int // in den Papierkorb gelegt
++	Skipped int // schon weg / schon im Papierkorb / nicht suchbar
++	Failed  int // Fehler oder Zeit abgelaufen
++}
++
++// HandleMatrixMembership (Patch "kontakte") bekommt Mitgliedschaftsänderungen
++// aus Matrix. Nur das Verlassen durch den Nutzer selbst hat eine Wirkung
++// (Mails in den Papierkorb, im Hintergrund); es gilt für bridgev2 immer als
++// erledigt. Alles andere bleibt wie vorher "nicht unterstützt".
++func (ec *EmailClient) HandleMatrixMembership(ctx context.Context, msg *bridgev2.MatrixMembershipChange) (bool, error) {
++	if msg == nil {
++		return false, nil
++	}
++	if msg.Type != bridgev2.Leave {
++		return false, bridgev2.ErrMembershipNotSupported
++	}
++	log := zerolog.Ctx(ctx)
++	if reason := ec.chatLeaveSkipReason(msg); reason != "" {
++		log.Debug().Str("reason", reason).Msg("Chat left: mails stay in the mailbox")
++		return false, nil
++	}
++	ec.startChatTrash(ctx, msg.Portal)
++	return false, nil
++}
++
++// chatLeaveSkipReason sagt, warum ein Verlassen keine Mails anfasst ("" =
++// es darf). Sicherheitsregeln: nur der Nutzer selbst (Absender = Ziel = MXID
++// des Logins, kein Kick, kein Bann, kein Bot, nicht weitergeleitet), nicht
++// über das Double Puppet der Bridge (so verlässt die Thread-Migration alte
++// Räume, deleteThreadPortal), nur Kontakt- und Gruppen-Chats dieses Logins.
++func (ec *EmailClient) chatLeaveSkipReason(msg *bridgev2.MatrixMembershipChange) string {
++	evt := msg.Event
++	switch {
++	case evt == nil || msg.Portal == nil || msg.Portal.Portal == nil:
++		return "no event or portal"
++	case msg.Type != bridgev2.Leave:
++		return "not a leave"
++	case msg.OrigSender != nil:
++		return "relayed event"
++	case ec.UserLogin == nil || ec.UserLogin.UserLogin == nil || ec.UserLogin.UserMXID == "":
++		return "no user login"
++	case evt.Sender != ec.UserLogin.UserMXID:
++		return "not left by the user (kick or other sender)"
++	case evt.StateKey == nil || *evt.StateKey != ec.UserLogin.UserMXID.String():
++		return "target is not the user"
++	case evt.Content.Raw[appservice.DoublePuppetKey] != nil:
++		return "left by the bridge (double puppet)"
++	case msg.Content != nil && msg.Content.Membership != event.MembershipLeave:
++		return "membership is not leave"
++	case msg.Portal.Receiver != ec.UserLogin.ID:
++		return "portal belongs to another login"
++	case !isMailChatPortal(msg.Portal.ID):
++		return "not a contact or group chat"
++	}
++	return ""
++}
++
++// isMailChatPortal: nur Kontakt- ("contact:") und Gruppen-Chats ("group:").
++// Alte Thread-Räume und alles andere bleiben außen vor.
++func isMailChatPortal(id networkid.PortalID) bool {
++	s := string(id)
++	return strings.HasPrefix(s, email.ContactPortalPrefix) || strings.HasPrefix(s, email.GroupPortalPrefix)
++}
++
++// startChatTrash legt die Mails des Chats im Hintergrund in den Papierkorb;
++// der Event-Handler wartet nicht. Pro Chat läuft höchstens ein Durchgang.
++func (ec *EmailClient) startChatTrash(ctx context.Context, portal *bridgev2.Portal) {
++	log := zerolog.Ctx(ctx).With().
++		Str("action", "chat_leave_trash").
++		Str("portal_id", string(portal.ID)).
++		Logger()
++	key := portal.PortalKey
++	if _, running := ec.chatLeaveRunning.LoadOrStore(key, struct{}{}); running {
++		log.Info().Msg("Chat left: moving mails to trash already running for this chat")
++		return
++	}
++	load := ec.chatLeaveMessages
++	if load == nil {
++		if portal.Bridge == nil || portal.Bridge.DB == nil {
++			ec.chatLeaveRunning.Delete(key)
++			log.Warn().Msg("Chat left: no database, mails stay in the mailbox")
++			return
++		}
++		db := portal.Bridge.DB.Message
++		load = func(ctx context.Context, key networkid.PortalKey) ([]*database.Message, error) {
++			return db.GetLastNInPortal(ctx, key, maxChatTrashParts)
++		}
++	}
++	go func() {
++		defer ec.chatLeaveRunning.Delete(key)
++		stats := ec.trashChatMails(log, key, load)
++		if ec.chatLeaveDone != nil {
++			ec.chatLeaveDone(stats)
++		}
++	}()
++}
++
++// trashChatMails lädt die Nachrichten des Chats und legt jede Mail einmal in
++// den Papierkorb. Fehler werden nur geloggt.
++func (ec *EmailClient) trashChatMails(log zerolog.Logger, key networkid.PortalKey, load func(context.Context, networkid.PortalKey) ([]*database.Message, error)) chatTrashStats {
++	var stats chatTrashStats
++	var trasher imapBatchTrasher
++	if ec.chatLeaveIMAP != nil {
++		trasher = ec.chatLeaveIMAP
++	} else if ec.IMAPClient != nil {
++		trasher = ec.IMAPClient
++	}
++	gmail := ec.gmailOps
++	if trasher == nil && gmail == nil {
++		log.Info().Msg("Chat left: account has neither IMAP nor Gmail API access, mails stay in the mailbox")
++		return stats
++	}
++
++	loadCtx, cancelLoad := context.WithTimeout(context.Background(), chatTrashBaseTimeout)
++	msgs, err := load(loadCtx, key)
++	cancelLoad()
++	if err != nil {
++		log.Warn().Err(err).Msg("Chat left: loading the chat's messages failed, mails stay in the mailbox")
++		return stats
++	}
++	if len(msgs) >= maxChatTrashParts {
++		log.Warn().Int("parts", len(msgs)).Msg("Chat left: very large chat, only the newest messages are handled")
++	}
++	refs, own := chatTrashTargets(msgs, ec.isOwnMail)
++	stats.Total, stats.Own = len(refs), own
++	if len(refs) == 0 {
++		log.Info().Msg("Chat left: no mails in this chat")
++		return stats
++	}
++
++	ctx, cancel := context.WithTimeout(context.Background(), chatTrashTimeout(len(refs)))
++	defer cancel()
++	if trasher != nil {
++		res, err := trasher.MoveManyToTrash(ctx, refs)
++		stats.Moved = res.Moved
++		stats.Skipped = res.AlreadyInTrash + res.NotFound
++		stats.Failed = stats.Total - stats.Moved - stats.Skipped
++		if err != nil {
++			log.Warn().Err(err).Int("mails", stats.Total).Int("moved", stats.Moved).Int("failed", stats.Failed).
++				Msg("Chat left: moving mails to trash on IMAP failed")
++		}
++	} else {
++		var firstErr error
++		for i, ref := range refs {
++			if ctx.Err() != nil {
++				stats.Failed += len(refs) - i
++				firstErr = errors.Join(firstErr, ctx.Err())
++				break
++			}
++			// messages.trash je Mail (Gmail-Papierkorb, nach 30 Tagen von Gmail
++			// gelöscht); batchModify mit dem Label TRASH wäre nicht dasselbe.
++			_, err := gmail.Trash(ctx, ref.MessageID)
++			switch {
++			case err == nil:
++				stats.Moved++
++			case errors.Is(err, email.ErrGmailMailNotFound):
++				stats.Skipped++
++			default:
++				stats.Failed++
++				if firstErr == nil {
++					firstErr = err
++				}
++			}
++		}
++		if firstErr != nil {
++			log.Warn().Err(firstErr).Int("mails", stats.Total).Int("failed", stats.Failed).
++				Msg("Chat left: moving mails to Gmail trash failed for some mails")
++		}
++	}
++	log.Info().
++		Int("moved", stats.Moved).Int("mails", stats.Total).Int("own", stats.Own).
++		Int("skipped", stats.Skipped).Int("failed", stats.Failed).
++		Msgf("Chat left: moved %d of %d mails to trash", stats.Moved, stats.Total)
++	return stats
++}
++
++// chatTrashTargets macht aus den Nachrichtenteilen eines Chats eine Liste
++// von Mails: eine je Message-ID (Text- und Anhangteile zusammen), ohne
++// Nachrichten, die keine Mails sind. own zählt die eigenen Mails.
++func chatTrashTargets(msgs []*database.Message, isOwn func(*database.Message) bool) (refs []imap.MailRef, own int) {
++	sorted := make([]*database.Message, 0, len(msgs))
++	for _, m := range msgs {
++		if m != nil {
++			sorted = append(sorted, m)
++		}
++	}
++	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Timestamp.Before(sorted[j].Timestamp) })
++
++	byID := make(map[networkid.MessageID]int)
++	isOwnMail := make(map[networkid.MessageID]bool)
++	for _, m := range sorted {
++		ref, ok := mailRefFromMessage(m)
++		if !ok {
++			continue
++		}
++		if isOwn != nil && isOwn(m) {
++			isOwnMail[m.ID] = true
++		}
++		if i, seen := byID[m.ID]; seen {
++			if refs[i].Mailbox == "" && ref.Mailbox != "" {
++				refs[i].Mailbox, refs[i].UID = ref.Mailbox, ref.UID
++			}
++			continue
++		}
++		byID[m.ID] = len(refs)
++		refs = append(refs, ref)
++	}
++	return refs, len(isOwnMail)
++}
++
++// chatTrashTimeout wächst mit der Zahl der Mails.
++func chatTrashTimeout(mails int) time.Duration {
++	return min(chatTrashBaseTimeout+time.Duration(mails)*chatTrashPerMail, chatTrashMaxTimeout)
++}
+diff --git a/pkg/connector/chat_leave_test.go b/pkg/connector/chat_leave_test.go
+new file mode 100644
+index 0000000..25fa8e4
+--- /dev/null
++++ b/pkg/connector/chat_leave_test.go
+@@ -0,0 +1,313 @@
++package connector
++
++import (
++	"context"
++	"errors"
++	"slices"
++	"sync"
++	"testing"
++	"time"
++
++	"maunium.net/go/mautrix/appservice"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/Leicas/matrimail/pkg/email"
++	"github.com/Leicas/matrimail/pkg/imap"
++)
++
++// Patch "kontakte": Chat verlassen legt die Mails in den Papierkorb.
++
++const testLoginID = networkid.UserLoginID("login-1")
++
++type fakeIMAPTrash struct {
++	mu    sync.Mutex
++	calls [][]imap.MailRef
++	res   imap.TrashBatchResult
++	err   error
++}
++
++func (f *fakeIMAPTrash) MoveManyToTrash(_ context.Context, refs []imap.MailRef) (imap.TrashBatchResult, error) {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	f.calls = append(f.calls, refs)
++	return f.res, f.err
++}
++
++func (f *fakeIMAPTrash) callCount() int {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	return len(f.calls)
++}
++
++// leaveClient baut einen EmailClient mit Testnähten: Nachrichten aus msgs,
++// done meldet das Ende des Hintergrund-Durchgangs.
++func leaveClient(msgs []*database.Message) (*EmailClient, chan chatTrashStats, *[]networkid.PortalKey) {
++	ec := testEmailClient()
++	ec.UserLogin.ID = testLoginID
++	done := make(chan chatTrashStats, 4)
++	var loaded []networkid.PortalKey
++	ec.chatLeaveMessages = func(_ context.Context, key networkid.PortalKey) ([]*database.Message, error) {
++		loaded = append(loaded, key)
++		return msgs, nil
++	}
++	ec.chatLeaveDone = func(s chatTrashStats) { done <- s }
++	return ec, done, &loaded
++}
++
++func leavePortal(portalID string) *bridgev2.Portal {
++	return &bridgev2.Portal{Portal: &database.Portal{
++		PortalKey: networkid.PortalKey{ID: networkid.PortalID(portalID), Receiver: testLoginID},
++		MXID:      "!room:hs.example",
++	}}
++}
++
++func memberChange(portal *bridgev2.Portal, typ bridgev2.MembershipChangeType, sender, target id.UserID, raw map[string]any) *bridgev2.MatrixMembershipChange {
++	stateKey := target.String()
++	content := &event.MemberEventContent{Membership: typ.To}
++	return &bridgev2.MatrixMembershipChange{
++		MatrixRoomMeta: bridgev2.MatrixRoomMeta[*event.MemberEventContent]{
++			MatrixEventBase: bridgev2.MatrixEventBase[*event.MemberEventContent]{
++				Event: &event.Event{
++					Type:     event.StateMember,
++					Sender:   sender,
++					StateKey: &stateKey,
++					RoomID:   portal.MXID,
++					Content:  event.Content{Raw: raw, Parsed: content},
++				},
++				Content: content,
++				Portal:  portal,
++			},
++			PrevContent: &event.MemberEventContent{Membership: typ.From},
++		},
++		Type: typ,
++	}
++}
++
++func chatMessages(ec *EmailClient) []*database.Message {
++	bob := networkid.UserID("email:bob@example.org")
++	me := MakeUserID(ec.Email)
++	return []*database.Message{
++		dbMsg("email:a@x", "body", 10, bob, nil),
++		dbMsg("email:a@x", "att-1-file.pdf", 10, bob, nil),       // Anhang derselben Mail
++		dbMsg("email:a@x", "inline-image-1", 10, bob, nil),       // Bild derselben Mail
++		dbMsg("email:own@x", "", 20, me, nil),                    // eigene gesendete Mail
++		dbMsg("email:onlyatt@x", "att-1-scan.pdf", 25, bob, nil), // Mail nur mit Anhang
++		dbMsg("fake:notice", "", 26, bob, nil),                   // keine Mail
++		dbMsg("email:b@x", "body", 30, bob, map[string]any{"mailbox": "Archiv", "uid": float64(7)}),
++		{ID: "email:c@x", SenderMXID: ec.UserLogin.UserMXID, Timestamp: time.Unix(40, 0)}, // aus Matrix gesendet
++		nil,
++	}
++}
++
++func waitStats(t *testing.T, done chan chatTrashStats) chatTrashStats {
++	t.Helper()
++	select {
++	case s := <-done:
++		return s
++	case <-time.After(3 * time.Second):
++		t.Fatal("background trash run did not finish")
++	}
++	return chatTrashStats{}
++}
++
++func TestChatLeave_SelfLeaveTrashesAllMailsOnIMAP(t *testing.T) {
++	ec, done, loaded := leaveClient(nil)
++	msgs := chatMessages(ec)
++	ec.chatLeaveMessages = func(_ context.Context, key networkid.PortalKey) ([]*database.Message, error) {
++		*loaded = append(*loaded, key)
++		return msgs, nil
++	}
++	fake := &fakeIMAPTrash{res: imap.TrashBatchResult{Moved: 4, NotFound: 1}}
++	ec.chatLeaveIMAP = fake
++	portal := leavePortal("contact:bob@example.org")
++
++	ok, err := ec.HandleMatrixMembership(context.Background(),
++		memberChange(portal, bridgev2.Leave, ec.UserLogin.UserMXID, ec.UserLogin.UserMXID, nil))
++	if err != nil || ok {
++		t.Fatalf("HandleMatrixMembership = %v, %v; want false, nil", ok, err)
++	}
++	stats := waitStats(t, done)
++
++	if fake.callCount() != 1 {
++		t.Fatalf("MoveManyToTrash calls = %d, want 1", fake.callCount())
++	}
++	var got []string
++	for _, r := range fake.calls[0] {
++		got = append(got, r.MessageID+"|"+r.Mailbox)
++	}
++	want := []string{"a@x|", "own@x|", "onlyatt@x|", "b@x|Archiv", "c@x|"}
++	if !slices.Equal(got, want) {
++		t.Fatalf("refs = %v, want %v (one per mail, own included, parts merged)", got, want)
++	}
++	if (*loaded)[0] != portal.PortalKey {
++		t.Fatalf("loaded messages of %v, want %v", (*loaded)[0], portal.PortalKey)
++	}
++	wantStats := chatTrashStats{Total: 5, Own: 2, Moved: 4, Skipped: 1}
++	if stats != wantStats {
++		t.Fatalf("stats = %+v, want %+v", stats, wantStats)
++	}
++}
++
++func TestChatLeave_GroupPortalAndIMAPErrorCountsFailures(t *testing.T) {
++	ec, done, _ := leaveClient(nil)
++	ec.chatLeaveMessages = func(context.Context, networkid.PortalKey) ([]*database.Message, error) {
++		return chatMessages(ec), nil
++	}
++	fake := &fakeIMAPTrash{res: imap.TrashBatchResult{Moved: 2}, err: errors.New("connection lost")}
++	ec.chatLeaveIMAP = fake
++	_, err := ec.HandleMatrixMembership(context.Background(),
++		memberChange(leavePortal("group:abc123"), bridgev2.Leave, ec.UserLogin.UserMXID, ec.UserLogin.UserMXID, nil))
++	if err != nil {
++		t.Fatalf("leave must not fail for bridgev2: %v", err)
++	}
++	stats := waitStats(t, done)
++	if stats.Moved != 2 || stats.Failed != 3 || stats.Total != 5 {
++		t.Fatalf("stats = %+v, want moved 2, failed 3 of 5", stats)
++	}
++}
++
++func TestChatLeave_GmailAPIUsesTrash(t *testing.T) {
++	ec, done, _ := leaveClient(nil)
++	ec.chatLeaveMessages = func(context.Context, networkid.PortalKey) ([]*database.Message, error) {
++		return chatMessages(ec), nil
++	}
++	ops := &fakeGmailOps{}
++	ec.gmailOps = ops
++	ec.GmailAPIInbound = true
++
++	if _, err := ec.HandleMatrixMembership(context.Background(),
++		memberChange(leavePortal("contact:bob@example.org"), bridgev2.Leave, ec.UserLogin.UserMXID, ec.UserLogin.UserMXID, nil)); err != nil {
++		t.Fatal(err)
++	}
++	stats := waitStats(t, done)
++	want := []string{"a@x", "own@x", "onlyatt@x", "b@x", "c@x"}
++	if !slices.Equal(ops.trashed, want) {
++		t.Fatalf("Gmail Trash ids = %v, want %v", ops.trashed, want)
++	}
++	if stats.Moved != 5 || stats.Own != 2 {
++		t.Fatalf("stats = %+v", stats)
++	}
++}
++
++func TestChatLeave_GmailNotFoundIsSkipped(t *testing.T) {
++	ec, done, _ := leaveClient(nil)
++	ec.chatLeaveMessages = func(context.Context, networkid.PortalKey) ([]*database.Message, error) {
++		return []*database.Message{dbMsg("email:gone@x", "body", 1, "email:bob@example.org", nil)}, nil
++	}
++	ec.gmailOps = &fakeGmailOps{trashErr: email.ErrGmailMailNotFound}
++	if _, err := ec.HandleMatrixMembership(context.Background(),
++		memberChange(leavePortal("contact:bob@example.org"), bridgev2.Leave, ec.UserLogin.UserMXID, ec.UserLogin.UserMXID, nil)); err != nil {
++		t.Fatal(err)
++	}
++	if stats := waitStats(t, done); stats.Skipped != 1 || stats.Failed != 0 || stats.Moved != 0 {
++		t.Fatalf("stats = %+v, want 1 skipped", stats)
++	}
++}
++
++func TestChatLeave_OnlyOwnLeaveInMailChats(t *testing.T) {
++	me := id.UserID("@me:hs.example")
++	other := id.UserID("@other:hs.example")
++	bot := id.UserID("@emailbot:hs.example")
++	contact := leavePortal("contact:bob@example.org")
++	otherLogin := leavePortal("contact:bob@example.org")
++	otherLogin.Receiver = "login-2"
++	dp := map[string]any{appservice.DoublePuppetKey: "mautrix-double-puppet"}
++
++	tests := []struct {
++		name    string
++		change  *bridgev2.MatrixMembershipChange
++		wantErr bool
++	}{
++		{"kick by another user", memberChange(contact, bridgev2.Leave, other, me, nil), false},
++		{"kick (type)", memberChange(contact, bridgev2.Kick, other, me, nil), true},
++		{"kick by the bot", memberChange(contact, bridgev2.Kick, bot, me, nil), true},
++		{"ban", memberChange(contact, bridgev2.BanJoined, other, me, nil), true},
++		{"other user leaves", memberChange(contact, bridgev2.Leave, other, other, nil), false},
++		{"reject invite", memberChange(contact, bridgev2.RejectInvite, me, me, nil), true},
++		{"thread portal (old thread room)", memberChange(leavePortal("thread:abc"), bridgev2.Leave, me, me, nil), false},
++		{"plain portal id", memberChange(leavePortal("bob@example.org"), bridgev2.Leave, me, me, nil), false},
++		{"double puppet leave (thread migration)", memberChange(contact, bridgev2.Leave, me, me, dp), false},
++		{"portal of another login", memberChange(otherLogin, bridgev2.Leave, me, me, nil), false},
++		{"relayed", func() *bridgev2.MatrixMembershipChange {
++			c := memberChange(contact, bridgev2.Leave, me, me, nil)
++			c.OrigSender = &bridgev2.OrigSender{UserID: other}
++			return c
++		}(), false},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			ec, done, loaded := leaveClient([]*database.Message{dbMsg("email:a@x", "body", 1, "email:bob@example.org", nil)})
++			fake := &fakeIMAPTrash{}
++			ec.chatLeaveIMAP = fake
++			ops := &fakeGmailOps{}
++			ec.gmailOps = ops
++
++			_, err := ec.HandleMatrixMembership(context.Background(), tt.change)
++			if tt.wantErr != (err != nil) {
++				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
++			}
++			if tt.wantErr && err.Error() != bridgev2.ErrMembershipNotSupported.Error() {
++				t.Fatalf("err = %v, want ErrMembershipNotSupported as before", err)
++			}
++			select {
++			case s := <-done:
++				t.Fatalf("trash run started: %+v", s)
++			case <-time.After(50 * time.Millisecond):
++			}
++			if len(*loaded) != 0 || fake.callCount() != 0 || len(ops.trashed) != 0 {
++				t.Fatalf("mails touched: loaded %v, imap %d, gmail %v", *loaded, fake.callCount(), ops.trashed)
++			}
++		})
++	}
++}
++
++func TestChatLeave_OneRunPerChat(t *testing.T) {
++	ec, done, _ := leaveClient(nil)
++	release := make(chan struct{})
++	ec.chatLeaveMessages = func(context.Context, networkid.PortalKey) ([]*database.Message, error) {
++		<-release
++		return []*database.Message{dbMsg("email:a@x", "body", 1, "email:bob@example.org", nil)}, nil
++	}
++	fake := &fakeIMAPTrash{res: imap.TrashBatchResult{Moved: 1}}
++	ec.chatLeaveIMAP = fake
++	leave := memberChange(leavePortal("contact:bob@example.org"), bridgev2.Leave, ec.UserLogin.UserMXID, ec.UserLogin.UserMXID, nil)
++	for i := 0; i < 2; i++ {
++		if _, err := ec.HandleMatrixMembership(context.Background(), leave); err != nil {
++			t.Fatal(err)
++		}
++	}
++	close(release)
++	waitStats(t, done)
++	select {
++	case s := <-done:
++		t.Fatalf("second run for the same chat: %+v", s)
++	case <-time.After(50 * time.Millisecond):
++	}
++	if fake.callCount() != 1 {
++		t.Fatalf("MoveManyToTrash calls = %d, want 1", fake.callCount())
++	}
++}
++
++func TestChatTrashTargets_DedupesParts(t *testing.T) {
++	ec := testEmailClient()
++	refs, own := chatTrashTargets(chatMessages(ec), ec.isOwnMail)
++	if len(refs) != 5 || own != 2 {
++		t.Fatalf("refs = %v, own = %d; want 5 mails, 2 own", refs, own)
++	}
++}
++
++func TestChatTrashTimeout(t *testing.T) {
++	if got := chatTrashTimeout(0); got != chatTrashBaseTimeout {
++		t.Fatalf("timeout(0) = %v", got)
++	}
++	if got := chatTrashTimeout(100); got != chatTrashBaseTimeout+100*chatTrashPerMail {
++		t.Fatalf("timeout(100) = %v", got)
++	}
++	if got := chatTrashTimeout(100000); got != chatTrashMaxTimeout {
++		t.Fatalf("timeout(100000) = %v", got)
++	}
++}
 diff --git a/pkg/connector/client.go b/pkg/connector/client.go
-index e47f09f..e05ee47 100644
+index e47f09f..dc37e1b 100644
 --- a/pkg/connector/client.go
 +++ b/pkg/connector/client.go
-@@ -69,6 +69,12 @@ type EmailClient struct {
+@@ -11,6 +11,7 @@ import (
+ 	gmail "google.golang.org/api/gmail/v1"
+ 	"google.golang.org/api/option"
+ 	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
+ 	"maunium.net/go/mautrix/bridgev2/networkid"
+ 	"maunium.net/go/mautrix/bridgev2/status"
+ 	"maunium.net/go/mautrix/event"
+@@ -69,6 +70,12 @@ type EmailClient struct {
  	// running (the poller's own ticker handles ongoing health).
  	GmailAPIInbound bool
  
@@ -15,7 +613,7 @@ index e47f09f..e05ee47 100644
  	// Sender drives outbound email (SMTP or Gmail API). Populated by
  	// LoadUserLogin via email.PickSender; consulted by HandleMatrixMessage.
  	Sender email.Sender
-@@ -102,6 +108,12 @@ type EmailClient struct {
+@@ -102,6 +109,21 @@ type EmailClient struct {
  	// Synchronization
  	historySyncMutex sync.Mutex
  	lastSyncTime     time.Time
@@ -25,10 +623,19 @@ index e47f09f..e05ee47 100644
 +	// Bestätigung als Matrix-Receipt zurück, setzt sie kein \Seen auf IMAP
 +	// (siehe migrate_threads.go, HandleMatrixReadReceipt).
 +	migrationReceipts sync.Map
++
++	// chatLeaveRunning (Patch "kontakte"): Chats, deren Mails nach dem
++	// Verlassen gerade in den Papierkorb wandern (networkid.PortalKey), siehe
++	// chat_leave.go. Die drei chatLeave*-Felder danach sind Testnähte, nil im
++	// Betrieb: Nachrichten aus der Bridge-DB, IMAP über IMAPClient.
++	chatLeaveRunning  sync.Map
++	chatLeaveMessages func(ctx context.Context, key networkid.PortalKey) ([]*database.Message, error)
++	chatLeaveIMAP     imapBatchTrasher
++	chatLeaveDone     func(chatTrashStats)
  }
  
  var (
-@@ -330,6 +342,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
+@@ -330,6 +352,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
  		return err
  	}
  	emailClient.GmailAPIInbound = true
@@ -36,7 +643,7 @@ index e47f09f..e05ee47 100644
  	return nil
  }
  
-@@ -601,6 +614,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
+@@ -601,6 +624,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
  
  	// Start background loops now that IDLE is running and baseline/backfill are done
  	ec.startLoops()
@@ -44,7 +651,7 @@ index e47f09f..e05ee47 100644
  
  	// Report successful IDLE startup - the coordinator will promote to CONNECTED
  	ec.stateCoordinator.ReportSimpleEvent("inbox", "idle_started", true, "", nil)
-@@ -871,15 +885,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
+@@ -871,15 +895,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
  // msgtypes that aren't declared here, so all four (image/file/video/audio)
  // must appear or media simply won't reach the connector.
  //
@@ -65,7 +672,7 @@ index e47f09f..e05ee47 100644
  		Formatting: event.FormattingFeatureMap{
  			event.FmtBold:           event.CapLevelFullySupported,
  			event.FmtItalic:         event.CapLevelFullySupported,
-@@ -919,7 +935,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
+@@ -919,7 +945,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
  		},
  		Reply:           event.CapLevelFullySupported,
  		Edit:            event.CapLevelRejected,
@@ -1120,7 +1727,7 @@ index a055350..02994f2 100644
  
  // fnConfig handles bridge configuration commands
 diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
-index da580c6..f9dd279 100644
+index da580c6..158b194 100644
 --- a/pkg/connector/connector.go
 +++ b/pkg/connector/connector.go
 @@ -23,13 +23,16 @@ import (
@@ -1147,7 +1754,21 @@ index da580c6..f9dd279 100644
  
  	// GmailInbound owns Gmail-API-mode inbound pollers, one per modify-mode
  	// account. IMAP-mode (full scope) accounts go through IMAPManager
-@@ -404,6 +407,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
+@@ -106,6 +109,13 @@ func (ec *EmailConnector) GetName() bridgev2.BridgeName {
+ 
+ func (ec *EmailConnector) Init(bridge *bridgev2.Bridge) {
+ 	ec.Bridge = bridge
++	// Patch "kontakte": Ohne bridge_matrix_leave verwirft bridgev2 das
++	// Verlassen eines Raums, bevor der Connector es sieht. "Chat löschen" in
++	// der App (= Raum verlassen) soll die Mails des Chats in den Papierkorb
++	// legen (chat_leave.go), daher immer an. Sonst wirkt der Schalter nirgends.
++	if bridge.Config != nil {
++		bridge.Config.BridgeMatrixLeave = true
++	}
+ 
+ 	// Initialize config with default values
+ 	imapConfig := IMAPConfig{
+@@ -404,6 +414,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
  				Args:        `paste-code <redirect-url> | paste-token <email> <refresh_token> | revoke <email>`,
  			},
  		},
@@ -1163,7 +1784,7 @@ index da580c6..f9dd279 100644
  		&commands.FullHandler{
  			Func: func(ce *commands.Event) { fnBacklog(ce, ec) },
  			Name: "backlog",
-@@ -520,6 +532,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
+@@ -520,6 +539,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
  	if d == nil || d.store == nil {
  		return false, nil
  	}
@@ -1176,7 +1797,7 @@ index da580c6..f9dd279 100644
  	return d.store.Exists(ctx, receiver, messageID)
  }
  
-@@ -549,6 +567,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
+@@ -549,6 +574,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
  
  // GetChatInfo implements the bridgev2 interface for portal/room creation
  func (ec *EmailConnector) GetChatInfo(ctx context.Context, portal *bridgev2.Portal, userLogin *bridgev2.UserLogin, portalID networkid.PortalKey) (*bridgev2.ChatInfo, error) {
@@ -1187,7 +1808,7 @@ index da580c6..f9dd279 100644
  	// Extract thread ID from portal ID
  	threadID := string(portalID.ID)
  	if len(threadID) > 7 && threadID[:7] == "thread:" {
-@@ -649,6 +671,9 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
+@@ -649,6 +678,9 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
  		// last-known thread state for normal threads) across the 24h
  		// ThreadManager cache TTL. See pkg/connector/portal_metadata.go.
  		Portal: func() any { return &PortalMetadata{} },
@@ -4422,10 +5043,10 @@ index 4806cd4..2d5a23d 100644
  // reconnectClient attempts to reconnect to the IMAP server with circuit breaker
 diff --git a/pkg/imap/imap_sync.go b/pkg/imap/imap_sync.go
 new file mode 100644
-index 0000000..3268cd7
+index 0000000..b5753f2
 --- /dev/null
 +++ b/pkg/imap/imap_sync.go
-@@ -0,0 +1,532 @@
+@@ -0,0 +1,664 @@
 +package imap
 +
 +// Abgleich Matrix -> IMAP: gelesene Mails bekommen \Seen, gelöschte wandern
@@ -4446,6 +5067,7 @@ index 0000000..3268cd7
 +	"errors"
 +	"fmt"
 +	"net"
++	"slices"
 +	"strconv"
 +	"strings"
 +	"sync"
@@ -4849,6 +5471,137 @@ index 0000000..3268cd7
 +	})
 +}
 +
++// TrashBatchResult (Patch "kontakte") zählt, was MoveManyToTrash getan hat.
++type TrashBatchResult struct {
++	// Moved: Mails, die in den Papierkorb verschoben wurden.
++	Moved int
++	// AlreadyInTrash: Mails, die schon im Papierkorb lagen (Ordner-Hinweis).
++	AlreadyInTrash int
++	// NotFound: Mails, die in keinem durchsuchten Ordner lagen (schon weg?)
++	// oder keine suchbare Message-ID haben.
++	NotFound int
++}
++
++// MoveManyToTrash (Patch "kontakte") verschiebt viele Mails auf einer
++// Verbindung in den Papierkorb, z. B. alle Mails eines verlassenen Chats.
++// Gesucht wird per Message-ID in den Ordner-Hinweisen der refs, im
++// Gesendet-Ordner (eigene Mails) und im INBOX; je Ordner ein UID MOVE
++// (ohne MOVE: COPY, \Deleted, UID EXPUNGE nur dieser UIDs, wie moveUIDs).
++// Endgültig gelöscht wird nichts außerhalb dieses Verschiebens. Bei einem
++// Fehler kommt das bis dahin Erreichte mit zurück.
++func (c *Client) MoveManyToTrash(ctx context.Context, refs []MailRef) (TrashBatchResult, error) {
++	var res TrashBatchResult
++	var remaining []string
++	seen := make(map[string]bool)
++	var hints []string
++	for _, ref := range refs {
++		id, ok := normalizeMessageID(ref.MessageID)
++		if !ok {
++			res.NotFound++
++			continue
++		}
++		if seen[id] {
++			continue
++		}
++		seen[id] = true
++		remaining = append(remaining, id)
++		if ref.Mailbox != "" {
++			hints = append(hints, ref.Mailbox)
++		}
++	}
++	if len(remaining) == 0 {
++		return res, nil
++	}
++	err := c.withActionConn(ctx, func(cli *imapclient.Client) error {
++		trash, sent, err := c.folders(cli)
++		if err != nil {
++			return err
++		}
++		if trash == "" {
++			return ErrNoTrashFolder
++		}
++		var mailboxes []string
++		for _, mb := range append(append(hints, sent), "INBOX") {
++			if mb == "" || slices.ContainsFunc(mailboxes, func(have string) bool { return sameMailbox(have, mb) }) {
++				continue
++			}
++			mailboxes = append(mailboxes, mb)
++		}
++		for _, mb := range mailboxes {
++			if len(remaining) == 0 {
++				break
++			}
++			inTrash := sameMailbox(mb, trash)
++			if _, err := cli.Select(mb, &imap.SelectOptions{ReadOnly: inTrash}).Wait(); err != nil {
++				c.log.Debug().Err(err).Str("mailbox", mb).Msg("Cannot select folder while looking for mails")
++				continue
++			}
++			found, uids, err := findMessageIDs(cli, remaining)
++			if err != nil {
++				return err
++			}
++			if len(found) == 0 {
++				continue
++			}
++			if inTrash {
++				res.AlreadyInTrash += len(found)
++			} else {
++				if err := c.moveUIDs(cli, uids, trash); err != nil {
++					st := c.mailSync()
++					st.cacheMu.Lock()
++					st.trash = ""
++					st.cacheMu.Unlock()
++					return err
++				}
++				res.Moved += len(found)
++				c.log.Info().Str("from", mb).Str("trash", trash).Int("mails", len(found)).Msg("Moved mails to trash")
++			}
++			remaining = slices.DeleteFunc(remaining, func(id string) bool { return found[id] })
++		}
++		return nil
++	})
++	if err == nil {
++		// Nach einem Fehler sind die übrigen Mails nicht "nicht gefunden",
++		// sondern offen; das sagt der Fehler.
++		res.NotFound += len(remaining)
++	}
++	return res, err
++}
++
++// findMessageIDs (Patch "kontakte") sucht ids (normalisiert) im gewählten
++// Ordner und sagt, welche davon da sind. Erst eine Suche je Block von
++// searchChunk IDs; nur Blöcke mit Treffern werden ID für ID nachgesucht.
++func findMessageIDs(cli *imapclient.Client, ids []string) (map[string]bool, imap.UIDSet, error) {
++	found := make(map[string]bool)
++	var all imap.UIDSet
++	for start := 0; start < len(ids); start += searchChunk {
++		chunk := ids[start:min(start+searchChunk, len(ids))]
++		data, err := cli.UIDSearch(messageIDCriteria(chunk), nil).Wait()
++		if err != nil {
++			return nil, nil, fmt.Errorf("uid search: %w", err)
++		}
++		hits := data.AllUIDs()
++		if len(hits) == 0 {
++			continue
++		}
++		all.AddNum(hits...)
++		if len(chunk) == 1 {
++			found[chunk[0]] = true
++			continue
++		}
++		for _, id := range chunk {
++			one, err := cli.UIDSearch(messageIDCriteria([]string{id}), nil).Wait()
++			if err != nil {
++				return nil, nil, fmt.Errorf("uid search: %w", err)
++			}
++			if len(one.AllUIDs()) > 0 {
++				found[id] = true
++			}
++		}
++	}
++	return found, all, nil
++}
++
 +// MarkSeen queues mails to get \Seen on the server. It returns at once; the
 +// work runs in the background after seenFlushDelay, so receipts in quick
 +// succession share one connection. Errors are logged.
@@ -4960,10 +5713,10 @@ index 0000000..3268cd7
 +}
 diff --git a/pkg/imap/imap_sync_test.go b/pkg/imap/imap_sync_test.go
 new file mode 100644
-index 0000000..7c101a8
+index 0000000..60f42ed
 --- /dev/null
 +++ b/pkg/imap/imap_sync_test.go
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,522 @@
 +package imap
 +
 +import (
@@ -4972,6 +5725,7 @@ index 0000000..7c101a8
 +	"errors"
 +	"fmt"
 +	"net"
++	"regexp"
 +	"strings"
 +	"sync"
 +	"testing"
@@ -5402,6 +6156,87 @@ index 0000000..7c101a8
 +	}
 +	if !strings.Contains(env.proto.String(), `+FLAGS.SILENT (\\Seen)`) {
 +		t.Fatalf("expected a silent \\Seen store in the protocol log")
++	}
++}
++
++// Patch "kontakte": alle Mails eines verlassenen Chats auf einer Verbindung.
++func TestMoveManyToTrash_MemServer(t *testing.T) {
++	for _, tt := range []struct {
++		name string
++		caps imap.CapSet
++	}{
++		{"MOVE", imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}, imap.CapUIDPlus: {}}},
++		{"COPY + UID EXPUNGE", imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}}},
++	} {
++		t.Run(tt.name, func(t *testing.T) {
++			var inbox []string
++			for i := 0; i < 30; i++ { // mehr als ein Suchblock (searchChunk)
++				inbox = append(inbox, fmt.Sprintf("<m%02d@example.org>", i))
++			}
++			inbox = append(inbox, "<keep@example.org>")
++			env := startMem(t, tt.caps, map[string][]string{
++				"INBOX":  inbox,
++				"Sent":   {"<mine@example.org>", "<other-sent@example.org>"},
++				"Archiv": {"<arch@example.org>"},
++				"Trash":  {"<old@example.org>"},
++			}, nil)
++			var refs []MailRef
++			for i := 0; i < 30; i++ {
++				refs = append(refs, MailRef{MessageID: fmt.Sprintf("m%02d@example.org", i)})
++			}
++			refs = append(refs,
++				MailRef{MessageID: "m00@example.org"},    // doppelt
++				MailRef{MessageID: "<mine@example.org>"}, // eigene Mail im Gesendet-Ordner
++				MailRef{MessageID: "arch@example.org", Mailbox: "Archiv"},
++				MailRef{MessageID: "old@example.org", Mailbox: "Trash"},
++				MailRef{MessageID: "gone@example.org"}, // schon weg
++				MailRef{MessageID: "uid-17"},           // keine suchbare ID
++			)
++			res, err := env.client.MoveManyToTrash(context.Background(), refs)
++			if err != nil {
++				t.Fatalf("MoveManyToTrash: %v\n%s", err, env.proto.String())
++			}
++			want := TrashBatchResult{Moved: 32, AlreadyInTrash: 1, NotFound: 2}
++			if res != want {
++				t.Fatalf("result = %+v, want %+v", res, want)
++			}
++			if got := keys(env.mailboxState(t, "INBOX")); got != "[keep@example.org]" {
++				t.Fatalf("INBOX after move = %s", got)
++			}
++			if got := keys(env.mailboxState(t, "Sent")); got != "[other-sent@example.org]" {
++				t.Fatalf("Sent after move = %s", got)
++			}
++			if got := keys(env.mailboxState(t, "Archiv")); got != "[]" {
++				t.Fatalf("Archiv after move = %s", got)
++			}
++			if got := len(env.mailboxState(t, "Trash")); got != 33 {
++				t.Fatalf("Trash holds %d mails, want 33", got)
++			}
++			proto := env.proto.String()
++			// Eine Verbindung, je Ordner mit Treffern ein Verschieben.
++			if n := len(regexp.MustCompile(`"imap_data":"T\d+ LOGOUT`).FindAllString(proto, -1)); n != 1 {
++				t.Errorf("connections (LOGOUT) = %d, want 1", n)
++			}
++			if tt.name == "MOVE" {
++				if n := len(regexp.MustCompile(`"imap_data":"T\d+ UID MOVE `).FindAllString(proto, -1)); n != 3 {
++					t.Errorf("UID MOVE commands = %d, want 3 (Archiv, Sent, INBOX)", n)
++				}
++			}
++			if strings.Contains(proto, "EXPUNGE\r\n") && !strings.Contains(proto, "UID EXPUNGE") {
++				t.Errorf("plain EXPUNGE used although UIDPLUS is there")
++			}
++		})
++	}
++}
++
++func TestMoveManyToTrash_NoTrashFolder(t *testing.T) {
++	env := startMem(t, imap.CapSet{imap.CapIMAP4rev1: {}}, map[string][]string{"INBOX": {"<a@example.org>"}}, nil)
++	_, err := env.client.MoveManyToTrash(context.Background(), []MailRef{{MessageID: "a@example.org"}})
++	if !errors.Is(err, ErrNoTrashFolder) {
++		t.Fatalf("err = %v, want ErrNoTrashFolder", err)
++	}
++	if got := keys(env.mailboxState(t, "INBOX")); got != "[a@example.org]" {
++		t.Fatalf("INBOX = %s, mail must stay", got)
 +	}
 +}
 diff --git a/pkg/imap/migrate.go b/pkg/imap/migrate.go
