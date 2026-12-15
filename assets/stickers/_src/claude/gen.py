@@ -368,6 +368,224 @@ S['goodnight'] = (moon + limb([(146, 300), (130, 352)]) + limb([(366, 300), (382
                   + text(256, 500, 'Gute Nacht', 70, '#3E5BA9', stroke=INK))
 
 
+# ---------------------------------------------------------------- seasonal: Weihnachten, Silvester, Ostern, Geburtstag, Halloween
+import math
+
+SANTA = '#D93A3A'
+GOLD = '#F7C548'
+PINE = '#3FA34D'
+PUMPKIN, PUMPKIND = '#F28C28', '#D0701A'
+
+
+def star5(x, y, r, col=GOLD, sw=7):
+    pts = ' '.join(f'{x + (r if i % 2 == 0 else r * 0.45) * math.sin(i * math.pi / 5):.1f},'
+                   f'{y - (r if i % 2 == 0 else r * 0.45) * math.cos(i * math.pi / 5):.1f}' for i in range(10))
+    return f'<polygon points="{pts}" fill="{col}" stroke="{INK}" stroke-width="{sw}" stroke-linejoin="round"/>'
+
+
+def snowflake(x, y, r):
+    d = ''
+    for i in range(6):
+        a = math.pi / 3 * i + math.pi / 6
+        c, s = math.cos(a), math.sin(a)
+        d += f'M{x},{y} L{x + r * c:.1f},{y + r * s:.1f} '
+        px, py = x + r * 0.58 * c, y + r * 0.58 * s
+        for b in (a + 0.8, a - 0.8):
+            d += f'M{px:.1f},{py:.1f} L{px + r * 0.32 * math.cos(b):.1f},{py + r * 0.32 * math.sin(b):.1f} '
+    return (f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="14" stroke-linecap="round"/>'
+            f'<path d="{d}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>')
+
+
+def gift(x, y, w, h, col=PINE, rib=GOLD):
+    cx = x + w / 2
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{col}" stroke="{INK}" stroke-width="{SW}"/>'
+            f'<rect x="{cx - 12}" y="{y}" width="24" height="{h}" fill="{rib}" stroke="{INK}" stroke-width="6"/>'
+            f'<rect x="{x - 10}" y="{y - 8}" width="{w + 20}" height="36" rx="8" fill="{col}" stroke="{INK}" stroke-width="{SW}"/>'
+            f'<rect x="{cx - 12}" y="{y - 8}" width="24" height="36" fill="{rib}" stroke="{INK}" stroke-width="6"/>'
+            f'<path d="M{cx},{y - 10} C{cx - 46},{y - 64} {cx - 72},{y - 10} {cx},{y - 10} Z M{cx},{y - 10} C{cx + 46},{y - 64} {cx + 72},{y - 10} {cx},{y - 10} Z" '
+            f'fill="{rib}" stroke="{INK}" stroke-width="7" stroke-linejoin="round"/>'
+            f'<circle cx="{cx}" cy="{y - 10}" r="11" fill="{rib}" stroke="{INK}" stroke-width="6"/>')
+
+
+def bauble(x, y, r, col):
+    hx, hy = x - r * 0.38, y - r * 0.38
+    return (f'<rect x="{x - r * 0.35:.1f}" y="{y - r - 8:.1f}" width="{r * 0.7:.1f}" height="12" rx="3" fill="#C8B26A" stroke="{INK}" stroke-width="5"/>'
+            f'<circle cx="{x}" cy="{y}" r="{r}" fill="{col}" stroke="{INK}" stroke-width="7"/>'
+            f'<ellipse cx="{hx:.1f}" cy="{hy:.1f}" rx="{r * 0.3:.1f}" ry="{r * 0.18:.1f}" fill="#fff" opacity="0.75" transform="rotate(-40 {hx:.1f} {hy:.1f})"/>')
+
+
+TREE = ('M0,150 L140,370 Q0,400 -140,370 Z', 'M0,70 L108,250 Q0,276 -108,250 Z', 'M0,0 L78,140 Q0,160 -78,140 Z')
+
+
+def tree(x, y, s=1.0, balls=(), star=True):
+    w = SW / s
+    out = (f'<g transform="translate({x},{y}) scale({s})">'
+           f'<rect x="-24" y="360" width="48" height="60" rx="6" fill="#8C5E34" stroke="{INK}" stroke-width="{w:.1f}"/>')
+    out += ''.join(f'<path d="{d}" fill="{PINE}" stroke="{INK}" stroke-width="{w:.1f}" stroke-linejoin="round"/>' for d in TREE)
+    out += ''.join(bauble(bx, by, 14, c) for bx, by, c in balls)
+    return out + (star5(0, -6, 36) if star else '') + '</g>'
+
+
+def firework(x, y, r, col, n=12):
+    d = ''.join(f'M{x + r * 0.4 * math.cos(2 * math.pi * i / n):.1f},{y + r * 0.4 * math.sin(2 * math.pi * i / n):.1f} '
+                f'L{x + r * math.cos(2 * math.pi * i / n):.1f},{y + r * math.sin(2 * math.pi * i / n):.1f} ' for i in range(n))
+    w = max(5, r * 0.12)
+    dots = ''.join(f'<circle cx="{x + r * 1.17 * math.cos(2 * math.pi * (i + .5) / n):.1f}" cy="{y + r * 1.17 * math.sin(2 * math.pi * (i + .5) / n):.1f}" '
+                   f'r="{w * 0.8:.1f}" fill="{col}" stroke="{INK}" stroke-width="4"/>' for i in range(0, n, 2))
+    return (f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="{w + 10:.1f}" stroke-linecap="round"/>'
+            f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{w:.1f}" stroke-linecap="round"/>' + dots)
+
+
+def sparkler(x0, y0, x1, y1, r=50):
+    rays = ''.join(f'M{x1 + 10 * math.cos(2 * math.pi * i / 16):.1f},{y1 + 10 * math.sin(2 * math.pi * i / 16):.1f} '
+                   f'L{x1 + (r if i % 2 == 0 else r * 0.62) * math.cos(2 * math.pi * i / 16):.1f},'
+                   f'{y1 + (r if i % 2 == 0 else r * 0.62) * math.sin(2 * math.pi * i / 16):.1f} ' for i in range(16))
+    return (f'<path d="M{x0},{y0} L{x1},{y1}" stroke="{INK}" stroke-width="16" stroke-linecap="round"/>'
+            f'<path d="M{x0},{y0} L{x1},{y1}" stroke="#9AA3AD" stroke-width="6" stroke-linecap="round"/>'
+            f'<path d="{rays}" stroke="{INK}" stroke-width="13" stroke-linecap="round"/>'
+            f'<path d="{rays}" stroke="{GOLD}" stroke-width="6" stroke-linecap="round"/>'
+            + sparkle(x1, y1, r * 0.45, '#fff')
+            + ''.join(f'<circle cx="{x1 + r * 1.25 * math.cos(a):.1f}" cy="{y1 + r * 1.25 * math.sin(a):.1f}" r="5" fill="{GOLD}" stroke="{INK}" stroke-width="3"/>'
+                      for a in (0.4, 1.9, 3.3, 4.6, 5.6)))
+
+
+EGG = 'M0,-60 C34,-60 50,-12 50,16 C50,46 28,62 0,62 C-28,62 -50,46 -50,16 C-50,-12 -34,-60 0,-60 Z'
+
+
+def egg(x, y, s=1.0, base='#8FD3F4', band=GOLD, dots='#E8789B', rot=0, cid='ec'):
+    return (f'<g transform="translate({x},{y}) rotate({rot}) scale({s})">'
+            f'<clipPath id="{cid}"><path d="{EGG}"/></clipPath><path d="{EGG}" fill="{base}"/>'
+            f'<g clip-path="url(#{cid})">'
+            f'<path d="M-60,0 L-40,-14 L-20,0 L0,-14 L20,0 L40,-14 L60,0 L60,14 L40,0 L20,14 L0,0 L-20,14 L-40,0 L-60,14 Z" fill="{band}"/>'
+            f'<path d="M-60,36 L60,36" stroke="{dots}" stroke-width="9"/>'
+            + ''.join(f'<circle cx="{a}" cy="{b}" r="6" fill="{dots}"/>' for a, b in ((-18, -30), (14, -40), (24, -22), (-4, -46)))
+            + f'<ellipse cx="-26" cy="-8" rx="7" ry="16" fill="#fff" opacity="0.6" transform="rotate(20 -26 -8)"/></g>'
+            f'<path d="{EGG}" fill="none" stroke="{INK}" stroke-width="{SW / s:.1f}"/></g>')
+
+
+def cake(x, y, w, h, candles, ch=36, col='#F4A6AE'):
+    cx, n = x + w / 2, 6
+    seg = w / n
+    out = f'<ellipse cx="{cx}" cy="{y + h}" rx="{w / 2 + 34}" ry="20" fill="#fff" stroke="{INK}" stroke-width="{SW}"/>'
+    for i, c in enumerate(candles):
+        t = y - ch
+        out += (f'<rect x="{c - 10}" y="{t}" width="20" height="{ch + 10}" rx="5" fill="{("#8FD3F4", "#B48BE0", "#7BC67B")[i % 3]}" stroke="{INK}" stroke-width="6"/>'
+                f'<path d="M{c - 10},{t + 14} L{c + 10},{t + 6} M{c - 10},{t + 30} L{c + 10},{t + 22}" stroke="#fff" stroke-width="5"/>'
+                f'<path d="M{c},{t} L{c},{t - 8}" stroke="{INK}" stroke-width="4"/>'
+                f'<path d="M{c},{t - 48} Q{c + 18},{t - 22} {c},{t - 8} Q{c - 18},{t - 22} {c},{t - 48} Z" fill="{GOLD}" stroke="{INK}" stroke-width="5" stroke-linejoin="round"/>'
+                f'<path d="M{c},{t - 30} Q{c + 7},{t - 18} {c},{t - 12} Q{c - 7},{t - 18} {c},{t - 30} Z" fill="{PUMPKIN}"/>')
+    out += f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="{col}" stroke="{INK}" stroke-width="{SW}"/>'
+    d = f'M{x},{y + 16} Q{x},{y} {x + 16},{y} L{x + w - 16},{y} Q{x + w},{y} {x + w},{y + 16} '
+    for i in range(n):
+        x1 = x + w - i * seg
+        d += f'Q{x1 - seg / 2:.1f},{y + 16 + (68 if i % 2 == 0 else 40)} {x1 - seg:.1f},{y + 16} '
+    out += f'<path d="{d}Z" fill="#FFF6E8" stroke="{INK}" stroke-width="7" stroke-linejoin="round"/>'
+    out += ''.join(f'<rect x="{x + w * fx - 4:.1f}" y="{y + h * 0.72 - 9:.1f}" width="8" height="18" rx="4" fill="{c}" '
+                   f'transform="rotate({r} {x + w * fx:.1f} {y + h * 0.72:.1f})"/>'
+                   for fx, c, r in ((0.12, GOLD, 30), (0.3, '#5BB8E8', -40), (0.5, '#fff', 60), (0.68, GOLD, -20), (0.86, '#5BB8E8', 45)))
+    return out
+
+
+def pumpkin(x, y, s=1.0, face=True):
+    w = SW / s
+    out = (f'<g transform="translate({x},{y}) scale({s})">'
+           f'<path d="M-8,-80 Q-6,-118 22,-132 L36,-114 Q14,-106 14,-78 Z" fill="#6B8E23" stroke="{INK}" stroke-width="{w * 0.8:.1f}" stroke-linejoin="round"/>'
+           f'<ellipse cx="-62" cy="0" rx="72" ry="86" fill="{PUMPKIND}" stroke="{INK}" stroke-width="{w:.1f}"/>'
+           f'<ellipse cx="62" cy="0" rx="72" ry="86" fill="{PUMPKIND}" stroke="{INK}" stroke-width="{w:.1f}"/>'
+           f'<ellipse cx="0" cy="0" rx="74" ry="92" fill="{PUMPKIN}" stroke="{INK}" stroke-width="{w:.1f}"/>')
+    if face:
+        out += (f'<path d="M-66,-22 L-30,-48 L-22,-6 Z M66,-22 L30,-48 L22,-6 Z" fill="{INK}" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>'
+                f'<path d="M-74,18 L-48,30 L-32,16 L-16,34 L0,20 L16,34 L32,16 L48,30 L74,18 Q54,76 0,76 Q-54,76 -74,18 Z" fill="{INK}" stroke="{INK}" stroke-width="6" stroke-linejoin="round"/>')
+    return out + '</g>'
+
+
+def bat(x, y, s=1.0):
+    return (f'<g transform="translate({x},{y}) scale({s})">'
+            f'<path d="M0,-14 L-8,-26 L-12,-10 Q-30,-30 -70,-22 Q-56,-8 -58,10 Q-44,0 -32,14 Q-22,2 -12,14 Q-6,6 0,10 Q6,6 12,14 Q22,2 32,14 Q44,0 58,10 '
+            f'Q56,-8 70,-22 Q30,-30 12,-10 L8,-26 Z" fill="#4A3F5C" stroke="{INK}" stroke-width="{6 / s:.1f}" stroke-linejoin="round"/>'
+            f'<circle cx="-5" cy="-6" r="3.5" fill="#fff"/><circle cx="5" cy="-6" r="3.5" fill="#fff"/></g>')
+
+
+def santa_hat():
+    return (f'<path d="M168,204 Q176,110 262,100 Q356,92 410,160 Q440,200 436,250 Q414,206 386,190 Q362,178 348,204 Z" '
+            f'fill="{SANTA}" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
+            f'<path d="M160,212 Q256,168 352,212" fill="none" stroke="{INK}" stroke-width="{30 + 2 * SW}" stroke-linecap="round"/>'
+            f'<path d="M160,212 Q256,168 352,212" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round"/>'
+            f'<circle cx="438" cy="258" r="26" fill="#fff" stroke="{INK}" stroke-width="{SW}"/>')
+
+
+# Frohe Weihnachten: Santa hat, gift
+S['weihnachten'] = (snowflake(64, 84, 34) + snowflake(462, 70, 30) + snowflake(482, 330, 22) + snowflake(34, 270, 24)
+                    + feet() + body(False) + eyes('happy', 0, 8) + mouth('grin') + cheeks() + santa_hat()
+                    + limb([(150, 300), (184, 372)]) + limb([(362, 300), (328, 372)])
+                    + gift(184, 340, 144, 84, SANTA) + hand(184, 376) + hand(328, 376)
+                    + text(256, 506, 'Frohe Weihnachten', 56, SANTA))
+
+# schmückt den Weihnachtsbaum
+S['weihnachtsbaum'] = (tree(124, 52, 0.95, ((-74, 336, '#E5484D'), (66, 342, '#5BB8E8'), (-40, 226, GOLD), (36, 210, '#B48BE0'), (-4, 112, '#E5484D')))
+                       + f'<path d="M231,282 L231,304" stroke="{INK}" stroke-width="4"/>' + bauble(231, 326, 19, GOLD)
+                       + '<g transform="translate(176,118) scale(0.78)">'
+                       + char(eyes('dot', -10, -4) + mouth('smile') + cheeks(), back=limb([(366, 292), (400, 340)]),
+                              front=limb([(146, 292), (70, 210)]) + hand(70, 210))
+                       + '</g>' + sparkle(474, 96, 26) + sparkle(404, 44, 15))
+
+# Guten Rutsch: fireworks, party hat
+S['guten_rutsch'] = (firework(72, 66, 58, GOLD) + firework(444, 60, 62, '#5BB8E8') + firework(496, 222, 34, '#E8789B') + firework(26, 222, 32, '#7BC67B')
+                     + limb([(150, 280), (96, 196), (92, 150)]) + limb([(362, 280), (416, 196), (420, 150)])
+                     + feet() + body() + hat + eyes('happy') + mouth('grin') + cheeks()
+                     + text(256, 504, 'Guten Rutsch!', 66, GOLD))
+
+# Frohes neues Jahr: sparkler, 2027
+S['neujahr'] = (sparkler(420, 214, 472, 108, 52)
+                + char(eyes('happy') + mouth('grin') + cheeks(), back=limb([(146, 292), (110, 342)]),
+                       front=limb([(366, 286), (414, 220)]) + hand(418, 214))
+                + text(128, 98, '2027', 76, GOLD, rot=-8) + sparkle(52, 176, 18) + sparkle(222, 36, 14, '#fff')
+                + text(256, 504, 'Frohes neues Jahr!', 54, '#5BB8E8'))
+
+# Frohe Ostern: painted egg
+S['ostern'] = (egg(100, 414, 0.62, '#B48BE0', GOLD, '#fff', -18, 'e2')
+               + char(eyes('happy') + mouth('smile') + cheeks(), belly=False,
+                      front=limb([(150, 300), (186, 388)]) + limb([(362, 300), (326, 388)])
+                      + egg(256, 378, 1.4, '#8FD3F4', GOLD, '#E8789B', 0, 'e1') + hand(188, 392) + hand(324, 392))
+               + sparkle(446, 120, 24, '#FF8FA3') + sparkle(70, 150, 18)
+               + text(256, 520, 'Frohe Ostern', 70, '#7BC67B'))
+
+# mit Hasenohren
+EAR = 'M200,186 C166,124 158,40 190,22 C224,6 242,96 238,178 Z'
+EAR_IN = 'M206,160 C186,112 184,58 196,46 C212,38 224,104 222,156 Z'
+_ear = f'<path d="{EAR}" fill="{CR}" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/><path d="{EAR_IN}" fill="#F4A6AE"/>'
+S['osterhase'] = (f'<g transform="rotate(-8 220 180)">{_ear}</g><g transform="translate(512,0) scale(-1,1) rotate(-24 220 180)">{_ear}</g>'
+                  + feet() + body(False)
+                  + f'<path d="M166,210 Q256,146 346,210" fill="none" stroke="{INK}" stroke-width="30" stroke-linecap="round"/>'
+                  f'<path d="M166,210 Q256,146 346,210" fill="none" stroke="#E8789B" stroke-width="10" stroke-linecap="round"/>'
+                  + eyes('happy') + mouth('grin') + cheeks(1.0)
+                  + limb([(150, 312), (206, 322)]) + limb([(362, 312), (306, 322)]) + hand(210, 322, 20) + hand(302, 322, 20)
+                  + egg(440, 414, 0.62, '#E8789B', '#8FD3F4', GOLD, 16, 'e3') + sparkle(80, 120, 22, '#FF8FA3') + sparkle(440, 110, 18))
+
+# Alles Gute: cake with candles
+S['geburtstag'] = (conf + '<g transform="translate(0,-50)">' + feet() + body(False) + hat + eyes('happy') + mouth('grin') + cheeks() + '</g>'
+                   + limb([(150, 262), (148, 340)]) + limb([(362, 262), (364, 340)])
+                   + cake(136, 334, 240, 96, (196, 256, 316))
+                   + hand(146, 346) + hand(366, 346)
+                   + text(256, 510, 'Alles Gute!', 76, '#E8789B'))
+
+# Buh!: ghost sheet
+GHOST = ('M256,92 C352,92 392,172 396,262 C400,330 408,378 428,420 Q404,404 382,432 Q358,404 334,434 Q308,406 282,436 '
+         'Q256,406 230,436 Q204,406 178,434 Q154,404 130,432 Q108,404 84,420 C104,378 112,330 116,262 C120,172 160,92 256,92 Z')
+S['halloween'] = (bat(92, 96, 1.1) + bat(432, 70, 1.3)
+                  + f'<ellipse cx="208" cy="438" rx="34" ry="20" fill="{ORD}" stroke="{INK}" stroke-width="{SW}"/>'
+                  f'<ellipse cx="304" cy="438" rx="34" ry="20" fill="{ORD}" stroke="{INK}" stroke-width="{SW}"/>'
+                  f'<clipPath id="gc"><path d="{GHOST}"/></clipPath><path d="{GHOST}" fill="#fff"/>'
+                  f'<g clip-path="url(#gc)"><ellipse cx="400" cy="330" rx="70" ry="200" fill="#E3E8EF"/></g>'
+                  f'<path d="{GHOST}" fill="none" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>'
+                  + ''.join(f'<ellipse cx="{x}" cy="224" rx="25" ry="31" fill="{OR}" stroke="{INK}" stroke-width="8"/>'
+                            f'<ellipse cx="{x + 2}" cy="228" rx="12" ry="15" fill="{INK}"/><circle cx="{x + 6}" cy="222" r="4.5" fill="#fff"/>' for x in (212, 300))
+                  + f'<ellipse cx="256" cy="300" rx="24" ry="30" fill="#3A2E2A" stroke="{INK}" stroke-width="7"/>'
+                  + antenna().replace('M256,152 L256,112', 'M256,96 L256,66').replace('cy="102"', 'cy="56"')
+                  + pumpkin(462, 434, 0.4)
+                  + text(256, 534, 'Buh!', 96, '#B48BE0'))
+
+
 if __name__ == '__main__':
     for k, v in S.items():
         with open(os.path.join(HERE, f'{k}.svg'), 'w') as f:

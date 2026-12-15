@@ -84,6 +84,46 @@
       "key": "urlaub",
       "body": "Urlaub",
       "file": "urlaub.webp"
+    },
+    {
+      "key": "weihnachten",
+      "body": "deltastone: Frohe Weihnachten",
+      "file": "weihnachten.webp"
+    },
+    {
+      "key": "weihnachtsbaum",
+      "body": "deltastone als Stern auf dem Weihnachtsbaum",
+      "file": "weihnachtsbaum.webp"
+    },
+    {
+      "key": "guten_rutsch",
+      "body": "deltastone: Guten Rutsch!",
+      "file": "guten_rutsch.webp"
+    },
+    {
+      "key": "neujahr",
+      "body": "deltastone: Frohes neues Jahr!",
+      "file": "neujahr.webp"
+    },
+    {
+      "key": "ostern",
+      "body": "deltastone: Frohe Ostern",
+      "file": "ostern.webp"
+    },
+    {
+      "key": "osterei",
+      "body": "deltastone mit Osterei",
+      "file": "osterei.webp"
+    },
+    {
+      "key": "geburtstag",
+      "body": "deltastone: Alles Gute!",
+      "file": "geburtstag.webp"
+    },
+    {
+      "key": "halloween",
+      "body": "deltastone mit Kürbis: Buh!",
+      "file": "halloween.webp"
     }
   ]
 }

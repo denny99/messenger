@@ -239,6 +239,181 @@ S['urlaub'] = (sun + sand + palm + signet(40, 60, 0.88) + f'<g transform="transl
                + text(500, 1340, 'Urlaub', 220))
 
 
+# ---------------------------------------------------------------- seasonal: Weihnachten, Silvester, Ostern, Geburtstag, Halloween
+# Props in free colours, flat like the rest of the pack; the signet itself is only moved or scaled.
+import math
+
+SANTA, GOLD, PINES = '#D93A3A', '#F7C548', ('#2E8B3E', '#3FA34D', '#57BF5F')
+PUMPKIN, PUMPKIND = '#F28C28', '#C96A12'
+
+
+def snow_d(x, y, r, col='#8FD3F4'):
+    d = ''
+    for i in range(6):
+        a = math.pi / 3 * i + math.pi / 6
+        c, s = math.cos(a), math.sin(a)
+        d += f'M{x},{y} L{x + r * c:.0f},{y + r * s:.0f} '
+        px, py = x + r * 0.58 * c, y + r * 0.58 * s
+        for b in (a + 0.8, a - 0.8):
+            d += f'M{px:.0f},{py:.0f} L{px + r * 0.32 * math.cos(b):.0f},{py + r * 0.32 * math.sin(b):.0f} '
+    return f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{r * 0.16:.0f}" stroke-linecap="round"/>'
+
+
+def gift_d(x, y, w, h, col=SANTA, rib=GOLD):
+    cx = x + w / 2
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="24" fill="{col}"/>'
+            f'<rect x="{cx - 34}" y="{y}" width="68" height="{h}" fill="{rib}"/>'
+            f'<rect x="{x - 30}" y="{y - 24}" width="{w + 60}" height="100" rx="24" fill="#B02A2E"/>'
+            f'<rect x="{cx - 34}" y="{y - 24}" width="68" height="100" fill="#E0A800"/>'
+            f'<path d="M{cx},{y - 24} C{cx - 140},{y - 200} {cx - 220},{y - 24} {cx},{y - 24} Z M{cx},{y - 24} C{cx + 140},{y - 200} {cx + 220},{y - 24} {cx},{y - 24} Z" fill="{rib}"/>'
+            f'<circle cx="{cx}" cy="{y - 28}" r="36" fill="#E0A800"/>')
+
+
+def ball_d(x, y, r, col):
+    return (f'<rect x="{x - r * 0.35:.0f}" y="{y - r - 16:.0f}" width="{r * 0.7:.0f}" height="24" rx="6" fill="#C8B26A"/>'
+            f'<circle cx="{x}" cy="{y}" r="{r}" fill="{col}"/>'
+            f'<ellipse cx="{x - r * 0.38:.0f}" cy="{y - r * 0.38:.0f}" rx="{r * 0.3:.0f}" ry="{r * 0.18:.0f}" fill="#fff" opacity="0.7" '
+            f'transform="rotate(-40 {x - r * 0.38:.0f} {y - r * 0.38:.0f})"/>')
+
+
+TREE = ('M0,150 L140,370 Q0,400 -140,370 Z', 'M0,70 L108,250 Q0,276 -108,250 Z', 'M0,0 L78,140 Q0,160 -78,140 Z')
+
+
+def tree_d(x, y, s, balls=()):
+    return (f'<g transform="translate({x},{y}) scale({s[0]},{s[1]})"><rect x="-24" y="360" width="48" height="62" rx="6" fill="#8C5E34"/>'
+            + ''.join(f'<path d="{d}" fill="{c}"/>' for d, c in zip(TREE, PINES))
+            + f'<path d="M-112,318 Q0,352 118,300 M-82,206 Q0,236 86,196" fill="none" stroke="{GOLD}" stroke-width="7" stroke-linecap="round"/>'
+            + ''.join(ball_d(bx, by, 14, c) for bx, by, c in balls) + '</g>')
+
+
+def firework_d(x, y, r, col, n=12):
+    d = ''.join(f'M{x + r * 0.4 * math.cos(2 * math.pi * i / n):.0f},{y + r * 0.4 * math.sin(2 * math.pi * i / n):.0f} '
+                f'L{x + r * math.cos(2 * math.pi * i / n):.0f},{y + r * math.sin(2 * math.pi * i / n):.0f} ' for i in range(n))
+    return (f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{r * 0.12:.0f}" stroke-linecap="round"/>'
+            + ''.join(f'<circle cx="{x + r * 1.17 * math.cos(2 * math.pi * (i + .5) / n):.0f}" cy="{y + r * 1.17 * math.sin(2 * math.pi * (i + .5) / n):.0f}" '
+                      f'r="{r * 0.08:.0f}" fill="{col}"/>' for i in range(0, n, 2)))
+
+
+def sparkler_d(x0, y0, x1, y1, r):
+    rays = ''.join(f'M{x1 + r * 0.12 * math.cos(2 * math.pi * i / 16):.0f},{y1 + r * 0.12 * math.sin(2 * math.pi * i / 16):.0f} '
+                   f'L{x1 + (r if i % 2 == 0 else r * 0.62) * math.cos(2 * math.pi * i / 16):.0f},'
+                   f'{y1 + (r if i % 2 == 0 else r * 0.62) * math.sin(2 * math.pi * i / 16):.0f} ' for i in range(16))
+    return (f'<path d="M{x0},{y0} L{x1},{y1}" stroke="#9AA3AD" stroke-width="26" stroke-linecap="round"/>'
+            f'<path d="{rays}" stroke="{GOLD}" stroke-width="{r * 0.09:.0f}" stroke-linecap="round"/>'
+            + star(x1, y1, r * 0.42).replace(f'fill="{L}"', 'fill="#FFE08A"')
+            + ''.join(f'<circle cx="{x1 + r * 1.22 * math.cos(a):.0f}" cy="{y1 + r * 1.22 * math.sin(a):.0f}" r="{r * 0.06:.0f}" fill="{GOLD}"/>'
+                      for a in (0.4, 1.9, 3.3, 4.6, 5.6)))
+
+
+EGG = 'M0,-60 C34,-60 50,-12 50,16 C50,46 28,62 0,62 C-28,62 -50,46 -50,16 C-50,-12 -34,-60 0,-60 Z'
+
+
+def egg_d(x, y, s=1.0, base='#8FD3F4', band=GOLD, dots='#E8789B', rot=0, cid='ec'):
+    return (f'<g transform="translate({x},{y}) rotate({rot}) scale({s})">'
+            f'<clipPath id="{cid}"><path d="{EGG}"/></clipPath><path d="{EGG}" fill="{base}"/>'
+            f'<g clip-path="url(#{cid})">'
+            f'<path d="M-60,0 L-40,-14 L-20,0 L0,-14 L20,0 L40,-14 L60,0 L60,14 L40,0 L20,14 L0,0 L-20,14 L-40,0 L-60,14 Z" fill="{band}"/>'
+            f'<path d="M-60,36 L60,36" stroke="{dots}" stroke-width="9"/>'
+            + ''.join(f'<circle cx="{a}" cy="{b}" r="6" fill="{dots}"/>' for a, b in ((-18, -30), (14, -40), (24, -22), (-4, -46)))
+            + '<ellipse cx="-26" cy="-8" rx="7" ry="16" fill="#fff" opacity="0.6" transform="rotate(20 -26 -8)"/></g></g>')
+
+
+def cake_d(x, y, w, h, candles, ch=150):
+    cx, n = x + w / 2, 6
+    seg = w / n
+    out = f'<ellipse cx="{cx}" cy="{y + h}" rx="{w / 2 + 90}" ry="56" fill="#E6E6E6"/>'
+    for i, c in enumerate(candles):
+        t = y - ch
+        out += (f'<rect x="{c - 28}" y="{t}" width="56" height="{ch + 30}" rx="14" fill="{("#8FD3F4", "#B48BE0", "#7BC67B", "#5BB8E8")[i % 4]}"/>'
+                f'<path d="M{c - 28},{t + 50} L{c + 28},{t + 24} M{c - 28},{t + 110} L{c + 28},{t + 84}" stroke="#fff" stroke-width="16"/>'
+                f'<path d="M{c},{t} L{c},{t - 24}" stroke="{INK}" stroke-width="12"/>'
+                f'<path d="M{c},{t - 150} Q{c + 58},{t - 70} {c},{t - 22} Q{c - 58},{t - 70} {c},{t - 150} Z" fill="#FFE08A"/>'
+                f'<path d="M{c},{t - 96} Q{c + 24},{t - 58} {c},{t - 36} Q{c - 24},{t - 58} {c},{t - 96} Z" fill="{PUMPKIN}"/>')
+    out += f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="44" fill="#F4A6AE"/>'
+    d = f'M{x},{y + 44} Q{x},{y} {x + 44},{y} L{x + w - 44},{y} Q{x + w},{y} {x + w},{y + 44} '
+    for i in range(n):
+        x1 = x + w - i * seg
+        d += f'Q{x1 - seg / 2:.0f},{y + 44 + (190 if i % 2 == 0 else 110)} {x1 - seg:.0f},{y + 44} '
+    out += f'<path d="{d}Z" fill="#FFF6E8"/>'
+    out += ''.join(f'<rect x="{x + w * fx - 12:.0f}" y="{y + h * 0.74 - 26:.0f}" width="24" height="52" rx="12" fill="{c}" '
+                   f'transform="rotate({r} {x + w * fx:.0f} {y + h * 0.74:.0f})"/>'
+                   for fx, c, r in ((0.1, GOLD, 30), (0.26, '#5BB8E8', -40), (0.42, '#fff', 60), (0.58, GOLD, -20), (0.74, '#5BB8E8', 45), (0.9, '#fff', -50)))
+    return out
+
+
+def pumpkin_d(x, y, s=1.0):
+    return (f'<g transform="translate({x},{y}) scale({s})">'
+            '<path d="M-8,-80 Q-6,-118 22,-132 L36,-114 Q14,-106 14,-78 Z" fill="#6B8E23"/>'
+            f'<ellipse cx="-62" cy="0" rx="72" ry="86" fill="{PUMPKIND}"/><ellipse cx="62" cy="0" rx="72" ry="86" fill="{PUMPKIND}"/>'
+            f'<ellipse cx="0" cy="0" rx="74" ry="92" fill="{PUMPKIN}"/>'
+            f'<path d="M-66,-22 L-30,-48 L-22,-6 Z M66,-22 L30,-48 L22,-6 Z" fill="{INK}"/>'
+            f'<path d="M-74,18 L-48,30 L-32,16 L-16,34 L0,20 L16,34 L32,16 L48,30 L74,18 Q54,76 0,76 Q-54,76 -74,18 Z" fill="{INK}"/></g>')
+
+
+def bat_d(x, y, s=1.0):
+    return (f'<g transform="translate({x},{y}) scale({s})">'
+            '<path d="M0,-14 L-8,-26 L-12,-10 Q-30,-30 -70,-22 Q-56,-8 -58,10 Q-44,0 -32,14 Q-22,2 -12,14 Q-6,6 0,10 Q6,6 12,14 Q22,2 32,14 Q44,0 58,10 '
+            'Q56,-8 70,-22 Q30,-30 12,-10 L8,-26 Z" fill="#4A3F5C"/>'
+            '<circle cx="-5" cy="-6" r="3.5" fill="#fff"/><circle cx="5" cy="-6" r="3.5" fill="#fff"/></g>')
+
+
+def grass_d(y0, y1, col, x0=-260, x1=1260, step=50):
+    pts = ' '.join(f'{x},{y0 if i % 2 else y0 + 70}' for i, x in enumerate(range(x0, x1 + 1, step)))
+    return f'<polygon points="{x0},{y1} {pts} {x1},{y1}" fill="{col}" stroke="{col}" stroke-width="20" stroke-linejoin="round"/>'
+
+
+face = lambda x, y, s, e='happy', m='open': f'<g transform="translate({x},{y}) scale({s})">{eyes(e)}{mouth(m)}</g>'
+
+# Frohe Weihnachten: Santa hat, gift
+dhat = (f'<path d="M190,60 Q240,-290 600,-330 Q900,-350 1060,-130 Q1110,-50 1100,60 Q1040,-80 960,-100 Q880,-110 830,60 Z" fill="{SANTA}"/>'
+        f'<rect x="130" y="-30" width="740" height="140" rx="70" fill="#F4F4F2" stroke="#D9D9D8" stroke-width="16"/>'
+        f'<circle cx="1100" cy="90" r="92" fill="#F4F4F2" stroke="#D9D9D8" stroke-width="16"/>')
+S['weihnachten'] = (snow_d(-180, -130, 130) + snow_d(-260, 420, 80) + snow_d(1300, -230, 90) + snow_d(1330, 330, 70)
+                    + gift_d(960, 650, 350, 280) + arm([(930, 600), (1050, 760)], w=80)
+                    + signet() + eyes('happy') + mouth('open') + dhat + text(500, 1230, 'Frohe Weihnachten', 170))
+
+# signet as the star on top of a little tree
+rays = ''.join(f'<path d="M{500 + 290 * math.cos(a):.0f},{-155 + 290 * math.sin(a):.0f} L{500 + 380 * math.cos(a):.0f},{-155 + 380 * math.sin(a):.0f}" '
+               f'stroke="{L}" stroke-width="44" stroke-linecap="round"/>' for a in (math.pi * (k / 6) for k in range(-5, 0)))
+S['weihnachtsbaum'] = (rays + tree_d(500, 80, (3.4, 2.8), ((-74, 336, SANTA), (66, 342, G), (-40, 226, L), (36, 210, D), (-6, 112, SANTA), (92, 372, D), (-20, 300, GOLD)))
+                       + signet(225, -430, 0.55) + face(225, -430, 0.55),
+                       '-420 -560 1860 1900')
+
+# Guten Rutsch: fireworks, party hat
+S['guten_rutsch'] = (firework_d(-140, -150, 200, GOLD) + firework_d(1150, -140, 220, '#5BB8E8') + firework_d(1260, 480, 120, '#E8789B')
+                     + firework_d(-260, 460, 120, '#B48BE0')
+                     + signet() + eyes('happy') + mouth('open') + phat + text(500, 1230, 'Guten Rutsch!', 200))
+
+# Frohes neues Jahr: sparkler, 2027
+S['neujahr'] = (sparkler_d(1110, 410, 1220, 60, 190) + arm([(930, 560), (1110, 410)], w=80)
+                + signet() + eyes('happy') + mouth('open') + text(110, -150, '2027', 250, L, rot=-8)
+                + star(-220, 420, 70) + text(500, 1230, 'Frohes neues Jahr!', 160))
+
+# Frohe Ostern: eggs in the grass
+S['ostern'] = (signet() + eyes('happy') + mouth('open') + grass_d(840, 1040, '#57BF5F')
+               + egg_d(-60, 860, 2.6, '#8FD3F4', GOLD, '#E8789B', -14, 'e1') + egg_d(1080, 850, 2.8, '#B48BE0', GOLD, '#fff', 12, 'e2')
+               + egg_d(520, 960, 1.9, '#E8789B', '#fff', GOLD, 4, 'e3')
+               + grass_d(930, 1060, '#7BC67B', step=40) + star(-180, 60, 70) + star(1200, 120, 80)
+               + text(500, 1280, 'Frohe Ostern', 210))
+
+# holds up a painted egg
+S['osterei'] = (arm([(930, 580), (1060, 470)], w=80) + egg_d(1200, 290, 4.4, '#8FD3F4', GOLD, '#E8789B', 8, 'e1')
+                + f'<circle cx="1060" cy="470" r="72" fill="{G}"/>'
+                + signet() + eyes('dot', 34, -14) + mouth('open')
+                + star(-200, 80, 80) + star(1330, -120, 70) + star(-150, 700, 50))
+
+# Alles Gute: cake with candles
+S['geburtstag'] = (conf + signet() + eyes('happy') + mouth('open')
+                   + cake_d(60, 730, 880, 300, (180, 300, 690, 810))
+                   + text(500, 1340, 'Alles Gute!', 230))
+
+# Buh!: with a pumpkin
+S['halloween'] = (bat_d(-140, -160, 2.8) + bat_d(1170, -200, 2.2) + bat_d(1260, 240, 1.4)
+                  + signet() + eyes('dot', 22, 26) + mouth('o')
+                  + pumpkin_d(1060, 880, 2.4)
+                  + text(500, 1360, 'Buh!', 320))
+
+
 if __name__ == '__main__':
     for k, v in S.items():
         inner, vb = v if isinstance(v, tuple) else (v, '-420 -420 1860 1920')

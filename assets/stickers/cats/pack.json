@@ -84,6 +84,46 @@
       "key": "feierabend",
       "body": "Katze: Feierabend",
       "file": "feierabend.webp"
+    },
+    {
+      "key": "weihnachten",
+      "body": "Katze: Frohe Weihnachten",
+      "file": "weihnachten.webp"
+    },
+    {
+      "key": "weihnachtsbaum",
+      "body": "Katze klettert in den Weihnachtsbaum",
+      "file": "weihnachtsbaum.webp"
+    },
+    {
+      "key": "guten_rutsch",
+      "body": "Katze: Guten Rutsch!",
+      "file": "guten_rutsch.webp"
+    },
+    {
+      "key": "neujahr",
+      "body": "Katze: Frohes neues Jahr!",
+      "file": "neujahr.webp"
+    },
+    {
+      "key": "ostern",
+      "body": "Katze: Frohe Ostern",
+      "file": "ostern.webp"
+    },
+    {
+      "key": "osterkorb",
+      "body": "Katze versteckt sich im Osterkorb",
+      "file": "osterkorb.webp"
+    },
+    {
+      "key": "geburtstag",
+      "body": "Katze: Alles Gute!",
+      "file": "geburtstag.webp"
+    },
+    {
+      "key": "halloween",
+      "body": "Katze mit Kürbis: Buh!",
+      "file": "halloween.webp"
     }
   ]
 }

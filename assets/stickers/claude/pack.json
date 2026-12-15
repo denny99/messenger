@@ -104,6 +104,46 @@
       "key": "goodnight",
       "body": "Claude: Gute Nacht",
       "file": "goodnight.webp"
+    },
+    {
+      "key": "weihnachten",
+      "body": "Claude: Frohe Weihnachten",
+      "file": "weihnachten.webp"
+    },
+    {
+      "key": "weihnachtsbaum",
+      "body": "Claude schmückt den Weihnachtsbaum",
+      "file": "weihnachtsbaum.webp"
+    },
+    {
+      "key": "guten_rutsch",
+      "body": "Claude: Guten Rutsch!",
+      "file": "guten_rutsch.webp"
+    },
+    {
+      "key": "neujahr",
+      "body": "Claude: Frohes neues Jahr!",
+      "file": "neujahr.webp"
+    },
+    {
+      "key": "ostern",
+      "body": "Claude: Frohe Ostern",
+      "file": "ostern.webp"
+    },
+    {
+      "key": "osterhase",
+      "body": "Claude mit Hasenohren",
+      "file": "osterhase.webp"
+    },
+    {
+      "key": "geburtstag",
+      "body": "Claude: Alles Gute!",
+      "file": "geburtstag.webp"
+    },
+    {
+      "key": "halloween",
+      "body": "Claude als Gespenst: Buh!",
+      "file": "halloween.webp"
     }
   ]
 }
