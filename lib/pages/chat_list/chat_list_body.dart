@@ -83,8 +83,12 @@ class ChatListViewBody extends StatelessWidget {
                   spaceDelegateCandidates[room.id] == null,
             )
             .toList();
-        // Zusammengeführte Personen stehen nur einmal in der Liste.
-        final entries = PersonChats.of(client).index.value.collapse(rooms);
+        // Zusammengeführte Personen stehen nur einmal in der Liste; Chats
+        // ohne Nachricht (meist von Bridge-Einladungen) ans Ende.
+        final entries = emptyChatsLast(
+          PersonChats.of(client).index.value.collapse(rooms),
+          isEmptyChatListEntry,
+        );
 
         return SlidableAutoCloseBehavior(
           child: CustomScrollView(

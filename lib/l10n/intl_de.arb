@@ -1969,7 +1969,7 @@
     "wrongRecoveryKey": "Entschuldigung ... das scheint nicht der richtige Wiederherstellungsschlüssel zu sein.",
     "blockUsername": "Blockiere Benutzername",
     "groupName": "Gruppenname",
-    "searchChatsRooms": "Suche nach #Chats, @Nutzer ...",
+    "searchChatsRooms": "Suchen",
     "databaseMigrationTitle": "Datenbank wird optimiert",
     "databaseMigrationBody": "Bitte warten. Dies kann einen Moment dauern.",
     "thisDevice": "Dieses Gerät:",

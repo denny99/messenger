@@ -342,8 +342,13 @@ class ChatListItem extends StatelessWidget {
                                 )) {
                                   body = null;
                                 } else if (StaleLastEvents.isPlaceholder(
-                                  lastEvent,
-                                )) {
+                                      lastEvent,
+                                    ) ||
+                                    StaleLastEvents.isUndecryptable(
+                                      lastEvent,
+                                    )) {
+                                  // Messenger: nicht Entschlüsseltes wartet
+                                  // auf den Schlüssel (StaleLastEvents).
                                   body = '…';
                                 } else if (lastEvent != null &&
                                     body != null &&

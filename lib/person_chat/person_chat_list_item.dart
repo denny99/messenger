@@ -68,7 +68,10 @@ class PersonChatListItem extends StatelessWidget {
     );
     if (StaleLastEvents.isHiddenPreview(lastEvent)) {
       body = null;
-    } else if (StaleLastEvents.isPlaceholder(lastEvent)) {
+    } else if (StaleLastEvents.isPlaceholder(lastEvent) ||
+        // Messenger: nicht Entschlüsseltes wartet auf den Schlüssel oder wird
+        // durch die Nachricht davor ersetzt (StaleLastEvents).
+        StaleLastEvents.isUndecryptable(lastEvent)) {
       body = '…';
     } else if (body != null && lastEvent?.senderId == room.client.userID) {
       body = l10n.senderMessage(l10n.you, body);
@@ -96,8 +99,10 @@ class PersonChatListItem extends StatelessWidget {
             minVerticalPadding: 16,
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             onTap: onTap,
+            // Messenger: Am Bild das Netz der neuesten Nachricht, rechts nur
+            // die übrigen Netze der Person.
             leading: WithNetworkBadge(
-              network: lastEvent == null ? null : newest.network,
+              network: chat.badgeNetwork,
               borderColor: backgroundColor,
               child: chat.person == null
                   ? Avatar(mxContent: room.avatar, name: chat.name)
@@ -164,9 +169,9 @@ class PersonChatListItem extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 // Messenger: Netze als Stapel in der zweiten Zeile, damit der
-                // Name die ganze erste Zeile hat.
+                // Name die ganze erste Zeile hat; ohne das Netz am Bild.
                 NetworkLogoStack(
-                  networks: chat.networks,
+                  networks: chat.otherNetworks,
                   faded: chat.pendingNetworks,
                   ringColor: backgroundColor ?? theme.colorScheme.surface,
                 ),

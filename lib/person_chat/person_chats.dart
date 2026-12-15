@@ -135,6 +135,61 @@ List<Object> collapseByPerson<R extends Object, P extends Object>(
   return result;
 }
 
+/// Index des Ereignisses aus [lastEvents] (eines je Raum), das Vorschau
+/// einer Person wird: das neueste lesbare. Versteckte („Chat geöffnet“,
+/// Reaktionen) und nicht entschlüsselte zählen nicht; null, wenn keines
+/// lesbar ist.
+int? newestReadableIndex(List<Event?> lastEvents) {
+  int? best;
+  for (var i = 0; i < lastEvents.length; i++) {
+    final last = lastEvents[i];
+    if (last == null ||
+        StaleLastEvents.isHiddenPreview(last) ||
+        StaleLastEvents.isUndecryptable(last)) {
+      continue;
+    }
+    if (best == null ||
+        last.originServerTs.isAfter(lastEvents[best]!.originServerTs)) {
+      best = i;
+    }
+  }
+  return best;
+}
+
+/// [networks] ohne [badge], das schon am Bild steht.
+List<ChatNetwork> withoutBadgeNetwork(
+  List<ChatNetwork> networks,
+  ChatNetwork? badge,
+) => badge == null ? networks : networks.where((n) => n != badge).toList();
+
+/// Stellt Chats ohne Nachricht ([isEmpty]) ans Ende der Liste, sonst bleibt
+/// die Reihenfolge. Sie fallen nicht weg, die Suche findet sie weiter.
+List<T> emptyChatsLast<T>(List<T> entries, bool Function(T entry) isEmpty) {
+  final withMessages = <T>[];
+  final empty = <T>[];
+  for (final entry in entries) {
+    (isEmpty(entry) ? empty : withMessages).add(entry);
+  }
+  return [...withMessages, ...empty];
+}
+
+/// Ob ein Eintrag der Chatliste ([Room] oder [PersonChat]) ans Ende gehört:
+/// er zeigt „Noch keine Nachrichten“ (meist ein von einer Bridge-Einladung
+/// angelegter Raum). Angeheftete, Einladungen und Spaces bleiben, wo sie
+/// sind; sie zeigen anderes oder stehen bewusst oben.
+bool isEmptyChatListEntry(Object entry) {
+  if (entry is PersonChat) {
+    return !entry.isFavourite && entry.hasNoMessages;
+  }
+  if (entry is Room) {
+    return !entry.isFavourite &&
+        !entry.isSpace &&
+        entry.membership == Membership.join &&
+        StaleLastEvents.showsNoMessage(entry.lastEvent);
+  }
+  return false;
+}
+
 /// Ein Eintrag der Chatliste und Inhalt der Seite PersonChatPage: eine
 /// Person mit ihren Einzelchats (ein oder mehrere Räume, ein Verlauf) oder
 /// ein Raum ohne Person (Gruppe, Bot-Chat), siehe [PersonChat.ofRoom].
@@ -203,18 +258,28 @@ class PersonChat {
   /// [newestChat] zählt auch Zustandsereignisse (ein von der Bridge eben
   /// angelegter, leerer Raum stünde sonst mit „Noch keine Nachrichten“ da).
   ContactChat get previewChat {
-    ContactChat? best;
-    for (final c in chats) {
-      final last = c.room.lastEvent;
-      // Messenger: „Chat geöffnet“ macht einen Raum nicht zur Vorschau.
-      if (last == null || StaleLastEvents.isHiddenPreview(last)) continue;
-      final time = last.originServerTs;
-      if (best == null || time.isAfter(best.room.lastEvent!.originServerTs)) {
-        best = c;
-      }
-    }
-    return best ?? newestChat;
+    final index = newestReadableIndex([
+      for (final c in chats) c.room.lastEvent,
+    ]);
+    return index == null ? newestChat : chats[index];
   }
+
+  /// Das Netz am Bild in der Liste: das der neuesten Nachricht, null ohne
+  /// Nachricht oder bei Matrix (dafür zeigt WithNetworkBadge kein Logo).
+  ChatNetwork? get badgeNetwork {
+    final preview = previewChat;
+    final last = preview.room.lastEvent;
+    if (last == null || StaleLastEvents.showsNoMessage(last)) return null;
+    return preview.network == ChatNetwork.matrix ? null : preview.network;
+  }
+
+  /// Die Netze rechts in der Zeile: alle außer dem am Bild.
+  List<ChatNetwork> get otherNetworks =>
+      withoutBadgeNetwork(networks, badgeNetwork);
+
+  /// Ob die Zeile „Noch keine Nachrichten“ zeigen würde.
+  bool get hasNoMessages =>
+      StaleLastEvents.showsNoMessage(previewChat.room.lastEvent);
 
   int get notificationCount =>
       chats.fold(0, (sum, c) => sum + c.room.notificationCount);
