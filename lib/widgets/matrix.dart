@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
@@ -311,11 +312,14 @@ class MatrixState extends State<Matrix> {
 
   int? _dockBadge;
 
-  /// Messenger: Auf dem Mac setzt nur eine neue Mitteilung die Zahl am
-  /// Dock-Symbol, gelöscht wurde sie nie. Deshalb nach jedem Sync die Zahl
-  /// der ungelesenen Chats setzen, auch 0. Spaces zählen nicht mit.
+  /// Messenger: Auf dem Mac und dem iPhone setzt nur eine neue Mitteilung
+  /// die Zahl am App-Symbol, gelöscht wurde sie nie (auf dem iPhone blieb sie
+  /// nach dem Lesen am Mac stehen). Deshalb nach jedem Sync die Zahl der
+  /// ungelesenen Chats setzen, auch 0. Spaces zählen nicht mit. Dazu das Menü
+  /// am App-Symbol (lib/utils/app_icon_menu.dart).
   void _updateDockBadge() {
-    if (!PlatformInfos.isMacOS) return;
+    if (!PlatformInfos.isMacOS && !PlatformInfos.isIOS) return;
+    AppIconMenu.update(widget.clients);
     final unread = widget.clients.fold<int>(
       0,
       (sum, client) =>

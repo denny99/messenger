@@ -16,6 +16,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_view.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
+import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -439,6 +440,17 @@ class ChatListController extends State<ChatList>
     MessengerLinks.listen((url) {
       if (mounted) context.go(url);
     });
+    AppIconMenu.listen(
+      openRoom: (roomId) {
+        if (mounted) context.go('/rooms/$roomId');
+      },
+      readAll: () async {
+        final matrix = Matrix.of(context);
+        for (final client in matrix.widget.clients) {
+          await markAllRoomsRead(client.rooms);
+        }
+      },
+    );
 
     scrollController.addListener(_onScroll);
     _waitForFirstSync();

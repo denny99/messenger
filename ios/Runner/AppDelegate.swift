@@ -23,9 +23,108 @@ import WebKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ApnsPush") {
       ApnsPushPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppIconMenu") {
+      AppIconMenuPlugin.register(with: registrar)
+    }
     
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate  }
+}
+
+/// Schnellaktionen am App-Symbol (lib/utils/app_icon_menu.dart): „Alles
+/// gelesen“ und die drei neuesten ungelesenen Chats. Die App schickt die
+/// Liste nach jedem Sync; eine Auswahl geht als `read_all` oder `room:<id>`
+/// zurück. Beim Kaltstart kommt sie mit der Szene und wartet, bis die App sie
+/// mit takePending abholt.
+class AppIconMenuPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
+  private static let readAllType = "com.deltastone.chat.read_all"
+  private static let roomType = "com.deltastone.chat.room"
+  private static let maxRooms = 3
+  private var channel: FlutterMethodChannel?
+  private var pending: String?
+  private var ready = false
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let instance = AppIconMenuPlugin()
+    let channel = FlutterMethodChannel(
+      name: "com.deltastone.chat/app_menu", binaryMessenger: registrar.messenger())
+    instance.channel = channel
+    registrar.addMethodCallDelegate(instance, channel: channel)
+    registrar.addSceneDelegate(instance)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "setItems":
+      let list = call.arguments as? [[String: Any]] ?? []
+      setShortcuts(list)
+      result(nil)
+    case "takePending":
+      ready = true
+      result(pending)
+      pending = nil
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func setShortcuts(_ rooms: [[String: Any]]) {
+    var items: [UIApplicationShortcutItem] = []
+    if !rooms.isEmpty {
+      items.append(
+        UIApplicationShortcutItem(
+          type: Self.readAllType, localizedTitle: "Alles gelesen",
+          localizedSubtitle: "\(rooms.count) ungelesene Chats",
+          icon: UIApplicationShortcutIcon(systemImageName: "checkmark.circle"), userInfo: nil))
+    }
+    for room in rooms.prefix(Self.maxRooms) {
+      guard let id = room["id"] as? String else { continue }
+      let count = room["count"] as? Int ?? 1
+      items.append(
+        UIApplicationShortcutItem(
+          type: Self.roomType, localizedTitle: room["title"] as? String ?? id,
+          localizedSubtitle: count == 1 ? "1 ungelesen" : "\(count) ungelesen",
+          icon: UIApplicationShortcutIcon(systemImageName: "bubble.left"),
+          userInfo: ["id": id as NSString]))
+    }
+    DispatchQueue.main.async { UIApplication.shared.shortcutItems = items }
+  }
+
+  private func action(for item: UIApplicationShortcutItem) -> String? {
+    switch item.type {
+    case Self.readAllType: return "read_all"
+    case Self.roomType: return (item.userInfo?["id"] as? String).map { "room:\($0)" }
+    default: return nil
+    }
+  }
+
+  private func send(_ action: String) {
+    if ready {
+      channel?.invokeMethod("action", arguments: action)
+    } else {
+      pending = action
+    }
+  }
+
+  func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions?
+  ) -> Bool {
+    if let item = connectionOptions?.shortcutItem, let action = action(for: item) {
+      send(action)
+    }
+    return false
+  }
+
+  func windowScene(
+    _ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) -> Bool {
+    guard let action = action(for: shortcutItem) else { return false }
+    send(action)
+    completionHandler(true)
+    return true
+  }
 }
 
 /// Kanal für Push (lib/utils/apns_push.dart): holt den APNs-Gerätetoken, den

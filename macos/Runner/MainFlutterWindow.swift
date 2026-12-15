@@ -16,6 +16,7 @@ class MainFlutterWindow: NSWindow {
     registerBadgeChannel(messenger: flutterViewController.engine.binaryMessenger)
     registerContactsChannel(messenger: flutterViewController.engine.binaryMessenger)
     MessengerLinks.shared.register(messenger: flutterViewController.engine.binaryMessenger)
+    AppIconMenu.shared.register(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
@@ -101,6 +102,94 @@ final class MessengerLinks: NSObject, FlutterAppLifecycleDelegate {
       pending.append(contentsOf: links)
     }
     return true
+  }
+}
+
+/// Menü am Dock-Symbol (lib/utils/app_icon_menu.dart): „Alles als gelesen
+/// markieren“ und die ungelesenen Chats. Die App schickt die Liste nach jedem
+/// Sync; eine Auswahl geht als `read_all` oder `room:<id>` zurück und bringt
+/// die App nach vorn.
+final class AppIconMenu: NSObject {
+  static let shared = AppIconMenu()
+  private static let maxRooms = 15
+  private var channel: FlutterMethodChannel?
+  private var rooms: [(id: String, title: String, count: Int)] = []
+  private var pending: String?
+  private var ready = false
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.deltastone.chat/app_menu", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { return }
+      switch call.method {
+      case "setItems":
+        let list = call.arguments as? [[String: Any]] ?? []
+        self.rooms = list.compactMap { item in
+          guard let id = item["id"] as? String else { return nil }
+          return (id, item["title"] as? String ?? id, item["count"] as? Int ?? 1)
+        }
+        result(nil)
+      case "takePending":
+        self.ready = true
+        result(self.pending)
+        self.pending = nil
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  func dockMenu() -> NSMenu {
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    let readAll = NSMenuItem(
+      title: "Alles als gelesen markieren", action: #selector(readAll), keyEquivalent: "")
+    readAll.target = self
+    readAll.isEnabled = !rooms.isEmpty
+    menu.addItem(readAll)
+    if rooms.isEmpty { return menu }
+    menu.addItem(.separator())
+    let header = NSMenuItem(title: "Ungelesen", action: nil, keyEquivalent: "")
+    header.isEnabled = false
+    menu.addItem(header)
+    for room in rooms.prefix(Self.maxRooms) {
+      let item = NSMenuItem(
+        title: "\(room.title) (\(room.count))", action: #selector(openRoom(_:)),
+        keyEquivalent: "")
+      item.target = self
+      item.representedObject = room.id
+      item.indentationLevel = 1
+      menu.addItem(item)
+    }
+    if rooms.count > Self.maxRooms {
+      let more = NSMenuItem(
+        title: "… und \(rooms.count - Self.maxRooms) weitere", action: nil, keyEquivalent: "")
+      more.isEnabled = false
+      more.indentationLevel = 1
+      menu.addItem(more)
+    }
+    return menu
+  }
+
+  @objc private func readAll() { send("read_all", activate: false) }
+
+  @objc private func openRoom(_ sender: NSMenuItem) {
+    guard let id = sender.representedObject as? String else { return }
+    send("room:\(id)", activate: true)
+  }
+
+  private func send(_ action: String, activate: Bool) {
+    if activate {
+      NSApp.activate(ignoringOtherApps: true)
+      NSApp.windows.first { $0 is MainFlutterWindow }?.makeKeyAndOrderFront(nil)
+    }
+    if ready {
+      channel?.invokeMethod("action", arguments: action)
+    } else {
+      pending = action
+    }
   }
 }
 
