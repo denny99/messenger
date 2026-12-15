@@ -164,23 +164,6 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                 ),
               ),
             PopupMenuItem<ChatPopupMenuActions>(
-              value: ChatPopupMenuActions.disappearing,
-              child: Row(
-                children: [
-                  const Icon(Icons.timer_outlined),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(switch (disappearingTimerOf(widget.room)) {
-                      null => 'Selbstlöschende Nachrichten',
-                      final timer =>
-                        'Selbstlöschende Nachrichten '
-                            '(${disappearingShortLabel(timer)})',
-                    }),
-                  ),
-                ],
-              ),
-            ),
-            PopupMenuItem<ChatPopupMenuActions>(
               value: ChatPopupMenuActions.leave,
               child: Row(
                 children: [
