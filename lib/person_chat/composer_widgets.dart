@@ -4,7 +4,9 @@ import 'package:fluffychat/pages/chat/emoji_picker_dialog.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/sticker_picker_dialog.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
+import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -80,11 +82,23 @@ class ComposerEmojiPicker extends StatelessWidget {
                         StickerPickerDialog(
                           room: room,
                           onSelected: (sticker) {
+                            // Messenger: upstream-PR #3482, zuletzt benutzte
+                            // Sticker.
+                            final store = Matrix.of(context).store;
                             onStickerSent();
-                            sendSticker(context, room, sticker).catchError(
-                              (Object e, StackTrace s) =>
-                                  Logs().w('Sticker nicht gesendet', e, s),
-                            );
+                            sendSticker(context, room, sticker)
+                                .then((sent) async {
+                                  if (!sent) return;
+                                  await RecentStickersStore.add(
+                                    store,
+                                    room.client.userID,
+                                    sticker.url,
+                                  );
+                                })
+                                .catchError(
+                                  (Object e, StackTrace s) =>
+                                      Logs().w('Sticker nicht gesendet', e, s),
+                                );
                           },
                         ),
                       ],

@@ -114,19 +114,21 @@ Future<bool> sendVoiceMessage(
   return true;
 }
 
-/// Schickt einen Sticker aus dem [StickerPickerDialog] in [room].
-Future<void> sendSticker(
+/// Schickt einen Sticker aus dem [StickerPickerDialog] in [room]. `false`,
+/// wenn der Nutzer beim Vertrauens-Dialog abbricht.
+Future<bool> sendSticker(
   BuildContext context,
   Room room,
   ImagePackImageContent sticker,
 ) async {
   final proceed = await showTrustUserInRoomDialog(context, room);
-  if (!proceed) return;
+  if (!proceed) return false;
   await room.sendEvent({
     'body': sticker.body,
     'info': sticker.info ?? {},
     'url': sticker.url.toString(),
   }, type: EventTypes.Sticker);
+  return true;
 }
 
 /// Im Web: Dateien, die in die Seite eingefügt werden, gehen an [onFiles]
