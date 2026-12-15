@@ -23,7 +23,7 @@ void main() {
   /// Raum, in dem außer einem selbst nur der TeamSpeak-Bot sitzt, wie ein
   /// Kanal, in dem noch kein anderer geschrieben hat.
   Room botOnly(String id, {bool channel = false, String? ghost}) {
-    final r = Room(id: id, client: client, membership: Membership.join);
+    final r = Room(id: RoomId(id), client: client, membership: Membership.join);
     r.summary = RoomSummary.fromJson({
       'm.heroes': ['@teamspeakbot:x', ?ghost],
       'm.joined_member_count': ghost == null ? 2 : 3,
@@ -33,7 +33,7 @@ void main() {
         StrippedStateEvent(
           type: teamspeakChannelStateType,
           content: {'url': 'ts3server://klnmrvn.de?port=9987&cid=7'},
-          senderId: '@teamspeakbot:x',
+          senderId: UserId('@teamspeakbot:x'),
           stateKey: '',
         ),
       );
