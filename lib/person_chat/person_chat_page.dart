@@ -936,12 +936,16 @@ class _PersonChatPageState extends State<PersonChatPage>
     }
 
     return [
-      for (final c in chat.chats)
-        PersonRoomTile(
-          c,
-          selected: c.room.id == channel.room.id,
-          onTap: () => choose(c.room.id),
-        ),
+      // Messenger (Mail-Chat): ein Kontakt bei mehreren eigenen Postfächern
+      // ist eine Zeile; das Postfach wählt der Knopf neben dem Kanal.
+      for (final group in channelGroups(chat.chats))
+        if (channelOfGroup(group, current: channel.room.id) case final c)
+          PersonRoomTile(
+            c,
+            group: group,
+            selected: c.room.id == channel.room.id,
+            onTap: () => choose(c.room.id),
+          ),
       if (chat.person case final person?)
         for (final start in _startChoices(person))
           ListTile(
@@ -2428,6 +2432,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                 value: c.room.id,
                 child: PersonRoomTile(
                   c,
+                  withMailbox: mailboxNeeded(c, chat.chats),
                   title: L10n.of(context).personChatDetailsVia(
                     c.network.displayName(L10n.of(context)),
                   ),

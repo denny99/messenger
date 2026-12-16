@@ -1,5 +1,6 @@
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/person_chat/mailbox_choice.dart';
 import 'package:fluffychat/person_chat/person_chat_list_item.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
@@ -68,7 +69,11 @@ Future<void> sendElsewhere(
             ),
           ),
           for (final c in channels)
-            PersonRoomTile(c, onTap: () => Navigator.of(context).pop(c)),
+            PersonRoomTile(
+              c,
+              withMailbox: mailboxNeeded(c, channels),
+              onTap: () => Navigator.of(context).pop(c),
+            ),
           const SizedBox(height: 8),
         ],
       ),

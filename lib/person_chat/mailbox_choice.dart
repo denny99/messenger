@@ -8,6 +8,7 @@
 // Ursprungs-Mail ging; dann zeigt der Knopf es nur.
 
 import 'package:collection/collection.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/email_compose.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/motion.dart';
@@ -116,14 +117,60 @@ String mailComposerHint(L10n l10n, {required bool reply}) =>
     reply ? l10n.personChatMailReplyHint : l10n.personChatNewMailHint;
 
 /// Zeile unter dem Netz eines Kanals: der Raumname [name], bei einem
-/// Mail-Raum mit dem eigenen Postfach, damit man zwei Postfächer
-/// auseinanderhält.
-String roomSubtitleWithMailbox(L10n l10n, Room room, String name) {
-  final mailbox = mailboxOfRoom(room);
+/// Mail-Raum die Adresse des Gegenübers. Das eigene Postfach steht nur,
+/// wenn [withMailbox] (zwei Räume desselben Kontakts, siehe
+/// [mailboxNeeded]); sonst zeigt es der Postfach-Knopf in der Eingabe.
+String roomSubtitle(
+  L10n l10n,
+  Room room,
+  String name, {
+  bool withMailbox = false,
+}) {
+  final contact = mailContactOfRoom(room) ?? name;
+  final mailbox = withMailbox ? mailboxOfRoom(room) : null;
+  if (mailContactOfRoom(room) == null && mailbox == null) return name;
   return mailbox == null
-      ? name
-      : l10n.personChatMailRoomSubtitle(name, mailbox);
+      ? contact
+      : l10n.personChatMailRoomSubtitle(contact, mailbox);
 }
+
+/// Ob [chat] neben einem anderen Mail-Raum desselben Kontakts in [all]
+/// steht (bei einem anderen eigenen Postfach): Nur dann braucht seine
+/// Zeile das Postfach, um die beiden auseinanderzuhalten.
+bool mailboxNeeded(ContactChat chat, Iterable<ContactChat> all) {
+  final contact = mailContactOfRoom(chat.room);
+  if (contact == null) return false;
+  return all.any(
+    (c) =>
+        c.room.id != chat.room.id &&
+        _sameAddress(mailContactOfRoom(c.room), contact),
+  );
+}
+
+/// Die Kanäle einer Person für die Kanal-Wahl: Mail-Räume desselben
+/// Kontakts bei verschiedenen eigenen Postfächern werden ein Eintrag, das
+/// Postfach wählt der Postfach-Knopf. Reihenfolge wie in [chats].
+List<List<ContactChat>> channelGroups(Iterable<ContactChat> chats) {
+  final groups = <String, List<ContactChat>>{};
+  for (final c in chats) {
+    final contact = mailContactOfRoom(c.room)?.toLowerCase();
+    groups
+        .putIfAbsent(contact == null ? c.room.id : 'mail:$contact', () => [])
+        .add(c);
+  }
+  return groups.values.toList();
+}
+
+/// Welcher Raum einer [group] gemeint ist: der offene ([current]), wenn er
+/// dazugehört, sonst der mit der neuesten Nachricht.
+ContactChat channelOfGroup(List<ContactChat> group, {String? current}) =>
+    group.firstWhereOrNull((c) => c.room.id == current) ??
+    group.reduce(
+      (a, b) =>
+          b.room.latestEventReceivedTime.isAfter(a.room.latestEventReceivedTime)
+          ? b
+          : a,
+    );
 
 /// Der Postfach-Knopf in der Eingabe, im Stil des Kanal-Knopfs. Gesperrt
 /// ([MailboxChoice.locked]) zeigt er das Postfach nur.

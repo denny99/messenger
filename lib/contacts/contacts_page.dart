@@ -1074,19 +1074,21 @@ class _PersonSheet extends StatelessWidget {
           ]),
           _reveal(person.chats.isNotEmpty, [
             _sectionTitle(context, l10n.chats),
-            for (final chat in person.chats)
-              ListTile(
-                leading: NetworkLogo(chat.network, size: 32),
-                title: Text(chat.network.displayName(l10n)),
-                // Messenger (Mail-Chat): mit dem eigenen Postfach.
-                subtitle: Text(
-                  roomSubtitleWithMailbox(l10n, chat.room, chat.name),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+            // Messenger (Mail-Chat): ein Kontakt bei mehreren eigenen
+            // Postfächern ist eine Zeile; im Chat wählt man das Postfach.
+            for (final group in channelGroups(person.chats))
+              if (channelOfGroup(group) case final chat)
+                ListTile(
+                  leading: NetworkLogo(chat.network, size: 32),
+                  title: Text(chat.network.displayName(l10n)),
+                  subtitle: Text(
+                    roomSubtitle(l10n, chat.room, chat.name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_outlined),
+                  onTap: () => _openChat(context, chat),
                 ),
-                trailing: const Icon(Icons.chevron_right_outlined),
-                onTap: () => _openChat(context, chat),
-              ),
           ]),
           _reveal(person.chats.isNotEmpty, [
             _sectionTitle(context, l10n.contactsSectionMedia),

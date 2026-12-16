@@ -1,5 +1,6 @@
 // ignore_for_file: depend_on_referenced_packages, invalid_use_of_internal_member
 
+import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/email_compose.dart';
 import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/l10n/l10n_en.dart';
@@ -227,23 +228,86 @@ void main() {
     expect(mailComposerHint(L10nEn(), reply: true), 'Reply, no subject needed');
   });
 
-  test('Kanal-Zeile nennt bei Mail das Postfach', () {
-    final de = L10nDe();
-    expect(
-      roomSubtitleWithMailbox(
-        de,
-        mailRoom('!s:x', receiver: 'email:$denny'),
+  test(
+    'Kanal-Zeile nennt bei Mail das Gegenüber, das Postfach nur auf Wunsch',
+    () {
+      final de = L10nDe();
+      final room = mailRoom(
+        '!s:x',
+        receiver: 'email:$denny',
+        portal: 'contact:marvin@seithfamily.de',
+      );
+      expect(roomSubtitle(de, room, 'Marvin Seith'), 'marvin@seithfamily.de');
+      expect(
+        roomSubtitle(de, room, 'Marvin Seith', withMailbox: true),
+        'marvin@seithfamily.de · $denny',
+      );
+      expect(
+        roomSubtitle(de, Room(id: RoomId('!w:x'), client: client), 'Marvin'),
         'Marvin',
-      ),
-      'Marvin · $denny',
+      );
+    },
+  );
+
+  group('Kanäle mit mehreren Postfächern', () {
+    ContactChat chat(Room room, {int ts = 0, ChatNetwork? network}) {
+      room.lastEvent = Event(
+        type: EventTypes.Message,
+        content: {'msgtype': 'm.text', 'body': 'x'},
+        eventId: EventId('\$${room.id}'),
+        senderId: UserId('@x:family-price.de'),
+        originServerTs: DateTime.fromMillisecondsSinceEpoch(ts),
+        room: room,
+      );
+      return ContactChat(
+        network: network ?? ChatNetwork.email,
+        room: room,
+        userId: '@email_x:family-price.de',
+        name: 'Marvin',
+      );
+    }
+
+    late final atDenny = chat(
+      mailRoom('!a:x', receiver: 'email:$denny', portal: 'contact:m@x.de'),
+      ts: 1,
     );
-    expect(
-      roomSubtitleWithMailbox(
-        de,
-        Room(id: RoomId('!w:x'), client: client),
-        'Marvin',
-      ),
-      'Marvin',
+    late final atElena = chat(
+      mailRoom('!b:x', receiver: 'email:$elena', portal: 'contact:M@X.de'),
+      ts: 2,
     );
+    late final other = chat(
+      mailRoom('!c:x', receiver: 'email:$denny', portal: 'contact:o@x.de'),
+    );
+    late final whatsapp = chat(
+      Room(id: RoomId('!w:x'), client: client),
+      network: ChatNetwork.whatsapp,
+    );
+
+    test('ein Kontakt bei zwei Postfächern ist eine Zeile', () {
+      final groups = channelGroups([atDenny, whatsapp, atElena, other]);
+      expect(
+        [
+          for (final g in groups) [for (final c in g) c.room.id],
+        ],
+        [
+          ['!a:x', '!b:x'],
+          ['!w:x'],
+          ['!c:x'],
+        ],
+      );
+    });
+
+    test('gewählt ist der offene Raum, sonst der neueste', () {
+      final group = [atDenny, atElena];
+      expect(channelOfGroup(group, current: '!a:x').room.id, '!a:x');
+      expect(channelOfGroup(group).room.id, '!b:x');
+    });
+
+    test('das Postfach braucht es nur neben demselben Kontakt', () {
+      final all = [atDenny, atElena, other, whatsapp];
+      expect(mailboxNeeded(atDenny, all), isTrue);
+      expect(mailboxNeeded(other, all), isFalse);
+      expect(mailboxNeeded(whatsapp, all), isFalse);
+    });
   });
 }

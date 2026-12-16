@@ -318,8 +318,8 @@ class _UnreadCount extends StatelessWidget {
   }
 }
 
-/// Ein Raum der Person mit Logo, Netz und Raumname (bei Mail mit dem eigenen
-/// Postfach); für die Menüs im Personen-Chat (Kanal, Chat-Details).
+/// Ein Raum der Person mit Logo, Netz und Raumname (bei Mail die Adresse
+/// des Gegenübers); für die Menüs im Personen-Chat (Kanal, Chat-Details).
 class PersonRoomTile extends StatelessWidget {
   final ContactChat chat;
   final void Function()? onTap;
@@ -328,38 +328,48 @@ class PersonRoomTile extends StatelessWidget {
   /// Statt des Netznamens, etwa „Chat-Details (WhatsApp)“.
   final String? title;
 
+  /// Mit dem eigenen Postfach (siehe [mailboxNeeded]).
+  final bool withMailbox;
+
+  /// Räume, die diese Zeile zusammenfasst (siehe [channelGroups]); ihre
+  /// ungelesenen Nachrichten zählen zusammen. Ohne: nur [chat].
+  final List<ContactChat>? group;
+
   const PersonRoomTile(
     this.chat, {
     this.onTap,
     this.selected = false,
     this.title,
+    this.withMailbox = false,
+    this.group,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
     final room = chat.room;
-    final count = room.notificationCount;
+    final rooms = [
+      for (final c in group ?? [chat]) c.room,
+    ];
+    final count = rooms.fold(0, (sum, r) => sum + r.notificationCount);
+    final highlight = rooms.any((r) => r.highlightCount > 0);
     return ListTile(
       leading: NetworkLogo(chat.network, size: 28),
       title: Text(title ?? chat.network.displayName(L10n.of(context))),
-      // Messenger (Mail-Chat): mit dem eigenen Postfach.
+      // Messenger (Mail-Chat): die Adresse des Gegenübers.
       subtitle: Text(
-        roomSubtitleWithMailbox(
+        roomSubtitle(
           L10n.of(context),
           room,
           room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
+          withMailbox: withMailbox,
         ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
       selected: selected,
       trailing: count > 0
-          ? _UnreadCount(
-              count: count,
-              highlight: room.highlightCount > 0,
-              strong: true,
-            )
+          ? _UnreadCount(count: count, highlight: highlight, strong: true)
           : selected
           ? const Icon(Icons.check)
           : null,
