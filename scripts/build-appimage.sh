@@ -85,6 +85,6 @@ mkdir -p "$data/applications"
 sed -e "s|^Exec=.*|Exec=\"$dest\" %U|" -e "/^Exec=/a TryExec=$dest" \
   "linux/packaging/$app_id.desktop" >"$data/applications/$app_id.desktop"
 update-desktop-database "$data/applications" 2>/dev/null || true
-xdg-mime default "$app_id.desktop" x-scheme-handler/matrix x-scheme-handler/$app_id
+xdg-mime default "$app_id.desktop" x-scheme-handler/matrix x-scheme-handler/$app_id 2>/dev/null || true
 command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
 echo "installiert: $dest (Startmenü: Omnigram)"
