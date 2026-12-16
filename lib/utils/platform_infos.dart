@@ -6,6 +6,7 @@
 import 'dart:io';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/linux_record_support.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:flutter/foundation.dart';
@@ -48,7 +49,9 @@ abstract class PlatformInfos {
       PlatformInfos.isWeb || PlatformInfos.isMobile;
 
   /// Web could also record in theory but currently creates broken opus
-  static bool get platformCanRecord => (isMobile || isMacOS);
+  // Messenger: Linux nimmt auf, wenn parecord und ffmpeg da sind.
+  static bool get platformCanRecord =>
+      (isMobile || isMacOS || (isLinux && LinuxRecordSupport.toolsAvailable));
 
   static bool get supportsAppLock => (isMobile || isMacOS);
 

@@ -9,6 +9,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/linux_record_support.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:flutter/foundation.dart';
@@ -58,15 +59,23 @@ class RecordingViewModelState extends State<RecordingViewModel> {
         return;
       }
     }
-    if (await AudioRecorder().hasPermission() == false) return;
+    // Messenger: den Recorder nur für die Abfrage wieder freigeben.
+    final permissionRecorder = AudioRecorder();
+    final hasPermission = await permissionRecorder.hasPermission();
+    unawaited(permissionRecorder.dispose());
+    if (!hasPermission) return;
 
     final audioRecorder = _audioRecorder ??= AudioRecorder();
     setState(() {});
 
     try {
+      // Messenger: record_linux meldet Opus immer; es kodiert aber das ffmpeg
+      // des Systems, und dem kann libopus fehlen. Dann AAC.
       final codec =
           await audioRecorder.isEncoderSupported(AudioEncoder.opus) &&
-              !(PlatformInfos.isMacOS || PlatformInfos.isIOS)
+              !(PlatformInfos.isMacOS || PlatformInfos.isIOS) &&
+              (!PlatformInfos.isLinux ||
+                  await LinuxRecordSupport.ffmpegEncodesOpus)
           ? AudioEncoder.opus
           : AudioEncoder.aacLc;
       fileName =
