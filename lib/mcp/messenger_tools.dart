@@ -10,6 +10,7 @@ import 'package:fluffychat/networks/bridge_invite_push_rules.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
+import 'package:fluffychat/utils/forwarded_notice.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
@@ -90,7 +91,7 @@ class MessengerTools implements McpToolBackend {
           'Each message has event_id, sender (display name), own (true if '
           'the user sent it), time (local ISO), text (decrypted plain text; '
           'media as "[Bild] filename", "[Video] …", "[Datei] …", '
-          '"[Sprachnachricht] …") and reply_to (event_id) for replies. '
+          '"[Sprachnachricht] …") and reply_to (event_id) for replies; forwarded: true for forwarded messages. '
           'Messages with an image, sticker, file, video or audio also have '
           'media (filename, mimetype, size in bytes, has_thumbnail): call '
           'get_media with the room_id and event_id to look at the image or '
@@ -685,8 +686,10 @@ Map<String, Object?> messageJson(
     'sender': event.senderFromMemoryOrFallback.calcDisplayname(i18n: i18n),
     'own': event.senderId == client.userID,
     'time': isoLocal(event.originServerTs),
-    'text': messageText(display, i18n),
+    // Messenger: ohne das „↷ Forwarded“ der WhatsApp-Bridge, dafür als Feld.
+    'text': messageText(display.withoutForwardedNotice, i18n),
     'media': ?mediaInfo(event),
+    if (display.isForwarded) 'forwarded': true,
     if (replyTo is String) 'reply_to': replyTo,
     if (display.eventId != event.eventId) 'edited': true,
   };
