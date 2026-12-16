@@ -29,9 +29,9 @@ import 'start_choices.dart';
 /// die einzelnen Räume der Bridges, dazwischen die Kontakte ohne Chat: eine
 /// Liste nach Namen, darüber „Zuletzt“. Ein Tipp öffnet den Chat mit dem Geteilten in der Eingabe (Dateien in der
 /// Anhangsleiste, Text im Feld); gesendet wird dort. Weitergeleitete
-/// Nachrichten gehen ohne Rückfrage gleich in den Kanal, den die Zeile nennt
+/// Nachrichten gehen ohne Rückfrage gleich in den Standard-Kanal der Person
 /// (PersonChatPage._applyShare): der Tipp auf „Weiterleiten an …“ ist die
-/// Wahl. Bei jemandem ohne Chat öffnet sich sein Chatfenster wie bei „Neuer
+/// Wahl. Die Zeilen nennen keinen Kanal: es geht um die Person. Bei jemandem ohne Chat öffnet sich sein Chatfenster wie bei „Neuer
 /// Chat“; den Kanal wählt man dort, der Chat entsteht mit dem Senden.
 /// Weiterleiten geht dorthin nur mit Textnachrichten ([forwardedText]): sie
 /// landen als Text in der Eingabe; Bilder, Dateien und Orte brauchen einen
@@ -52,12 +52,6 @@ class ShareTarget {
     path: '/rooms/${room.id}',
     queryParameters: {'client': room.client.clientName},
   ).toString();
-
-  /// Das Netz des Kanals, null bei Matrix.
-  ChatNetwork? get network {
-    final network = chat.chatOf(room.id)?.network;
-    return network == ChatNetwork.matrix ? null : network;
-  }
 }
 
 /// Alle Personen und Gruppen mit einem Raum, in den man schreiben darf (ohne
@@ -458,13 +452,13 @@ class _ShareTargetTile extends StatelessWidget {
     final l10n = L10n.of(context);
     final chat = target.chat;
     final room = target.room;
-    final network = chat.chatOf(room.id)?.network ?? ChatNetwork.matrix;
+    // Die Person als Ganzes, kein Kanal: den wählt man beim Senden im Chat.
     final subtitle = chat.isRoomOnly
         ? l10n.countParticipants(
             (room.summary.mJoinedMemberCount ?? 0) +
                 (room.summary.mInvitedMemberCount ?? 0),
           )
-        : l10n.shareTargetVia(network.displayName(l10n));
+        : null;
     return _PickTile(
       picked: picked,
       onTap: onTap,
@@ -615,11 +609,7 @@ class _RecentTarget extends StatelessWidget {
                       width: 2.5,
                     ),
                   ),
-                  child: WithNetworkBadge(
-                    network: target.network,
-                    borderColor: theme.scaffoldBackgroundColor,
-                    child: _avatarOf(target, size: 52),
-                  ),
+                  child: _avatarOf(target, size: 52),
                 ),
               ),
               const SizedBox(height: 4),

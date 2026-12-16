@@ -262,7 +262,8 @@ void main() {
     expect(find.text('Teilen mit …'), findsOneWidget);
     expect(find.text('Ein Foto'), findsOneWidget);
     expect(find.text('Anna Adler'), findsOneWidget);
-    expect(find.text('über Signal'), findsOneWidget);
+    // Die Person, kein Kanal.
+    expect(find.text('über Signal'), findsNothing);
     expect(find.text('Wandergruppe'), findsOneWidget);
     expect(find.text('Bernd Berg'), findsOneWidget);
     // Wer noch keinen Chat hat, steht mit in derselben Liste, nach Namen

@@ -1384,7 +1384,6 @@
     "shareFileCount": "{count, plural, =1{Eine Datei} other{{count} Dateien}}",
     "shareMessageCount": "{count, plural, =1{Eine Nachricht} other{{count} Nachrichten}}",
     "shareTargetText": "Text",
-    "shareTargetVia": "über {network}",
     "sharedTheLocation": "{username} hat den Standort geteilt",
     "@sharedTheLocation": {
         "type": "String",

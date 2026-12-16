@@ -1676,15 +1676,6 @@
     "@shareTargetText": {
         "description": "Summary of shared text in the share picker"
     },
-    "shareTargetVia": "via {network}",
-    "@shareTargetVia": {
-        "description": "Subtitle of a person in the share picker: the network the chat opens on",
-        "placeholders": {
-            "network": {
-                "type": "String"
-            }
-        }
-    },
     "sharedTheLocation": "{username} shared their location",
     "@sharedTheLocation": {
         "type": "String",
