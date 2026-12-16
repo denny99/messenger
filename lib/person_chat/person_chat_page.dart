@@ -938,6 +938,13 @@ class _PersonChatPageState extends State<PersonChatPage>
     if (room == null || _pendingEmailRoomId != null) return;
     if (composerBlockedReason(context, room) != null) return;
     final messenger = ScaffoldMessenger.of(context);
+    // Messenger: eine Mail trägt keine Sticker.
+    if (_channel?.network == ChatNetwork.email) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Sticker gehen nicht als Mail.')),
+      );
+      return;
+    }
     try {
       await sendKeyboardSticker(context, room, sticker);
     } catch (e, s) {
@@ -2092,6 +2099,10 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 ),
                               ),
                             );
+                            // Messenger: im Mail-Kanal keine Sticker und
+                            // GIFs; am Handy bleibt dann nichts (Emojis
+                            // bringt die Tastatur), am Desktop nur Emojis.
+                            final mail = channel.network == ChatNetwork.email;
                             final emojiButton = SizedBox(
                               width: 48,
                               height: _controlHeight,
@@ -2100,12 +2111,16 @@ class _PersonChatPageState extends State<PersonChatPage>
                                   // Messenger: Sticker-Symbol wie bei WhatsApp;
                                   // auf Handy und Tablet hat die Auswahl keine
                                   // Emojis (die bringt die Tastatur).
-                                  tooltip: composerShowsEmojiTab
+                                  tooltip: mail
+                                      ? L10n.of(context).emojis
+                                      : composerShowsEmojiTab
                                       ? 'Emojis, Sticker und GIFs'
                                       : 'Sticker und GIFs',
                                   icon: Icon(
                                     _panel == ComposerPanel.emojis
                                         ? _panelOpenIcon
+                                        : mail
+                                        ? Icons.emoji_emotions_outlined
                                         : Icons.sticky_note_2_outlined,
                                   ),
                                   onPressed: blocked == null
@@ -2154,7 +2169,9 @@ class _PersonChatPageState extends State<PersonChatPage>
                                   suggestionEmojis: _suggestionEmojis(context),
                                   suggestions: _suggestions,
                                   onStickerSelected:
-                                      blocked == null && !pendingEmail
+                                      blocked == null &&
+                                          !pendingEmail &&
+                                          channel.network != ChatNetwork.email
                                       ? (sticker) => _sendStickerFromSearch(
                                           channel.room,
                                           sticker,
@@ -2246,7 +2263,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                                     const SizedBox(width: 4),
                                     addButton,
                                     channelPicker,
-                                    emojiButton,
+                                    if (!mail || composerShowsEmojiTab)
+                                      emojiButton,
                                     const Spacer(),
                                     if (PlatformInfos.isMobile &&
                                         blocked == null &&
@@ -2323,6 +2341,7 @@ class _PersonChatPageState extends State<PersonChatPage>
             : ComposerEmojiPicker(
                 controller: _input,
                 room: room,
+                showStickersAndGifs: channel.network != ChatNetwork.email,
                 onStickerSent: () => _setPanel(null),
                 onChanged: () => setState(() {}),
               ),

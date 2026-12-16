@@ -36,12 +36,17 @@ class ComposerEmojiPicker extends StatelessWidget {
   /// dort nur Sticker und GIFs (Wunsch von Denny, 16.12.2026).
   final bool showEmojis;
 
+  /// Tabs „Sticker“ und „GIFs“ zeigen; nicht im Mail-Kanal, eine Mail
+  /// trägt keine Sticker (Wunsch von Denny, 16.12.2026).
+  final bool showStickersAndGifs;
+
   ComposerEmojiPicker({
     required this.controller,
     required this.room,
     required this.onStickerSent,
     required this.onChanged,
     bool? showEmojis,
+    this.showStickersAndGifs = true,
     super.key,
   }) : showEmojis = showEmojis ?? composerShowsEmojiTab;
 
@@ -49,10 +54,11 @@ class ComposerEmojiPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final tabs = [
       if (showEmojis) ComposerTab.emojis,
-      ComposerTab.stickers,
-      ComposerTab.gifs,
+      if (showStickersAndGifs) ...[ComposerTab.stickers, ComposerTab.gifs],
     ];
     return _RememberedTabs(
+      // Neu aufbauen, wenn sich die Tabs ändern (Kanal gewechselt).
+      key: ValueKey(tabs.join(',')),
       store: Matrix.of(context).store,
       tabs: tabs,
       builder: (tabController) => Column(
@@ -95,51 +101,54 @@ class ComposerEmojiPicker extends StatelessWidget {
                       onChanged();
                     },
                   ),
-                // Messenger (Sticker): eigener Sticker-Tab wie bei
-                // WhatsApp (sticker_panel.dart).
-                StickerPanel(
-                  room: room,
-                  onSelected: (sticker) {
-                    // Messenger: upstream-PR #3482, zuletzt benutzte
-                    // Sticker.
-                    final store = Matrix.of(context).store;
-                    onStickerSent();
-                    sendSticker(context, room, sticker)
-                        .then((sent) async {
-                          if (!sent) return;
-                          await RecentStickersStore.add(
-                            store,
-                            room.client.userID,
-                            sticker.url,
+                if (showStickersAndGifs) ...[
+                  // Messenger (Sticker): eigener Sticker-Tab wie bei
+                  // WhatsApp (sticker_panel.dart).
+                  StickerPanel(
+                    room: room,
+                    onSelected: (sticker) {
+                      // Messenger: upstream-PR #3482, zuletzt benutzte
+                      // Sticker.
+                      final store = Matrix.of(context).store;
+                      onStickerSent();
+                      sendSticker(context, room, sticker)
+                          .then((sent) async {
+                            if (!sent) return;
+                            await RecentStickersStore.add(
+                              store,
+                              room.client.userID,
+                              sticker.url,
+                            );
+                          })
+                          .catchError(
+                            (Object e, StackTrace s) =>
+                                Logs().w('Sticker nicht gesendet', e, s),
                           );
-                        })
-                        .catchError(
-                          (Object e, StackTrace s) =>
-                              Logs().w('Sticker nicht gesendet', e, s),
-                        );
-                  },
-                ),
-                GifPicker(
-                  client: room.client,
-                  onSelected: (gif) {
-                    final store = Matrix.of(context).store;
-                    final key = GiphyClient.apiKeyOf(room.client);
-                    if (key == null) return;
-                    onStickerSent();
-                    final giphy = GiphyClient(key);
-                    sendGif(context, room, gif, giphy)
-                        .then((sent) async {
-                          if (sent) {
-                            await addRecentGif(store, room.client, gif);
-                          }
-                        })
-                        .catchError(
-                          (Object e) =>
-                              Logs().w('GIF nicht gesendet: ${e.runtimeType}'),
-                        )
-                        .whenComplete(giphy.close);
-                  },
-                ),
+                    },
+                  ),
+                  GifPicker(
+                    client: room.client,
+                    onSelected: (gif) {
+                      final store = Matrix.of(context).store;
+                      final key = GiphyClient.apiKeyOf(room.client);
+                      if (key == null) return;
+                      onStickerSent();
+                      final giphy = GiphyClient(key);
+                      sendGif(context, room, gif, giphy)
+                          .then((sent) async {
+                            if (sent) {
+                              await addRecentGif(store, room.client, gif);
+                            }
+                          })
+                          .catchError(
+                            (Object e) => Logs().w(
+                              'GIF nicht gesendet: ${e.runtimeType}',
+                            ),
+                          )
+                          .whenComplete(giphy.close);
+                    },
+                  ),
+                ],
               ],
             ),
           ),
@@ -183,6 +192,7 @@ class _RememberedTabs extends StatefulWidget {
 
   const _RememberedTabs({
     required this.store,
+    super.key,
     required this.tabs,
     required this.builder,
   });
