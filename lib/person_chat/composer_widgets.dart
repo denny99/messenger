@@ -2,7 +2,6 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/emoji_picker_dialog.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
-import 'package:fluffychat/pages/chat/sticker_picker_dialog.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
@@ -11,13 +10,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'add_sticker_button.dart';
 import 'composer_actions.dart';
 import 'composer_logic.dart';
 import 'gif_picker.dart';
 import 'giphy.dart';
 import 'scheduled_messages.dart';
 import 'scheduled_messages_bar.dart';
+import 'sticker_panel.dart';
 
 /// Emoji- und Sticker-Auswahl unter dem Eingabefeld, wie `ChatEmojiPicker`
 /// im früheren Einzelchat, aber an einem [TextEditingController] und dem
@@ -76,35 +75,29 @@ class ComposerEmojiPicker extends StatelessWidget {
                     onChanged();
                   },
                 ),
-                // Messenger (Sticker): „+“ holt eigene Sticker ins
-                // persönliche Paket; danach neu bauen, damit sie erscheinen.
-                StatefulBuilder(
-                  builder: (context, setState) => StickerPickerDialog(
-                    room: room,
-                    addButton: AddStickerButton(
-                      client: room.client,
-                      onAdded: () => setState(() {}),
-                    ),
-                    onSelected: (sticker) {
-                      // Messenger: upstream-PR #3482, zuletzt benutzte
-                      // Sticker.
-                      final store = Matrix.of(context).store;
-                      onStickerSent();
-                      sendSticker(context, room, sticker)
-                          .then((sent) async {
-                            if (!sent) return;
-                            await RecentStickersStore.add(
-                              store,
-                              room.client.userID,
-                              sticker.url,
-                            );
-                          })
-                          .catchError(
-                            (Object e, StackTrace s) =>
-                                Logs().w('Sticker nicht gesendet', e, s),
+                // Messenger (Sticker): eigener Sticker-Tab wie bei
+                // WhatsApp (sticker_panel.dart).
+                StickerPanel(
+                  room: room,
+                  onSelected: (sticker) {
+                    // Messenger: upstream-PR #3482, zuletzt benutzte
+                    // Sticker.
+                    final store = Matrix.of(context).store;
+                    onStickerSent();
+                    sendSticker(context, room, sticker)
+                        .then((sent) async {
+                          if (!sent) return;
+                          await RecentStickersStore.add(
+                            store,
+                            room.client.userID,
+                            sticker.url,
                           );
-                    },
-                  ),
+                        })
+                        .catchError(
+                          (Object e, StackTrace s) =>
+                              Logs().w('Sticker nicht gesendet', e, s),
+                        );
+                  },
                 ),
                 GifPicker(
                   client: room.client,

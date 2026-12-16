@@ -19,14 +19,10 @@ class StickerPickerDialog extends StatefulWidget {
   final ImagePackUsage usage;
   final void Function(ImagePackImageContent) onSelected;
 
-  /// Messenger (Sticker): Knopf neben der Suche, etwa „+“ zum Hinzufügen.
-  final Widget? addButton;
-
   const StickerPickerDialog({
     required this.onSelected,
     required this.room,
     this.usage = ImagePackUsage.sticker,
-    this.addButton,
     super.key,
   });
 
@@ -36,46 +32,6 @@ class StickerPickerDialog extends StatefulWidget {
 
 class StickerPickerDialogState extends State<StickerPickerDialog> {
   String? searchFilter;
-
-  // Messenger (Sticker): Pillen je Paket statt einer langen Liste, wie bei
-  // Signal; die Wahl merkt sich das Gerät. null heißt alle Pakete.
-  static const _packFilterKey = 'messenger.sticker_pack_filter';
-  String? _packFilter;
-  bool _packFilterLoaded = false;
-
-  void _setPackFilter(String? slug) {
-    setState(() => _packFilter = slug);
-    final store = Matrix.of(context).store;
-    if (slug == null) {
-      store.remove(_packFilterKey);
-    } else {
-      store.setString(_packFilterKey, slug);
-    }
-  }
-
-  Widget _packPill({
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-    Uri? icon,
-  }) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(
-      label: Text(label),
-      avatar: icon == null
-          ? null
-          : MxcImage(
-              uri: icon,
-              width: 24,
-              height: 24,
-              fit: BoxFit.contain,
-              isThumbnail: false,
-            ),
-      selected: selected,
-      showCheckmark: false,
-      onSelected: (_) => onTap(),
-    ),
-  );
 
   void _selectSticker(ImagePackImageContent image, String fallbackBody) {
     final imageCopy = ImagePackImageContent.fromJson(image.toJson().copy());
@@ -89,16 +45,6 @@ class StickerPickerDialogState extends State<StickerPickerDialog> {
 
     final stickerPacks = widget.room.getImagePacks(widget.usage);
     final packSlugs = stickerPacks.keys.toList();
-    // Messenger (Sticker): Filter nach Paket; beim Suchen gelten alle.
-    if (!_packFilterLoaded) {
-      _packFilterLoaded = true;
-      _packFilter = Matrix.of(context).store.getString(_packFilterKey);
-    }
-    final searching = searchFilter?.isNotEmpty ?? false;
-    final activeFilter = !searching && packSlugs.contains(_packFilter)
-        ? _packFilter
-        : null;
-    final visibleSlugs = activeFilter == null ? packSlugs : [activeFilter];
     final currentStickersByUrl = <String, _StickerEntry>{};
 
     for (final pack in stickerPacks.values) {
@@ -128,7 +74,7 @@ class StickerPickerDialogState extends State<StickerPickerDialog> {
         top: false,
         child: CustomScrollView(
           slivers: <Widget>[
-            if (recentStickers.isNotEmpty && activeFilter == null)
+            if (recentStickers.isNotEmpty)
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: 88,
@@ -180,7 +126,6 @@ class StickerPickerDialogState extends State<StickerPickerDialog> {
               scrolledUnderElevation: 0,
               backgroundColor: Colors.transparent,
               automaticallyImplyLeading: false,
-              actions: [?widget.addButton],
               title: TextField(
                 autofocus: false,
                 decoration: InputDecoration(
@@ -202,35 +147,6 @@ class StickerPickerDialogState extends State<StickerPickerDialog> {
                 onChanged: (s) => setState(() => searchFilter = s),
               ),
             ),
-            if (packSlugs.length > 1)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 48,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    children: [
-                      _packPill(
-                        label: 'Alle',
-                        selected: activeFilter == null,
-                        onTap: () => _setPackFilter(null),
-                      ),
-                      for (final slug in packSlugs)
-                        if (stickerPacks[slug] case final pack?)
-                          _packPill(
-                            label: (pack.pack.displayName ?? slug) == 'user'
-                                ? 'Meine Sticker'
-                                : pack.pack.displayName ?? slug,
-                            icon:
-                                pack.pack.avatarUrl ??
-                                pack.images.values.firstOrNull?.url,
-                            selected: activeFilter == slug,
-                            onTap: () => _setPackFilter(slug),
-                          ),
-                    ],
-                  ),
-                ),
-              ),
             if (packSlugs.isEmpty)
               SliverFillRemaining(
                 child: Center(
@@ -253,9 +169,9 @@ class StickerPickerDialogState extends State<StickerPickerDialog> {
               )
             else
               SliverList.builder(
-                itemCount: visibleSlugs.length,
+                itemCount: packSlugs.length,
                 itemBuilder: (BuildContext context, int packIndex) {
-                  final pack = stickerPacks[visibleSlugs[packIndex]]!;
+                  final pack = stickerPacks[packSlugs[packIndex]]!;
                   final filteredImagePackImageEntried = pack.images.entries
                       .toList();
                   if (searchFilter?.isNotEmpty ?? false) {
@@ -277,7 +193,7 @@ class StickerPickerDialogState extends State<StickerPickerDialog> {
                     return const SizedBox.shrink();
                   }
                   final packName =
-                      pack.pack.displayName ?? visibleSlugs[packIndex];
+                      pack.pack.displayName ?? packSlugs[packIndex];
                   return Column(
                     children: <Widget>[
                       if (packIndex != 0) const SizedBox(height: 20),

@@ -1,0 +1,146 @@
+// ignore_for_file: depend_on_referenced_packages, invalid_use_of_internal_member
+
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/person_chat/sticker_panel.dart';
+import 'package:fluffychat/widgets/matrix.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// Nur Client und Gerätespeicher, mehr liest der Picker nicht.
+class _FakeMatrix extends MatrixState {
+  final Client fake;
+  final SharedPreferences fakeStore;
+  _FakeMatrix(this.fake, this.fakeStore);
+  @override
+  Client get client => fake;
+  @override
+  SharedPreferences get store => fakeStore;
+}
+
+void main() {
+  group('Zuklappen', () {
+    final items = List.generate(12, (i) => i);
+
+    test('passt alles, wird nichts verborgen', () {
+      final r = collapseStickers(items.take(10).toList(), columns: 5);
+      expect(r.shown.length, 10);
+      expect(r.hidden, 0);
+    });
+
+    test('sonst zwei Reihen, das letzte Feld ist „+N“', () {
+      final r = collapseStickers(items, columns: 5);
+      expect(r.shown, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(r.hidden, 3);
+    });
+
+    test('„Sticker erstellen“ belegt ein Feld', () {
+      final r = collapseStickers(items, columns: 5, leading: 1);
+      expect(r.shown.length, 8);
+      expect(r.hidden, 4);
+      expect(
+        collapseStickers(items.take(9).toList(), columns: 5, leading: 1).hidden,
+        0,
+      );
+    });
+  });
+
+  test('Suche über Kurzname und Beschreibung, jede Datei einmal', () {
+    final a = ImagePackContent.fromJson({
+      'images': {
+        'katze': {'url': 'mxc://x/katze'},
+        'hund': {'url': 'mxc://x/hund', 'body': 'Hund mit Katze'},
+        'maus': {'url': 'mxc://x/maus'},
+      },
+    });
+    final b = ImagePackContent.fromJson({
+      'images': {
+        'katze_kopie': {'url': 'mxc://x/katze'},
+      },
+    });
+    expect(searchStickers([a, b], ' KATZE ').map((e) => e.key), [
+      'katze',
+      'hund',
+    ]);
+  });
+
+  testWidgets('Abschnitte mit „Sticker erstellen“ und „+N“, Suche flach', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final client = await tester.runAsync(
+      () async => Client(
+        'sticker_panel_test',
+        database: await MatrixSdkDatabase.init(
+          'sticker_panel_test',
+          database: await databaseFactoryFfi.openDatabase(':memory:'),
+          sqfliteFactory: databaseFactoryFfi,
+        ),
+      ),
+    );
+    final chat = Room(
+      id: RoomId('!chat:x'),
+      client: client!,
+      membership: Membership.join,
+    );
+    client.rooms.add(chat);
+    client.accountData['im.ponies.user_emotes'] = BasicEvent(
+      type: 'im.ponies.user_emotes',
+      content: {
+        'images': {
+          for (var i = 0; i < 12; i++) 'meins$i': {'url': 'mxc://x/meins$i'},
+        },
+      },
+    );
+
+    await tester.pumpWidget(
+      Provider<MatrixState>.value(
+        value: _FakeMatrix(client, store),
+        child: MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: StickerPanel(room: chat, onSelected: (_) {}),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    int stickers() => find
+        .byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('sticker_'),
+        )
+        .evaluate()
+        .length;
+
+    expect(find.text('Meine Sticker'), findsWidgets);
+    expect(find.text('Sticker erstellen'), findsOneWidget);
+    expect(find.text('Verwalten'), findsOneWidget);
+    // 5 Spalten, 2 Reihen: „Sticker erstellen“, 8 Sticker, „+4“.
+    expect(stickers(), 8);
+    expect(find.text('+4'), findsOneWidget);
+
+    await tester.tap(find.text('+4'));
+    await tester.pump();
+    expect(stickers(), 12);
+    expect(find.text('+4'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'meins1');
+    await tester.pump();
+    // meins1, meins10, meins11
+    expect(stickers(), 3);
+    expect(find.text('Sticker erstellen'), findsNothing);
+  });
+}

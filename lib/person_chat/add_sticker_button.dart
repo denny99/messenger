@@ -16,21 +16,26 @@ class AddStickerButton extends StatelessWidget {
   const AddStickerButton({
     required this.client,
     required this.onAdded,
+    this.child,
     super.key,
   });
 
   final Client client;
   final VoidCallback onAdded;
 
+  /// Statt des „+“-Symbols, etwa das Feld „Sticker erstellen“.
+  final Widget? child;
+
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<_StickerSource>(
-      icon: const Icon(Icons.add),
+      icon: child == null ? const Icon(Icons.add) : null,
       tooltip: 'Sticker hinzufügen',
       onSelected: (source) => switch (source) {
         _StickerSource.files => _fromFiles(context),
         _StickerSource.link => _fromLink(context),
       },
+      child: child,
       itemBuilder: (context) => const [
         PopupMenuItem(
           value: _StickerSource.files,
