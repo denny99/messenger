@@ -65,12 +65,6 @@ const _videoItem = (
   label: 'Video',
 );
 
-/// Was ein Knopf beim Halten wird: die Kamera zum Video (Wunsch von Denny,
-/// 16.12.2026). Halten zeigt das Video-Symbol, Loslassen startet die
-/// Videoaufnahme.
-AttachPanelItem? attachHoldItem(AddPopupMenuActions action) =>
-    action == AddPopupMenuActions.photoCamera ? _videoItem : null;
-
 /// Das Fenster „Anhängen“: runde Knöpfe mit Beschriftung, vier je Reihe.
 class AttachPanel extends StatelessWidget {
   final ValueChanged<AddPopupMenuActions> onSelected;
@@ -101,7 +95,6 @@ class AttachPanel extends StatelessWidget {
                       child: i < items.length
                           ? _AttachButton(
                               item: items[i],
-                              hold: attachHoldItem(items[i].action),
                               onSelected: onSelected,
                             )
                           : const SizedBox.shrink(),
@@ -115,85 +108,43 @@ class AttachPanel extends StatelessWidget {
   }
 }
 
-class _AttachButton extends StatefulWidget {
+class _AttachButton extends StatelessWidget {
   final AttachPanelItem item;
-
-  /// Was der Knopf beim Halten wird; null: Halten tut nichts.
-  final AttachPanelItem? hold;
   final ValueChanged<AddPopupMenuActions> onSelected;
 
-  const _AttachButton({
-    required this.item,
-    required this.hold,
-    required this.onSelected,
-  });
-
-  @override
-  State<_AttachButton> createState() => _AttachButtonState();
-}
-
-class _AttachButtonState extends State<_AttachButton> {
-  bool _holding = false;
-
-  void _setHolding(bool holding) {
-    if (_holding != holding) setState(() => _holding = holding);
-  }
+  const _AttachButton({required this.item, required this.onSelected});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hold = widget.hold;
-    final item = _holding && hold != null ? hold : widget.item;
-    return GestureDetector(
-      onLongPressStart: hold == null
-          ? null
-          : (_) {
-              HapticFeedback.mediumImpact();
-              _setHolding(true);
-            },
-      onLongPressEnd: hold == null
-          ? null
-          : (_) {
-              _setHolding(false);
-              widget.onSelected(hold.action);
-            },
-      onLongPressCancel: hold == null ? null : () => _setHolding(false),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => widget.onSelected(widget.item.action),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: _holding
-                      ? theme.colorScheme.errorContainer
-                      : theme.colorScheme.surfaceContainerHighest,
-                  shape: BoxShape.circle,
-                ),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 150),
-                  child: Icon(
-                    item.icon,
-                    key: ValueKey(item.icon),
-                    size: 30,
-                    color: item.color ?? theme.colorScheme.onSurface,
-                  ),
-                ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => onSelected(item.action),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                shape: BoxShape.circle,
               ),
-              const SizedBox(height: 8),
-              Text(
-                item.label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                style: theme.textTheme.bodySmall,
+              child: Icon(
+                item.icon,
+                size: 30,
+                color: item.color ?? theme.colorScheme.onSurface,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              item.label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
         ),
       ),
     );
