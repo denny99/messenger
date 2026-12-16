@@ -119,7 +119,8 @@ class _StickerPanelState extends State<StickerPanel> {
   String _query = '';
   String? _current;
 
-  static const _tileExtent = 80.0;
+  /// Am iPhone (rund 375 breit) fünf Sticker je Reihe, wie bei WhatsApp.
+  static const _tileExtent = 68.0;
 
   @override
   void dispose() {
@@ -176,15 +177,22 @@ class _StickerPanelState extends State<StickerPanel> {
     ];
   }
 
+  /// Springt zu [section] und klappt sie auf: wer ein Paket wählt, will es
+  /// ganz sehen.
   void _jumpTo(_Section section) {
-    setState(() => _current = section.id);
-    final context = section.key.currentContext;
-    if (context == null) return;
-    Scrollable.ensureVisible(
-      context,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-    );
+    setState(() {
+      _current = section.id;
+      _expanded.add(section.id);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = section.key.currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   @override
@@ -196,67 +204,62 @@ class _StickerPanelState extends State<StickerPanel> {
 
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 40,
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (text) => setState(() => _query = text),
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: theme.colorScheme.surfaceContainerHighest,
-                          border: OutlineInputBorder(
-                            borderSide: BorderSide.none,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          contentPadding: EdgeInsets.zero,
-                          hintText: 'Suchen',
-                          prefixIcon: const Icon(Icons.search_outlined),
-                          suffixIcon: searching
-                              ? IconButton(
-                                  icon: const Icon(Icons.close),
-                                  tooltip: 'Suche leeren',
-                                  onPressed: () => setState(() {
-                                    _searchController.clear();
-                                    _query = '';
-                                  }),
-                                )
-                              : null,
-                        ),
+      // Kein SafeArea: das Panel schwebt über der Eingabe, der Rand zum
+      // unteren Bildschirmende gehört der Eingabe.
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (text) => setState(() => _query = text),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: theme.colorScheme.surfaceContainerHighest,
+                      border: OutlineInputBorder(
+                        borderSide: BorderSide.none,
+                        borderRadius: BorderRadius.circular(99),
                       ),
+                      contentPadding: EdgeInsets.zero,
+                      hintText: 'Suchen',
+                      prefixIcon: const Icon(Icons.search_outlined),
+                      suffixIcon: searching
+                          ? IconButton(
+                              icon: const Icon(Icons.close),
+                              tooltip: 'Suche leeren',
+                              onPressed: () => setState(() {
+                                _searchController.clear();
+                                _query = '';
+                              }),
+                            )
+                          : null,
                     ),
                   ),
-                  TextButton(
-                    onPressed: () =>
-                        context.push('/rooms/settings/chat/emotes'),
-                    child: const Text('Verwalten'),
-                  ),
-                ],
-              ),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/rooms/settings/chat/emotes'),
+                  child: const Text('Verwalten'),
+                ),
+              ],
             ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns = (constraints.maxWidth / _tileExtent)
-                      .floor()
-                      .clamp(3, 10);
-                  return searching
-                      ? _searchResults(packs, columns)
-                      : _sectionList(sections, columns);
-                },
-              ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = (constraints.maxWidth / _tileExtent)
+                    .floor()
+                    .clamp(3, 10);
+                return searching
+                    ? _searchResults(packs, columns)
+                    : _sectionList(sections, columns);
+              },
             ),
-            if (!searching) _navigationBar(theme, sections),
-          ],
-        ),
+          ),
+          if (!searching) _navigationBar(theme, sections),
+        ],
       ),
     );
   }
@@ -346,14 +349,15 @@ class _StickerPanelState extends State<StickerPanel> {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.all(4),
-      child: AddStickerButton(
-        client: widget.room.client,
-        onAdded: () => setState(() {}),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(12),
-          ),
+      // Material statt Ink: Ink malt auf das Material des ganzen Panels und
+      // schaut dann über der Liste heraus, wenn das Feld weggescrollt ist.
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: AddStickerButton(
+          client: widget.room.client,
+          onAdded: () => setState(() {}),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -415,27 +419,27 @@ class _StickerPanelState extends State<StickerPanel> {
                     ),
                     child: Tooltip(
                       message: section.title,
-                      child: InkWell(
+                      child: Material(
+                        color: _current == section.id
+                            ? theme.colorScheme.surfaceContainerHighest
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
-                        onTap: () => _jumpTo(section),
-                        child: Ink(
-                          width: 44,
-                          decoration: BoxDecoration(
-                            color: _current == section.id
-                                ? theme.colorScheme.surfaceContainerHighest
-                                : null,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: section.iconUri == null
-                                ? Icon(section.iconData)
-                                : MxcImage(
-                                    uri: section.iconUri,
-                                    width: 30,
-                                    height: 30,
-                                    fit: BoxFit.contain,
-                                    isThumbnail: false,
-                                  ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _jumpTo(section),
+                          child: SizedBox(
+                            width: 44,
+                            child: Center(
+                              child: section.iconUri == null
+                                  ? Icon(section.iconData)
+                                  : MxcImage(
+                                      uri: section.iconUri,
+                                      width: 30,
+                                      height: 30,
+                                      fit: BoxFit.contain,
+                                      isThumbnail: false,
+                                    ),
+                            ),
                           ),
                         ),
                       ),

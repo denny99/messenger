@@ -2201,7 +2201,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         _composerKey.currentContext?.size?.width ?? screen.width - 16;
     final phone = screen.width < 600;
     final width = phone ? composerWidth : composerWidth.clamp(0.0, 440.0);
-    final height = (screen.height * (phone ? 0.45 : 0.55)).clamp(240.0, 460.0);
+    final height = (screen.height * (phone ? 0.5 : 0.55)).clamp(240.0, 460.0);
     final theme = Theme.of(context);
     return Align(
       alignment: Alignment.topLeft,
