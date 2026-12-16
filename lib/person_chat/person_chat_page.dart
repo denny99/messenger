@@ -32,11 +32,13 @@ import 'package:fluffychat/pages/chat/recording_input_row.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/seen_by_row.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
+import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -52,11 +54,14 @@ import 'package:pasteboard/pasteboard.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'chat_shortcuts.dart';
+import 'chat_shortcuts_view.dart';
 import 'composer_actions.dart';
 import 'composer_logic.dart';
 import 'composer_widgets.dart';
 import 'delete_on_read.dart';
 import 'delete_on_read_watcher.dart';
+import 'deleted_chats.dart';
 import 'disappearing_timer_view.dart';
 import 'message_actions.dart';
 import 'message_context_menu.dart';
@@ -182,6 +187,9 @@ class _PersonChatPageState extends State<PersonChatPage>
   late final FocusNode _focus = FocusNode(onKeyEvent: _onKey);
   // Messenger (Verlauf): AutoScrollController für den Sprung zu Nachrichten.
   final _scroll = AutoScrollController();
+
+  /// Messenger (Kürzel): die Nachricht unter dem Mauszeiger, für ⌘R & Co.
+  Event? _hoveredEvent;
   bool _scrolledUp = false;
 
   // Messenger (Eingabe): Emoji-/Sticker-Auswahl unter dem Feld und das
@@ -413,10 +421,18 @@ class _PersonChatPageState extends State<PersonChatPage>
   void _applyIndex() {
     // Messenger (Raum): ein archivierter Raum steht in keinem Index.
     final archived = widget.archived;
+    final index = _personChats.index.value;
     final chat = archived != null
         ? (_chat ?? PersonChat.ofRoom(archived.room))
-        : _personChats.index.value.find(widget.personKey, client: _client);
-    if (chat == null) return;
+        : index.find(widget.personKey, client: _client) ??
+              _successorOf(_chat, index);
+    if (chat == null) {
+      // Messenger (Chat löschen): Ist der offene Chat verschwunden (gelöscht,
+      // auch auf einem anderen Gerät), bleibt sein alter Verlauf nicht
+      // stehen; die Seite sagt „Diesen Chat gibt es nicht mehr“.
+      if (_chat != null && index.ready) _dropChat();
+      return;
+    }
     _chat = chat;
     final roomIds = chat.chats.map((c) => c.room.id).toSet();
     for (final roomId in _timelines.keys.toList()) {
@@ -433,6 +449,29 @@ class _PersonChatPageState extends State<PersonChatPage>
     }
     _merge();
     _pickDefaultChannel();
+  }
+
+  /// Messenger (Chat löschen): die Person, in der ein Raum des bisher offenen
+  /// Chats jetzt steht, wenn sich ihr Schlüssel geändert hat (etwa weil der
+  /// Raum, aus dem er stammte, gelöscht ist).
+  PersonChat? _successorOf(PersonChat? previous, PersonChatIndex index) {
+    if (previous == null) return null;
+    for (final c in previous.chats) {
+      final chat = index.byRoomId[c.room.id];
+      if (chat != null) return chat;
+    }
+    return null;
+  }
+
+  /// Messenger (Chat löschen): vergisst den verschwundenen Chat samt Verlauf.
+  void _dropChat() {
+    for (final timeline in _timelines.values) {
+      timeline.cancelSubscriptions();
+    }
+    _timelines.clear();
+    _items = const [];
+    _chat = null;
+    OpenPersonChat.clear(this);
   }
 
   Future<void> _loadTimeline(Room room) async {
@@ -490,7 +529,13 @@ class _PersonChatPageState extends State<PersonChatPage>
   final _exhausted = <String>{};
 
   bool _canLoadMore(Timeline timeline) =>
-      timeline.canRequestHistory && !_exhausted.contains(timeline.room.id);
+      timeline.canRequestHistory &&
+      !_exhausted.contains(timeline.room.id) &&
+      // Messenger (Chat löschen): vor dem Löschen gibt es nichts zu zeigen.
+      !reachedClear(
+        timeline.events.lastOrNull?.originServerTs,
+        chatClearedAt(timeline.room),
+      );
 
   /// Die Grenze, bis zu der alle Räume geladen sind: die jüngste unter den
   /// ältesten geladenen Nachrichten der Räume, die noch Verlauf haben. Ältere
@@ -514,11 +559,13 @@ class _PersonChatPageState extends State<PersonChatPage>
     final upper = _windowUpper(); // Messenger (Verlauf): Sprungfenster
     final items = <_Item>[];
     for (final timeline in _timelines.values) {
+      final clearedAt = chatClearedAt(timeline.room); // Messenger (Löschen)
       for (final event in personChatVisibleEvents(
         timeline.room.id,
         timeline.events,
         thread,
       )) {
+        if (isClearedEvent(event, clearedAt)) continue; // Messenger (Löschen)
         if (!_showInMerge(event, upper)) continue; // Messenger (Verlauf)
         if (cutoff != null && event.originServerTs.isBefore(cutoff)) continue;
         items.add(_Item(event, timeline));
@@ -1054,6 +1101,195 @@ class _PersonChatPageState extends State<PersonChatPage>
     return KeyEventResult.ignored;
   }
 
+  /// Messenger (Kürzel): Tastenkürzel für den offenen Chat und die Nachricht
+  /// unter der Maus (chat_shortcuts.dart). In der Mehrfachauswahl gelten die
+  /// der Auswahlleiste.
+  KeyEventResult _onPageKey(FocusNode node, KeyEvent event) {
+    final chat = _chat;
+    if (chat == null ||
+        widget.archived != null ||
+        _selectedEvents.isNotEmpty ||
+        event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final text = _input.text;
+    final hovered = _hoveredEvent;
+    final hovering =
+        hovered != null &&
+        _items.any((i) => i.event.eventId == hovered.eventId);
+    final shortcut = chatShortcutOfEvent(
+      event,
+      inputEmpty: text.isEmpty,
+      arrowsFree:
+          _editing == null &&
+          (text.isEmpty || (_replyTo != null && !text.contains('\n'))),
+      hovering: hovering,
+    );
+    if (shortcut == null) return KeyEventResult.ignored;
+    final myUserId = _client.userID;
+    final actions = hovering
+        ? SelectionActions.of([hovered], myUserId: myUserId)
+        : const SelectionActions();
+    Timeline? timelineOf(String roomId) => _timelines[roomId];
+    switch (shortcut) {
+      case ChatShortcut.deleteChat:
+        unawaited(deleteChats(context, chat.rooms, name: chat.name));
+      case ChatShortcut.toggleRead:
+        unawaited(_toggleReadByShortcut(chat));
+      case ChatShortcut.archive:
+        unawaited(_toggleArchiveByShortcut(chat));
+      case ChatShortcut.mute:
+        unawaited(_toggleMuteByShortcut(chat));
+      case ChatShortcut.replyOlder:
+      case ChatShortcut.replyNewer:
+        if (!_moveReplyTarget(older: shortcut == ChatShortcut.replyOlder)) {
+          return KeyEventResult.ignored;
+        }
+      case ChatShortcut.replyToHovered:
+        if (!actions.reply) return KeyEventResult.ignored;
+        _reply(hovered!);
+      case ChatShortcut.copyHovered:
+        if (!actions.copy) return KeyEventResult.ignored;
+        unawaited(copyMessages(context, [hovered!], timelineOf));
+      case ChatShortcut.forwardHovered:
+        if (!actions.forward) return KeyEventResult.ignored;
+        unawaited(forwardMessages(context, [hovered!], timelineOf));
+      case ChatShortcut.deleteHovered:
+        if (!actions.delete) return KeyEventResult.ignored;
+        unawaited(deleteMessages(context, [hovered!]));
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Messenger: eine reine Matrix-Gruppe behält „Verlassen“ (vgl.
+  /// isPlainMatrixGroup in chat_removal.dart).
+  bool _isPlainGroup(PersonChat chat) =>
+      chat.chats.length == 1 && isPlainMatrixGroup(chat.chats.single.room);
+
+  /// Messenger (Kürzel): die Einträge für den ganzen Chat im Menü oben, mit
+  /// den Kürzeln aus chat_shortcuts.dart.
+  List<ChatMenuAction> _chatMenuActions(PersonChat chat) {
+    final rooms = joinedRooms(chat.rooms);
+    if (rooms.isEmpty || widget.archived != null) return const [];
+    final unread = rooms.any((r) => r.isUnread);
+    final archived = allArchived(rooms);
+    return [
+      ChatMenuAction(
+        unread
+            ? Icons.mark_chat_read_outlined
+            : Icons.mark_chat_unread_outlined,
+        unread ? 'Als gelesen markieren' : 'Als ungelesen markieren',
+        () => _toggleReadByShortcut(chat),
+        shortcut: shortcutLabelOf(ChatShortcut.toggleRead),
+      ),
+      ChatMenuAction(
+        archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+        archived ? 'Aus dem Archiv holen' : 'Archivieren',
+        () => _toggleArchiveByShortcut(chat),
+        shortcut: shortcutLabelOf(ChatShortcut.archive),
+      ),
+      ChatMenuAction(
+        chat.isMuted
+            ? Icons.notifications_outlined
+            : Icons.notifications_off_outlined,
+        chat.isMuted ? 'Wieder laut' : 'Stumm schalten',
+        () => _toggleMuteByShortcut(chat),
+        shortcut: shortcutLabelOf(ChatShortcut.mute),
+      ),
+      if (hasShortcutKeyboard)
+        ChatMenuAction(
+          Icons.keyboard_outlined,
+          'Tastenkürzel …',
+          () => showChatShortcutsDialog(context),
+        ),
+      if (!_isPlainGroup(chat))
+        ChatMenuAction(
+          Icons.delete_outlined,
+          'Chat löschen',
+          () => deleteChats(context, chat.rooms, name: chat.name),
+          shortcut: shortcutLabelOf(ChatShortcut.deleteChat),
+          destructive: true,
+        ),
+    ];
+  }
+
+  /// Messenger (Kürzel ⇧⌘U): Ungelesenes als gelesen markieren, sonst als
+  /// ungelesen und den Chat schließen (offen würde er gleich wieder gelesen).
+  Future<void> _toggleReadByShortcut(PersonChat chat) async {
+    final rooms = joinedRooms(chat.rooms);
+    if (rooms.isEmpty) return;
+    final unread = rooms.any((r) => r.isUnread);
+    final result = await showFutureLoadingDialog(
+      context: context,
+      future: () => Future.wait([
+        for (final r in rooms) unread ? r.markAsRead() : r.markUnread(true),
+      ]),
+    );
+    if (!unread && !result.isError && mounted) context.go('/rooms');
+  }
+
+  /// Messenger (Kürzel ⌃⌘A): archivieren schließt den Chat wie in Mail.
+  Future<void> _toggleArchiveByShortcut(PersonChat chat) async {
+    final rooms = chat.rooms.toList();
+    final archive = !allArchived(rooms);
+    await toggleArchive(context, rooms);
+    if (archive && mounted && allArchived(rooms)) context.go('/rooms');
+  }
+
+  /// Messenger (Kürzel ⇧⌘M): stumm (nur Erwähnungen) oder wieder laut, wie
+  /// „Stumm“ im Menü der Chatliste.
+  Future<void> _toggleMuteByShortcut(PersonChat chat) async {
+    final mute = !chat.isMuted;
+    final rooms = joinedRooms(chat.rooms);
+    if (rooms.isEmpty) return;
+    final result = await showFutureLoadingDialog(
+      context: context,
+      future: () => Future.wait([
+        for (final r in rooms)
+          r.setEffectivePushRuleState(
+            mute ? PushRuleState.mentionsOnly : PushRuleState.notify,
+          ),
+      ]),
+    );
+    if (result.isError || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(mute ? 'Chat ist stumm' : 'Chat ist wieder laut')),
+    );
+  }
+
+  /// Messenger (Kürzel ⌘↑/⌘↓): wählt die vorige bzw. nächste Nachricht als
+  /// Antwortziel; ⌘↓ an der neuesten beendet die Antwort. False, wenn es
+  /// nichts zu tun gab (dann bewegt die Taste den Cursor wie sonst).
+  bool _moveReplyTarget({required bool older}) {
+    if (!older && _replyTo == null) return false;
+    final myUserId = _client.userID;
+    final candidates = [
+      for (final item in _items)
+        if (item.event.stateKey == null &&
+            const {
+              EventTypes.Message,
+              EventTypes.Sticker,
+              EventTypes.Encrypted,
+            }.contains(item.event.type) &&
+            SelectionActions.of([item.event], myUserId: myUserId).reply)
+          item.event,
+    ];
+    if (candidates.isEmpty) return false;
+    final next = nextReplyTarget(
+      candidates,
+      _replyTo,
+      older: older,
+      same: (a, b) => a.eventId == b.eventId,
+    );
+    if (next == null) {
+      setState(() => _replyTo = null);
+      return true;
+    }
+    _reply(next);
+    unawaited(jumpToEvent(next.room.id, next.eventId, highlight: false));
+    return true;
+  }
+
   /// Messenger: Die Einstellungen eines Raums (Mitglieder, Verschlüsselung
   /// …); `/rooms/<id>` selbst führt ja wieder hierher.
   void _openDetails(String roomId) {
@@ -1161,7 +1397,13 @@ class _PersonChatPageState extends State<PersonChatPage>
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) setState(_selectedEvents.clear);
       },
-      child: _scaffold(context, chat),
+      // Messenger (Kürzel): fängt, was Eingabefeld und Verlauf durchlassen.
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onPageKey,
+        child: _scaffold(context, chat),
+      ),
     );
   }
 
@@ -1410,6 +1652,10 @@ class _PersonChatPageState extends State<PersonChatPage>
           room,
           false,
           personRooms: [for (final c in chat.chats) c.room],
+          // Messenger (Kürzel): der ganze Chat mit seinen Tastenkürzeln;
+          // „Chat löschen“ ersetzt dort „Verlassen“ (wie in der Chatliste).
+          chatActions: () => _chatMenuActions(chat),
+          showLeave: _isPlainGroup(chat),
           key: ValueKey('menu_${room.id}'),
         ),
     ],
@@ -1537,7 +1783,17 @@ class _PersonChatPageState extends State<PersonChatPage>
               key: ValueKey(key),
               index: i,
               controller: _scroll,
-              child: tile,
+              // Messenger (Kürzel): merkt sich die Nachricht unter der Maus.
+              child: MouseRegion(
+                opaque: false,
+                onEnter: (_) => _hoveredEvent = event,
+                onExit: (_) {
+                  if (_hoveredEvent?.eventId == event.eventId) {
+                    _hoveredEvent = null;
+                  }
+                },
+                child: tile,
+              ),
             );
           },
         ),

@@ -8,6 +8,7 @@ import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/bridge_invite_push_rules.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
@@ -349,11 +350,19 @@ class MessengerTools implements McpToolBackend {
       limit: max(limit * 2, Room.defaultHistoryCount),
     );
     try {
+      // Messenger (Chat löschen): nichts von vor dem Löschen des Chats.
+      final clearedAt = chatClearedAt(room);
       bool visible(Event e) =>
-          _isMessage(e) && e.relationshipType != RelationshipTypes.edit;
+          _isMessage(e) &&
+          e.relationshipType != RelationshipTypes.edit &&
+          !isClearedEvent(e, clearedAt);
       var tries = 0;
       while (timeline.events.where(visible).length < limit &&
           timeline.canRequestHistory &&
+          !reachedClear(
+            timeline.events.lastOrNull?.originServerTs,
+            clearedAt,
+          ) &&
           tries < 10) {
         tries++;
         await timeline.requestHistory(historyCount: 50);

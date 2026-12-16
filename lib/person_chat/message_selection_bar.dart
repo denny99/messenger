@@ -2,12 +2,15 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'chat_shortcuts.dart';
 import 'message_actions.dart';
 
 /// Kopfleiste des Personen-Chats in der Mehrfachauswahl, die nur „Auswählen“
 /// im Menü einer Nachricht startet (message_context_menu.dart): Anzahl,
 /// Weiterleiten, Kopieren, Löschen und „Fertig“ (auch Esc). Aktionen für eine
 /// einzelne Nachricht laufen über deren Menü, nicht über diese Leiste.
+/// Kürzel: ⌘C kopieren, ⌫ oder ⌘⌫ löschen, ⇧⌘F weiterleiten (am Mac und
+/// iPad mit ⌘, sonst Strg).
 class MessageSelectionBar extends StatelessWidget
     implements PreferredSizeWidget {
   final List<Event> events;
@@ -32,8 +35,31 @@ class MessageSelectionBar extends StatelessWidget
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final actions = SelectionActions.of(events, myUserId: myUserId);
+    Future<void> forward() async {
+      await forwardMessages(context, events, timelineOf);
+      onDone();
+    }
+
+    Future<void> copy() async {
+      await copyMessages(context, events, timelineOf);
+      onDone();
+    }
+
+    Future<void> delete() async {
+      if (await deleteMessages(context, events)) onDone();
+    }
+
     return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onDone},
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): onDone,
+        if (actions.copy) primaryActivator(LogicalKeyboardKey.keyC): copy,
+        if (actions.delete) ...{
+          const SingleActivator(LogicalKeyboardKey.backspace): delete,
+          primaryActivator(LogicalKeyboardKey.backspace): delete,
+        },
+        if (actions.forward)
+          primaryActivator(LogicalKeyboardKey.keyF, shift: true): forward,
+      },
       child: Focus(
         autofocus: true,
         child: AppBar(
@@ -45,31 +71,17 @@ class MessageSelectionBar extends StatelessWidget
             IconButton(
               icon: const Icon(Icons.forward_outlined),
               tooltip: 'Weiterleiten',
-              onPressed: actions.forward
-                  ? () async {
-                      await forwardMessages(context, events, timelineOf);
-                      onDone();
-                    }
-                  : null,
+              onPressed: actions.forward ? forward : null,
             ),
             IconButton(
               icon: const Icon(Icons.copy_outlined),
               tooltip: 'Kopieren',
-              onPressed: actions.copy
-                  ? () async {
-                      await copyMessages(context, events, timelineOf);
-                      onDone();
-                    }
-                  : null,
+              onPressed: actions.copy ? copy : null,
             ),
             IconButton(
               icon: const Icon(Icons.delete_outline),
               tooltip: 'Löschen',
-              onPressed: actions.delete
-                  ? () async {
-                      if (await deleteMessages(context, events)) onDone();
-                    }
-                  : null,
+              onPressed: actions.delete ? delete : null,
             ),
             const SizedBox(width: 4),
             TextButton(onPressed: onDone, child: const Text('Fertig')),

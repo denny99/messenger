@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'chat_shortcuts.dart';
+import 'chat_shortcuts_view.dart';
 import 'message_actions.dart';
 
 // Messenger (Nachrichten-Menü): Umgang mit einer Nachricht wie in WhatsApp,
@@ -97,11 +99,16 @@ class MessageMenuEntry {
   final VoidCallback onTap;
   final bool destructive;
 
+  /// Messenger (Kürzel): das Tastenkürzel für die Nachricht unter der Maus,
+  /// rechts im Menü am Zeiger (am Handy nie).
+  final String? shortcut;
+
   const MessageMenuEntry(
     this.icon,
     this.label,
     this.onTap, {
     this.destructive = false,
+    this.shortcut,
   });
 }
 
@@ -126,7 +133,13 @@ List<MessageMenuEntry> messageMenuEntries({
 }) => [
   if (actions.sendAgain)
     MessageMenuEntry(Icons.send_outlined, 'Erneut senden', onSendAgain),
-  if (actions.reply) MessageMenuEntry(Icons.reply, 'Antworten', onReply),
+  if (actions.reply)
+    MessageMenuEntry(
+      Icons.reply,
+      'Antworten',
+      onReply,
+      shortcut: shortcutLabelOf(ChatShortcut.replyToHovered),
+    ),
   if (actions.reply &&
       onReplyInThread != null &&
       event.relationshipType != RelationshipTypes.thread)
@@ -135,9 +148,20 @@ List<MessageMenuEntry> messageMenuEntries({
       'Im Thread antworten',
       onReplyInThread,
     ),
-  if (actions.copy) MessageMenuEntry(Icons.copy_outlined, 'Kopieren', onCopy),
+  if (actions.copy)
+    MessageMenuEntry(
+      Icons.copy_outlined,
+      'Kopieren',
+      onCopy,
+      shortcut: shortcutLabelOf(ChatShortcut.copyHovered),
+    ),
   if (actions.forward)
-    MessageMenuEntry(Icons.forward_outlined, 'Weiterleiten', onForward),
+    MessageMenuEntry(
+      Icons.forward_outlined,
+      'Weiterleiten',
+      onForward,
+      shortcut: shortcutLabelOf(ChatShortcut.forwardHovered),
+    ),
   if (!event.redacted)
     MessageMenuEntry(Icons.auto_awesome_outlined, 'An Claude', onClaude),
   if (actions.edit) MessageMenuEntry(Icons.edit_outlined, 'Bearbeiten', onEdit),
@@ -158,6 +182,7 @@ List<MessageMenuEntry> messageMenuEntries({
       'Löschen',
       onDelete,
       destructive: true,
+      shortcut: shortcutLabelOf(ChatShortcut.deleteHovered),
     ),
 ];
 
@@ -544,6 +569,11 @@ class _EntryList extends StatelessWidget {
                             : theme.colorScheme.onSurface,
                       ),
                     ),
+                    // Messenger (Kürzel): rechtsbündig, nur am Zeiger.
+                    if (entry.shortcut case final shortcut? when !touch) ...[
+                      const Spacer(),
+                      ShortcutLabel(shortcut),
+                    ],
                   ],
                 ),
               ),

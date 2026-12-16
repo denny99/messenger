@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
@@ -286,13 +287,19 @@ class PersonMediaLoader extends ChangeNotifier {
       nextBatch: batch,
       limit: pageSize,
     );
+    // Messenger (Chat löschen): Medien von vor dem Löschen bleiben weg, und
+    // die Suche hört dort auf.
+    final clearedAt = chatClearedAt(chat.room);
     return (
       items: [
         for (final event in result.events)
-          if (sharedMediaKind(event) case final kind?)
-            SharedMedia(event, kind, chat.network),
+          if (!isClearedEvent(event, clearedAt))
+            if (sharedMediaKind(event) case final kind?)
+              SharedMedia(event, kind, chat.network),
       ],
-      nextBatch: result.nextBatch,
+      nextBatch: reachedClear(result.searchedUntil, clearedAt)
+          ? null
+          : result.nextBatch,
       until: result.searchedUntil,
     );
   }
