@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/utils/string_color.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
 import 'package:material_ui/material_ui.dart';
@@ -125,11 +126,14 @@ class Avatar extends StatelessWidget {
             client: client,
             userId: presenceUserId,
             builder: (context, presence) {
-              if (presence == null ||
-                  (presence.presence == PresenceType.offline &&
-                      presence.lastActiveTimestamp == null)) {
-                return const SizedBox.shrink();
-              }
+              // Messenger: Noch nicht geladen: kein Punkt und auch kein
+              // Einblenden, sonst ploppt er in jeder Liste beim Scrollen auf.
+              // Danach erscheint und verschwindet er mit Skalieren, und die
+              // Farbe geht weich über.
+              if (presence == null) return const SizedBox.shrink();
+              final visible =
+                  presence.presence != PresenceType.offline ||
+                  presence.lastActiveTimestamp != null;
               final dotColor = presence.presence.isOnline
                   ? theme.appColors.success
                   : presence.presence.isUnavailable
@@ -138,23 +142,29 @@ class Avatar extends StatelessWidget {
               return Positioned(
                 bottom: -3,
                 right: -3,
-                child: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: presenceBackgroundColor ?? theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(32),
-                  ),
-                  alignment: Alignment.center,
+                child: MotionPop(
+                  visible: visible,
                   child: Container(
-                    width: 10,
-                    height: 10,
+                    width: 16,
+                    height: 16,
                     decoration: BoxDecoration(
-                      color: dotColor,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        width: 1,
-                        color: theme.colorScheme.surface,
+                      color:
+                          presenceBackgroundColor ?? theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(32),
+                    ),
+                    alignment: Alignment.center,
+                    child: AnimatedContainer(
+                      duration: Motion.of(context, Motion.medium),
+                      curve: Motion.curve,
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          width: 1,
+                          color: theme.colorScheme.surface,
+                        ),
                       ),
                     ),
                   ),

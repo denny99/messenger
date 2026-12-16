@@ -13,6 +13,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:lottie/lottie.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -202,11 +203,19 @@ class _MxcImageState extends State<MxcImage> {
                   filterQuality: widget.isThumbnail
                       ? FilterQuality.low
                       : FilterQuality.medium,
+                  // Messenger: blendet ein, sobald das Bild entschlüsselt
+                  // ist; aus dem Zwischenspeicher steht es sofort da.
+                  frameBuilder: motionImageFrame,
                   errorBuilder: errorFallback,
                 ));
 
+    // Messenger: Dauer und Kurve aus dem Widget (waren ungenutzt), bei
+    // „Bewegung reduzieren“ sofort.
     return AnimatedCrossFade(
-      duration: FluffyThemes.animationDuration,
+      duration: Motion.of(context, widget.animationDuration),
+      firstCurve: widget.animationCurve,
+      secondCurve: widget.animationCurve,
+      sizeCurve: widget.animationCurve,
       firstChild: ClipRRect(
         borderRadius: widget.borderRadius,
         child: imageChild,

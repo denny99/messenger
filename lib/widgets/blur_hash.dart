@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:blurhash_dart/blurhash_dart.dart' as b;
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
@@ -68,6 +69,8 @@ class _BlurHashState extends State<BlurHash> {
         }
         return Image.memory(
           data,
+          // Messenger: weich statt hart über die Fläche.
+          frameBuilder: motionImageFrame,
           fit: widget.fit,
           width: widget.width,
           height: widget.height,
