@@ -292,6 +292,10 @@
     "@showInFinder": {
         "description": "Action on the toast after saving a file on the Mac: opens the folder with the file in Finder."
     },
+    "showInFolder": "Show in folder",
+    "@showInFolder": {
+        "description": "Action on the toast after saving a file on Linux: opens the folder with the file in the file manager."
+    },
     "cantOpenUri": "Can't open the URI {uri}",
     "@cantOpenUri": {
         "type": "String",

@@ -5,6 +5,7 @@
 
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/reveal_file.dart';
 import 'package:fluffychat/utils/size_string.dart';
 import 'package:fluffychat/widgets/toast.dart';
@@ -28,10 +29,12 @@ extension MatrixFileExtension on MatrixFile {
       l10n.fileHasBeenSavedAt(downloadPath.toString()),
       icon: Icons.download_done_rounded,
       showCloseIcon: true,
-      // Messenger (Mac): gleich den Ordner mit der Datei öffnen.
+      // Messenger (Mac, Linux): gleich den Ordner mit der Datei öffnen.
       action: canRevealFiles
           ? SnackBarAction(
-              label: l10n.showInFinder,
+              label: PlatformInfos.isMacOS
+                  ? l10n.showInFinder
+                  : l10n.showInFolder,
               onPressed: () => revealFile(downloadPath.toFilePath()),
             )
           : null,
