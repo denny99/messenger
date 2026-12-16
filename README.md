@@ -36,66 +36,100 @@ itself, installation, translations, community, bug reports about the base app) p
 ### One chat per person
 
 - **Person chat** replaces the single-room chat: all rooms of one person (across networks and bridges) show as one
-  conversation, each message marked with its network.
+  conversation, each message marked with the logo of its network.
 - **Channel picker in the composer** decides which network a message goes out on; networks without a chat yet show
-  as faded logos and start one on demand.
+  as faded logos and start one on demand. A message that did not get through can be sent again over another channel.
 - **Contact card** above the chat: networks, phone numbers and e-mail addresses (merged with the device address
   book), online status, "last seen", the Steam game being played, and media and files from all of the person's chats.
-- **Contacts tab** with filters per network; start chats by phone number (WhatsApp) or e-mail address (mail bridge),
-  Steam friends without a chat included.
-- Calls and SMS through the phone from the chat header (iPhone, Android).
+- **Merge and split people:** the app joins chats by address book entry and number, suggests people with the same
+  name, and takes wrongly merged ones apart again. It can write a new number or address back to the address book.
+- **Contacts tab** with filters per network, also the start page for a new chat. Starts chats by phone number
+  (WhatsApp, Signal, Telegram) or e-mail address, Steam friends without a chat included.
+- Calls and SMS through the phone from the chat header and the navigation bar.
 
 ### Networks and bridges
 
-- **Connect networks in the app** through the bridges' provisioning API, with readable login texts; a bridge
-  health view for debugging.
-- Additional networks beyond the usual mautrix bridges: **Steam**, **TeamSpeak**, **e-mail / Gmail** (mail
-  cards with "view e-mail", drafts into the mailbox, leaving a chat moves its mails to the trash) and **Zuhause**,
-  a Home Assistant bridge.
-- **E-mail like a chat:** the first line of a new mail is its subject, a reply needs none. With several own
-  mailboxes a button next to the channel picker chooses the one to send from (a reply always goes from the
-  mailbox the mail came to). A signature per mailbox, and a setting that moves mails read in the app to the
-  mailbox's trash.
+- **Connect networks in the app** through the bridges' provisioning API, with readable login texts; Google Chat and
+  Discord sign in through a built-in browser. A bridge health view helps with debugging.
+- Networks: WhatsApp, Signal, Telegram, Discord, Google Chat, **Steam**, **TeamSpeak** (with a button that joins the
+  voice channel), **e-mail / Gmail** and **Zuhause**, a Home Assistant bridge.
+- **New group on any network:** pick where the group lives, and the app creates it there if the bridge can; mail
+  groups take addresses and a mailbox.
 - **Claude Code sessions as chats:** with the bridge [mautrix-claudecode](https://github.com/denny99/mautrix-claudecode)
   (its own repository) and its Claude Code mod, every local Claude Code session is a chat; a reply there becomes the
   next prompt. Each session stays a separate chat with a Claude Code badge.
-- Bridge bots and puppets stay out of the way: no notifications for their invites, not counted as unverified devices
-  or members, bot chats only shown while unread.
-- Display names without network suffixes like "(WA)" or "(Signal)".
+- **Less bridge noise:** no notifications for invites from bridges, bots and puppets do not count as members or
+  unverified devices, bot chats only show while unread, automatic system events stay hidden, and names come without
+  suffixes like "(WA)" or "(Signal)".
+- A reminder on the iPhone every nine days to open WhatsApp and Signal, which otherwise unlink the bridge.
+
+### E-mail
+
+- Mails show as cards with "view e-mail" for the original. The first line of a new mail is its subject, a reply
+  needs none.
+- Several files and the text in front of them go out as one mail.
+- With several own mailboxes a button next to the channel picker chooses the one to send from; a reply always goes
+  from the mailbox the mail came to. Each mailbox has its own signature.
+- Unsent text is kept as a draft in the mailbox.
+- Deleting or clearing a mail chat moves its mails to the mailbox's trash; a setting does the same for mails read in
+  the app.
 
 ### Messaging
 
 - Message menu on long press, like WhatsApp, Signal and Telegram, instead of tap-to-select.
-- **Schedule send** (MSC4140 delayed events), **delete after read**, and disappearing messages per person across all
-  networks that support it.
-- Sent and read ticks on own messages; online status queried from the server.
-- Forwarded WhatsApp messages carry a translated "Forwarded" header instead of the bridge's English marker.
+- **Schedule send** (MSC4140 delayed events) and **delete after read** behind the chevron of the send button.
+- **Disappearing messages** per person, across all networks that support it.
+- **Clear chat** hides the history in the app on all own devices; server and contact keep it (except in mail chats,
+  see above).
+- Attachments wait as a preview above the composer. Holding the camera button records a video.
+- Sent and read ticks on own messages; "Forwarded" from WhatsApp as a translated header.
 - **"An Claude"**: hand a message to Claude; it lands in an inbox the MCP server below can read, and a Claude Code
   session opens with the message prefilled.
-- Default sticker packs (Claude, deltastone, Fluent Emoji 3D, Noto Animated Emoji), uploaded once per account into a
-  hidden private room and offered in the sticker picker like any other Matrix image pack (MSC2545).
 
-### Sharing and looks
+### Stickers, emoji and GIFs
+
+- One panel above the composer for emoji, stickers and GIFs, with search and recently used ones. GIFs come from Giphy
+  and need your own API key.
+- Built-in sticker packs, many of them animated: Claude, cats, deltastone, gaming, Poolmeier, Fluent Emoji 3D and Noto
+  Animated Emoji. They are uploaded once per account into a hidden private room and work like any other Matrix image
+  pack (MSC2545).
+- Add own stickers from a file or a link.
+- `:` suggests emoji and stickers while typing. On the iPhone, stickers, Memoji and Genmoji from the system keyboard
+  arrive as stickers.
+
+### Sharing
 
 - **Share into a person:** "Share with …" offers people and groups like the chat list, contacts without a chat
   included. Share extensions on iPhone and Mac; the iPhone also suggests people in the system share sheet.
-- **Seasonal look:** animated scenes as chat background and an app icon that follows the season (iPhone, Dock).
-  Each chat can have its own background.
-- **Birthdays** from the address book: a party hat on the avatar, a suggested greeting and effects in the chat.
 
-### Chat list
+### Looks
 
-- Network logos on avatars and as a stack per person; previews skip bridge noise such as "chat opened" events.
+- Own name, logo and popup style; dialogs, sheets and toasts look the same on every platform, and lists, panels and
+  bubbles are animated, unless "reduce motion" is on.
+- **Seasonal look** (off by default): animated scenes for eight seasons and holidays as chat background. Each chat can
+  have its own background.
+- **App icon that follows the season** (iPhone, Dock).
+- **Birthdays** from the address book: a party hat on the avatar and a suggested greeting.
+- **Chat effects** for occasions such as birthdays, New Year, Christmas or congratulations.
+
+### Chat list and navigation
+
+- Network logos on avatars and as a stack per person; a readable preview that skips events nobody wrote.
 - Swipe for read, archive and delete; archive and delete instead of "leave" in the context menu.
 - Search also finds contacts that have no chat yet.
+- Spaces can be reordered by drag and drop on the desktop and show their unread chats, sub-spaces included.
+- Phones get a bottom navigation bar with spaces as filter chips above the list.
+- The app switcher preview can be hidden.
 
 ### Notifications
 
-- **iPhone push through your own Sygnal**, without Firebase.
+- **Push through your own Sygnal** to the iPhone, without Firebase.
 - **Decrypted on the device**: the notification service extension shows sender and text. It fetches room keys that
   arrived after the message itself and decrypts them with [vodozemac](https://github.com/matrix-org/vodozemac)
   in a small Rust library (`ios/NotificationCrypto`).
 - Reply and mark as read straight from the notification.
+- **Siri and CarPlay:** Siri reads messages aloud and sends replies, also on AirPods. It knows each person once and
+  answers on the right channel.
 - App badge counts unread chats only: spaces, archived chats and old bridge invites do not count, muted chats
   only with a mention.
 - Muted chats send no push at all. iOS shows every push that reaches the phone (hiding one needs an entitlement
@@ -103,7 +137,11 @@ itself, installation, translations, community, bug reports about the base app) p
 
 ### macOS
 
-- Dock badge and an app icon menu (mark all read, unread chats).
+- **Keyboard shortcuts** for chats and messages (reply, copy, forward, mute, archive, delete), shown in the menus and
+  in an overview; Esc closes dialogs and panels.
+- Dock badge and an app icon menu (mark all read, unread chats). Closing the window only hides the app, so messages
+  keep coming in.
+- "Show in Finder" after saving a file.
 - **MCP server for Claude** (local, off by default, token protected): list and read chats, find contacts, send
   messages, mark as read, and the "An Claude" inbox. Claude also sees images from chats; PDFs and other files
   are saved to `~/Downloads/Omnigram`.
@@ -112,15 +150,17 @@ itself, installation, translations, community, bug reports about the base app) p
 
 Android builds and starts, but gets less testing than iPhone and Mac.
 
-- Address book, birthdays, connecting networks and calls/SMS work as on the iPhone.
-- Push goes through [UnifiedPush](https://unifiedpush.org) with a distributor app such as ntfy; there is no Firebase
-  in the build.
-- Not there yet: the seasonal app icon and the unread count on the icon.
+- Address book, birthdays, connecting networks and calls/SMS use the same screens as on the iPhone.
+- Push goes through [UnifiedPush](https://unifiedpush.org) with the ntfy app on the phone and ntfy.sh or your own ntfy
+  server, without Firebase; see the [server guide](server/README.md#android-ntfy) (German).
+- Not there yet: the seasonal app icon, the unread count on the icon, share suggestions and the Siri features.
+
+Linux, Windows and the web come with the FluffyChat code, but nobody tests this fork there.
 
 ### Server
 
 [`server/`](server/README.md) (German) describes the Synapse, Sygnal and bridge setup this app expects, including
-the patches applied to the upstream bridges and the bridges written for this fork.
+the patches applied to the upstream bridges and the bridges written for this fork (TeamSpeak and Zuhause).
 
 ## Building
 
