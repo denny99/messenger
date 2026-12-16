@@ -1,6 +1,7 @@
 import 'package:async/async.dart' show Result;
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/mail_batch.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
@@ -25,6 +26,10 @@ const int _minSizeToCompress = 20 * 1000;
 /// Messenger: [extraContent] goes into every file event (e.g. the
 /// „Nach dem Lesen löschen“ mark).
 ///
+/// Messenger (Mail): with [mailBatchId] and more than one file, every file
+/// event carries the mail-batch mark (see `mail_batch.dart`), so the mail
+/// bridge sends all of them as one mail.
+///
 /// Does not ask the trust-user question: callers run
 /// `showTrustUserInRoomDialog` first. Throws on errors such as a file that is
 /// too big or a room whose other party cannot receive messages.
@@ -38,6 +43,7 @@ Future<void> sendAttachments({
   String? threadRootEventId,
   String? threadLastEventId,
   Map<String, Object?>? extraContent,
+  String? mailBatchId,
 }) async {
   if (files.isEmpty) return;
   final l10n = L10n.of(context);
@@ -93,6 +99,9 @@ Future<void> sendAttachments({
       }
 
       final label = i == files.length - 1 ? caption?.trim() : null;
+      final batch = mailBatchId == null
+          ? null
+          : mailBatchPart(id: mailBatchId, index: i, count: files.length);
       Future<String?> sendFile() => room.sendFileEvent(
         file,
         thumbnail: thumbnail,
@@ -101,6 +110,7 @@ Future<void> sendAttachments({
         extraContent: {
           ...?extraContent,
           if (label != null && label.isNotEmpty) 'body': label,
+          mailBatchContentKey: ?batch,
         },
         threadRootEventId: threadRootEventId == null
             ? null
@@ -138,6 +148,10 @@ Future<void> sendAttachments({
 /// typed text is never lost. [inReplyTo] goes with the caption or, without
 /// text, with the first file; with separate text, [sendText] carries it.
 /// Errors are shown as a snack bar.
+///
+/// Messenger (Mail): with [mailBatch] (a mail chat) the text becomes the
+/// caption of the last file also with several files, and the files carry
+/// the mail-batch mark: the mail bridge sends one mail with all of them.
 Future<void> sendAttachmentsThenText({
   required BuildContext context,
   required Room room,
@@ -149,11 +163,14 @@ Future<void> sendAttachmentsThenText({
   String? threadRootEventId,
   String? threadLastEventId,
   Map<String, Object?>? extraContent,
+  bool mailBatch = false,
 }) async {
   final scaffoldMessenger = ScaffoldMessenger.of(context);
-  final caption = allowCaption
-      ? attachmentCaption(attachmentCount: files.length, text: text)
-      : null;
+  final caption = !allowCaption
+      ? null
+      : mailBatch
+      ? mailBatchCaption(text)
+      : attachmentCaption(attachmentCount: files.length, text: text);
   final hasText = text.trim().isNotEmpty;
   var textSent = !hasText;
   try {
@@ -166,6 +183,7 @@ Future<void> sendAttachmentsThenText({
       threadRootEventId: threadRootEventId,
       threadLastEventId: threadLastEventId,
       extraContent: extraContent,
+      mailBatchId: mailBatch ? room.client.generateUniqueTransactionId() : null,
     );
     if (caption != null) textSent = true;
   } catch (e, s) {

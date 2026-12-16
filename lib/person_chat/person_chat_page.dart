@@ -1186,6 +1186,8 @@ class _PersonChatPageState extends State<PersonChatPage>
           threadRootEventId: thread?.rootEventId,
           threadLastEventId: threadLastEventId,
           extraContent: deleteOnRead ? {deleteOnReadContentKey: true} : null,
+          // Mail: Dateien und Text als eine Mail (mail_batch.dart).
+          mailBatch: _channel?.network == ChatNetwork.email,
         ),
       );
     }
