@@ -14,6 +14,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/client_manager.dart';
+import 'package:fluffychat/utils/linux_launcher_badge.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -400,6 +401,11 @@ void updateAppBadge(int unreadCount) {
     ).invokeMethod<void>('set', unreadCount).catchError((Object e) {
       Logs().w('Dock-Zahl nicht setzbar', e);
     });
+    return;
+  }
+  // Messenger: unter Linux per D-Bus an die Taskleiste (KDE, Docks).
+  if (PlatformInfos.isLinux) {
+    unawaited(LinuxLauncherBadge.set(unreadCount));
     return;
   }
   if (PlatformInfos.isAndroid || PlatformInfos.isIOS) {

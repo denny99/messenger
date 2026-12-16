@@ -157,6 +157,7 @@
         "placeholders": {}
     },
     "showInFinder": "Im Finder zeigen",
+    "showInFolder": "Im Ordner zeigen",
     "cantOpenUri": "Die URI {uri} kann nicht geöffnet werden",
     "@cantOpenUri": {
         "type": "String",

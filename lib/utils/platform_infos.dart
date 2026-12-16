@@ -6,6 +6,7 @@
 import 'dart:io';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/linux_record_support.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:flutter/foundation.dart';
@@ -35,16 +36,28 @@ abstract class PlatformInfos {
 
   static bool get usesTouchscreen => !isMobile;
 
+  // Messenger: unter Linux spielt video_player_media_kit Videos ab, sobald
+  // main.dart media_kit starten konnte (dann steht linuxVideoPlayerReady).
   static bool get supportsVideoPlayer =>
-      !PlatformInfos.isWindows && !PlatformInfos.isLinux;
+      !PlatformInfos.isWindows &&
+      (!PlatformInfos.isLinux || linuxVideoPlayerReady);
+
+  /// Setzt main.dart, wenn media_kit unter Linux bereit ist.
+  static bool linuxVideoPlayerReady = false;
 
   static bool get supportsCustomImageResizer =>
       PlatformInfos.isWeb || PlatformInfos.isMobile;
 
   /// Web could also record in theory but currently creates broken opus
-  static bool get platformCanRecord => (isMobile || isMacOS);
+  // Messenger: Linux nimmt auf, wenn parecord und ffmpeg da sind.
+  static bool get platformCanRecord =>
+      (isMobile || isMacOS || (isLinux && LinuxRecordSupport.toolsAvailable));
 
-  static bool get supportsAppLock => (isMobile || isMacOS);
+  // Messenger: unter Linux liegt die PIN wie der Datenbank-Schlüssel per
+  // libsecret im Schlüsselbund. Biometrie gibt es dort nicht (local_auth hat
+  // keine Linux-Umsetzung); der Schalter dafür blendet sich von selbst aus.
+  static bool get supportsAppLock =>
+      (isMobile || isMacOS || (isLinux && canUseSecureStorage));
 
   /// In a snap without the password-manager-service plug connected, any
   /// libsecret call aborts the whole process with an uncaught C++ exception.
