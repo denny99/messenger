@@ -12,6 +12,9 @@ import 'package:matrix/matrix.dart';
 enum AddPopupMenuActions {
   image,
   video,
+  // Messenger (Eingabe): Fotos und Videos in einer Auswahl, für das Fenster
+  // „Anhängen“ (attach_panel.dart).
+  media,
   file,
   poll,
   photoCamera,
@@ -108,6 +111,8 @@ Future<List<XFile>> runAddPopupMenuAction(
       return selectFiles(context, allowMultiple: true, type: FileType.image);
     case AddPopupMenuActions.video:
       return selectFiles(context, allowMultiple: true, type: FileType.video);
+    case AddPopupMenuActions.media:
+      return selectFiles(context, allowMultiple: true, type: FileType.media);
     case AddPopupMenuActions.poll:
       await showAdaptiveBottomSheet(
         context: context,

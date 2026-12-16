@@ -1,0 +1,149 @@
+import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Messenger (Eingabe): die Fenster, die über der Eingabe schweben, eins zur
+/// Zeit: Emojis/Sticker/GIFs, Anhängen (⊕) und die Kanalwahl.
+enum ComposerPanel { emojis, attach, channel }
+
+/// Ein Eintrag im Fenster „Anhängen“.
+typedef AttachPanelItem = ({
+  AddPopupMenuActions action,
+  IconData icon,
+  Color? color,
+  String label,
+});
+
+/// Einträge im Fenster „Anhängen“, wie bei WhatsApp und Signal: am Handy
+/// mit Kamera, Videoaufnahme und Standort, am Desktop nur Dateien und
+/// Abstimmung.
+List<AttachPanelItem> attachPanelItems({bool? mobile}) {
+  final phone = mobile ?? PlatformInfos.isMobile;
+  return [
+    (
+      action: AddPopupMenuActions.media,
+      icon: Icons.photo_library,
+      color: const Color(0xFF5B9CF6),
+      label: phone ? 'Fotos' : 'Fotos & Videos',
+    ),
+    if (phone)
+      (
+        action: AddPopupMenuActions.photoCamera,
+        icon: Icons.photo_camera,
+        color: null,
+        label: 'Kamera',
+      ),
+    if (phone)
+      (
+        action: AddPopupMenuActions.location,
+        icon: Icons.location_on,
+        color: const Color(0xFF4CC38A),
+        label: 'Standort',
+      ),
+    (
+      action: AddPopupMenuActions.file,
+      icon: Icons.insert_drive_file,
+      color: const Color(0xFF3F8FDB),
+      label: 'Dokument',
+    ),
+    (
+      action: AddPopupMenuActions.poll,
+      icon: Icons.bar_chart_rounded,
+      color: const Color(0xFFF2B33D),
+      label: 'Abstimmung',
+    ),
+    if (phone)
+      (
+        action: AddPopupMenuActions.videoCamera,
+        icon: Icons.videocam,
+        color: const Color(0xFFE5484D),
+        label: 'Video',
+      ),
+  ];
+}
+
+/// Das Fenster „Anhängen“: runde Knöpfe mit Beschriftung, vier je Reihe.
+class AttachPanel extends StatelessWidget {
+  final ValueChanged<AddPopupMenuActions> onSelected;
+
+  /// Nur für Tests; sonst nach Gerät.
+  final bool? mobile;
+
+  const AttachPanel({required this.onSelected, this.mobile, super.key});
+
+  static const columns = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = attachPanelItems(mobile: mobile);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 20, 8, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var start = 0; start < items.length; start += columns)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = start; i < start + columns; i++)
+                    Expanded(
+                      child: i < items.length
+                          ? _AttachButton(
+                              item: items[i],
+                              onTap: () => onSelected(items[i].action),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AttachButton extends StatelessWidget {
+  final AttachPanelItem item;
+  final VoidCallback onTap;
+
+  const _AttachButton({required this.item, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                item.icon,
+                size: 30,
+                color: item.color ?? theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              item.label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

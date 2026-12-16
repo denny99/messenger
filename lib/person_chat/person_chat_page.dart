@@ -54,6 +54,7 @@ import 'package:pasteboard/pasteboard.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'attach_panel.dart';
 import 'chat_shortcuts.dart';
 import 'chat_shortcuts_view.dart';
 import 'composer_actions.dart';
@@ -195,7 +196,9 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   // Messenger (Eingabe): Emoji-/Sticker-Auswahl unter dem Feld und das
   // Einfügen von Dateien im Web (composer_widgets.dart, composer_actions.dart).
-  bool _emojiPicker = false;
+  // Messenger (Eingabe): welches Fenster über der Eingabe offen ist
+  // (Emojis/Sticker/GIFs, Anhängen oder Kanalwahl), höchstens eins.
+  ComposerPanel? _panel;
 
   // Messenger (Eingabe): Emoji-/Sticker-/GIF-Auswahl als Fläche über der
   // Eingabe statt in ihr.
@@ -204,10 +207,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   final _pickerGroup = Object();
   final _composerKey = GlobalKey();
 
-  void _setEmojiPicker(bool open) {
-    if (open == _emojiPicker) return;
-    setState(() => _emojiPicker = open);
-    open ? _pickerPortal.show() : _pickerPortal.hide();
+  void _setPanel(ComposerPanel? panel) {
+    if (panel == _panel) return;
+    setState(() => _panel = panel);
+    panel != null ? _pickerPortal.show() : _pickerPortal.hide();
   }
 
   VoidCallback? _stopWebPaste;
@@ -283,18 +286,25 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   void _onFocusForEmojiPicker() {
-    if (_emojiPicker && _focus.hasFocus) _setEmojiPicker(false);
+    if (_panel != null && _focus.hasFocus) _setPanel(null);
   }
 
-  /// Messenger (Eingabe): Emoji-Knopf, wie `emojiPickerAction` im Einzelchat.
-  void _toggleEmojiPicker() {
-    if (_emojiPicker) {
-      _focus.requestFocus();
-    } else {
-      _focus.unfocus();
+  /// Messenger (Eingabe): Knöpfe für die Fenster über der Eingabe, wie
+  /// `emojiPickerAction` im Einzelchat: öffnen nimmt die Tastatur weg,
+  /// schließen holt sie zurück (außer bei der Kanalwahl).
+  void _togglePanel(ComposerPanel panel) {
+    if (_panel == panel) {
+      _setPanel(null);
+      if (panel != ComposerPanel.channel) _focus.requestFocus();
+      return;
     }
-    _setEmojiPicker(!_emojiPicker);
+    _focus.unfocus();
+    _setPanel(panel);
   }
+
+  /// Symbol eines Fenster-Knopfs, solange sein Fenster offen ist.
+  static IconData get _panelOpenIcon =>
+      PlatformInfos.isMobile ? Icons.keyboard : Icons.close;
 
   /// Messenger (Eingabe): Sprachnachricht in den angezeigten Kanal.
   Future<void> _sendVoice(
@@ -749,24 +759,30 @@ class _PersonChatPageState extends State<PersonChatPage>
           (network: network, identifier: '+$digits', label: '+$digits'),
   ];
 
-  /// Auswahl im Kanal-Menü: ein Raum der Person oder `email:<Adresse>` für
-  /// eine Adresse aus dem Adressbuch, zu der es noch keinen Mail-Chat gibt.
+  /// Auswahl in der Kanalwahl: ein Raum der Person oder `email:<Adresse>`
+  /// für eine Adresse aus dem Adressbuch, zu der es noch keinen Mail-Chat
+  /// gibt.
   /// Messenger (Eingabe): die Kanäle der Person, Netze zum Starten und
-  /// Mail-Adressen ohne Chat; für die Kanalwahl und das kombinierte ⊕.
-  List<PopupMenuEntry<String>> _channelMenuItems(
-    PersonChat chat,
-    ContactChat channel,
-  ) => [
-    for (final c in chat.chats)
-      PopupMenuItem(
-        value: c.room.id,
-        child: PersonRoomTile(c, selected: c.room.id == channel.room.id),
-      ),
-    if (chat.person case final person?)
-      for (final start in _startChoices(person))
-        PopupMenuItem(
-          value: '$_startChoice${start.network.name}:${start.identifier}',
-          child: ListTile(
+  /// Mail-Adressen ohne Chat, als Zeilen im Fenster über der Eingabe.
+  List<Widget> _channelPanelItems(PersonChat chat, ContactChat channel) {
+    void choose(String value) {
+      _setPanel(null);
+      _onChannelChoice(value);
+    }
+
+    return [
+      for (final c in chat.chats)
+        PersonRoomTile(
+          c,
+          selected: c.room.id == channel.room.id,
+          onTap: () => choose(c.room.id),
+        ),
+      if (chat.person case final person?)
+        for (final start in _startChoices(person))
+          ListTile(
+            onTap: () => choose(
+              '$_startChoice${start.network.name}:${start.identifier}',
+            ),
             leading: NetworkLogo(start.network, size: 28),
             title: Text(start.network.label),
             subtitle: Text(
@@ -776,18 +792,16 @@ class _PersonChatPageState extends State<PersonChatPage>
             ),
             trailing: const Icon(Icons.add),
           ),
-        ),
-    for (final address in chat.person?.emailsWithoutChat ?? const <String>[])
-      PopupMenuItem(
-        value: '$_emailChoice$address',
-        child: ListTile(
+      for (final address in chat.person?.emailsWithoutChat ?? const <String>[])
+        ListTile(
+          onTap: () => choose('$_emailChoice$address'),
           leading: NetworkLogo(ChatNetwork.email, size: 28),
           title: Text(ChatNetwork.email.label),
           subtitle: Text(address, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: const Icon(Icons.add),
         ),
-      ),
-  ];
+    ];
+  }
 
   void _onChannelChoice(String value) {
     if (value.startsWith(_emailChoice)) {
@@ -1087,7 +1101,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         return KeyEventResult.handled;
       }
       if (event.logicalKey == LogicalKeyboardKey.keyE) {
-        _toggleEmojiPicker();
+        _togglePanel(ComposerPanel.emojis);
         return KeyEventResult.handled;
       }
     }
@@ -1923,7 +1937,7 @@ class _PersonChatPageState extends State<PersonChatPage>
             child: OverlayPortal(
               controller: _pickerPortal,
               overlayChildBuilder: (_) =>
-                  _pickerOverlay(context, channel.room, blocked),
+                  _panelOverlay(context, chat, channel, blocked),
               child: CompositedTransformTarget(
                 link: _pickerLink,
                 child: TapRegion(
@@ -1967,36 +1981,47 @@ class _PersonChatPageState extends State<PersonChatPage>
                           ),
                         Builder(
                           builder: (context) {
-                            final channelPicker = PopupMenuButton<String>(
-                              tooltip: 'Kanal wählen',
-                              onSelected: _onChannelChoice,
-                              itemBuilder: (context) =>
-                                  _channelMenuItems(chat, channel),
-                              child: SizedBox(
-                                height: _controlHeight,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: 12,
-                                    right: 4,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (pendingEmail)
-                                        const SizedBox.square(
-                                          dimension: 24,
-                                          child:
-                                              CircularProgressIndicator.adaptive(
-                                                strokeWidth: 2,
-                                              ),
-                                        )
-                                      else
-                                        NetworkLogo(channel.network, size: 24),
-                                      const Icon(
-                                        Icons.arrow_drop_down,
-                                        size: 18,
-                                      ),
-                                    ],
+                            // Messenger (Eingabe): Kanalwahl als Fenster
+                            // über der Eingabe, wie die Emoji-Auswahl.
+                            final channelPicker = Tooltip(
+                              message: 'Kanal wählen',
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  _controlHeight / 2,
+                                ),
+                                onTap: () =>
+                                    _togglePanel(ComposerPanel.channel),
+                                child: SizedBox(
+                                  height: _controlHeight,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: 12,
+                                      right: 4,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (pendingEmail)
+                                          const SizedBox.square(
+                                            dimension: 24,
+                                            child:
+                                                CircularProgressIndicator.adaptive(
+                                                  strokeWidth: 2,
+                                                ),
+                                          )
+                                        else
+                                          NetworkLogo(
+                                            channel.network,
+                                            size: 24,
+                                          ),
+                                        Icon(
+                                          _panel == ComposerPanel.channel
+                                              ? Icons.arrow_drop_up
+                                              : Icons.arrow_drop_down,
+                                          size: 18,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2005,9 +2030,19 @@ class _PersonChatPageState extends State<PersonChatPage>
                               width: 48,
                               height: _controlHeight,
                               child: Center(
-                                child: AddAttachmentMenuButton(
-                                  onSelected: (action) =>
-                                      _onAddAction(channel.room, action),
+                                // Messenger (Eingabe): Anhängen als Raster
+                                // über der Eingabe, wie bei WhatsApp/Signal.
+                                child: IconButton(
+                                  tooltip: 'Anhängen',
+                                  icon: Icon(
+                                    _panel == ComposerPanel.attach
+                                        ? _panelOpenIcon
+                                        : Icons.add_circle_outline,
+                                  ),
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                  onPressed: blocked == null && !pendingEmail
+                                      ? () => _togglePanel(ComposerPanel.attach)
+                                      : null,
                                 ),
                               ),
                             );
@@ -2016,21 +2051,19 @@ class _PersonChatPageState extends State<PersonChatPage>
                               height: _controlHeight,
                               child: Center(
                                 child: IconButton(
-                                  // Messenger: auf Handy und Tablet hat die
-                                  // Auswahl keine Emojis (die bringt die
-                                  // Tastatur), nur Sticker und GIFs.
+                                  // Messenger: Sticker-Symbol wie bei WhatsApp;
+                                  // auf Handy und Tablet hat die Auswahl keine
+                                  // Emojis (die bringt die Tastatur).
                                   tooltip: composerShowsEmojiTab
-                                      ? L10n.of(context).emojis
+                                      ? 'Emojis, Sticker und GIFs'
                                       : 'Sticker und GIFs',
                                   icon: Icon(
-                                    _emojiPicker
-                                        ? Icons.keyboard
-                                        : composerShowsEmojiTab
-                                        ? Icons.emoji_emotions_outlined
+                                    _panel == ComposerPanel.emojis
+                                        ? _panelOpenIcon
                                         : Icons.sticky_note_2_outlined,
                                   ),
                                   onPressed: blocked == null
-                                      ? _toggleEmojiPicker
+                                      ? () => _togglePanel(ComposerPanel.emojis)
                                       : null,
                                 ),
                               ),
@@ -2200,16 +2233,61 @@ class _PersonChatPageState extends State<PersonChatPage>
     );
   }
 
-  /// Messenger (Eingabe): die Auswahl schwebt über der Eingabe, links bündig,
-  /// am Desktop höchstens 440 breit; ein Tipp daneben schließt sie.
-  Widget _pickerOverlay(BuildContext context, Room room, String? blocked) {
+  /// Messenger (Eingabe): das offene Fenster ([_panel]) schwebt über der
+  /// Eingabe, links bündig; am Handy so breit wie die Eingabe, am Desktop
+  /// schmaler. Die Emoji-Auswahl hat eine feste Höhe, Anhängen und
+  /// Kanalwahl sind so hoch wie ihr Inhalt. Ein Tipp daneben oder Esc
+  /// schließt es.
+  Widget _panelOverlay(
+    BuildContext context,
+    PersonChat chat,
+    ContactChat channel,
+    String? blocked,
+  ) {
+    final panel = _panel;
+    if (panel == null) return const SizedBox.shrink();
     final screen = MediaQuery.sizeOf(context);
     final composerWidth =
         _composerKey.currentContext?.size?.width ?? screen.width - 16;
     final phone = screen.width < 600;
-    final width = phone ? composerWidth : composerWidth.clamp(0.0, 440.0);
+    final width = phone
+        ? composerWidth
+        : composerWidth.clamp(0.0, switch (panel) {
+            ComposerPanel.emojis => 440.0,
+            ComposerPanel.attach => 380.0,
+            ComposerPanel.channel => 420.0,
+          });
     final height = (screen.height * (phone ? 0.5 : 0.55)).clamp(240.0, 460.0);
     final theme = Theme.of(context);
+    final room = channel.room;
+    final content = switch (panel) {
+      ComposerPanel.emojis =>
+        blocked != null
+            ? const SizedBox.shrink()
+            : ComposerEmojiPicker(
+                controller: _input,
+                room: room,
+                onStickerSent: () => _setPanel(null),
+                onChanged: () => setState(() {}),
+              ),
+      ComposerPanel.attach => AttachPanel(
+        onSelected: (action) {
+          _setPanel(null);
+          _onAddAction(room, action);
+        },
+      ),
+      ComposerPanel.channel => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text('Senden über', style: theme.textTheme.titleSmall),
+          ),
+          ..._channelPanelItems(chat, channel),
+        ],
+      ),
+    };
     return Align(
       alignment: Alignment.topLeft,
       child: CompositedTransformFollower(
@@ -2219,28 +2297,24 @@ class _PersonChatPageState extends State<PersonChatPage>
         offset: const Offset(0, -8),
         child: TapRegion(
           groupId: _pickerGroup,
-          onTapOutside: (_) => _setEmojiPicker(false),
+          onTapOutside: (_) => _setPanel(null),
           child: CallbackShortcuts(
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): () =>
-                  _setEmojiPicker(false),
+                  _setPanel(null),
             },
             child: SizedBox(
               width: width,
-              height: height,
-              child: Material(
-                elevation: 8,
-                color: theme.colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-                clipBehavior: Clip.hardEdge,
-                child: blocked != null
-                    ? const SizedBox.shrink()
-                    : ComposerEmojiPicker(
-                        controller: _input,
-                        room: room,
-                        onStickerSent: () => _setEmojiPicker(false),
-                        onChanged: () => setState(() {}),
-                      ),
+              height: panel == ComposerPanel.emojis ? height : null,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: height),
+                child: Material(
+                  elevation: 8,
+                  color: theme.colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+                  clipBehavior: Clip.hardEdge,
+                  child: content,
+                ),
               ),
             ),
           ),
