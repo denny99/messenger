@@ -8,20 +8,48 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-class MessageReactions extends StatelessWidget {
+class MessageReactions extends StatefulWidget {
   final Event event;
   final Timeline timeline;
 
   const MessageReactions(this.event, this.timeline, {super.key});
 
   @override
+  State<MessageReactions> createState() => _MessageReactionsState();
+}
+
+/// Messenger (Bewegung): eine Reaktion, die dazukommt, springt auf; eine, die
+/// verschwindet, schrumpft weg, und die anderen rücken nach. Beim ersten
+/// Bauen (auch beim Scrollen) steht alles sofort da.
+class _MessageReactionsState extends State<MessageReactions> {
+  /// Schlüssel, die schon zu sehen waren; nur andere springen auf.
+  final Set<String> _seen = {};
+  bool _built = false;
+
+  /// Stand beim letzten Bauen, um Verschwundene zu erkennen.
+  List<_ReactionEntry> _last = const [];
+
+  /// Reaktionen, die gerade verschwinden, mit ihrer alten Stelle.
+  final Map<String, (int, _ReactionEntry)> _leaving = {};
+
+  void _gone(String key) {
+    if (!mounted) return;
+    setState(() {
+      _leaving.remove(key);
+      _seen.remove(key);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final event = widget.event;
     final allReactionEvents = event.aggregatedEvents(
-      timeline,
+      widget.timeline,
       RelationshipTypes.reaction,
     );
     final reactionMap = <String, _ReactionEntry>{};
@@ -48,6 +76,23 @@ class MessageReactions extends StatelessWidget {
 
     final reactionList = reactionMap.values.toList();
     reactionList.sort((a, b) => b.count - a.count > 0 ? 1 : -1);
+
+    // Was beim letzten Mal da war und jetzt fehlt, bleibt zum Wegschrumpfen.
+    for (final (i, old) in _last.indexed) {
+      if (!reactionMap.containsKey(old.key)) _leaving[old.key] = (i, old);
+    }
+    _leaving.removeWhere((key, _) => reactionMap.containsKey(key));
+    final shown = [...reactionList];
+    for (final (i, old) in _leaving.values) {
+      shown.insert(i.clamp(0, shown.length), old);
+    }
+
+    final animateNew = _built;
+    final seenBefore = {..._seen};
+    _seen.addAll(reactionMap.keys);
+    _built = true;
+    _last = reactionList;
+
     final ownMessage = event.senderId == event.room.client.userID;
     return SelectionContainer.disabled(
       child: Wrap(
@@ -55,40 +100,130 @@ class MessageReactions extends StatelessWidget {
         runSpacing: 4.0,
         alignment: ownMessage ? WrapAlignment.end : WrapAlignment.start,
         children: [
-          ...reactionList.map(
-            (r) => _Reaction(
-              reactionKey: r.key,
-              count: r.count,
-              reacted: r.reacted,
-              onTap: () {
-                if (r.reacted) {
-                  final evt = allReactionEvents.firstWhereOrNull(
-                    (e) =>
-                        e.senderId == e.room.client.userID &&
-                        e.content.tryGetMap('m.relates_to')?['key'] == r.key,
-                  );
-                  if (evt != null) {
-                    showFutureLoadingDialog(
-                      context: context,
-                      future: evt.status.isSent
-                          ? evt.redactEvent
-                          : evt.cancelSend,
+          for (final r in shown)
+            _ReactionPop(
+              key: ValueKey(r.key),
+              visible: reactionMap.containsKey(r.key),
+              animateIn: animateNew && !seenBefore.contains(r.key),
+              onGone: () => _gone(r.key),
+              child: _Reaction(
+                reactionKey: r.key,
+                count: r.count,
+                reacted: r.reacted,
+                onTap: () {
+                  if (r.reacted) {
+                    final evt = allReactionEvents.firstWhereOrNull(
+                      (e) =>
+                          e.senderId == e.room.client.userID &&
+                          e.content.tryGetMap('m.relates_to')?['key'] == r.key,
                     );
+                    if (evt != null) {
+                      showFutureLoadingDialog(
+                        context: context,
+                        future: evt.status.isSent
+                            ? evt.redactEvent
+                            : evt.cancelSend,
+                      );
+                    }
+                  } else {
+                    event.room.sendReaction(event.eventId, r.key);
                   }
-                } else {
-                  event.room.sendReaction(event.eventId, r.key);
-                }
-              },
-              onLongPress: () async => await _AdaptableReactorsDialog(
-                client: client,
-                reactionEntry: r,
-              ).show(context),
+                },
+                onLongPress: () async => await _AdaptableReactorsDialog(
+                  client: client,
+                  reactionEntry: r,
+                ).show(context),
+              ),
             ),
-          ),
         ],
       ),
     );
   }
+}
+
+/// Messenger (Bewegung): eine Reaktion springt auf (Breite, Größe, Blenden)
+/// und schrumpft genauso weg; dann meldet sie sich mit [onGone] ab.
+class _ReactionPop extends StatefulWidget {
+  final bool visible;
+  final bool animateIn;
+  final VoidCallback onGone;
+  final Widget child;
+
+  const _ReactionPop({
+    required this.visible,
+    required this.animateIn,
+    required this.onGone,
+    required this.child,
+    super.key,
+  });
+
+  @override
+  State<_ReactionPop> createState() => _ReactionPopState();
+}
+
+class _ReactionPopState extends State<_ReactionPop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: widget.animateIn || !widget.visible ? 0 : 1,
+  )..addStatusListener(_onStatus);
+  late final CurvedAnimation _animation = CurvedAnimation(
+    parent: _controller,
+    curve: Motion.curve,
+  );
+  late final Animation<double> _scale = Tween(
+    begin: 0.6,
+    end: 1.0,
+  ).animate(_animation);
+
+  void _onStatus(AnimationStatus status) {
+    if (status.isDismissed && !widget.visible) widget.onGone();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.duration = Motion.of(context, Motion.fast);
+    _controller.reverseDuration = Motion.of(context, Motion.exit);
+    if (widget.visible && _controller.isDismissed) {
+      _controller.forward();
+    } else if (!widget.visible && _controller.isDismissed) {
+      // Schon weg, ohne je zu sehen gewesen zu sein: gleich abmelden.
+      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onGone());
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ReactionPop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible == oldWidget.visible) return;
+    if (widget.visible) {
+      _controller.forward();
+    } else {
+      _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !widget.visible,
+    child: SizeTransition(
+      sizeFactor: _animation,
+      axis: Axis.horizontal,
+      alignment: Alignment.center,
+      child: FadeTransition(
+        opacity: _animation,
+        child: ScaleTransition(scale: _scale, child: widget.child),
+      ),
+    ),
+  );
 }
 
 class _Reaction extends StatelessWidget {
@@ -127,11 +262,16 @@ class _Reaction extends StatelessWidget {
       }
       content = Text(renderKey.toString(), style: textStyle);
     }
+    final duration = Motion.of(context, Motion.fast);
     return InkWell(
       onTap: () => onTap != null ? onTap!() : null,
       onLongPress: () => onLongPress != null ? onLongPress!() : null,
       borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
-      child: Container(
+      // Messenger (Bewegung): der Rand der eigenen Reaktion blendet über,
+      // die Zahl wechselt mit Blenden und die Breite gleitet mit.
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Motion.curve,
         decoration: BoxDecoration(
           color: theme.colorScheme.secondaryContainer,
           border: Border.all(
@@ -144,13 +284,24 @@ class _Reaction extends StatelessWidget {
         ),
         height: 24,
         padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: Row(
-          mainAxisSize: .min,
-          spacing: 2,
-          children: [
-            content,
-            if (count > 1) Text(count.toString(), style: textStyle),
-          ],
+        child: AnimatedSize(
+          duration: duration,
+          curve: Motion.curve,
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              content,
+              MotionSwitcher(
+                child: count > 1
+                    ? Padding(
+                        key: ValueKey(count),
+                        padding: const EdgeInsetsDirectional.only(start: 2),
+                        child: Text(count.toString(), style: textStyle),
+                      )
+                    : const SizedBox.shrink(key: ValueKey(1)),
+              ),
+            ],
+          ),
         ),
       ),
     );

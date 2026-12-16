@@ -23,6 +23,7 @@ import 'package:fluffychat/utils/string_color.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/member_actions_popup_menu_button.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -270,258 +271,286 @@ class Message extends StatelessWidget {
                 ? 1.0
                 : 8.0,
           ),
-          child: Column(
-            mainAxisSize: .min,
-            crossAxisAlignment: ownMessage ? .end : .start,
-            children: <Widget>[
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    top: 0,
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    child: InkWell(
-                      hoverColor: longPressSelect ? Colors.transparent : null,
-                      enableFeedback: !selected,
-                      onTap: longPressSelect || onContextMenu != null
-                          ? null
-                          : () => onSelect(event),
-                      borderRadius: BorderRadius.circular(
-                        AppConfig.borderRadius / 2,
-                      ),
-                      child: Material(
+          // Messenger (Bewegung): die ganze Zeile (Blase, Uhrzeit,
+          // Reaktionen) wächst herein, nicht nur die Blase.
+          child: _AnimateIn(
+            key: ValueKey(event.transactionId ?? event.eventId),
+            animateIn: animateIn,
+            child: Column(
+              mainAxisSize: .min,
+              crossAxisAlignment: ownMessage ? .end : .start,
+              children: <Widget>[
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      top: 0,
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: InkWell(
+                        hoverColor: longPressSelect ? Colors.transparent : null,
+                        enableFeedback: !selected,
+                        onTap: longPressSelect || onContextMenu != null
+                            ? null
+                            : () => onSelect(event),
                         borderRadius: BorderRadius.circular(
                           AppConfig.borderRadius / 2,
                         ),
-                        color: selected || highlightMarker
-                            ? theme.colorScheme.secondaryContainer.withAlpha(
-                                128,
-                              )
-                            : Colors.transparent,
+                        // Messenger (Bewegung): Auswahl und Sprung-Markierung
+                        // blenden die Farbe ein und aus.
+                        child: TweenAnimationBuilder<Color?>(
+                          tween: ColorTween(
+                            end: theme.colorScheme.secondaryContainer.withAlpha(
+                              selected || highlightMarker ? 128 : 0,
+                            ),
+                          ),
+                          duration: Motion.of(context, Motion.medium),
+                          curve: Motion.curve,
+                          builder: (context, color, _) => Material(
+                            borderRadius: BorderRadius.circular(
+                              AppConfig.borderRadius / 2,
+                            ),
+                            color: color,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  Row(
-                    crossAxisAlignment: .start,
-                    mainAxisAlignment: rowMainAxisAlignment,
-                    children: [
-                      if (longPressSelect && !event.redacted)
-                        SizedBox(
-                          height: avatarSize,
-                          width: avatarSize,
-                          child: IconButton(
-                            padding: EdgeInsets.zero,
-                            tooltip: L10n.of(context).select,
-                            icon: Icon(
-                              selected
-                                  ? Icons.check_circle
-                                  : Icons.circle_outlined,
-                            ),
-                            onPressed: () => onSelect(event),
-                          ),
-                        )
-                      else if (nextEventSameSender || ownMessage)
-                        SizedBox(width: avatarSize)
-                      else
-                        FutureBuilder<User?>(
-                          future: event.fetchSenderUser(),
-                          builder: (context, snapshot) {
-                            final user = snapshot.data ?? sender;
-                            return Avatar(
-                              mxContent: user.avatarUrl,
-                              name: user.calcCleanDisplayname(),
-                              onTap: () => showMemberActionsPopupMenu(
-                                context: context,
-                                user: user,
-                                onMention: onMention,
-                              ),
-                              size: avatarSize,
-                              presenceUserId: user.stateKey,
-                              presenceBackgroundColor: wallpaperMode
-                                  ? Colors.transparent
-                                  : null,
-                            );
-                          },
-                        ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: .start,
-                          mainAxisSize: .min,
-                          children: [
-                            Padding(
-                              padding: EdgeInsets.only(left: 8.0),
-                              child: Row(
-                                mainAxisAlignment: ownMessage ? .end : .start,
-                                children: [
-                                  if (sender.powerLevel.role !=
-                                          PowerLevelRole.user &&
-                                      !nextEventSameSender &&
-                                      !ownMessage &&
-                                      !event.room.isDirectChat)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        right: 2.0,
-                                      ),
+                    Row(
+                      crossAxisAlignment: .start,
+                      mainAxisAlignment: rowMainAxisAlignment,
+                      children: [
+                        // Messenger (Bewegung): der Auswahlkreis kommt und geht
+                        // mit Blenden, das Häkchen springt hinein.
+                        MotionSwitcher(
+                          child: longPressSelect && !event.redacted
+                              ? SizedBox(
+                                  key: const ValueKey('select'),
+                                  height: avatarSize,
+                                  width: avatarSize,
+                                  child: IconButton(
+                                    padding: EdgeInsets.zero,
+                                    tooltip: L10n.of(context).select,
+                                    icon: MotionSwitcher(
                                       child: Icon(
-                                        sender.powerLevel.role ==
-                                                PowerLevelRole.moderator
-                                            ? Icons.add_moderator_outlined
-                                            : Icons.admin_panel_settings,
-                                        size: 14,
-                                        color: theme
-                                            .colorScheme
-                                            .onPrimaryContainer,
+                                        selected
+                                            ? Icons.check_circle
+                                            : Icons.circle_outlined,
+                                        key: ValueKey(selected),
                                       ),
                                     ),
-                                  if ((!nextEventSameSender) && !ownMessage)
-                                    FutureBuilder<User?>(
-                                      future: event.fetchSenderUser(),
-                                      builder: (context, snapshot) {
-                                        final displayname =
-                                            snapshot.data
-                                                ?.calcCleanDisplayname() ??
-                                            sender.calcCleanDisplayname();
-                                        return ConstrainedBox(
-                                          constraints: BoxConstraints(
-                                            maxWidth: 200,
-                                          ),
-                                          child: Text(
-                                            displayname,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: event.room.isDirectChat
-                                                  ? Colors.transparent
-                                                  : (theme.brightness ==
-                                                            Brightness.light
-                                                        ? displayname
-                                                              .colorScheme
-                                                              .primary
-                                                        : displayname
-                                                              .colorScheme
-                                                              .primaryContainer),
-                                              fontSize: 11,
-                                              shadows: event.room.isDirectChat
-                                                  ? null
-                                                  : wallpaperTextShadow,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                ],
-                              ),
-                            ),
-
-                            Container(
-                              alignment: alignment,
-                              padding: const EdgeInsets.only(left: 8),
-                              // Messenger (Nachrichten-Menü): Knöpfe beim Überfahren.
-                              child: MessageHoverActions(
-                                enabled:
-                                    onContextMenu != null &&
-                                    !longPressSelect &&
-                                    !PlatformInfos.isMobile,
-                                ownMessage: ownMessage,
-                                onReact: (position) => onContextMenu!(
-                                  MessageMenuAnchor(
-                                    position: position,
-                                    ownMessage: ownMessage,
+                                    onPressed: () => onSelect(event),
                                   ),
-                                  reactionsOnly: true,
+                                )
+                              : nextEventSameSender || ownMessage
+                              ? const SizedBox(
+                                  key: ValueKey('space'),
+                                  width: avatarSize,
+                                )
+                              : FutureBuilder<User?>(
+                                  key: const ValueKey('avatar'),
+                                  future: event.fetchSenderUser(),
+                                  builder: (context, snapshot) {
+                                    final user = snapshot.data ?? sender;
+                                    return Avatar(
+                                      mxContent: user.avatarUrl,
+                                      name: user.calcCleanDisplayname(),
+                                      onTap: () => showMemberActionsPopupMenu(
+                                        context: context,
+                                        user: user,
+                                        onMention: onMention,
+                                      ),
+                                      size: avatarSize,
+                                      presenceUserId: user.stateKey,
+                                      presenceBackgroundColor: wallpaperMode
+                                          ? Colors.transparent
+                                          : null,
+                                    );
+                                  },
                                 ),
-                                onMore: (position) => onContextMenu!(
-                                  MessageMenuAnchor(
-                                    position: position,
-                                    ownMessage: ownMessage,
-                                  ),
-                                ),
-                                child: Builder(
-                                  builder: (bubbleContext) => GestureDetector(
-                                    onDoubleTap:
-                                        AppSettings.doubleTapToReact.value &&
-                                            event.room.canSendDefaultMessages
-                                        ? () {
-                                            HapticFeedback.lightImpact();
-                                            final emoji = AppSettings
-                                                .doubleTapReaction
-                                                .value;
-                                            final existingReaction = event
-                                                .aggregatedEvents(
-                                                  timeline,
-                                                  RelationshipTypes.reaction,
-                                                )
-                                                .firstWhereOrNull(
-                                                  (e) =>
-                                                      e.senderId ==
-                                                          event
-                                                              .room
-                                                              .client
-                                                              .userID &&
-                                                      e.content
-                                                              .tryGetMap<
-                                                                String,
-                                                                Object?
-                                                              >('m.relates_to')
-                                                              ?.tryGet<String>(
-                                                                'key',
-                                                              ) ==
-                                                          emoji,
-                                                );
-                                            if (existingReaction != null) {
-                                              existingReaction.redactEvent();
-                                            } else {
-                                              event.room.sendReaction(
-                                                event.eventId,
-                                                emoji,
-                                              );
-                                            }
-                                          }
-                                        : null,
-                                    onLongPress:
-                                        longPressSelect || onContextMenu != null
-                                        ? null
-                                        : () {
-                                            HapticFeedback.heavyImpact();
-                                            onSelect(event);
-                                          },
-                                    // Messenger (Nachrichten-Menü): langes Drücken und
-                                    // Rechtsklick öffnen das Menü der Nachricht.
-                                    onLongPressStart:
-                                        longPressSelect || onContextMenu == null
-                                        ? null
-                                        : (details) => onContextMenu(
-                                            MessageMenuAnchor.ofBubble(
-                                              bubbleContext,
-                                              details.globalPosition,
-                                              touch: PlatformInfos.isMobile,
-                                              ownMessage: ownMessage,
-                                            ),
-                                          ),
-                                    onSecondaryTapUp:
-                                        longPressSelect || onContextMenu == null
-                                        ? null
-                                        : (details) => onContextMenu(
-                                            MessageMenuAnchor.ofBubble(
-                                              bubbleContext,
-                                              details.globalPosition,
-                                              touch: false,
-                                              ownMessage: ownMessage,
-                                            ),
-                                          ),
-                                    child: RepaintBoundary(
-                                      child: _AnimateIn(
-                                        key: ValueKey(
-                                          event.transactionId ?? event.eventId,
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: .start,
+                            mainAxisSize: .min,
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.only(left: 8.0),
+                                child: Row(
+                                  mainAxisAlignment: ownMessage ? .end : .start,
+                                  children: [
+                                    if (sender.powerLevel.role !=
+                                            PowerLevelRole.user &&
+                                        !nextEventSameSender &&
+                                        !ownMessage &&
+                                        !event.room.isDirectChat)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 2.0,
                                         ),
-                                        animateIn: animateIn,
-                                        child: Container(
+                                        child: Icon(
+                                          sender.powerLevel.role ==
+                                                  PowerLevelRole.moderator
+                                              ? Icons.add_moderator_outlined
+                                              : Icons.admin_panel_settings,
+                                          size: 14,
+                                          color: theme
+                                              .colorScheme
+                                              .onPrimaryContainer,
+                                        ),
+                                      ),
+                                    if ((!nextEventSameSender) && !ownMessage)
+                                      FutureBuilder<User?>(
+                                        future: event.fetchSenderUser(),
+                                        builder: (context, snapshot) {
+                                          final displayname =
+                                              snapshot.data
+                                                  ?.calcCleanDisplayname() ??
+                                              sender.calcCleanDisplayname();
+                                          return ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: 200,
+                                            ),
+                                            child: Text(
+                                              displayname,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: event.room.isDirectChat
+                                                    ? Colors.transparent
+                                                    : (theme.brightness ==
+                                                              Brightness.light
+                                                          ? displayname
+                                                                .colorScheme
+                                                                .primary
+                                                          : displayname
+                                                                .colorScheme
+                                                                .primaryContainer),
+                                                fontSize: 11,
+                                                shadows: event.room.isDirectChat
+                                                    ? null
+                                                    : wallpaperTextShadow,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+
+                              Container(
+                                alignment: alignment,
+                                padding: const EdgeInsets.only(left: 8),
+                                // Messenger (Nachrichten-Menü): Knöpfe beim Überfahren.
+                                child: MessageHoverActions(
+                                  enabled:
+                                      onContextMenu != null &&
+                                      !longPressSelect &&
+                                      !PlatformInfos.isMobile,
+                                  ownMessage: ownMessage,
+                                  onReact: (position) => onContextMenu!(
+                                    MessageMenuAnchor(
+                                      position: position,
+                                      ownMessage: ownMessage,
+                                    ),
+                                    reactionsOnly: true,
+                                  ),
+                                  onMore: (position) => onContextMenu!(
+                                    MessageMenuAnchor(
+                                      position: position,
+                                      ownMessage: ownMessage,
+                                    ),
+                                  ),
+                                  child: Builder(
+                                    builder: (bubbleContext) => GestureDetector(
+                                      onDoubleTap:
+                                          AppSettings.doubleTapToReact.value &&
+                                              event.room.canSendDefaultMessages
+                                          ? () {
+                                              HapticFeedback.lightImpact();
+                                              final emoji = AppSettings
+                                                  .doubleTapReaction
+                                                  .value;
+                                              final existingReaction = event
+                                                  .aggregatedEvents(
+                                                    timeline,
+                                                    RelationshipTypes.reaction,
+                                                  )
+                                                  .firstWhereOrNull(
+                                                    (e) =>
+                                                        e.senderId ==
+                                                            event
+                                                                .room
+                                                                .client
+                                                                .userID &&
+                                                        e.content
+                                                                .tryGetMap<
+                                                                  String,
+                                                                  Object?
+                                                                >('m.relates_to')
+                                                                ?.tryGet<
+                                                                  String
+                                                                >('key') ==
+                                                            emoji,
+                                                  );
+                                              if (existingReaction != null) {
+                                                existingReaction.redactEvent();
+                                              } else {
+                                                event.room.sendReaction(
+                                                  event.eventId,
+                                                  emoji,
+                                                );
+                                              }
+                                            }
+                                          : null,
+                                      onLongPress:
+                                          longPressSelect ||
+                                              onContextMenu != null
+                                          ? null
+                                          : () {
+                                              HapticFeedback.heavyImpact();
+                                              onSelect(event);
+                                            },
+                                      // Messenger (Nachrichten-Menü): langes Drücken und
+                                      // Rechtsklick öffnen das Menü der Nachricht.
+                                      onLongPressStart:
+                                          longPressSelect ||
+                                              onContextMenu == null
+                                          ? null
+                                          : (details) => onContextMenu(
+                                              MessageMenuAnchor.ofBubble(
+                                                bubbleContext,
+                                                details.globalPosition,
+                                                touch: PlatformInfos.isMobile,
+                                                ownMessage: ownMessage,
+                                              ),
+                                            ),
+                                      onSecondaryTapUp:
+                                          longPressSelect ||
+                                              onContextMenu == null
+                                          ? null
+                                          : (details) => onContextMenu(
+                                              MessageMenuAnchor.ofBubble(
+                                                bubbleContext,
+                                                details.globalPosition,
+                                                touch: false,
+                                                ownMessage: ownMessage,
+                                              ),
+                                            ),
+                                      child: RepaintBoundary(
+                                        // Messenger (Bewegung): Farbe (Fehler)
+                                        // und Ecken (neue Nachbarn) gleiten.
+                                        child: AnimatedContainer(
+                                          duration: Motion.of(
+                                            context,
+                                            Motion.fast,
+                                          ),
+                                          curve: Motion.curve,
                                           decoration: BoxDecoration(
                                             color: noBubble
-                                                ? Colors.transparent
+                                                ? color.withAlpha(0)
                                                 : color,
                                             borderRadius: borderRadius,
                                           ),
@@ -655,375 +684,424 @@ class Message extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                            ),
 
-                            AnimatedSize(
-                              duration: FluffyThemes.animationDuration,
-                              curve: FluffyThemes.animationCurve,
-                              alignment: Alignment.bottomCenter,
-                              child: !hasReactions
-                                  ? const SizedBox.shrink()
-                                  : Container(
-                                      alignment: ownMessage
-                                          ? Alignment.centerRight
-                                          : Alignment.centerLeft,
-                                      padding: EdgeInsets.only(
-                                        top: 1.0,
-                                        left: 8.0,
-                                        right: ownMessage ? 0 : 12.0,
-                                      ),
-                                      child: MessageReactions(event, timeline),
+                              // Messenger (Bewegung): die Reaktionen bleiben
+                              // im Baum, damit auch die erste aufspringt
+                              // (message_reactions.dart); die Zeile wächst.
+                              AnimatedSize(
+                                duration: Motion.of(context, Motion.medium),
+                                curve: Motion.curve,
+                                alignment: Alignment.bottomCenter,
+                                child: Container(
+                                  alignment: ownMessage
+                                      ? Alignment.centerRight
+                                      : Alignment.centerLeft,
+                                  padding: hasReactions
+                                      ? EdgeInsets.only(
+                                          top: 1.0,
+                                          left: 8.0,
+                                          right: ownMessage ? 0 : 12.0,
+                                        )
+                                      : EdgeInsets.zero,
+                                  child: MessageReactions(event, timeline),
+                                ),
+                              ),
+                              // Messenger (Bewegung): die Teile der Statuszeile
+                              // klappen waagerecht auf und zu: „wird gesendet“
+                              // geht, Uhrzeit und Häkchen kommen, das Häkchen
+                              // wird zu zweien.
+                              Row(
+                                mainAxisAlignment: ownMessage ? .end : .start,
+                                children: [
+                                  const SizedBox(width: 8),
+                                  if (networkBadge != null &&
+                                      (displayTime ||
+                                          !previousEventSameSender ||
+                                          showDetailedTime))
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 4),
+                                      child: networkBadge,
                                     ),
-                            ),
-                            Row(
-                              mainAxisAlignment: ownMessage ? .end : .start,
-                              children: [
-                                const SizedBox(width: 8),
-                                if (networkBadge != null &&
-                                    (displayTime ||
-                                        !previousEventSameSender ||
-                                        showDetailedTime))
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 4),
-                                    child: networkBadge,
-                                  ),
-                                if (event.status.isSent &&
-                                    (displayTime ||
-                                        !previousEventSameSender ||
-                                        showDetailedTime))
-                                  // Messenger (Nachrichten-Menü): volles
-                                  // Datum als Tooltip statt bei Auswahl.
-                                  Tooltip(
-                                    message: event.originServerTs
-                                        .localizedDetailedTime(context),
-                                    child: Text(
-                                      ' ${showDetailedTime ? event.originServerTs.localizedDetailedTime(context) : event.originServerTs.localizedTimeOfDay(context)}',
-                                      style: TextStyle(
-                                        color: eventStateTextColor,
-                                        fontSize: 11,
-                                        shadows: wallpaperTextShadow,
-                                      ),
-                                    ),
-                                  ),
-                                // Messenger: Häkchen an eigenen Nachrichten,
-                                // eins für gesendet, zwei (farbig) für gelesen.
-                                if (ownMessage &&
-                                    event.status.isSent &&
-                                    (displayTime ||
-                                        !previousEventSameSender ||
-                                        showDetailedTime)) ...[
-                                  const SizedBox(width: 3),
-                                  if (isReadByOthers(event))
-                                    Icon(
-                                      Icons.done_all,
-                                      size: 14,
-                                      color: theme.colorScheme.primary,
-                                      semanticLabel: L10n.of(
-                                        context,
-                                      ).chatMessageReadSemantic,
-                                    )
-                                  else
-                                    Icon(
-                                      Icons.done,
-                                      size: 14,
-                                      color: eventStateTextColor,
-                                      semanticLabel: L10n.of(
-                                        context,
-                                      ).chatMessageSentSemantic,
-                                    ),
-                                ],
-                                // Messenger: Flamme an „Nach dem Lesen
-                                // löschen“-Nachrichten, bis sie weg sind.
-                                if (ownMessage && DeleteOnReadMark.shows(event))
-                                  const DeleteOnReadMark(),
-                                if (isEdited) ...[
-                                  Text(' ', style: TextStyle(fontSize: 11)),
-                                  Text(
-                                    L10n.of(context).edited,
-                                    style: TextStyle(
-                                      color: eventStateTextColor,
-                                      fontSize: 11,
-                                      shadows: wallpaperTextShadow,
-                                    ),
-                                  ),
-                                ],
-                                if (event.status == EventStatus.error) ...[
-                                  Text(' ', style: TextStyle(fontSize: 11)),
-                                  Text(
-                                    L10n.of(context).couldNotBeSent,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: theme.colorScheme.error,
-                                      shadows: wallpaperTextShadow,
-                                    ),
-                                  ),
-                                  Text(' ', style: TextStyle(fontSize: 11)),
-                                  Icon(
-                                    Icons.error_outlined,
-                                    size: 14,
-                                    color: theme.colorScheme.error,
-                                    shadows: wallpaperTextShadow,
-                                  ),
-                                ],
-                                if (event.status == EventStatus.sending) ...[
-                                  Text(
-                                    switch (event.fileSendingStatus) {
-                                      null => L10n.of(context).sending,
-                                      FileSendingStatus.generatingThumbnail =>
-                                        L10n.of(context).generatingThumbnail,
-                                      FileSendingStatus.encrypting => L10n.of(
-                                        context,
-                                      ).encrypting,
-                                      FileSendingStatus.uploading => L10n.of(
-                                        context,
-                                      ).uploading,
-                                    },
-                                    style: TextStyle(
-                                      color: eventStateTextColor,
-                                      fontSize: 11,
-                                      shadows: wallpaperTextShadow,
-                                    ),
-                                  ),
-                                  Text(' ', style: TextStyle(fontSize: 11)),
-                                  SizedBox.square(
-                                    dimension: 11,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 1,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            Align(
-                              alignment: ownMessage
-                                  ? Alignment.bottomRight
-                                  : Alignment.bottomLeft,
-                              child: AnimatedSize(
-                                duration: FluffyThemes.animationDuration,
-                                curve: FluffyThemes.animationCurve,
-                                child: showReactionPicker
-                                    ? Padding(
-                                        padding: const EdgeInsets.all(4.0),
-                                        child: Material(
-                                          elevation: 4,
-                                          borderRadius: BorderRadius.circular(
-                                            AppConfig.borderRadius,
-                                          ),
-                                          shadowColor: theme.colorScheme.surface
-                                              .withAlpha(128),
-                                          child: SingleChildScrollView(
-                                            scrollDirection: Axis.horizontal,
-                                            child: Row(
-                                              mainAxisSize: .min,
-                                              children: [
-                                                ...AppConfig.defaultReactions.map(
-                                                  (emoji) => IconButton(
-                                                    padding: EdgeInsets.zero,
-                                                    icon: Center(
-                                                      child: Opacity(
-                                                        opacity:
-                                                            sentReactions
-                                                                .contains(emoji)
-                                                            ? 0.33
-                                                            : 1,
-                                                        child: Text(
-                                                          emoji,
-                                                          style:
-                                                              const TextStyle(
-                                                                fontSize: 20,
-                                                              ),
-                                                          textAlign:
-                                                              TextAlign.center,
-                                                        ),
-                                                      ),
+                                  MotionReveal(
+                                    axis: Axis.horizontal,
+                                    alignment: Alignment.centerLeft,
+                                    child:
+                                        event.status.isSent &&
+                                            (displayTime ||
+                                                !previousEventSameSender ||
+                                                showDetailedTime)
+                                        ? Row(
+                                            mainAxisSize: .min,
+                                            children: [
+                                              // Messenger (Nachrichten-Menü):
+                                              // volles Datum als Tooltip statt
+                                              // bei Auswahl.
+                                              Tooltip(
+                                                message: event.originServerTs
+                                                    .localizedDetailedTime(
+                                                      context,
                                                     ),
-                                                    onPressed:
-                                                        sentReactions.contains(
-                                                          emoji,
-                                                        )
-                                                        ? null
-                                                        : () {
-                                                            onSelect(event);
-                                                            event.room
-                                                                .sendReaction(
-                                                                  event.eventId,
-                                                                  emoji,
-                                                                );
-                                                          },
+                                                child: Text(
+                                                  ' ${showDetailedTime ? event.originServerTs.localizedDetailedTime(context) : event.originServerTs.localizedTimeOfDay(context)}',
+                                                  style: TextStyle(
+                                                    color: eventStateTextColor,
+                                                    fontSize: 11,
+                                                    shadows:
+                                                        wallpaperTextShadow,
                                                   ),
                                                 ),
-                                                IconButton(
-                                                  icon: const Icon(
-                                                    Icons.add_reaction_outlined,
-                                                  ),
-                                                  tooltip: L10n.of(
-                                                    context,
-                                                  ).customReaction,
-                                                  onPressed: () async {
-                                                    final emoji = await showAdaptiveBottomSheet<String>(
-                                                      context: context,
-                                                      builder: (context) => Scaffold(
-                                                        appBar: AppBar(
-                                                          title: Text(
-                                                            L10n.of(
-                                                              context,
-                                                            ).customReaction,
+                                              ),
+                                              // Messenger: Häkchen an eigenen
+                                              // Nachrichten, eins für gesendet,
+                                              // zwei (farbig) für gelesen.
+                                              if (ownMessage) ...[
+                                                const SizedBox(width: 3),
+                                                MotionSwitcher(
+                                                  child: isReadByOthers(event)
+                                                      ? Icon(
+                                                          Icons.done_all,
+                                                          key: const ValueKey(
+                                                            'read',
                                                           ),
-                                                          leading: CloseButton(
-                                                            onPressed: () =>
-                                                                Navigator.of(
-                                                                  context,
-                                                                ).pop(null),
+                                                          size: 14,
+                                                          color: theme
+                                                              .colorScheme
+                                                              .primary,
+                                                          semanticLabel: L10n.of(
+                                                            context,
+                                                          ).chatMessageReadSemantic,
+                                                        )
+                                                      : Icon(
+                                                          Icons.done,
+                                                          key: const ValueKey(
+                                                            'sent',
+                                                          ),
+                                                          size: 14,
+                                                          color:
+                                                              eventStateTextColor,
+                                                          semanticLabel: L10n.of(
+                                                            context,
+                                                          ).chatMessageSentSemantic,
+                                                        ),
+                                                ),
+                                              ],
+                                            ],
+                                          )
+                                        : null,
+                                  ),
+                                  // Messenger: Flamme an „Nach dem Lesen
+                                  // löschen“-Nachrichten, bis sie weg sind.
+                                  if (ownMessage &&
+                                      DeleteOnReadMark.shows(event))
+                                    const DeleteOnReadMark(),
+                                  MotionReveal(
+                                    axis: Axis.horizontal,
+                                    alignment: Alignment.centerLeft,
+                                    child: isEdited
+                                        ? Text(
+                                            ' ${L10n.of(context).edited}',
+                                            style: TextStyle(
+                                              color: eventStateTextColor,
+                                              fontSize: 11,
+                                              shadows: wallpaperTextShadow,
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+                                  MotionReveal(
+                                    axis: Axis.horizontal,
+                                    alignment: Alignment.centerLeft,
+                                    child: event.status == EventStatus.error
+                                        ? Row(
+                                            mainAxisSize: .min,
+                                            children: [
+                                              Text(
+                                                ' ${L10n.of(context).couldNotBeSent} ',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color:
+                                                      theme.colorScheme.error,
+                                                  shadows: wallpaperTextShadow,
+                                                ),
+                                              ),
+                                              Icon(
+                                                Icons.error_outlined,
+                                                size: 14,
+                                                color: theme.colorScheme.error,
+                                                shadows: wallpaperTextShadow,
+                                              ),
+                                            ],
+                                          )
+                                        : null,
+                                  ),
+                                  MotionReveal(
+                                    axis: Axis.horizontal,
+                                    alignment: Alignment.centerLeft,
+                                    child: event.status == EventStatus.sending
+                                        ? Row(
+                                            mainAxisSize: .min,
+                                            children: [
+                                              Text(
+                                                '${switch (event.fileSendingStatus) {
+                                                  null => L10n.of(context).sending,
+                                                  FileSendingStatus.generatingThumbnail => L10n.of(context).generatingThumbnail,
+                                                  FileSendingStatus.encrypting => L10n.of(context).encrypting,
+                                                  FileSendingStatus.uploading => L10n.of(context).uploading,
+                                                }} ',
+                                                style: TextStyle(
+                                                  color: eventStateTextColor,
+                                                  fontSize: 11,
+                                                  shadows: wallpaperTextShadow,
+                                                ),
+                                              ),
+                                              const SizedBox.square(
+                                                dimension: 11,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 1,
+                                                    ),
+                                              ),
+                                            ],
+                                          )
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                              Align(
+                                alignment: ownMessage
+                                    ? Alignment.bottomRight
+                                    : Alignment.bottomLeft,
+                                child: AnimatedSize(
+                                  duration: FluffyThemes.animationDuration,
+                                  curve: FluffyThemes.animationCurve,
+                                  child: showReactionPicker
+                                      ? Padding(
+                                          padding: const EdgeInsets.all(4.0),
+                                          child: Material(
+                                            elevation: 4,
+                                            borderRadius: BorderRadius.circular(
+                                              AppConfig.borderRadius,
+                                            ),
+                                            shadowColor: theme
+                                                .colorScheme
+                                                .surface
+                                                .withAlpha(128),
+                                            child: SingleChildScrollView(
+                                              scrollDirection: Axis.horizontal,
+                                              child: Row(
+                                                mainAxisSize: .min,
+                                                children: [
+                                                  ...AppConfig.defaultReactions.map(
+                                                    (emoji) => IconButton(
+                                                      padding: EdgeInsets.zero,
+                                                      icon: Center(
+                                                        child: Opacity(
+                                                          opacity:
+                                                              sentReactions
+                                                                  .contains(
+                                                                    emoji,
+                                                                  )
+                                                              ? 0.33
+                                                              : 1,
+                                                          child: Text(
+                                                            emoji,
+                                                            style:
+                                                                const TextStyle(
+                                                                  fontSize: 20,
+                                                                ),
+                                                            textAlign: TextAlign
+                                                                .center,
                                                           ),
                                                         ),
-                                                        body: SizedBox(
-                                                          height:
-                                                              double.infinity,
-                                                          child: DefaultTabController(
-                                                            length: 2,
-                                                            child: Column(
-                                                              children: [
-                                                                TabBar(
-                                                                  tabs: [
-                                                                    Tab(
-                                                                      text: L10n.of(
-                                                                        context,
-                                                                      ).emojis,
-                                                                    ),
-                                                                    Tab(
-                                                                      text: L10n.of(
-                                                                        context,
-                                                                      ).stickers,
-                                                                    ),
-                                                                  ],
-                                                                ),
-                                                                Expanded(
-                                                                  child: TabBarView(
-                                                                    children: [
-                                                                      // Messenger: upstream-PR #3450.
-                                                                      EmojiPickerDialog(
-                                                                        onEmojiSelected:
-                                                                            (
-                                                                              _,
-                                                                              emoji,
-                                                                            ) =>
-                                                                                Navigator.of(
-                                                                                  context,
-                                                                                ).pop(
-                                                                                  emoji.emoji,
-                                                                                ),
-                                                                        backgroundColor:
-                                                                            Colors.transparent,
-                                                                        initCategory:
-                                                                            Category.SMILEYS,
+                                                      ),
+                                                      onPressed:
+                                                          sentReactions
+                                                              .contains(emoji)
+                                                          ? null
+                                                          : () {
+                                                              onSelect(event);
+                                                              event.room
+                                                                  .sendReaction(
+                                                                    event
+                                                                        .eventId,
+                                                                    emoji,
+                                                                  );
+                                                            },
+                                                    ),
+                                                  ),
+                                                  IconButton(
+                                                    icon: const Icon(
+                                                      Icons
+                                                          .add_reaction_outlined,
+                                                    ),
+                                                    tooltip: L10n.of(
+                                                      context,
+                                                    ).customReaction,
+                                                    onPressed: () async {
+                                                      final emoji = await showAdaptiveBottomSheet<String>(
+                                                        context: context,
+                                                        builder: (context) => Scaffold(
+                                                          appBar: AppBar(
+                                                            title: Text(
+                                                              L10n.of(
+                                                                context,
+                                                              ).customReaction,
+                                                            ),
+                                                            leading: CloseButton(
+                                                              onPressed: () =>
+                                                                  Navigator.of(
+                                                                    context,
+                                                                  ).pop(null),
+                                                            ),
+                                                          ),
+                                                          body: SizedBox(
+                                                            height:
+                                                                double.infinity,
+                                                            child: DefaultTabController(
+                                                              length: 2,
+                                                              child: Column(
+                                                                children: [
+                                                                  TabBar(
+                                                                    tabs: [
+                                                                      Tab(
+                                                                        text: L10n.of(
+                                                                          context,
+                                                                        ).emojis,
                                                                       ),
-                                                                      StickerPickerDialog(
-                                                                        room: event
-                                                                            .room,
-                                                                        usage: ImagePackUsage
-                                                                            .emoticon,
-                                                                        onSelected:
-                                                                            (
-                                                                              sticker,
-                                                                            ) =>
-                                                                                Navigator.of(
-                                                                                  context,
-                                                                                ).pop(
-                                                                                  sticker.url.toString(),
-                                                                                ),
+                                                                      Tab(
+                                                                        text: L10n.of(
+                                                                          context,
+                                                                        ).stickers,
                                                                       ),
                                                                     ],
                                                                   ),
-                                                                ),
-                                                              ],
+                                                                  Expanded(
+                                                                    child: TabBarView(
+                                                                      children: [
+                                                                        // Messenger: upstream-PR #3450.
+                                                                        EmojiPickerDialog(
+                                                                          onEmojiSelected:
+                                                                              (
+                                                                                _,
+                                                                                emoji,
+                                                                              ) =>
+                                                                                  Navigator.of(
+                                                                                    context,
+                                                                                  ).pop(
+                                                                                    emoji.emoji,
+                                                                                  ),
+                                                                          backgroundColor:
+                                                                              Colors.transparent,
+                                                                          initCategory:
+                                                                              Category.SMILEYS,
+                                                                        ),
+                                                                        StickerPickerDialog(
+                                                                          room:
+                                                                              event.room,
+                                                                          usage:
+                                                                              ImagePackUsage.emoticon,
+                                                                          onSelected:
+                                                                              (
+                                                                                sticker,
+                                                                              ) =>
+                                                                                  Navigator.of(
+                                                                                    context,
+                                                                                  ).pop(
+                                                                                    sticker.url.toString(),
+                                                                                  ),
+                                                                        ),
+                                                                      ],
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
                                                             ),
                                                           ),
                                                         ),
-                                                      ),
-                                                    );
-                                                    if (emoji == null) {
-                                                      return;
-                                                    }
-                                                    if (sentReactions.contains(
-                                                      emoji,
-                                                    )) {
-                                                      return;
-                                                    }
-                                                    onSelect(event);
+                                                      );
+                                                      if (emoji == null) {
+                                                        return;
+                                                      }
+                                                      if (sentReactions
+                                                          .contains(emoji)) {
+                                                        return;
+                                                      }
+                                                      onSelect(event);
 
-                                                    await event.room
-                                                        .sendReaction(
-                                                          event.eventId,
-                                                          emoji,
-                                                        );
-                                                  },
-                                                ),
-                                              ],
+                                                      await event.room
+                                                          .sendReaction(
+                                                            event.eventId,
+                                                            emoji,
+                                                          );
+                                                    },
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  // Messenger (Nachrichten-Menü): in der Mehrfachauswahl
-                  // schaltet Tippen auf die Zeile die Auswahl um.
-                  if (longPressSelect &&
-                      onContextMenu != null &&
-                      !event.redacted)
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onSelect(event),
-                      ),
-                    ),
-                ],
-              ),
-              if (enterThread != null)
-                AnimatedSize(
-                  duration: FluffyThemes.animationDuration,
-                  curve: FluffyThemes.animationCurve,
-                  alignment: Alignment.bottomCenter,
-                  child: threadChildren.isEmpty
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(
-                            top: 2.0,
-                            bottom: 8.0,
-                            left: avatarSize + 8,
-                          ),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: FluffyThemes.columnWidth * 1.5,
-                            ),
-                            child: TextButton.icon(
-                              style: TextButton.styleFrom(
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4),
+                                        )
+                                      : const SizedBox.shrink(),
                                 ),
-                                foregroundColor:
-                                    theme.colorScheme.onSecondaryContainer,
-                                backgroundColor:
-                                    theme.colorScheme.secondaryContainer,
                               ),
-                              onPressed: () => enterThread(event.eventId),
-                              icon: const Icon(Icons.message),
-                              label: Text(
-                                '${L10n.of(context).countReplies(threadChildren.length)} | ${L10n.of(context).senderMessage(threadChildren.first.senderId == event.room.client.userID ? L10n.of(context).you : threadChildren.first.senderFromMemoryOrFallback.calcDisplayname(), threadChildren.first.calcLocalizedBody(MatrixLocals(L10n.of(context))))}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    // Messenger (Nachrichten-Menü): in der Mehrfachauswahl
+                    // schaltet Tippen auf die Zeile die Auswahl um.
+                    if (longPressSelect &&
+                        onContextMenu != null &&
+                        !event.redacted)
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onSelect(event),
+                        ),
+                      ),
+                  ],
+                ),
+                if (enterThread != null)
+                  AnimatedSize(
+                    duration: FluffyThemes.animationDuration,
+                    curve: FluffyThemes.animationCurve,
+                    alignment: Alignment.bottomCenter,
+                    child: threadChildren.isEmpty
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(
+                              top: 2.0,
+                              bottom: 8.0,
+                              left: avatarSize + 8,
+                            ),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: FluffyThemes.columnWidth * 1.5,
+                              ),
+                              child: TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  foregroundColor:
+                                      theme.colorScheme.onSecondaryContainer,
+                                  backgroundColor:
+                                      theme.colorScheme.secondaryContainer,
+                                ),
+                                onPressed: () => enterThread(event.eventId),
+                                icon: const Icon(Icons.message),
+                                label: Text(
+                                  '${L10n.of(context).countReplies(threadChildren.length)} | ${L10n.of(context).senderMessage(threadChildren.first.senderId == event.room.client.userID ? L10n.of(context).you : threadChildren.first.senderFromMemoryOrFallback.calcDisplayname(), threadChildren.first.calcLocalizedBody(MatrixLocals(L10n.of(context))))}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                ),
-              if (displayReadMarker) const ReadMarkerLine(),
-            ],
+                  ),
+                if (displayReadMarker) const ReadMarkerLine(),
+              ],
+            ),
           ),
         ),
       ),
@@ -1102,6 +1180,10 @@ class BubblePainter extends CustomPainter {
   }
 }
 
+/// Messenger (Bewegung): eine neue oder gerade gesendete Nachricht wächst
+/// herein und blendet dabei auf. Nur wenn [animateIn] beim ersten Bauen
+/// gesetzt ist (die neueste Nachricht); beim Scrollen gebaute Zeilen stehen
+/// sofort da. Der Aufbau bleibt danach gleich, damit nichts neu entsteht.
 class _AnimateIn extends StatefulWidget {
   final bool animateIn;
   final Widget child;
@@ -1111,25 +1193,54 @@ class _AnimateIn extends StatefulWidget {
   State<_AnimateIn> createState() => __AnimateInState();
 }
 
-class __AnimateInState extends State<_AnimateIn> {
-  bool _animationFinished = false;
+class __AnimateInState extends State<_AnimateIn>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  CurvedAnimation? _animation;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.animateIn) return;
+    final controller = _controller = AnimationController(vsync: this);
+    _animation = CurvedAnimation(parent: controller, curve: Motion.curve);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = _controller;
+    if (controller == null || _started) return;
+    _started = true;
+    controller.duration = Motion.of(context, Motion.medium);
+    controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _animation?.dispose();
+    _controller?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.animateIn) return widget.child;
-    if (!_animationFinished) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        setState(() {
-          _animationFinished = true;
-        });
-      });
-    }
-
-    return AnimatedSize(
-      duration: FluffyThemes.animationDuration,
-      curve: FluffyThemes.animationCurve,
-      child: _animationFinished ? widget.child : const SizedBox.shrink(),
+    final animation = _animation;
+    if (animation == null) return widget.child;
+    // Wie SizeTransition, nur ohne Schnitt, sobald alles da ist.
+    return AnimatedBuilder(
+      animation: animation,
+      child: widget.child,
+      builder: (context, child) => ClipRect(
+        clipBehavior: animation.isCompleted ? Clip.none : Clip.hardEdge,
+        child: Align(
+          alignment: Alignment.topCenter,
+          widthFactor: 1,
+          heightFactor: animation.value,
+          child: Opacity(opacity: animation.value, child: child),
+        ),
+      ),
     );
   }
 }

@@ -24,6 +24,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../utils/matrix_sdk_extensions/event_extension.dart';
 import '../../../widgets/fluffy_chat_app.dart';
 import '../../../widgets/matrix.dart';
+import '../../../widgets/motion.dart';
 import '../../../widgets/play_pause_icon.dart';
 
 class AudioPlayerWidget extends StatefulWidget {
@@ -361,31 +362,37 @@ class AudioPlayerState extends State<AudioPlayerWidget> {
                         SizedBox(
                           width: buttonSize,
                           height: buttonSize,
-                          child: status == AudioPlayerStatus.downloading
-                              ? CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: widget.color,
-                                  value: _downloadProgress,
-                                )
-                              : InkWell(
-                                  borderRadius: BorderRadius.circular(64),
-                                  onLongPress: () =>
-                                      widget.event.saveFile(context),
-                                  onTap: _onButtonTap,
-                                  child: Material(
-                                    color: widget.color.withAlpha(64),
+                          // Messenger (Bewegung): Laden und Abspielknopf
+                          // blenden ineinander über.
+                          child: MotionSwitcher(
+                            child: status == AudioPlayerStatus.downloading
+                                ? CircularProgressIndicator(
+                                    key: const ValueKey('downloading'),
+                                    strokeWidth: 2,
+                                    color: widget.color,
+                                    value: _downloadProgress,
+                                  )
+                                : InkWell(
+                                    key: const ValueKey('play'),
                                     borderRadius: BorderRadius.circular(64),
-                                    child: Center(
-                                      child: PlayPauseIcon(
-                                        playing:
-                                            audioPlayer?.playing == true &&
-                                            audioPlayer?.isAtEndPosition ==
-                                                false,
-                                        color: widget.color,
+                                    onLongPress: () =>
+                                        widget.event.saveFile(context),
+                                    onTap: _onButtonTap,
+                                    child: Material(
+                                      color: widget.color.withAlpha(64),
+                                      borderRadius: BorderRadius.circular(64),
+                                      child: Center(
+                                        child: PlayPauseIcon(
+                                          playing:
+                                              audioPlayer?.playing == true &&
+                                              audioPlayer?.isAtEndPosition ==
+                                                  false,
+                                          color: widget.color,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -407,7 +414,14 @@ class AudioPlayerState extends State<AudioPlayerWidget> {
                                           child: Container(
                                             height: 32,
                                             alignment: Alignment.center,
-                                            child: Container(
+                                            // Messenger (Bewegung): der
+                                            // Fortschritt füllt die Balken
+                                            // weich statt in Sprüngen.
+                                            child: AnimatedContainer(
+                                              duration: Motion.of(
+                                                context,
+                                                Motion.fast,
+                                              ),
                                               margin:
                                                   const EdgeInsets.symmetric(
                                                     horizontal: 1,

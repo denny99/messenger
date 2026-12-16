@@ -168,9 +168,14 @@ class MotionReveal extends StatelessWidget {
   /// Oben: die Leiste hängt oben und klappt nach unten auf.
   final Alignment alignment;
 
+  /// Richtung des Auf- und Zuklappens: senkrecht für Leisten, waagerecht
+  /// für Teile einer Zeile (Uhrzeit, „bearbeitet“, „wird gesendet“).
+  final Axis axis;
+
   const MotionReveal({
     required this.child,
     this.alignment = Alignment.topCenter,
+    this.axis = Axis.vertical,
     super.key,
   });
 
@@ -192,6 +197,7 @@ class MotionReveal extends StatelessWidget {
       ),
       transitionBuilder: (child, animation) => SizeTransition(
         sizeFactor: animation,
+        axis: axis,
         alignment: alignment,
         child: FadeTransition(opacity: animation, child: child),
       ),
