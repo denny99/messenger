@@ -1,26 +1,19 @@
 #!/usr/bin/env bash
-# Rendert die Saison-Hintergründe: scenes.py schreibt SVGs, rsvg-convert macht PNG, magick WebP.
+# Baut die Saison-Szenen neu und prüft sie.
 #
 #   assets/seasons/_src/render.sh [season ...]
+#   assets/seasons/_src/render.sh --preview <dir> [season ...]   dazu Kontaktbogen und Ebenenbögen in <dir>
 #
-# Hochformat 390x844 mit 2x (780x1688), Querformat 1280x800 mit 1,5x (1920x1200).
-# Ergebnis: assets/seasons/<season>_<light|dark>_<portrait|landscape>.webp
+# scenes.py schreibt je Saison assets/seasons/<season>/: Hintergründe (Hochformat 390x844 mit 2x, Querformat
+# 1280x800 mit 1,5x), die bewegten Teile als WebP mit Transparenz und scene.json. check.py prüft das Ergebnis.
 # Braucht python3, rsvg-convert und ImageMagick 7 (magick).
 set -euo pipefail
 
 src="$(cd "$(dirname "$0")" && pwd)"
-out="$(dirname "$src")"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-
-python3 "$src/scenes.py" "$tmp" "$@"
-for svg in "$tmp"/*.svg; do
-  name="$(basename "$svg" .svg)"
-  case "$name" in
-    *_portrait) zoom=2 ;;
-    *) zoom=1.5 ;;
-  esac
-  rsvg-convert -z "$zoom" "$svg" -o "$tmp/$name.png"
-  magick "$tmp/$name.png" -strip -define webp:method=6 -quality 82 "$out/$name.webp"
-  echo "$name $(($(wc -c <"$out/$name.webp") / 1024)) KB"
-done
+preview=()
+if [[ "${1:-}" == "--preview" ]]; then
+  preview=(--preview "$2")
+  shift 2
+fi
+python3 "$src/scenes.py" "$@"
+python3 "$src/check.py" "${preview[@]}" "$@"

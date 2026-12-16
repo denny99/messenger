@@ -125,8 +125,16 @@ flutter:
     - assets/
     - assets/logo/mini/
     - assets/networks/
-    # Messenger: Saison-Hintergründe (Quellen unter assets/seasons/_src, nicht mitgeliefert).
-    - assets/seasons/
+    # Messenger: Saison-Szenen, je Saison ein Ordner mit scene.json (Quellen unter assets/seasons/_src, nicht
+    # mitgeliefert). Flutter liest Asset-Ordner nicht rekursiv, darum jeder Ordner einzeln.
+    - assets/seasons/newyear/
+    - assets/seasons/winter/
+    - assets/seasons/spring/
+    - assets/seasons/easter/
+    - assets/seasons/summer/
+    - assets/seasons/autumn/
+    - assets/seasons/halloween/
+    - assets/seasons/christmas/
     - assets/sounds/
     # Messenger: mitgelieferte Sticker-Pakete (je Paket ein Ordner).
     - assets/stickers/cats/
