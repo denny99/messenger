@@ -126,6 +126,76 @@ ChatShortcut? chatShortcutOfEvent(
   );
 }
 
+/// Ein Kürzel zum Anzeigen in Menüs und der Übersicht
+/// (chat_shortcuts_view.dart). [primary] ist ⌘ bzw. Strg, [control] ⌃ bzw.
+/// Alt, [option] ⌥ (gibt es nur am Mac und iPad).
+class ShortcutHint {
+  final String key;
+  final bool primary;
+  final bool shift;
+  final bool control;
+  final bool option;
+
+  const ShortcutHint(
+    this.key, {
+    this.primary = true,
+    this.shift = false,
+    this.control = false,
+    this.option = false,
+  });
+
+  /// „⇧⌘U“ am Mac und iPad, sonst „Strg+Umschalt+U“; null, wenn es das
+  /// Kürzel auf der Plattform nicht gibt.
+  String? label({bool? apple}) {
+    if (apple ?? usesCommandKey) {
+      return '${control ? '⌃' : ''}${option ? '⌥' : ''}'
+          '${shift ? '⇧' : ''}${primary ? '⌘' : ''}$key';
+    }
+    if (option) return null;
+    final name = switch (key) {
+      '⌫' => 'Rücktaste',
+      '↩' => 'Enter',
+      'esc' => 'Esc',
+      _ => key,
+    };
+    return [
+      if (primary) 'Strg',
+      if (control) 'Alt',
+      if (shift) 'Umschalt',
+      name,
+    ].join('+');
+  }
+}
+
+/// Wie die Kürzel aus [chatShortcutOf] aussehen.
+const chatShortcutHints = <ChatShortcut, ShortcutHint>{
+  ChatShortcut.deleteChat: ShortcutHint('⌫'),
+  ChatShortcut.toggleRead: ShortcutHint('U', shift: true),
+  ChatShortcut.archive: ShortcutHint('A', control: true),
+  ChatShortcut.mute: ShortcutHint('M', shift: true),
+  ChatShortcut.replyOlder: ShortcutHint('↑'),
+  ChatShortcut.replyNewer: ShortcutHint('↓'),
+  ChatShortcut.replyToHovered: ShortcutHint('R'),
+  ChatShortcut.copyHovered: ShortcutHint('C', shift: true),
+  ChatShortcut.forwardHovered: ShortcutHint('F', shift: true),
+  ChatShortcut.deleteHovered: ShortcutHint('⌫', option: true),
+};
+
+/// Das Kürzel für [shortcut] zum Anzeigen, nur wo es eine Tastatur gibt (am
+/// Handy null).
+String? shortcutLabelOf(ChatShortcut shortcut) =>
+    hasShortcutKeyboard ? chatShortcutHints[shortcut]?.label() : null;
+
+/// Ob Kürzel angezeigt werden: am Desktop (Mac, Linux, Windows) und im Web.
+bool get hasShortcutKeyboard =>
+    kIsWeb ||
+    switch (defaultTargetPlatform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.linux ||
+      TargetPlatform.windows => true,
+      _ => false,
+    };
+
 /// Das nächste Antwortziel für ⌘↑ ([older]) bzw. ⌘↓ in [candidates] (neueste
 /// zuerst), ausgehend von [current]. Null heißt: keine Antwort mehr (⌘↓ an
 /// der neuesten Nachricht) oder nichts zu wählen.

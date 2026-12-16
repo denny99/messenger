@@ -55,6 +55,7 @@ import 'package:scroll_to_index/scroll_to_index.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'chat_shortcuts.dart';
+import 'chat_shortcuts_view.dart';
 import 'composer_actions.dart';
 import 'composer_logic.dart';
 import 'composer_widgets.dart';
@@ -1160,6 +1161,58 @@ class _PersonChatPageState extends State<PersonChatPage>
     return KeyEventResult.handled;
   }
 
+  /// Messenger: eine reine Matrix-Gruppe behält „Verlassen“ (vgl.
+  /// isPlainMatrixGroup in chat_removal.dart).
+  bool _isPlainGroup(PersonChat chat) =>
+      chat.chats.length == 1 && isPlainMatrixGroup(chat.chats.single.room);
+
+  /// Messenger (Kürzel): die Einträge für den ganzen Chat im Menü oben, mit
+  /// den Kürzeln aus chat_shortcuts.dart.
+  List<ChatMenuAction> _chatMenuActions(PersonChat chat) {
+    final rooms = joinedRooms(chat.rooms);
+    if (rooms.isEmpty || widget.archived != null) return const [];
+    final unread = rooms.any((r) => r.isUnread);
+    final archived = allArchived(rooms);
+    return [
+      ChatMenuAction(
+        unread
+            ? Icons.mark_chat_read_outlined
+            : Icons.mark_chat_unread_outlined,
+        unread ? 'Als gelesen markieren' : 'Als ungelesen markieren',
+        () => _toggleReadByShortcut(chat),
+        shortcut: shortcutLabelOf(ChatShortcut.toggleRead),
+      ),
+      ChatMenuAction(
+        archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+        archived ? 'Aus dem Archiv holen' : 'Archivieren',
+        () => _toggleArchiveByShortcut(chat),
+        shortcut: shortcutLabelOf(ChatShortcut.archive),
+      ),
+      ChatMenuAction(
+        chat.isMuted
+            ? Icons.notifications_outlined
+            : Icons.notifications_off_outlined,
+        chat.isMuted ? 'Wieder laut' : 'Stumm schalten',
+        () => _toggleMuteByShortcut(chat),
+        shortcut: shortcutLabelOf(ChatShortcut.mute),
+      ),
+      if (hasShortcutKeyboard)
+        ChatMenuAction(
+          Icons.keyboard_outlined,
+          'Tastenkürzel …',
+          () => showChatShortcutsDialog(context),
+        ),
+      if (!_isPlainGroup(chat))
+        ChatMenuAction(
+          Icons.delete_outlined,
+          'Chat löschen',
+          () => deleteChats(context, chat.rooms, name: chat.name),
+          shortcut: shortcutLabelOf(ChatShortcut.deleteChat),
+          destructive: true,
+        ),
+    ];
+  }
+
   /// Messenger (Kürzel ⇧⌘U): Ungelesenes als gelesen markieren, sonst als
   /// ungelesen und den Chat schließen (offen würde er gleich wieder gelesen).
   Future<void> _toggleReadByShortcut(PersonChat chat) async {
@@ -1599,6 +1652,10 @@ class _PersonChatPageState extends State<PersonChatPage>
           room,
           false,
           personRooms: [for (final c in chat.chats) c.room],
+          // Messenger (Kürzel): der ganze Chat mit seinen Tastenkürzeln;
+          // „Chat löschen“ ersetzt dort „Verlassen“ (wie in der Chatliste).
+          chatActions: () => _chatMenuActions(chat),
+          showLeave: _isPlainGroup(chat),
           key: ValueKey('menu_${room.id}'),
         ),
     ],

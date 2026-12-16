@@ -1,4 +1,6 @@
 import 'package:fluffychat/person_chat/chat_shortcuts.dart';
+import 'package:fluffychat/person_chat/chat_shortcuts_view.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -118,6 +120,49 @@ void main() {
         nextReplyTarget<String>([], null, older: true, same: same),
         isNull,
       );
+    });
+  });
+
+  group('Anzeige', () {
+    test('Mac-Zeichen in der Reihenfolge ⌃⌥⇧⌘', () {
+      String? mac(ChatShortcut s) => chatShortcutHints[s]!.label(apple: true);
+      expect(mac(ChatShortcut.deleteChat), '⌘⌫');
+      expect(mac(ChatShortcut.toggleRead), '⇧⌘U');
+      expect(mac(ChatShortcut.archive), '⌃⌘A');
+      expect(mac(ChatShortcut.deleteHovered), '⌥⌘⌫');
+    });
+
+    test('sonst mit Strg, ohne ⌥-Kürzel', () {
+      String? other(ChatShortcut s) =>
+          chatShortcutHints[s]!.label(apple: false);
+      expect(other(ChatShortcut.toggleRead), 'Strg+Umschalt+U');
+      expect(other(ChatShortcut.archive), 'Strg+Alt+A');
+      expect(other(ChatShortcut.deleteChat), 'Strg+Rücktaste');
+      expect(other(ChatShortcut.deleteHovered), isNull);
+    });
+
+    test('jedes Kürzel hat eine Anzeige', () {
+      for (final s in ChatShortcut.values) {
+        expect(chatShortcutHints[s], isNotNull, reason: s.name);
+      }
+    });
+
+    test('nur am Desktop sichtbar', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      expect(shortcutLabelOf(ChatShortcut.toggleRead), isNull);
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      expect(shortcutLabelOf(ChatShortcut.toggleRead), '⇧⌘U');
+    });
+
+    test('Übersicht: ↩ nur, wenn Enter sendet', () {
+      List<String> meanings(bool send) => [
+        for (final section in chatShortcutSections(sendOnEnter: send))
+          for (final (_, meaning) in section.rows) meaning,
+      ];
+      expect(meanings(true), contains('Senden'));
+      expect(meanings(false), isNot(contains('Senden')));
+      expect(meanings(true), contains('Antworten'));
     });
   });
 }

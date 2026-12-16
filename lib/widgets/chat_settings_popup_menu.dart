@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/person_chat/chat_shortcuts_view.dart';
 import 'package:fluffychat/person_chat/disappearing_timer.dart';
 import 'package:fluffychat/person_chat/disappearing_timer_view.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
@@ -26,6 +27,24 @@ enum ChatPopupMenuActions {
   search,
 }
 
+/// Messenger (Kürzel): ein Eintrag für den ganzen Chat der Person (gelesen,
+/// archivieren, stumm, löschen …), mit seinem Tastenkürzel rechts.
+class ChatMenuAction {
+  final IconData icon;
+  final String label;
+  final String? shortcut;
+  final VoidCallback onSelected;
+  final bool destructive;
+
+  const ChatMenuAction(
+    this.icon,
+    this.label,
+    this.onSelected, {
+    this.shortcut,
+    this.destructive = false,
+  });
+}
+
 class ChatSettingsPopupMenu extends StatefulWidget {
   final Room room;
   final bool displayChatDetails;
@@ -34,10 +53,19 @@ class ChatSettingsPopupMenu extends StatefulWidget {
   /// jeden, der sie kann. Ohne: nur [room].
   final List<Room>? personRooms;
 
+  /// Messenger (Kürzel): Einträge für den ganzen Chat unter einem Strich,
+  /// beim Öffnen des Menüs gebaut (Stand gelesen, Archiv, stumm).
+  final List<ChatMenuAction> Function()? chatActions;
+
+  /// Messenger: „Verlassen“ nur, wo [chatActions] kein „Chat löschen“ hat.
+  final bool showLeave;
+
   const ChatSettingsPopupMenu(
     this.room,
     this.displayChatDetails, {
     this.personRooms,
+    this.chatActions,
+    this.showLeave = true,
     super.key,
   });
 
@@ -68,9 +96,15 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
       alignment: Alignment.center,
       children: [
         const SizedBox.shrink(),
-        PopupMenuButton<ChatPopupMenuActions>(
+        PopupMenuButton<Object>(
           useRootNavigator: true,
           onSelected: (choice) async {
+            // Messenger (Kürzel): Einträge für den ganzen Chat.
+            if (choice is ChatMenuAction) {
+              choice.onSelected();
+              return;
+            }
+            if (choice is! ChatPopupMenuActions) return;
             switch (choice) {
               case ChatPopupMenuActions.leave:
                 final l10n = L10n.of(context);
@@ -163,18 +197,45 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                   ],
                 ),
               ),
-            PopupMenuItem<ChatPopupMenuActions>(
-              value: ChatPopupMenuActions.leave,
-              child: Row(
-                children: [
-                  const Icon(Icons.delete_outlined),
-                  const SizedBox(width: 12),
-                  Text(L10n.of(context).leave),
-                ],
+            if (widget.showLeave)
+              PopupMenuItem<ChatPopupMenuActions>(
+                value: ChatPopupMenuActions.leave,
+                child: Row(
+                  children: [
+                    const Icon(Icons.delete_outlined),
+                    const SizedBox(width: 12),
+                    Text(L10n.of(context).leave),
+                  ],
+                ),
               ),
-            ),
+            // Messenger (Kürzel): der ganze Chat, mit Tastenkürzeln.
+            if (widget.chatActions?.call() case final actions?
+                when actions.isNotEmpty) ...[
+              const PopupMenuDivider(),
+              for (final action in actions)
+                PopupMenuItem<ChatMenuAction>(
+                  value: action,
+                  child: _chatActionRow(context, action),
+                ),
+            ],
           ],
         ),
+      ],
+    );
+  }
+
+  Widget _chatActionRow(BuildContext context, ChatMenuAction action) {
+    final color = action.destructive
+        ? Theme.of(context).colorScheme.error
+        : null;
+    return Row(
+      children: [
+        Icon(action.icon, color: color),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(action.label, style: TextStyle(color: color)),
+        ),
+        if (action.shortcut case final shortcut?) ShortcutLabel(shortcut),
       ],
     );
   }
