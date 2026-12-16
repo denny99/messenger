@@ -398,12 +398,27 @@ class _NetworkSection extends StatelessWidget {
                           onTap: o.hasMailSettings && !loading
                               ? () => onEditSignature(o, account)
                               : null,
-                          trailing: IconButton(
-                            tooltip: l10n.networkDisconnect,
-                            icon: const Icon(Icons.link_off_outlined),
-                            onPressed: loading
-                                ? null
-                                : () => onDisconnect(o, account),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Postfach: der Stift zeigt, dass die Zeile die
+                              // Signatur öffnet.
+                              if (o.hasMailSettings)
+                                IconButton(
+                                  tooltip: l10n.mailSignature,
+                                  icon: const Icon(Icons.edit_note_outlined),
+                                  onPressed: loading
+                                      ? null
+                                      : () => onEditSignature(o, account),
+                                ),
+                              IconButton(
+                                tooltip: l10n.networkDisconnect,
+                                icon: const Icon(Icons.link_off_outlined),
+                                onPressed: loading
+                                    ? null
+                                    : () => onDisconnect(o, account),
+                              ),
+                            ],
                           ),
                         ),
                       if (!o.notConfigured)
