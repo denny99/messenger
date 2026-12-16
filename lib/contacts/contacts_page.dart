@@ -75,7 +75,7 @@ class _ContactsPageState extends State<ContactsPage> {
   /// Zählt hoch, wenn sich Index oder Ladezustand ändern, damit ein offenes
   /// Kontakt-Fenster nachzieht (etwa „Im Adressbuch anlegen“ nach dem Lesen).
   final _sheetTick = ValueNotifier<int>(0);
-  String? _bookHint;
+  ContactBookProblem? _bookProblem;
   String _query = '';
   _ContactFilter? _filter;
   late final Client _client;
@@ -90,7 +90,7 @@ class _ContactsPageState extends State<ContactsPage> {
     final cached = ContactBook.cached;
     if (cached != null) {
       _book = cached.entries;
-      _bookHint = cached.hint;
+      _bookProblem = cached.problem;
     }
     _rebuild();
     NetworkReach.changed.addListener(_onReach);
@@ -175,7 +175,7 @@ class _ContactsPageState extends State<ContactsPage> {
     if (!mounted) return;
     setState(() {
       _book = load.entries;
-      _bookHint = load.hint;
+      _bookProblem = load.problem;
       _loadingBook = false;
       _rebuild();
     });
@@ -195,7 +195,7 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   /// Ob das Adressbuch beschreibbar ist (Zugriff da, Apple-Gerät).
-  bool get _canWrite => _bookHint == null && !_loadingBook;
+  bool get _canWrite => _bookProblem == null && !_loadingBook;
 
   Future<void> _openSuggestions() async {
     await context.push('/rooms/contacts/suggestions');
@@ -236,7 +236,7 @@ class _ContactsPageState extends State<ContactsPage> {
     final people = filter == null
         ? matching
         : matching.where(filter.matches).toList();
-    final hint = _bookHint;
+    final hint = _bookProblem;
     final suggestions = _index.suggestions.length;
     final l10n = L10n.of(context);
     return Scaffold(
@@ -354,7 +354,7 @@ class _ContactsPageState extends State<ContactsPage> {
           if (hint != null && !widget.newChat)
             ListTile(
               leading: const Icon(Icons.info_outlined),
-              title: Text(hint, style: theme.textTheme.bodySmall),
+              title: Text(hint.message(l10n), style: theme.textTheme.bodySmall),
             ),
           if (suggestions > 0 && _query.isEmpty && !widget.newChat)
             ListTile(
@@ -481,7 +481,7 @@ Future<void> showPersonCardForRoom(BuildContext context, String roomId) async {
       client: client,
       person: first,
       initialBook: load?.entries ?? const [],
-      canWrite: load?.hint == null,
+      canWrite: load?.problem == null,
       build: build,
     ),
   );
@@ -790,6 +790,7 @@ class _PersonSheet extends StatelessWidget {
     final router = GoRouter.of(context);
     final client = Matrix.of(context).client;
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = L10n.of(context);
     NotOnNetworkException? notThere;
     final result = await showFutureLoadingDialog<String?>(
       context: context,
@@ -802,8 +803,11 @@ class _PersonSheet extends StatelessWidget {
         }
       },
     );
-    if (notThere != null) {
-      messenger.showSnackBar(SnackBar(content: Text(notThere.toString())));
+    final notOnNetwork = notThere;
+    if (notOnNetwork != null) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(notOnNetwork.message(l10n))),
+      );
     }
     final roomId = result.result;
     if (roomId == null) return;

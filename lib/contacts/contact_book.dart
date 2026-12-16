@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
@@ -126,13 +127,13 @@ class ContactAddition {
       phones.length + emails.length + socialProfiles.length + urls.length;
 
   /// Eine Zeile je Feld, für die Vorschau vor dem Schreiben.
-  List<String> describe() => [
-    for (final phone in phones) 'Telefon: $phone',
-    for (final email in emails) 'E-Mail: $email',
+  List<String> describe(L10n l10n) => [
+    for (final phone in phones) l10n.addressBookPhoneEntry(phone),
+    for (final email in emails) l10n.addressBookEmailEntry(email),
     for (final profile in socialProfiles)
-      '${profile.service}-Profil: ${profile.username}',
+      l10n.addressBookProfileEntry(profile.service, profile.username),
     for (final url in urls)
-      url.description ?? 'Link „${url.label}“: ${url.value}',
+      url.description ?? l10n.addressBookLinkEntry(url.label, url.value),
   ];
 
   Map<String, Object> toMap({String? containerId}) => {
@@ -146,13 +147,32 @@ class ContactAddition {
   };
 }
 
-/// Ergebnis von [ContactBook.load]: die Einträge und, wenn es keine gibt, ein
-/// Hinweis für die Seite.
+/// Warum [ContactBook.load] keine Einträge liefert; die Seite zeigt dazu einen
+/// Hinweis ([message]).
+enum ContactBookProblem {
+  /// Kein Zugriff erlaubt.
+  denied,
+
+  /// Kein Adressbuch auf diesem Gerät (andere Plattform).
+  unavailable,
+
+  /// Lesen fehlgeschlagen.
+  unreadable;
+
+  String message(L10n l10n) => switch (this) {
+    denied => l10n.contactsBookDenied,
+    unavailable => l10n.contactsBookUnavailable,
+    unreadable => l10n.contactsBookUnreadable,
+  };
+}
+
+/// Ergebnis von [ContactBook.load]: die Einträge und, wenn es keine gibt, der
+/// Grund dafür.
 class ContactBookLoad {
   final List<ContactBookEntry> entries;
-  final String? hint;
+  final ContactBookProblem? problem;
 
-  const ContactBookLoad(this.entries, [this.hint]);
+  const ContactBookLoad(this.entries, [this.problem]);
 }
 
 /// Zugriff auf das Adressbuch (CNContactStore) über einen eigenen Kanal:
@@ -201,22 +221,13 @@ abstract final class ContactBook {
             : ContactBookStatus.denied;
       }
       load = status == ContactBookStatus.denied
-          ? const ContactBookLoad(
-              [],
-              'Kein Zugriff auf das Adressbuch. In den Systemeinstellungen '
-              'unter Datenschutz › Kontakte erlauben, dann stehen hier alle '
-              'Kontakte.',
-            )
+          ? const ContactBookLoad([], ContactBookProblem.denied)
           : ContactBookLoad(await getAll());
     } on MissingPluginException {
-      load = const ContactBookLoad(
-        [],
-        'Das Adressbuch gibt es auf diesem Gerät nicht, hier stehen nur die '
-        'Chats.',
-      );
+      load = const ContactBookLoad([], ContactBookProblem.unavailable);
     } catch (e, s) {
       Logs().w('Adressbuch nicht lesbar', e, s);
-      return const ContactBookLoad([], 'Das Adressbuch ließ sich nicht lesen.');
+      return const ContactBookLoad([], ContactBookProblem.unreadable);
     }
     _cache = load;
     loaded.value++;
@@ -352,11 +363,11 @@ class ContactContainer {
     this.isDefault = false,
   });
 
-  String get label => name.isNotEmpty
+  String label(L10n l10n) => name.isNotEmpty
       ? name
       : type == 'local'
-      ? 'Auf diesem Gerät'
-      : 'Adressbuch';
+      ? l10n.addressBookOnThisDevice
+      : l10n.contactsAddressBook;
 
   bool get isCompany => isCompanyContainer(name, type);
 }

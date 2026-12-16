@@ -434,7 +434,7 @@ class MessengerTools implements McpToolBackend {
             return aStarts.compareTo(bStarts);
           });
     return McpToolResult.json({
-      if (book.hint != null) 'address_book': book.hint,
+      if (book.problem != null) 'address_book': _addressBookNote(book.problem!),
       'total': matches.length,
       'persons': [
         for (final person in matches.take(20))
@@ -472,17 +472,23 @@ class MessengerTools implements McpToolBackend {
           status == ContactBookStatus.limited) {
         return await ContactBook.load();
       }
-      return const ContactBookLoad(
-        [],
-        'No address book access; only chat partners are searched.',
-      );
+      return const ContactBookLoad([], ContactBookProblem.denied);
     } catch (_) {
-      return const ContactBookLoad(
-        [],
-        'No address book on this device; only chat partners are searched.',
-      );
+      return const ContactBookLoad([], ContactBookProblem.unavailable);
     }
   }
+
+  /// Warum das Adressbuch fehlt, als Hinweis für Claude (englisch, fest).
+  static String _addressBookNote(ContactBookProblem problem) =>
+      switch (problem) {
+        ContactBookProblem.denied =>
+          'No address book access; only chat partners are searched.',
+        ContactBookProblem.unavailable =>
+          'No address book on this device; only chat partners are searched.',
+        ContactBookProblem.unreadable =>
+          'The address book could not be read; only chat partners are '
+              'searched.',
+      };
 
   Future<McpToolResult> _sendMessage(
     Client client,

@@ -66,7 +66,7 @@ class _PhonePicker extends StatefulWidget {
 
 class _PhonePickerState extends State<_PhonePicker> {
   List<_Number>? _numbers;
-  String? _hint;
+  ContactBookProblem? _hint;
   String _query = '';
 
   @override
@@ -103,7 +103,7 @@ class _PhonePickerState extends State<_PhonePicker> {
     }
     setState(() {
       _numbers = numbers;
-      _hint = load.hint;
+      _hint = load.problem;
     });
   }
 
@@ -191,7 +191,7 @@ class _PhonePickerState extends State<_PhonePicker> {
                       if (_hint != null)
                         Padding(
                           padding: const EdgeInsets.all(16),
-                          child: Text(_hint!),
+                          child: Text(_hint!.message(l10n)),
                         ),
                       if (recent.isNotEmpty) ...[
                         _header(theme, l10n.stickerRecent),

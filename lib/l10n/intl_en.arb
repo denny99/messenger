@@ -5289,5 +5289,304 @@
     "personMediaFile": "File",
     "@personMediaFile": {
         "description": "Fallback name of a shared file without name"
+    },
+    "addressBookNothingMissing": "The address book already has everything.",
+    "@addressBookNothingMissing": {
+        "description": "Snackbar/empty state: nothing to add to the address book"
+    },
+    "addressBookDefaultAccount": "Default account",
+    "@addressBookDefaultAccount": {
+        "description": "Address book account name when none is known"
+    },
+    "addressBookFirstName": "First name",
+    "@addressBookFirstName": {
+        "description": "Field label when creating an address book contact"
+    },
+    "addressBookLastNameOrCompany": "Last name or company",
+    "@addressBookLastNameOrCompany": {
+        "description": "Field label when creating an address book contact"
+    },
+    "addressBookNoNameHint": "Without a name, the address book shows the number.",
+    "@addressBookNoNameHint": {
+        "description": "Hint below empty name fields when creating a contact"
+    },
+    "addressBookAddsToContact": "Adding to the contact “{name}”:",
+    "@addressBookAddsToContact": {
+        "description": "Intro above the list of fields added to an existing contact",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookAccountDefault": "{account} (default)",
+    "@addressBookAccountDefault": {
+        "description": "Address book account in the picker, marked as the system default",
+        "type": "String",
+        "placeholders": {
+            "account": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookAccountLine": "Account: {account}",
+    "@addressBookAccountLine": {
+        "description": "Address book account the contact goes to",
+        "type": "String",
+        "placeholders": {
+            "account": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookCompanyWarning": "“{account}” looks like a work account. Private chat data would end up there.",
+    "@addressBookCompanyWarning": {
+        "description": "Warning when the target address book account looks like a company account",
+        "type": "String",
+        "placeholders": {
+            "account": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookPhoneLine": "Phone {phone}",
+    "@addressBookPhoneLine": {
+        "description": "Preview line: phone number to be added",
+        "type": "String",
+        "placeholders": {
+            "phone": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookEmailLine": "Email {email}",
+    "@addressBookEmailLine": {
+        "description": "Preview line: email address to be added",
+        "type": "String",
+        "placeholders": {
+            "email": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookProfileLine": "{service} profile {username}",
+    "@addressBookProfileLine": {
+        "description": "Preview line: social profile to be added, service is a network name like WhatsApp",
+        "type": "String",
+        "placeholders": {
+            "service": {
+                "type": "String"
+            },
+            "username": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookLinkLine": "Link “{label}”",
+    "@addressBookLinkLine": {
+        "description": "Preview line: link to be added",
+        "type": "String",
+        "placeholders": {
+            "label": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookCreate": "Create",
+    "@addressBookCreate": {
+        "description": "Button: create the contact in the address book"
+    },
+    "addressBookAdd": "Add",
+    "@addressBookAdd": {
+        "description": "Button: add the fields to the existing contact"
+    },
+    "addressBookCreated": "{name} created",
+    "@addressBookCreated": {
+        "description": "Snackbar after creating a contact",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookUpdated": "{name} updated",
+    "@addressBookUpdated": {
+        "description": "Snackbar after adding fields to a contact",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookOpenInContacts": "Open in Contacts",
+    "@addressBookOpenInContacts": {
+        "description": "Snackbar action: open the contact in the macOS Contacts app"
+    },
+    "addressBookWriteFailed": "Couldn't change the address book.",
+    "@addressBookWriteFailed": {
+        "description": "Error snackbar when writing to the address book failed"
+    },
+    "addressBookBulkResult": "{added} updated, {created} created",
+    "@addressBookBulkResult": {
+        "description": "Snackbar after writing many contacts",
+        "type": "String",
+        "placeholders": {
+            "added": {
+                "type": "int"
+            },
+            "created": {
+                "type": "int"
+            }
+        }
+    },
+    "addressBookBulkResultFailed": "{added} updated, {created} created, {failed} failed",
+    "@addressBookBulkResultFailed": {
+        "description": "Snackbar after writing many contacts, some failed",
+        "type": "String",
+        "placeholders": {
+            "added": {
+                "type": "int"
+            },
+            "created": {
+                "type": "int"
+            },
+            "failed": {
+                "type": "int"
+            }
+        }
+    },
+    "addressBookSelectNone": "None",
+    "@addressBookSelectNone": {
+        "description": "Button: deselect all entries of a section"
+    },
+    "addressBookNewIn": "new in {account}",
+    "@addressBookNewIn": {
+        "description": "Subtitle: contact will be created in this address book account",
+        "type": "String",
+        "placeholders": {
+            "account": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookCompanyAccountMaybe": "{account} (work account?)",
+    "@addressBookCompanyAccountMaybe": {
+        "description": "Subtitle: address book account that looks like a company account",
+        "type": "String",
+        "placeholders": {
+            "account": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookBulkExplanation": "Add only: numbers, profiles and the “Messenger” link are added, nothing is deleted or overwritten.",
+    "@addressBookBulkExplanation": {
+        "description": "Explanation on the page that writes all contacts to the address book"
+    },
+    "addressBookSectionExisting": "Update",
+    "@addressBookSectionExisting": {
+        "description": "Section header: existing contacts that get new fields"
+    },
+    "addressBookSectionNew": "Create new",
+    "@addressBookSectionNew": {
+        "description": "Section header: contacts to be created"
+    },
+    "addressBookTakeOver": "Add {count}",
+    "@addressBookTakeOver": {
+        "description": "Button: write the selected contacts to the address book",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "addressBookPhoneEntry": "Phone: {phone}",
+    "@addressBookPhoneEntry": {
+        "description": "List entry: phone number to be added",
+        "type": "String",
+        "placeholders": {
+            "phone": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookEmailEntry": "Email: {email}",
+    "@addressBookEmailEntry": {
+        "description": "List entry: email address to be added",
+        "type": "String",
+        "placeholders": {
+            "email": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookProfileEntry": "{service} profile: {username}",
+    "@addressBookProfileEntry": {
+        "description": "List entry: social profile to be added",
+        "type": "String",
+        "placeholders": {
+            "service": {
+                "type": "String"
+            },
+            "username": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookLinkEntry": "Link “{label}”: {url}",
+    "@addressBookLinkEntry": {
+        "description": "List entry: link to be added",
+        "type": "String",
+        "placeholders": {
+            "label": {
+                "type": "String"
+            },
+            "url": {
+                "type": "String"
+            }
+        }
+    },
+    "addressBookOnThisDevice": "On this device",
+    "@addressBookOnThisDevice": {
+        "description": "Name of the local address book account"
+    },
+    "contactsBookDenied": "No access to the address book. Allow it in System Settings under Privacy › Contacts, then all contacts will show up here.",
+    "@contactsBookDenied": {
+        "description": "Hint on the contacts page when address book access is denied"
+    },
+    "contactsBookUnavailable": "There is no address book on this device, only chats are shown here.",
+    "@contactsBookUnavailable": {
+        "description": "Hint on the contacts page on platforms without an address book"
+    },
+    "contactsBookUnreadable": "Couldn't read the address book.",
+    "@contactsBookUnreadable": {
+        "description": "Hint on the contacts page when reading the address book failed"
+    },
+    "contactsNotOnNetwork": "+{digits} isn't on {network}.",
+    "@contactsNotOnNetwork": {
+        "description": "Snackbar: the phone number is not registered on the network",
+        "type": "String",
+        "placeholders": {
+            "digits": {
+                "type": "String"
+            },
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsNoChatByNumber": "{network}: can't start a chat by number",
+    "@contactsNoChatByNumber": {
+        "description": "Error: this network can't start chats by phone number",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
     }
 }

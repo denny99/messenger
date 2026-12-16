@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -18,11 +19,12 @@ Future<bool> writePersonToAddressBook(
   ContactPerson person,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
+  final l10n = L10n.of(context);
   final addition = addressBookAddition(person);
   final entry = person.entry;
   if (addition.isEmpty) {
     messenger.showSnackBar(
-      const SnackBar(content: Text('Im Adressbuch steht schon alles.')),
+      SnackBar(content: Text(l10n.addressBookNothingMissing)),
     );
     return false;
   }
@@ -48,16 +50,18 @@ Future<bool> writePersonToAddressBook(
         final theme = Theme.of(context);
         final chosen = target;
         final accountName = create
-            ? chosen?.label ?? 'Standardkonto'
+            ? chosen?.label(l10n) ?? l10n.addressBookDefaultAccount
             : (entry.containerName.isEmpty
-                  ? 'Adressbuch'
+                  ? l10n.contactsAddressBook
                   : entry.containerName);
         final company = create
             ? chosen?.isCompany ?? false
             : isCompanyContainer(entry.containerName, entry.containerType);
         return AlertDialog(
           title: Text(
-            create ? 'Im Adressbuch anlegen' : 'Im Adressbuch ergänzen',
+            create
+                ? l10n.contactsAddToAddressBook
+                : l10n.contactsUpdateInAddressBook,
           ),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
@@ -71,8 +75,8 @@ Future<bool> writePersonToAddressBook(
                       controller: givenName,
                       autofocus: name.isEmpty,
                       textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Vorname',
+                      decoration: InputDecoration(
+                        labelText: l10n.addressBookFirstName,
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -81,8 +85,8 @@ Future<bool> writePersonToAddressBook(
                     TextField(
                       controller: familyName,
                       textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Nachname oder Firma',
+                      decoration: InputDecoration(
+                        labelText: l10n.addressBookLastNameOrCompany,
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -90,19 +94,19 @@ Future<bool> writePersonToAddressBook(
                     if (name.isEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
-                        'Ohne Namen zeigt das Adressbuch die Nummer.',
+                        l10n.addressBookNoNameHint,
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
                   ] else
-                    Text('Zum Kontakt „${person.name}“ kommt hinzu:'),
+                    Text(l10n.addressBookAddsToContact(person.name)),
                   const SizedBox(height: 16),
                   if (create && containers.length > 1)
                     DropdownButtonFormField<String>(
                       initialValue: chosen?.id,
                       isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Konto',
+                      decoration: InputDecoration(
+                        labelText: l10n.account,
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -111,7 +115,11 @@ Future<bool> writePersonToAddressBook(
                           DropdownMenuItem(
                             value: c.id,
                             child: Text(
-                              c.isDefault ? '${c.label} (Standard)' : c.label,
+                              c.isDefault
+                                  ? l10n.addressBookAccountDefault(
+                                      c.label(l10n),
+                                    )
+                                  : c.label(l10n),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -122,14 +130,13 @@ Future<bool> writePersonToAddressBook(
                     )
                   else
                     Text(
-                      'Konto: $accountName',
+                      l10n.addressBookAccountLine(accountName),
                       style: theme.textTheme.bodySmall,
                     ),
                   if (company) ...[
                     const SizedBox(height: 8),
                     Text(
-                      '„$accountName“ sieht nach einem Firmenkonto aus. Private '
-                      'Chat-Daten landen dann dort.',
+                      l10n.addressBookCompanyWarning(accountName),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.error,
                       ),
@@ -137,18 +144,27 @@ Future<bool> writePersonToAddressBook(
                   ],
                   const SizedBox(height: 12),
                   for (final phone in addition.phones)
-                    _AdditionLine(Icons.phone_outlined, 'Telefon $phone'),
+                    _AdditionLine(
+                      Icons.phone_outlined,
+                      l10n.addressBookPhoneLine(phone),
+                    ),
                   for (final email in addition.emails)
-                    _AdditionLine(Icons.mail_outline, 'E-Mail $email'),
+                    _AdditionLine(
+                      Icons.mail_outline,
+                      l10n.addressBookEmailLine(email),
+                    ),
                   for (final profile in addition.socialProfiles)
                     _AdditionLine(
                       Icons.person_outline,
-                      '${profile.service}-Profil ${profile.username}',
+                      l10n.addressBookProfileLine(
+                        profile.service,
+                        profile.username,
+                      ),
                     ),
                   for (final url in addition.urls)
                     _AdditionLine(
                       Icons.link_outlined,
-                      url.description ?? 'Link „${url.label}“',
+                      url.description ?? l10n.addressBookLinkLine(url.label),
                     ),
                 ],
               ),
@@ -157,11 +173,13 @@ Future<bool> writePersonToAddressBook(
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Abbrechen'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text(create ? 'Anlegen' : 'Ergänzen'),
+              child: Text(
+                create ? l10n.addressBookCreate : l10n.addressBookAdd,
+              ),
             ),
           ],
         );
@@ -192,10 +210,14 @@ Future<bool> writePersonToAddressBook(
     final openId = contactId;
     messenger.showSnackBar(
       SnackBar(
-        content: Text(create ? '$label angelegt' : '$label ergänzt'),
+        content: Text(
+          create
+              ? l10n.addressBookCreated(label)
+              : l10n.addressBookUpdated(label),
+        ),
         action: PlatformInfos.isMacOS && openId != null
             ? SnackBarAction(
-                label: 'In Kontakte öffnen',
+                label: l10n.addressBookOpenInContacts,
                 onPressed: () => ContactBook.openContact(openId),
               )
             : null,
@@ -205,7 +227,7 @@ Future<bool> writePersonToAddressBook(
   } catch (e, s) {
     Logs().w('Adressbuch nicht beschreibbar', e, s);
     messenger.showSnackBar(
-      const SnackBar(content: Text('Das Adressbuch ließ sich nicht ändern.')),
+      SnackBar(content: Text(l10n.addressBookWriteFailed)),
     );
     return false;
   }
@@ -288,6 +310,7 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
   Future<void> _run() async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+    final l10n = L10n.of(context);
     final todo = [
       ..._existing,
       ..._new,
@@ -314,8 +337,9 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          '$added ergänzt, $created angelegt'
-          '${failed > 0 ? ', $failed fehlgeschlagen' : ''}',
+          failed > 0
+              ? l10n.addressBookBulkResultFailed(added, created, failed)
+              : l10n.addressBookBulkResult(added, created),
         ),
       ),
     );
@@ -328,6 +352,7 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
   ) {
     if (items.isEmpty) return const [];
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final all = items.every((i) => _selected.contains(i.$1));
     return [
       ListTile(
@@ -344,7 +369,7 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
                   final people = items.map((i) => i.$1);
                   all ? _selected.removeAll(people) : _selected.addAll(people);
                 }),
-          child: Text(all ? 'Keine' : 'Alle'),
+          child: Text(all ? l10n.addressBookSelectNone : l10n.all),
         ),
       ),
       for (final (person, addition) in items)
@@ -364,7 +389,10 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: Text(
-            [_accountLabel(person), addition.describe().join(', ')].join(' · '),
+            [
+              _accountLabel(l10n, person),
+              addition.describe(l10n).join(', '),
+            ].join(' · '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -372,43 +400,42 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
     ];
   }
 
-  String _accountLabel(ContactPerson person) {
+  String _accountLabel(L10n l10n, ContactPerson person) {
     final entry = person.entry;
     if (entry == null) {
-      return 'neu in ${_newContainer?.label ?? 'Standardkonto'}';
+      return l10n.addressBookNewIn(
+        _newContainer?.label(l10n) ?? l10n.addressBookDefaultAccount,
+      );
     }
     final name = entry.containerName.isEmpty
-        ? 'Adressbuch'
+        ? l10n.contactsAddressBook
         : entry.containerName;
     return isCompanyContainer(entry.containerName, entry.containerType)
-        ? '$name (Firmenkonto?)'
+        ? l10n.addressBookCompanyAccountMaybe(name)
         : name;
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
     final done = _done;
     final count = _selected.length;
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const Center(child: CloseButton()),
-        title: const Text('Alle ins Adressbuch übernehmen'),
+        title: Text(l10n.contactsWriteAllToAddressBook),
       ),
       body: _existing.isEmpty && _new.isEmpty
-          ? const Center(child: Text('Im Adressbuch steht schon alles.'))
+          ? Center(child: Text(l10n.addressBookNothingMissing))
           : ListView(
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text(
-                    'Nur hinzufügen: Nummern, Profile und der Link '
-                    '„Messenger“ kommen dazu, nichts wird gelöscht oder '
-                    'überschrieben.',
-                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Text(l10n.addressBookBulkExplanation),
                 ),
-                ..._section('Ergänzen', _existing),
-                ..._section('Neu anlegen', _new),
+                ..._section(l10n.addressBookSectionExisting, _existing),
+                ..._section(l10n.addressBookSectionNew, _new),
               ],
             ),
       bottomNavigationBar: SafeArea(
@@ -418,7 +445,7 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
               ? LinearProgressIndicator(value: count == 0 ? null : done / count)
               : FilledButton(
                   onPressed: count == 0 ? null : _run,
-                  child: Text('$count übernehmen'),
+                  child: Text(l10n.addressBookTakeOver(count)),
                 ),
         ),
       ),

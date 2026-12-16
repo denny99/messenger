@@ -3,7 +3,9 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/networks_page.dart';
+import 'package:fluffychat/networks/provisioning.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -238,7 +240,7 @@ Future<String> _botCommand(
 }) {
   final bot = _botLocalpart(network);
   if (bot == null) {
-    throw UnsupportedError('${network.label}: kein Chat per Nummer');
+    throw NoChatByNumberException(network);
   }
   final previous = _botQueue[bot] ?? Future.value();
   final result = previous.then(
@@ -258,14 +260,32 @@ bool _isNotThere(String reply) {
 }
 
 /// Das Netz kennt die Nummer nicht.
-class NotOnNetworkException implements Exception {
+class NotOnNetworkException implements LocalizedError {
   final ChatNetwork network;
   final String digits;
 
   const NotOnNetworkException(this.network, this.digits);
 
   @override
-  String toString() => '+$digits ist nicht bei ${network.label}.';
+  String message(L10n l10n) =>
+      l10n.contactsNotOnNetwork(digits, network.displayName(l10n));
+
+  @override
+  String toString() => '+$digits is not on ${network.label}.';
+}
+
+/// Für das Netz gibt es keinen Bot, der Chats per Nummer anlegt.
+class NoChatByNumberException implements LocalizedError {
+  final ChatNetwork network;
+
+  const NoChatByNumberException(this.network);
+
+  @override
+  String message(L10n l10n) =>
+      l10n.contactsNoChatByNumber(network.displayName(l10n));
+
+  @override
+  String toString() => '${network.label}: no chat by number';
 }
 
 final _matrixToRoom = RegExp(r'matrix\.to/#/((?:!|%21)[^)\s"<>?]+)');
