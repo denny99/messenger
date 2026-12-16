@@ -281,7 +281,31 @@ gboolean desktop_channels_hide_on_close(DesktopChannels* self) {
   return self != nullptr && tray_icon_is_available(self->tray);
 }
 
+// Messenger: Unter Wayland bekommt ein ausgeblendetes Fenster beim Zeigen eine
+// neue Fläche, und die FlView zeichnet nichts hinein, bis sich ihre Größe
+// ändert (das Fenster blieb schwarz; erzwungene Frames aus Dart halfen nicht).
+// Darum kurz nach dem Zeigen den unteren Rand der View um ein Pixel ändern und
+// zurücksetzen: zwei Größenwechsel, auch bei maximiertem Fenster.
+static gboolean nudge_view_reset(gpointer user_data) {
+  gtk_widget_set_margin_bottom(GTK_WIDGET(user_data), 0);
+  g_object_unref(user_data);
+  return G_SOURCE_REMOVE;
+}
+
+static gboolean nudge_view(gpointer user_data) {
+  gtk_widget_set_margin_bottom(GTK_WIDGET(user_data), 1);
+  g_timeout_add(80, nudge_view_reset, user_data);
+  return G_SOURCE_REMOVE;
+}
+
+static void redraw_after_show(GtkWindow* window) {
+  GtkWidget* view = gtk_bin_get_child(GTK_BIN(window));
+  if (view == nullptr) return;
+  g_timeout_add(120, nudge_view, g_object_ref(view));
+}
+
 void desktop_channels_present(DesktopChannels* self) {
+  const gboolean was_hidden = !gtk_widget_get_visible(GTK_WIDGET(self->window));
   if (!self->notification_token.empty() &&
       g_get_monotonic_time() - self->notification_token_time <
           kNotificationTokenLifetimeUs) {
@@ -289,6 +313,7 @@ void desktop_channels_present(DesktopChannels* self) {
   }
   self->notification_token.clear();
   gtk_window_present(self->window);
+  if (was_hidden) redraw_after_show(self->window);
 }
 
 void desktop_channels_open(DesktopChannels* self, GFile** files,
