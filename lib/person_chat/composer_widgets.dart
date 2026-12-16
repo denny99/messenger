@@ -6,6 +6,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -293,8 +294,18 @@ class ComposerSendButton extends StatelessWidget {
       onToggleOptions != null &&
       (onSchedule != null || onDeleteOnReadChanged != null);
 
+  /// Messenger (Bewegung): Mikrofon, Senden und die Pille mit Sendeoptionen
+  /// gehen mit Blenden und Skalieren ineinander über.
   @override
   Widget build(BuildContext context) {
+    final (kind, button) = _button(context);
+    return MotionSwitcher(
+      scale: 0.6,
+      child: KeyedSubtree(key: ValueKey(kind), child: button),
+    );
+  }
+
+  (String, Widget) _button(BuildContext context) {
     final theme = Theme.of(context);
     final activeStyle = IconButton.styleFrom(
       backgroundColor: theme.bubbleColor,
@@ -302,29 +313,41 @@ class ComposerSendButton extends StatelessWidget {
     );
     if (offerVoice && PlatformInfos.platformCanRecord && !canSend) {
       if (recording.isRecording) {
-        return IconButton(
-          tooltip: L10n.of(context).voiceMessage,
-          onPressed: null,
-          icon: const Icon(Icons.mic),
+        return (
+          'recording',
+          IconButton(
+            tooltip: L10n.of(context).voiceMessage,
+            onPressed: null,
+            icon: const Icon(Icons.mic),
+          ),
         );
       }
-      return HoverBuilder(
-        builder: (context, hovered) => IconButton(
-          key: const Key('person_chat_voice_button'),
-          tooltip: L10n.of(context).voiceMessage,
-          onPressed: hovered
-              ? () => recording.startRecording(room)
-              : () => ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    showCloseIcon: true,
-                    content: Text(
-                      L10n.of(context).longPressToRecordVoiceMessage,
+      return (
+        'voice',
+        HoverBuilder(
+          builder: (context, hovered) => IconButton(
+            key: const Key('person_chat_voice_button'),
+            tooltip: L10n.of(context).voiceMessage,
+            onPressed: hovered
+                ? () => recording.startRecording(room)
+                : () => ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      showCloseIcon: true,
+                      content: Text(
+                        L10n.of(context).longPressToRecordVoiceMessage,
+                      ),
                     ),
                   ),
-                ),
-          onLongPress: () => recording.startRecording(room),
-          style: activeStyle,
-          icon: Icon(hovered ? Icons.mic : Icons.mic_none_outlined),
+            onLongPress: () => recording.startRecording(room),
+            style: activeStyle,
+            icon: MotionSwitcher(
+              scale: 0.85,
+              child: Icon(
+                hovered ? Icons.mic : Icons.mic_none_outlined,
+                key: ValueKey(hovered),
+              ),
+            ),
+          ),
         ),
       );
     }
@@ -347,59 +370,63 @@ class ComposerSendButton extends StatelessWidget {
       onPressed: canSend ? onSend : null,
       style: canSend ? activeStyle : null,
     );
-    if (!_hasOptions) return send;
+    if (!_hasOptions) return ('send', send);
     // Wie bei Signal: eine Pille aus Senden und Chevron, durch einen feinen
     // Strich getrennt.
     final fg = theme.onBubbleColor;
-    return Material(
-      color: theme.bubbleColor,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        height: 40,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Tooltip(
-              message: flame
-                  ? L10n.of(context).personChatSendDeletedAfterReading
-                  : L10n.of(context).send,
-              child: InkWell(
-                key: const Key('person_chat_send_button'),
-                onTap: onSend,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 12, right: 8),
-                  child: Badge(
-                    isLabelVisible: flame,
-                    backgroundColor: theme.colorScheme.error,
-                    label: Icon(
-                      Icons.local_fire_department,
-                      size: 10,
-                      color: theme.colorScheme.onError,
+    return (
+      'options',
+      Material(
+        color: theme.bubbleColor,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: 40,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Tooltip(
+                message: flame
+                    ? L10n.of(context).personChatSendDeletedAfterReading
+                    : L10n.of(context).send,
+                child: InkWell(
+                  key: const Key('person_chat_send_button'),
+                  onTap: onSend,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 12, right: 8),
+                    child: Badge(
+                      isLabelVisible: flame,
+                      backgroundColor: theme.colorScheme.error,
+                      label: Icon(
+                        Icons.local_fire_department,
+                        size: 10,
+                        color: theme.colorScheme.onError,
+                      ),
+                      child: Icon(Icons.send_outlined, color: fg, size: 22),
                     ),
-                    child: Icon(Icons.send_outlined, color: fg, size: 22),
                   ),
                 ),
               ),
-            ),
-            Container(width: 1, height: 22, color: fg.withAlpha(70)),
-            Tooltip(
-              message: L10n.of(context).personChatSendOptions,
-              child: InkWell(
-                key: const Key('person_chat_send_options'),
-                onTap: onToggleOptions,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 4, right: 8),
-                  // Wie die Kanalwahl: ▾ zu, ▴ offen.
-                  child: Icon(
-                    optionsOpen ? Icons.expand_less : Icons.expand_more,
-                    color: fg,
-                    size: 20,
+              Container(width: 1, height: 22, color: fg.withAlpha(70)),
+              Tooltip(
+                message: L10n.of(context).personChatSendOptions,
+                child: InkWell(
+                  key: const Key('person_chat_send_options'),
+                  onTap: onToggleOptions,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4, right: 8),
+                    // Wie die Kanalwahl: ▾ zu, ▴ offen, gedreht.
+                    child: AnimatedRotation(
+                      turns: optionsOpen ? 0.5 : 0,
+                      duration: Motion.of(context, Motion.fast),
+                      curve: Motion.curve,
+                      child: Icon(Icons.expand_more, color: fg, size: 20),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
