@@ -6434,5 +6434,41 @@
     "birthdayToday": "Birthday today",
     "@birthdayToday": {
         "description": "Small hint next to a person whose birthday (from the address book) is today"
+    },
+    "personChatClear": "Clear chat",
+    "@personChatClear": {
+        "description": "Chat menu action: hide all messages of the chat on your own devices, nothing is deleted"
+    },
+    "chatListClearChatTitle": "Clear the chat with {name}?",
+    "@chatListClearChatTitle": {
+        "description": "Clear chat dialog title for a person",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "chatListClearGroupTitle": "Clear the chat “{name}”?",
+    "@chatListClearGroupTitle": {
+        "description": "Clear chat dialog title for a group",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "chatListClearMessage": "The messages disappear from the messenger on all your devices. Nothing is deleted on the server or for the others, and new messages show up as usual.",
+    "@chatListClearMessage": {
+        "description": "Clear chat dialog text"
+    },
+    "chatListClearConfirm": "Clear",
+    "@chatListClearConfirm": {
+        "description": "Confirm button of the clear chat dialog"
+    },
+    "chatListCleared": "Chat cleared",
+    "@chatListCleared": {
+        "description": "Toast after clearing a chat, with an undo action"
     }
 }

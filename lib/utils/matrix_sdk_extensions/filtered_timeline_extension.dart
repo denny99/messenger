@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/networks/system_noise.dart';
+import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:matrix/matrix.dart';
 
 extension VisibleInGuiExtension on List<Event> {
@@ -40,6 +41,8 @@ extension IsStateExtension on Event {
       !isSystemNoise &&
       // Messenger: technische Hinweise der Mail-Bridge
       !isHiddenBridgeNotice &&
+      // Messenger: Verlauf von vor „Chat leeren“ (deleted_chats.dart)
+      !isCleared &&
       // event types to hide: redaction and reaction events
       // if a reaction has been redacted we also want it to be hidden in the timeline
       !{EventTypes.Reaction, EventTypes.Redaction}.contains(type) &&

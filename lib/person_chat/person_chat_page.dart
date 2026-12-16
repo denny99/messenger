@@ -1392,6 +1392,12 @@ class _PersonChatPageState extends State<PersonChatPage>
           l10n.personChatShortcutsMenu,
           () => showChatShortcutsDialog(context),
         ),
+      // Messenger (Chat leeren): alle Räume der Person, nur in der App.
+      ChatMenuAction(
+        Icons.cleaning_services_outlined,
+        l10n.personChatClear,
+        () => clearChats(context, chat.rooms, name: chat.name),
+      ),
       if (!_isPlainGroup(chat))
         ChatMenuAction(
           Icons.delete_outlined,

@@ -8,6 +8,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
@@ -159,7 +160,8 @@ int? newestReadableIndex(List<Event?> lastEvents) {
     final last = lastEvents[i];
     if (last == null ||
         StaleLastEvents.isHiddenPreview(last) ||
-        StaleLastEvents.isUndecryptable(last)) {
+        StaleLastEvents.isUndecryptable(last) ||
+        last.isCleared) {
       continue;
     }
     if (best == null ||
@@ -493,7 +495,12 @@ class PersonChats {
         .where(
           (s) =>
               s.hasRoomUpdate ||
-              (s.accountData?.any((e) => e.type == contactsAccountDataType) ??
+              // Messenger (Chat leeren): auch geleert auf einem anderen Gerät.
+              (s.accountData?.any(
+                    (e) =>
+                        e.type == contactsAccountDataType ||
+                        e.type == deletedChatsAccountDataType,
+                  ) ??
                   false),
         )
         .rateLimit(const Duration(seconds: 2))

@@ -758,6 +758,20 @@ class ChatListController extends State<ChatList>
             ),
           ),
         PopupMenuDivider(),
+        // Messenger: „Chat leeren“ verbirgt den Verlauf nur in der App
+        // (chat_removal.dart), deshalb nicht rot.
+        if (room.membership == Membership.join)
+          PopupMenuItem(
+            value: ChatContextAction.clearChat,
+            child: Row(
+              mainAxisSize: .min,
+              children: [
+                const Icon(Icons.cleaning_services_outlined),
+                const SizedBox(width: 12),
+                Text(L10n.of(context).personChatClear),
+              ],
+            ),
+          ),
         // Messenger: „Gruppe verlassen“ nur für reine Matrix-Gruppen, sonst
         // „Chat löschen“ (chat_removal.dart).
         if (room.membership == Membership.invite || leaveGroup)
@@ -890,6 +904,9 @@ class ChatListController extends State<ChatList>
         return;
       case ChatContextAction.archive:
         await toggleArchive(context, rooms);
+        return;
+      case ChatContextAction.clearChat:
+        await clearChats(context, rooms, name: name);
         return;
       case ChatContextAction.deleteChat:
         await deleteChats(context, rooms, name: name);
@@ -1211,6 +1228,7 @@ enum ChatContextAction {
   mute,
   leave,
   archive,
+  clearChat, // Messenger (Chat leeren)
   deleteChat,
   addToSpace,
   block,

@@ -10,6 +10,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/active_call_indicator.dart';
 import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
+import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
@@ -394,7 +395,10 @@ class ChatListItem extends StatelessWidget {
                                     removeMarkdown: true,
                                   );
                                   // Messenger: veraltete oder verdeckte Vorschauen.
-                                  if (StaleLastEvents.isHiddenPreview(
+                                  if (lastEvent?.isCleared ?? false) {
+                                    // Messenger (Chat leeren): keine Vorschau.
+                                    body = '';
+                                  } else if (StaleLastEvents.isHiddenPreview(
                                     lastEvent,
                                   )) {
                                     body = null;

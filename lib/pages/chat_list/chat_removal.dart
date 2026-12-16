@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
@@ -6,11 +8,13 @@ import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/toast.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-/// Archivieren und „Chat löschen“ für einen Eintrag der Chatliste, aus dem
+/// Archivieren, „Chat leeren“ und „Chat löschen“ für einen Eintrag der
+/// Chatliste und das Menü im Chat, aus dem
 /// Kontextmenü und vom Wischen. [rooms] sind alle Räume einer Person oder
 /// genau ein Raum (Gruppe, Bot-Chat). Eine Gruppe mit mehreren Personen ist
 /// nie Teil eines Personen-Chats, löschen trifft also nur diesen Raum.
@@ -167,4 +171,62 @@ Future<void> deleteChats(
     },
   );
   if (!result.isError && wasOpen) router.go('/rooms');
+}
+
+/// Fragt nach und leert dann alle beigetretenen Räume des Eintrags, nur in
+/// der App ([clearChatHistory]): Auf dem Server und für die anderen bleibt
+/// der Verlauf. Danach ein Hinweis mit „Rückgängig“.
+Future<void> clearChats(
+  BuildContext context,
+  Iterable<Room> rooms, {
+  String? name,
+}) async {
+  final todo = joinedRooms(rooms);
+  if (todo.isEmpty) return;
+  final group = todo.length == 1 && !todo.single.isDirectChat;
+  final l10n = L10n.of(context);
+  final title = name ?? todo.first.getDisplayNameWithoutBots();
+  final confirmed = await showOkCancelAlertDialog(
+    context: context,
+    title: group
+        ? l10n.chatListClearGroupTitle(title)
+        : l10n.chatListClearChatTitle(title),
+    message: l10n.chatListClearMessage,
+    okLabel: l10n.chatListClearConfirm,
+    cancelLabel: l10n.cancel,
+    isDestructive: true,
+  );
+  if (confirmed != OkCancelResult.ok || !context.mounted) return;
+  // Vor dem Warten holen: Beim Wischen kann der Eintrag inzwischen weg sein.
+  final messenger = ScaffoldMessenger.of(context);
+  final result = await showFutureLoadingDialog(
+    context: context,
+    future: () => clearChatHistory(todo),
+  );
+  final previous = result.asValue?.value;
+  if (previous == null) return;
+  _rebuildIndexes(todo);
+  messenger.showToast(
+    l10n.chatListCleared,
+    icon: Icons.cleaning_services_outlined,
+    action: SnackBarAction(
+      label: l10n.undo,
+      onPressed: () => unawaited(
+        restoreClearedChats(previous)
+            .then((_) => _rebuildIndexes(todo))
+            .catchError((Object e, StackTrace s) {
+              Logs().w('Leeren nicht rückgängig gemacht', e, s);
+              messenger.showToast(l10n.oopsSomethingWentWrong, error: true);
+            }),
+      ),
+    ),
+  );
+}
+
+/// Chatliste und offener Chat zeigen das Leeren sofort, nicht erst nach dem
+/// nächsten Sync.
+void _rebuildIndexes(Iterable<Room> rooms) {
+  for (final client in {for (final r in rooms) r.client}) {
+    PersonChats.of(client).rebuild();
+  }
 }

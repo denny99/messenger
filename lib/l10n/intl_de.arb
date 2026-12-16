@@ -3497,5 +3497,11 @@
     "emptyStateSayHello": "Sag doch mal Hallo!",
     "emptyStateOffline": "Keine Verbindung",
     "emptyStateOfflineDetail": "{appName} macht ein Nickerchen, bis die Verbindung wieder da ist.",
-    "birthdayToday": "Hat heute Geburtstag"
+    "birthdayToday": "Hat heute Geburtstag",
+    "personChatClear": "Chat leeren",
+    "chatListClearChatTitle": "Den Chat mit {name} leeren?",
+    "chatListClearGroupTitle": "Den Chat „{name}“ leeren?",
+    "chatListClearMessage": "Die Nachrichten verschwinden auf all deinen Geräten aus dem Messenger. Auf dem Server und bei den anderen wird nichts gelöscht, neue Nachrichten erscheinen wie gewohnt.",
+    "chatListClearConfirm": "Leeren",
+    "chatListCleared": "Chat geleert"
 }

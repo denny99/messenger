@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/pages/chat_search/chat_search_view.dart';
+import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -56,9 +57,13 @@ class ChatSearchController extends State<ChatSearchPage>
         setState(() {
           isLoading = true;
         });
-        final result = await room!.searchEvents(
-          searchTerm: searchController.text.trim(),
-          nextBatch: messagesNextBatch,
+        // Messenger (Chat leeren): ohne den geleerten Verlauf.
+        final result = withoutCleared(
+          room!,
+          await room!.searchEvents(
+            searchTerm: searchController.text.trim(),
+            nextBatch: messagesNextBatch,
+          ),
         );
         setState(() {
           isLoading = false;
@@ -72,12 +77,16 @@ class ChatSearchController extends State<ChatSearchPage>
         setState(() {
           isLoading = true;
         });
-        final result = await room!.searchEvents(
-          searchFunc: (event) => {
-            MessageTypes.Image,
-            MessageTypes.Video,
-          }.contains(event.messageType),
-          nextBatch: imagesNextBatch,
+        // Messenger (Chat leeren): ohne den geleerten Verlauf.
+        final result = withoutCleared(
+          room!,
+          await room!.searchEvents(
+            searchFunc: (event) => {
+              MessageTypes.Image,
+              MessageTypes.Video,
+            }.contains(event.messageType),
+            nextBatch: imagesNextBatch,
+          ),
         );
         setState(() {
           isLoading = false;
@@ -91,12 +100,16 @@ class ChatSearchController extends State<ChatSearchPage>
         setState(() {
           isLoading = true;
         });
-        final result = await room!.searchEvents(
-          searchFunc: (event) =>
-              event.messageType == MessageTypes.File ||
-              (event.messageType == MessageTypes.Audio &&
-                  !event.content.containsKey('org.matrix.msc3245.voice')),
-          nextBatch: filesNextBatch,
+        // Messenger (Chat leeren): ohne den geleerten Verlauf.
+        final result = withoutCleared(
+          room!,
+          await room!.searchEvents(
+            searchFunc: (event) =>
+                event.messageType == MessageTypes.File ||
+                (event.messageType == MessageTypes.Audio &&
+                    !event.content.containsKey('org.matrix.msc3245.voice')),
+            nextBatch: filesNextBatch,
+          ),
         );
         setState(() {
           isLoading = false;

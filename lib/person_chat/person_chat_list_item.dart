@@ -3,6 +3,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
@@ -67,7 +68,10 @@ class PersonChatListItem extends StatelessWidget {
       hideEdit: true,
       removeMarkdown: true,
     );
-    if (StaleLastEvents.isHiddenPreview(lastEvent)) {
+    // Messenger (Chat leeren): vom geleerten Verlauf keine Vorschau.
+    if (lastEvent?.isCleared ?? false) {
+      body = '';
+    } else if (StaleLastEvents.isHiddenPreview(lastEvent)) {
       body = null;
     } else if (StaleLastEvents.isPlaceholder(lastEvent) ||
         // Messenger: nicht Entschlüsseltes wartet auf den Schlüssel oder wird
