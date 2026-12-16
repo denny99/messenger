@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/permission_queue.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -258,8 +259,9 @@ abstract final class ContactBook {
 
   /// Zeigt die Systemabfrage (nur beim ersten Mal, danach liefert das System
   /// sofort die alte Antwort).
-  static Future<bool> requestAccess() async =>
-      await _channel.invokeMethod<bool>('requestAccess') ?? false;
+  static Future<bool> requestAccess() => permissionQueue.synchronized(
+    () async => await _channel.invokeMethod<bool>('requestAccess') ?? false,
+  );
 
   /// Fragt bei Bedarf nach dem Zugriff und liest alles. Fehler werden zum
   /// Hinweis, damit die Seite trotzdem die Chats zeigt.
