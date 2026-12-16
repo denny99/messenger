@@ -9,6 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Result;
@@ -165,15 +166,25 @@ class PollWidget extends StatelessWidget {
                               ],
                             ),
                           ),
-                          LinearProgressIndicator(
-                            color: linkColor,
-                            backgroundColor: linkColor.withAlpha(128),
-                            borderRadius: BorderRadius.circular(
-                              AppConfig.borderRadius,
+                          // Messenger (Bewegung): der Balken gleitet zum
+                          // neuen Stand.
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(
+                              end: maxPolls == 0
+                                  ? 0
+                                  : votedUserIds.length / maxPolls,
                             ),
-                            value: maxPolls == 0
-                                ? 0
-                                : votedUserIds.length / maxPolls,
+                            duration: Motion.of(context, Motion.medium),
+                            curve: Motion.curve,
+                            builder: (context, value, _) =>
+                                LinearProgressIndicator(
+                                  color: linkColor,
+                                  backgroundColor: linkColor.withAlpha(128),
+                                  borderRadius: BorderRadius.circular(
+                                    AppConfig.borderRadius,
+                                  ),
+                                  value: value,
+                                ),
                           ),
                         ],
                       )

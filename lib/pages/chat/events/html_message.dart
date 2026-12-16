@@ -6,7 +6,6 @@
 import 'package:collection/collection.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/config/setting_keys.dart';
-import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/code_highlight_theme.dart';
@@ -14,6 +13,7 @@ import 'package:fluffychat/utils/event_checkbox_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:highlight/highlight.dart' show highlight;
@@ -495,35 +495,47 @@ class HtmlMessage extends StatelessWidget {
               onTap: () => setState(() {
                 obscure = !obscure;
               }),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    WidgetSpan(
-                      child: Icon(
-                        obscure ? Icons.arrow_right : Icons.arrow_drop_down,
-                        size: fontSize * 1.2,
-                        color: textColor,
+              // Messenger (Bewegung): Pfeil dreht sich, der Inhalt klappt auf.
+              child: AnimatedSize(
+                duration: Motion.of(context, Motion.medium),
+                curve: Motion.curve,
+                alignment: AlignmentDirectional.topStart,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      WidgetSpan(
+                        child: AnimatedRotation(
+                          turns: obscure ? 0 : 0.25,
+                          duration: Motion.of(context, Motion.fast),
+                          curve: Motion.curve,
+                          child: Icon(
+                            Icons.arrow_right,
+                            size: fontSize * 1.2,
+                            color: textColor,
+                          ),
+                        ),
                       ),
-                    ),
-                    if (obscure)
-                      ...node.nodes
-                          .where(
-                            (node) =>
-                                node is dom.Element &&
-                                node.localName == 'summary',
-                          )
-                          .map(
-                            (node) => _renderHtml(node, context, depth: depth),
-                          )
-                    else
-                      ..._renderWithLineBreaks(
-                        node.nodes,
-                        context,
-                        depth: depth,
-                      ),
-                  ],
+                      if (obscure)
+                        ...node.nodes
+                            .where(
+                              (node) =>
+                                  node is dom.Element &&
+                                  node.localName == 'summary',
+                            )
+                            .map(
+                              (node) =>
+                                  _renderHtml(node, context, depth: depth),
+                            )
+                      else
+                        ..._renderWithLineBreaks(
+                          node.nodes,
+                          context,
+                          depth: depth,
+                        ),
+                    ],
+                  ),
+                  style: TextStyle(fontSize: fontSize, color: textColor),
                 ),
-                style: TextStyle(fontSize: fontSize, color: textColor),
               ),
             ),
           ),
@@ -540,18 +552,26 @@ class HtmlMessage extends StatelessWidget {
               onTap: () => setState(() {
                 obscure = !obscure;
               }),
-              child: Text.rich(
-                TextSpan(
-                  children: _renderWithLineBreaks(
-                    node.nodes,
-                    context,
-                    depth: depth,
-                  ),
+              // Messenger (Bewegung): der Spoiler blendet auf und zu.
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(
+                  end: obscure ? textColor : textColor.withAlpha(0),
                 ),
-                style: TextStyle(
-                  fontSize: fontSize,
-                  color: textColor,
-                  backgroundColor: obscure ? textColor : null,
+                duration: Motion.of(context, Motion.medium),
+                curve: Motion.curve,
+                builder: (context, background, _) => Text.rich(
+                  TextSpan(
+                    children: _renderWithLineBreaks(
+                      node.nodes,
+                      context,
+                      depth: depth,
+                    ),
+                  ),
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    color: textColor,
+                    backgroundColor: background,
+                  ),
                 ),
               ),
             ),
@@ -666,8 +686,8 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
       mainAxisSize: MainAxisSize.min,
       children: [
         AnimatedSize(
-          duration: FluffyThemes.animationDuration,
-          curve: FluffyThemes.animationCurve,
+          duration: Motion.of(context, Motion.medium),
+          curve: Motion.curve,
           alignment: AlignmentDirectional.topStart,
           child: Text.rich(
             widget.span,
@@ -681,7 +701,13 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
           child: TextButton.icon(
             onPressed: () => setState(() => _expanded = !_expanded),
             style: TextButton.styleFrom(foregroundColor: widget.linkColor),
-            icon: Icon(_expanded ? Icons.arrow_drop_up : Icons.arrow_drop_down),
+            // Messenger (Bewegung): der Pfeil dreht sich statt zu springen.
+            icon: AnimatedRotation(
+              turns: _expanded ? 0.5 : 0,
+              duration: Motion.of(context, Motion.fast),
+              curve: Motion.curve,
+              child: const Icon(Icons.arrow_drop_down),
+            ),
             label: Text(_expanded ? l10n.showLess : l10n.showMore),
           ),
         ),

@@ -6,6 +6,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:material_ui/material_ui.dart';
@@ -273,10 +274,14 @@ class _EmailViewPageState extends State<EmailViewPage> {
         actions: [
           if (_html != null)
             TextButton.icon(
-              icon: Icon(
-                _remoteImages
-                    ? Icons.hide_image_outlined
-                    : Icons.image_outlined,
+              // Messenger (Bewegung): das Symbol wechselt mit Blenden.
+              icon: MotionSwitcher(
+                child: Icon(
+                  _remoteImages
+                      ? Icons.hide_image_outlined
+                      : Icons.image_outlined,
+                  key: ValueKey(_remoteImages),
+                ),
               ),
               label: Text(
                 _remoteImages

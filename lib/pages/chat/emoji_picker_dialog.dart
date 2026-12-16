@@ -5,6 +5,7 @@
 
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/panel_chrome.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -225,96 +226,117 @@ class _EmojiPickerView extends StatelessWidget {
                     ],
                   ),
                 ),
+                // Messenger (Bewegung): Suche und Kategorien blenden über.
+                // Das Alte geht sofort, damit nie zwei PageViews am selben
+                // PageController hängen.
                 Expanded(
-                  child: controller.searching
-                      ? _EmojiPickerSearch(
-                          state: controller.widget.state,
-                          textController: controller.searchController,
-                          backgroundColor: controller.widget.backgroundColor,
-                          emojiCellBuilder: (emoji) =>
-                              buildEmojiCell(emoji, emojiSize, emojiBoxSize),
-                        )
-                      : PageView.builder(
-                          itemCount: categories.length,
-                          controller: controller.pageController,
-                          onPageChanged: (index) {
-                            controller.tabController.animateTo(
-                              index,
-                              duration: kTabScrollDuration,
-                            );
-                            controller.widget.state.onCategoryChanged?.call(
-                              categories[index].category,
-                            );
-                          },
-                          itemBuilder: (context, index) {
-                            final categoryEmoji = categories[index];
+                  child: AnimatedSwitcher(
+                    duration: Motion.of(context, Motion.fast),
+                    reverseDuration: Duration.zero,
+                    switchInCurve: Motion.curve,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    child: controller.searching
+                        ? _EmojiPickerSearch(
+                            key: const ValueKey('search'),
+                            state: controller.widget.state,
+                            textController: controller.searchController,
+                            backgroundColor: controller.widget.backgroundColor,
+                            emojiCellBuilder: (emoji) =>
+                                buildEmojiCell(emoji, emojiSize, emojiBoxSize),
+                          )
+                        : PageView.builder(
+                            key: const ValueKey('browse'),
+                            itemCount: categories.length,
+                            controller: controller.pageController,
+                            onPageChanged: (index) {
+                              controller.tabController.animateTo(
+                                index,
+                                duration: kTabScrollDuration,
+                              );
+                              controller.widget.state.onCategoryChanged?.call(
+                                categories[index].category,
+                              );
+                            },
+                            itemBuilder: (context, index) {
+                              final categoryEmoji = categories[index];
 
-                            if (categoryEmoji.category == Category.RECENT) {
-                              return _EmojiPickerSearch(
-                                state: controller.widget.state,
-                                textController: controller.searchController,
-                                backgroundColor:
-                                    controller.widget.backgroundColor,
-                                emojiCellBuilder: (emoji) => buildEmojiCell(
-                                  emoji,
+                              if (categoryEmoji.category == Category.RECENT) {
+                                return _EmojiPickerSearch(
+                                  state: controller.widget.state,
+                                  textController: controller.searchController,
+                                  backgroundColor:
+                                      controller.widget.backgroundColor,
+                                  emojiCellBuilder: (emoji) => buildEmojiCell(
+                                    emoji,
+                                    emojiSize,
+                                    emojiBoxSize,
+                                  ),
+                                );
+                              }
+
+                              return GridView.builder(
+                                key: const Key('emojiScrollView'),
+                                scrollDirection: Axis.vertical,
+                                primary: false,
+                                padding: EdgeInsets.zero,
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                      childAspectRatio: 1,
+                                      crossAxisCount: 10,
+                                    ),
+                                itemCount: categoryEmoji.emoji.length,
+                                itemBuilder: (context, index) => buildEmojiCell(
+                                  categoryEmoji.emoji[index],
                                   emojiSize,
                                   emojiBoxSize,
                                 ),
                               );
-                            }
-
-                            return GridView.builder(
-                              key: const Key('emojiScrollView'),
-                              scrollDirection: Axis.vertical,
-                              primary: false,
-                              padding: EdgeInsets.zero,
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                    childAspectRatio: 1,
-                                    crossAxisCount: 10,
+                            },
+                          ),
+                  ),
+                ),
+                // Messenger (Bewegung): die Kategorien-Leiste klappt beim
+                // Suchen weg und danach wieder auf.
+                MotionReveal(
+                  child: controller.searching
+                      ? null
+                      : PanelBar(
+                          child: AnimatedBuilder(
+                            animation: controller.tabController,
+                            builder: (context, _) => Row(
+                              children: [
+                                const SizedBox(width: 6),
+                                for (final (index, category)
+                                    in categories.indexed)
+                                  Expanded(
+                                    child: PanelBarButton(
+                                      width: null,
+                                      selected:
+                                          controller.tabController.index ==
+                                          index,
+                                      tooltip: _categoryName(
+                                        L10n.of(context),
+                                        category.category,
+                                      ),
+                                      onTap: () => controller.pageController
+                                          .jumpToPage(index),
+                                      child: Icon(
+                                        getIconForCategory(
+                                          const CategoryIcons(),
+                                          category.category,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                              itemCount: categoryEmoji.emoji.length,
-                              itemBuilder: (context, index) => buildEmojiCell(
-                                categoryEmoji.emoji[index],
-                                emojiSize,
-                                emojiBoxSize,
-                              ),
-                            );
-                          },
+                                const SizedBox(width: 6),
+                              ],
+                            ),
+                          ),
                         ),
                 ),
-                if (!controller.searching)
-                  PanelBar(
-                    child: AnimatedBuilder(
-                      animation: controller.tabController,
-                      builder: (context, _) => Row(
-                        children: [
-                          const SizedBox(width: 6),
-                          for (final (index, category) in categories.indexed)
-                            Expanded(
-                              child: PanelBarButton(
-                                width: null,
-                                selected:
-                                    controller.tabController.index == index,
-                                tooltip: _categoryName(
-                                  L10n.of(context),
-                                  category.category,
-                                ),
-                                onTap: () =>
-                                    controller.pageController.jumpToPage(index),
-                                child: Icon(
-                                  getIconForCategory(
-                                    const CategoryIcons(),
-                                    category.category,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          const SizedBox(width: 6),
-                        ],
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -348,6 +370,7 @@ class _EmojiPickerSearch extends StatefulWidget {
     required this.textController,
     required this.backgroundColor,
     required this.emojiCellBuilder,
+    super.key,
   });
 
   @override
