@@ -7,8 +7,19 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/contacts/contact_book.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/contact_merges.dart';
+import 'package:fluffychat/contacts/network_reach.dart';
+import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/network_accounts.dart';
+import 'package:fluffychat/networks/provisioning.dart';
+import 'package:fluffychat/pages/new_group/group_home.dart';
+import 'package:fluffychat/pages/new_group/group_home_view.dart';
 import 'package:fluffychat/pages/new_group/new_group_view.dart';
+import 'package:fluffychat/person_chat/disappearing_timer.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call_member.dart';
@@ -45,19 +56,156 @@ class NewGroupController extends State<NewGroup> {
 
   bool isSearching = false;
 
-  List<Profile> selectedUsers = [];
+  // Messenger: Kandidaten statt Profilen – Leute aus dem gewählten Netz,
+  // zusammengeführte Personen mit Adressbuch-Namen (group_home.dart).
+  List<GroupCandidate> selectedUsers = [];
 
   final TextEditingController searchController = TextEditingController();
 
-  List<Profile> foundUsers = [];
+  List<GroupCandidate> foundUsers = [];
 
   CreateGroupType get createGroupType =>
       _createGroupType ?? widget.createGroupType;
 
   CreateGroupType? _createGroupType;
 
-  void setCreateGroupType(Set<CreateGroupType> b) =>
-      setState(() => _createGroupType = b.single);
+  void setCreateGroupType(Set<CreateGroupType> b) {
+    setState(() {
+      _createGroupType = b.single;
+      // Messenger: ein Space ist immer Matrix; Leute aus anderen Netzen fallen
+      // aus der Auswahl.
+      selectedUsers.removeWhere(
+        (c) => ChatNetwork.ofUserId(c.userId) != network,
+      );
+    });
+    searchUsers();
+  }
+
+  // Messenger: zuerst wählt man, wo die Gruppe lebt (Matrix oder ein Netz),
+  // dann nur Leute von dort. Ein Netz legt die Gruppe selbst an.
+
+  /// Gewählter Ort; null, solange die Auswahl offen ist.
+  GroupHome? home;
+
+  /// Matrix und die geladenen Netze, sortiert ([sortGroupHomes]).
+  List<GroupHome> homes = const [GroupHome.matrix];
+
+  /// Es werden noch Netze geprüft.
+  bool homesLoading = true;
+
+  /// Konto im Netz, mit dem die Gruppe angelegt wird.
+  String? accountId;
+
+  /// Gruppentyp der Bridge (WhatsApp: `group`).
+  BridgeGroupType? groupType;
+
+  final TextEditingController topicController = TextEditingController();
+  final TextEditingController usernameController = TextEditingController();
+
+  DisappearingPreset disappearing = DisappearingPreset.off;
+
+  List<ContactPerson> _people = const [];
+
+  /// Netz, aus dem die Leute kommen.
+  ChatNetwork get network => createGroupType == CreateGroupType.space
+      ? ChatNetwork.matrix
+      : home?.network ?? ChatNetwork.matrix;
+
+  /// Die Netzwahl ist dran (nur bei Gruppen).
+  bool get choosingHome =>
+      createGroupType == CreateGroupType.group && home == null;
+
+  /// Die Gruppe wird über eine Bridge im Netz angelegt.
+  bool get bridged =>
+      createGroupType == CreateGroupType.group &&
+      home != null &&
+      !home!.isMatrix &&
+      groupType != null;
+
+  /// Ein Bild lässt sich setzen (Matrix immer, Netze laut Bridge).
+  bool get avatarAllowed =>
+      !bridged || groupType!.avatar.allowed || groupType!.avatar.required;
+
+  /// Selbstlöschende Nachrichten beim Anlegen, wenn die Bridge sie kann.
+  DisappearingCapability? get disappearingCapability =>
+      bridged ? groupDisappearing(groupType!) : null;
+
+  /// Höchstzahl ausgewählter Leute.
+  int get maxParticipants {
+    final max = bridged ? groupType!.participants.maxLength : 0;
+    return max > 0 ? max : AppSettings.roomCreationMaxInvite.value;
+  }
+
+  void selectHome(GroupHome selected) {
+    setState(() {
+      home = selected;
+      accountId = selected.accounts.firstOrNull?.id;
+      groupType = selected.types.firstOrNull;
+      disappearing = DisappearingPreset.off;
+      selectedUsers.clear();
+      if (!avatarAllowed) {
+        avatar = null;
+        avatarUrl = null;
+      }
+    });
+    if (selected.network == ChatNetwork.whatsapp) {
+      // Adressbuch-Nummern, die bei WhatsApp sind, kommen dazu.
+      unawaited(NetworkReach.scan(Matrix.of(context).client, _people));
+    }
+    searchUsers();
+  }
+
+  void clearHome() => setState(() => home = null);
+
+  void setAccount(String? id) => setState(() => accountId = id);
+
+  void setGroupType(BridgeGroupType? type) => setState(() {
+    groupType = type;
+    if (!(disappearingCapability?.presets.contains(disappearing) ?? false)) {
+      disappearing = DisappearingPreset.off;
+    }
+  });
+
+  void setDisappearing(DisappearingPreset? preset) =>
+      setState(() => disappearing = preset ?? DisappearingPreset.off);
+
+  void _loadPeople() {
+    final client = Matrix.of(context).client;
+    _people = buildContactIndex(
+      client,
+      ContactBook.cached?.entries ?? const [],
+      ContactMerges.of(client),
+      SteamFriends.pendingContacts(client),
+    ).people;
+    if (ContactBook.cached == null) {
+      // Adressbuch noch nicht gelesen: danach mit dessen Namen neu.
+      ContactBook.load().then((_) {
+        if (!mounted || ContactBook.cached == null) return;
+        _loadPeople();
+        searchUsers();
+      });
+    }
+  }
+
+  Future<void> _loadHomes() async {
+    final matrix = Matrix.of(context);
+    final client = matrix.client;
+    final store = matrix.store;
+    var loaded = <GroupHome>[GroupHome.matrix];
+    await Future.wait([
+      for (final spec in networkSpecs)
+        loadGroupHome(client, store, spec).then((home) {
+          if (home == null || !mounted) return;
+          loaded = sortGroupHomes([...loaded, home]);
+          setState(() => homes = loaded);
+        }),
+    ]);
+    if (mounted) setState(() => homesLoading = false);
+  }
+
+  void _onReachChanged() {
+    if (mounted && network == ChatNetwork.whatsapp) searchUsers();
+  }
 
   void setPublicGroup(bool b) =>
       setState(() => publicGroup = groupCanBeFound = b);
@@ -91,7 +239,7 @@ class NewGroupController extends State<NewGroup> {
           : sdk.CreateRoomPreset.privateChat,
       invite: selectedUsers.isEmpty
           ? null
-          : selectedUsers.map((profile) => profile.userId).toList(),
+          : selectedUsers.map((candidate) => candidate.userId).toList(),
       groupName: nameController.text.isNotEmpty ? nameController.text : null,
       powerLevelContentOverride: publicGroup
           ? null
@@ -116,22 +264,23 @@ class NewGroupController extends State<NewGroup> {
     }
   }
 
+  // Messenger: nur Leute aus dem gewählten Netz ([groupCandidates]): Chats
+  // und zusammengeführte Personen, bei einer Suche dazu das Nutzerverzeichnis
+  // (bei Netzen sind das Ghosts aus gemeinsamen Gruppen).
+  List<GroupCandidate> _candidates([Iterable<Profile> directory = const []]) =>
+      groupCandidates(
+        network,
+        _people,
+        ownUserId: Matrix.of(context).client.userID!,
+        directory: directory,
+        whatsAppDigits: NetworkReach.whatsAppWithoutChat,
+      );
+
   Future<void> searchUsers() async {
     final searchTerm = searchController.text.trim().toLowerCase();
     if (searchTerm.isEmpty) {
-      final foundUsersMap = <String, Profile>{};
-      for (final room in Matrix.of(context).client.rooms) {
-        final userId = room.directChatMatrixID;
-        if (userId == null) continue;
-        final user = room.unsafeGetUserFromMemoryOrFallback(userId);
-        foundUsersMap[userId] = Profile(
-          userId: userId,
-          displayName: user.displayName,
-          avatarUrl: user.avatarUrl,
-        );
-      }
       setState(() {
-        foundUsers = foundUsersMap.values.toList();
+        foundUsers = _candidates();
       });
       return;
     }
@@ -144,13 +293,78 @@ class NewGroupController extends State<NewGroup> {
       final result = await Matrix.of(
         context,
       ).client.searchUserDirectory(searchTerm);
+      if (!mounted) return;
       setState(() {
-        foundUsers = result.results;
+        foundUsers = _candidates(result.results);
       });
     } finally {
-      setState(() {
-        isSearching = false;
-      });
+      if (mounted) {
+        setState(() {
+          isSearching = false;
+        });
+      }
+    }
+  }
+
+  // Messenger: Gruppe im Netz über die Provisioning-API der Bridge anlegen,
+  // dann den Portal-Raum öffnen.
+  Future<void> _createBridgedGroup() async {
+    final home = this.home!;
+    final type = groupType!;
+    final client = Matrix.of(context).client;
+    final api = provisioningFor(client, home.spec!);
+    final CreatedGroup created;
+    try {
+      created = await api.createGroup(
+        type.id,
+        createGroupBody(
+          type,
+          participants: [for (final c in selectedUsers) c.userId],
+          name: nameController.text,
+          topic: topicController.text,
+          username: usernameController.text,
+          avatarUrl: avatarUrl,
+          disappear: disappearing.duration,
+        ),
+        loginId: accountId,
+      );
+    } finally {
+      api.close();
+    }
+    // Die Gruppe gibt es jetzt im Netz: Was ab hier schiefgeht, ist kein
+    // Fehler des Anlegens mehr (sonst legt ein zweiter Versuch sie doppelt an).
+    Room? room;
+    try {
+      room = await joinPortalRoom(client, created.roomId);
+      if (room != null) await _addToSpace(created.roomId);
+    } catch (e, s) {
+      sdk.Logs().w('Neue Gruppe: Portal-Raum ${created.roomId}', e, s);
+    }
+    if (!mounted) return;
+    if (created.failed.isNotEmpty) {
+      await showFailedParticipantsDialog(
+        context,
+        client: client,
+        network: home.label,
+        failed: created.failed,
+        names: {for (final c in selectedUsers) c.userId: c.name},
+      );
+      if (!mounted) return;
+    }
+    if (widget.spaceId != null) {
+      context.go('/rooms?spaceId=${widget.spaceId}');
+    } else if (room != null) {
+      context.go('/rooms/${created.roomId}');
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gruppe in ${home.label} angelegt. Der Chat erscheint gleich '
+            'in der Liste.',
+          ),
+        ),
+      );
+      context.go('/rooms');
     }
   }
 
@@ -167,7 +381,7 @@ class NewGroupController extends State<NewGroup> {
           : null,
       invite: selectedUsers.isEmpty
           ? null
-          : selectedUsers.map((profile) => profile.userId).toList(),
+          : selectedUsers.map((profile) => UserId(profile.userId)).toList(),
       name: nameController.text.trim(),
       powerLevelContentOverride: {'events_default': 100},
       initialState: [
@@ -213,16 +427,35 @@ class NewGroupController extends State<NewGroup> {
         return;
       }
 
+      // Messenger: Regeln der Bridge vor dem Anlegen prüfen.
+      if (bridged) {
+        final problem = groupInputProblem(
+          groupType!,
+          participants: selectedUsers.length,
+          name: nameController.text,
+          topic: topicController.text,
+          username: usernameController.text,
+        );
+        if (problem != null) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(problem)));
+          return;
+        }
+      }
+
       setState(() {
         loading = true;
       });
 
-      final avatar = this.avatar;
+      final avatar = avatarAllowed ? this.avatar : null;
       avatarUrl ??= avatar == null ? null : await client.uploadContent(avatar);
 
       if (!mounted) return;
 
       switch (createGroupType) {
+        case CreateGroupType.group when bridged:
+          await _createBridgedGroup();
         case CreateGroupType.group:
           await _createGroup();
         case CreateGroupType.space:
@@ -245,7 +478,7 @@ class NewGroupController extends State<NewGroup> {
     return Matrix.of(context).client.getRoomById(RoomId(spaceId));
   }
 
-  void toggleUser(Profile user) {
+  void toggleUser(GroupCandidate user) {
     setState(() {
       if (!selectedUsers.remove(user)) {
         selectedUsers.add(user);
@@ -259,6 +492,10 @@ class NewGroupController extends State<NewGroup> {
     if (space != null) {
       publicGroup = space.joinRules == JoinRules.public;
     }
+    // Messenger: Personen (auch zusammengeführte) und die Netze laden.
+    _loadPeople();
+    NetworkReach.changed.addListener(_onReachChanged);
+    unawaited(_loadHomes());
     searchUsers();
 
     super.initState();
@@ -292,6 +529,10 @@ class NewGroupController extends State<NewGroup> {
   void dispose() {
     nameController.dispose();
     searchController.dispose();
+    // Messenger
+    topicController.dispose();
+    usernameController.dispose();
+    NetworkReach.changed.removeListener(_onReachChanged);
     super.dispose();
   }
 

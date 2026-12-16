@@ -33,18 +33,20 @@ class BridgeProvisioning {
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
 
-  Uri _uri(String path) => homeserver.replace(
-    path: '/_matrix/provision/$slug/v3/$path',
-    queryParameters: {'user_id': userId},
-  );
+  Uri _uri(String path, [Map<String, String> query = const {}]) =>
+      homeserver.replace(
+        path: '/_matrix/provision/$slug/v3/$path',
+        queryParameters: {'user_id': userId, ...query},
+      );
 
   Future<Map<String, Object?>> _request(
     String method,
     String path, {
     Map<String, Object?>? body,
+    Map<String, String> query = const {},
     Duration timeout = const Duration(seconds: 30),
   }) async {
-    final request = http.Request(method, _uri(path))
+    final request = http.Request(method, _uri(path, query))
       ..headers['Authorization'] = 'Bearer ${accessToken()}';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
@@ -121,7 +123,222 @@ class BridgeProvisioning {
   Future<void> logout(String loginId) async =>
       _request('POST', 'logout/${Uri.encodeComponent(loginId)}');
 
+  /// Was die Bridge über die API anlegen kann (`GET /v3/capabilities`, der
+  /// Teil `provisioning` von `NetworkGeneralCapabilities`).
+  Future<ProvisioningCapabilities> capabilities() async =>
+      ProvisioningCapabilities.fromJson(await _request('GET', 'capabilities'));
+
+  /// Legt im Netz eine Gruppe vom Typ [type] an (`POST /v3/create_group/{type}`,
+  /// mautrix-go `provisionutil.CreateGroup`); [body] wie
+  /// `bridgev2.GroupCreateParams`, siehe `createGroupBody`. Die Bridge legt
+  /// danach den Portal-Raum an und lädt einen ein. Ohne [loginId] nimmt sie
+  /// das Standardkonto.
+  Future<CreatedGroup> createGroup(
+    String type,
+    Map<String, Object?> body, {
+    String? loginId,
+  }) async => CreatedGroup.fromJson(
+    await _request(
+      'POST',
+      'create_group/${Uri.encodeComponent(type)}',
+      body: body,
+      query: {'login_id': ?loginId},
+      // Gruppe im Netz, Portal-Raum und Einladungen: das dauert.
+      timeout: const Duration(minutes: 2),
+    ),
+  );
+
   void close() => _http.close();
+}
+
+/// Ein Feld beim Anlegen einer Gruppe (`bridgev2.GroupFieldCapability`).
+class GroupFieldCapability {
+  /// Darf beim Anlegen gesetzt werden.
+  final bool allowed;
+
+  /// Muss gesetzt werden.
+  final bool required;
+
+  /// Länge in Zeichen; bei `participants` die Zahl der anderen Teilnehmer.
+  /// 0 heißt: keine Grenze.
+  final int minLength;
+  final int maxLength;
+
+  /// Nur bei `disappear`: erlaubte Typen und Timer (`settings`, wie
+  /// `disappearing_timer` in `com.beeper.room_features`).
+  final Map<String, Object?>? settings;
+
+  const GroupFieldCapability({
+    this.allowed = false,
+    this.required = false,
+    this.minLength = 0,
+    this.maxLength = 0,
+    this.settings,
+  });
+
+  factory GroupFieldCapability.fromJson(Object? json) {
+    if (json is! Map) return const GroupFieldCapability();
+    int length(Object? v) => v is num ? v.toInt() : 0;
+    final settings = json['settings'];
+    return GroupFieldCapability(
+      allowed: json['allowed'] == true,
+      required: json['required'] == true,
+      minLength: length(json['min_length']),
+      maxLength: length(json['max_length']),
+      settings: settings is Map ? settings.cast<String, Object?>() : null,
+    );
+  }
+}
+
+/// Ein Gruppentyp, den die Bridge im Netz anlegen kann
+/// (`bridgev2.GroupTypeCapabilities`), etwa WhatsApps `group`.
+class BridgeGroupType {
+  /// Pfadstück für `create_group/{type}`.
+  final String id;
+
+  /// Englische Beschreibung der Bridge („a group chat“).
+  final String description;
+
+  final GroupFieldCapability name;
+  final GroupFieldCapability username;
+  final GroupFieldCapability avatar;
+  final GroupFieldCapability topic;
+  final GroupFieldCapability disappear;
+  final GroupFieldCapability participants;
+  final GroupFieldCapability parent;
+
+  const BridgeGroupType({
+    required this.id,
+    this.description = '',
+    this.name = const GroupFieldCapability(),
+    this.username = const GroupFieldCapability(),
+    this.avatar = const GroupFieldCapability(),
+    this.topic = const GroupFieldCapability(),
+    this.disappear = const GroupFieldCapability(),
+    this.participants = const GroupFieldCapability(),
+    this.parent = const GroupFieldCapability(),
+  });
+
+  factory BridgeGroupType.fromJson(String id, Map<String, Object?> json) =>
+      BridgeGroupType(
+        id: id,
+        description: json['type_description'] as String? ?? '',
+        name: GroupFieldCapability.fromJson(json['name']),
+        username: GroupFieldCapability.fromJson(json['username']),
+        avatar: GroupFieldCapability.fromJson(json['avatar']),
+        topic: GroupFieldCapability.fromJson(json['topic']),
+        disappear: GroupFieldCapability.fromJson(json['disappear']),
+        participants: GroupFieldCapability.fromJson(json['participants']),
+        parent: GroupFieldCapability.fromJson(json['parent']),
+      );
+}
+
+/// Antwort auf `GET /v3/capabilities`; die App braucht nur die Gruppentypen.
+class ProvisioningCapabilities {
+  /// Leer, wenn die Bridge keine Gruppen anlegen kann (matrimail).
+  final List<BridgeGroupType> groupTypes;
+
+  const ProvisioningCapabilities({this.groupTypes = const []});
+
+  factory ProvisioningCapabilities.fromJson(Map<String, Object?> json) {
+    final creation = json['group_creation'];
+    return ProvisioningCapabilities(
+      groupTypes: [
+        if (creation is Map)
+          for (final e in creation.entries)
+            if (e.key is String && e.value is Map)
+              BridgeGroupType.fromJson(
+                e.key as String,
+                (e.value as Map).cast<String, Object?>(),
+              ),
+      ],
+    );
+  }
+}
+
+/// Jemand, den das Netz beim Anlegen nicht in die Gruppe aufgenommen hat
+/// (`bridgev2.CreateChatFailedParticipant`).
+class FailedGroupParticipant {
+  /// Kennung im Netz (Schlüssel der Antwort), etwa die WhatsApp-JID.
+  final String networkUserId;
+
+  /// Grund der Bridge, meist knapp („error 403“).
+  final String reason;
+
+  /// Matrix-ID des Ghosts, wenn die Bridge sie kennt.
+  final String? userId;
+
+  /// Einzelchat mit der Person, in den die Einladung gehen kann.
+  final String? dmRoomId;
+
+  /// Event, das die Person stattdessen einlädt (WhatsApp: Einladung per
+  /// Nachricht, wenn ihre Privatsphäre das direkte Hinzufügen verbietet).
+  final String inviteEventType;
+  final Map<String, Object?>? inviteContent;
+
+  const FailedGroupParticipant({
+    required this.networkUserId,
+    this.reason = '',
+    this.userId,
+    this.dmRoomId,
+    this.inviteEventType = 'm.room.message',
+    this.inviteContent,
+  });
+
+  factory FailedGroupParticipant.fromJson(
+    String networkUserId,
+    Map<String, Object?> json,
+  ) {
+    String? str(Object? v) => v is String && v.isNotEmpty ? v : null;
+    final content = json['invite_content'];
+    return FailedGroupParticipant(
+      networkUserId: networkUserId,
+      reason: str(json['reason']) ?? '',
+      userId: str(json['user_mxid']),
+      dmRoomId: str(json['dm_room_mxid']),
+      inviteEventType: str(json['invite_event_type']) ?? 'm.room.message',
+      inviteContent: content is Map && content.isNotEmpty
+          ? content.cast<String, Object?>()
+          : null,
+    );
+  }
+
+  /// Die App kann die Einladung im Einzelchat schicken.
+  bool get canInvite => inviteContent != null && dmRoomId != null;
+}
+
+/// Antwort auf `POST /v3/create_group/{type}`.
+class CreatedGroup {
+  /// Kennung der Gruppe im Netz.
+  final String id;
+
+  /// Der Portal-Raum.
+  final String roomId;
+
+  final List<FailedGroupParticipant> failed;
+
+  const CreatedGroup({
+    required this.id,
+    required this.roomId,
+    this.failed = const [],
+  });
+
+  factory CreatedGroup.fromJson(Map<String, Object?> json) {
+    final failed = json['failed_participants'];
+    return CreatedGroup(
+      id: json['id'] as String? ?? '',
+      roomId: json['mxid'] as String? ?? '',
+      failed: [
+        if (failed is Map)
+          for (final e in failed.entries)
+            if (e.key is String && e.value is Map)
+              FailedGroupParticipant.fromJson(
+                e.key as String,
+                (e.value as Map).cast<String, Object?>(),
+              ),
+      ],
+    );
+  }
 }
 
 /// Ein Fehler der Provisioning-API.
