@@ -145,6 +145,18 @@ void main() {
     expect(shareTargetMatches(targets.first.chat, 'wander'), isFalse);
   });
 
+  test('Keine Chats mit den Bots der Bridges', () {
+    final steam = room('!steam:x', ['@steambot:x'], ts: 3000, name: 'Steam');
+    final signalBot = room('!sigbot:x', ['@signalbot:x'], ts: 2500);
+    final withBots = PersonChatIndex.of(
+      ContactIndex([
+        person('Anna Adler', [whatsapp]),
+      ], const []),
+      rooms: [whatsapp, steam, signalBot],
+    );
+    expect(shareTargets(withBots).map((t) => t.room), [whatsapp]);
+  });
+
   test('Kontakte ohne Chat: jede Person einmal, mit ihren Netzen', () {
     final contacts = shareContacts(index);
     expect(contacts.map((c) => c.person.name), ['Carla Christ']);

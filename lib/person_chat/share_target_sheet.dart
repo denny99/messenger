@@ -7,6 +7,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -59,7 +60,8 @@ class ShareTarget {
   }
 }
 
-/// Alle Personen und Gruppen mit einem Raum, in den man schreiben darf; die
+/// Alle Personen und Gruppen mit einem Raum, in den man schreiben darf (ohne
+/// die Chats mit den Bots der Bridges); die
 /// neuesten zuerst, Chats ohne Nachricht am Ende. Eine Person bekommt ihren
 /// Standard-Kanal ([defaultChannelRoom]), wie eine Nachricht von Siri.
 List<ShareTarget> shareTargets(PersonChatIndex index) {
@@ -67,7 +69,12 @@ List<ShareTarget> shareTargets(PersonChatIndex index) {
   for (final chat in index.byKey.values) {
     final rooms = chat.rooms
         .where(
-          (r) => r.canSendDefaultMessages && !r.isSpace && !isStickerRoom(r),
+          // Keine Steuer-Chats der Bridge-Bots (Steam, Signal bridge …).
+          (r) =>
+              r.canSendDefaultMessages &&
+              !r.isSpace &&
+              !isStickerRoom(r) &&
+              !isBridgeBotChat(r),
         )
         .toList();
     if (rooms.isEmpty) continue;
