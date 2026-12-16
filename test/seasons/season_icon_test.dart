@@ -105,22 +105,26 @@ void main() {
       expect(sent, ['christmas', null]);
     });
 
-    test('auch am Mac, nicht auf anderen Plattformen', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      await SeasonIcon.apply(now: july);
-      expect(sent, ['summer']);
-      SeasonIcon.resetForTest();
-      sent.clear();
-      for (final platform in [
-        TargetPlatform.android,
-        TargetPlatform.linux,
-        TargetPlatform.windows,
-      ]) {
-        debugDefaultTargetPlatformOverride = platform;
-        expect(SeasonIcon.supported, isFalse);
-        await SeasonIcon.apply(now: july);
-      }
-      expect(sent, isEmpty);
-    });
+    test(
+      'auch am Mac und unter Linux, nicht auf anderen Plattformen',
+      () async {
+        for (final platform in [TargetPlatform.macOS, TargetPlatform.linux]) {
+          debugDefaultTargetPlatformOverride = platform;
+          await SeasonIcon.apply(now: july);
+          expect(sent, ['summer']);
+          SeasonIcon.resetForTest();
+          sent.clear();
+        }
+        for (final platform in [
+          TargetPlatform.android,
+          TargetPlatform.windows,
+        ]) {
+          debugDefaultTargetPlatformOverride = platform;
+          expect(SeasonIcon.supported, isFalse);
+          await SeasonIcon.apply(now: july);
+        }
+        expect(sent, isEmpty);
+      },
+    );
   });
 }
