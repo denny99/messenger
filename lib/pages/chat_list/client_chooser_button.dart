@@ -12,7 +12,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Result;
 
-import '../../utils/fluffy_share.dart';
 import 'chat_list.dart';
 
 class ClientChooserButton extends StatelessWidget {
@@ -99,16 +98,7 @@ class ClientChooserButton extends StatelessWidget {
           ],
         ),
       ),
-      PopupMenuItem(
-        value: SettingsAction.invite,
-        child: Row(
-          children: [
-            Icon(Icons.adaptive.share_outlined),
-            const SizedBox(width: 18),
-            Text(L10n.of(context).inviteContact),
-          ],
-        ),
-      ),
+      // Messenger: kein „Kontakt einladen“ (teilte nur einen matrix.to-Link).
       PopupMenuItem(
         value: SettingsAction.archive,
         child: Row(
@@ -246,9 +236,6 @@ class ClientChooserButton extends StatelessWidget {
         case SettingsAction.newGroup:
           context.go('/rooms/newgroup');
           break;
-        case SettingsAction.invite:
-          FluffyShare.shareInviteLink(context);
-          break;
         case SettingsAction.settings:
           context.go('/rooms/settings');
           break;
@@ -279,7 +266,6 @@ enum SettingsAction {
   addAccount,
   newGroup,
   setStatus,
-  invite,
   settings,
   archive,
   contacts,
