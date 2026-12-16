@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 /// `PopupStyle.snackBarTheme`); für neuen Code statt `SnackBar(...)`.
 ///
 /// Mit [error] steht ein Fehler-Symbol in `error` davor. Mit [action] bleibt
-/// der Hinweis länger stehen.
+/// der Hinweis länger stehen (8 statt 4 Sekunden), aber nie für immer.
 ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showToast(
   BuildContext context,
   String text, {
@@ -73,6 +73,10 @@ SnackBar toastSnackBar(
     ),
     action: action,
     showCloseIcon: showCloseIcon,
+    // Seit Flutter 3.32 bleibt eine SnackBar mit Aktion ohne `persist` für
+    // immer stehen (auch nach dem Wechsel in einen anderen Chat); ein
+    // Hinweis wie „Chat geleert – Rückgängig“ soll nach [duration] gehen.
+    persist: false,
     duration:
         duration ??
         (action == null

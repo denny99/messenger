@@ -222,6 +222,8 @@ Future<bool> writePersonToAddressBook(
                 onPressed: () => ContactBook.openContact(openId),
               )
             : null,
+        // Mit Aktion bliebe die SnackBar sonst für immer stehen.
+        persist: false,
       ),
     );
     return true;

@@ -250,6 +250,22 @@ void main() {
     expect(revealed, isTrue);
   }, variant: apple);
 
+  testWidgets('Toast mit Aktion geht nach der Zeit von selbst', (tester) async {
+    final context = await pumpApp(tester);
+    showToast(
+      context,
+      'Chat cleared',
+      action: SnackBarAction(label: 'Undo', onPressed: () {}),
+    );
+    // Die Uhr der SnackBar läuft erst, wenn sie ganz eingeblendet ist.
+    await tester.pumpAndSettle();
+    expect(find.text('Chat cleared'), findsOneWidget);
+    // Ohne `persist: false` bliebe eine SnackBar mit Aktion für immer.
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(find.text('Chat cleared'), findsNothing);
+  });
+
   testWidgets('Fehler-Toast mit Fehler-Symbol', (tester) async {
     final context = await pumpApp(tester);
     showToast(context, 'Failed', error: true);
