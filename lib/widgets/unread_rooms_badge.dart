@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:badges/badges.dart' as b;
-import 'package:fluffychat/stickers/default_sticker_packs.dart';
+import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -28,8 +28,8 @@ class UnreadRoomsBadge extends StatelessWidget {
 
     final unreadCount = Matrix.of(context).client.rooms
         .where(filter)
-        .where((r) => !isStickerRoom(r))
-        .where((r) => (r.isUnread || r.membership == Membership.invite))
+        // Messenger: wie die Chatliste, ohne Archiv, Spaces und Sticker-Raum.
+        .where(countsAsUnreadChat)
         .length;
     return b.Badge(
       badgeStyle: b.BadgeStyle(

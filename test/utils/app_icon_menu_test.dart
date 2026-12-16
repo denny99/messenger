@@ -56,6 +56,18 @@ void main() {
     expect(list.map((r) => r.count), [7, 2]);
   });
 
+  test('Archivierte Chats zählen nicht, wie in der Chatliste', () {
+    final archived = room('!archiv:x', count: 3, at: 4000)
+      ..roomAccountData['m.tag'] = BasicEvent(
+        type: 'm.tag',
+        content: {
+          'tags': {'u.Archiv': <String, Object?>{}},
+        },
+      );
+    final list = unreadMenuRooms([archived, room('!neu:x', count: 1, at: 1)]);
+    expect(list.map((r) => r.roomId), ['!neu:x']);
+  });
+
   test('Einladung zählt als eins', () {
     final invite = room('!einladung:x', membership: Membership.invite)
       ..setState(

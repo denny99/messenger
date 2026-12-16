@@ -1,5 +1,6 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -13,6 +14,16 @@ import 'package:matrix/matrix.dart';
 const kArchiveTag = 'u.Archiv';
 
 bool isArchived(Room room) => room.tags.containsKey(kArchiveTag);
+
+/// Zählt der Raum für die Ungelesen-Abzeichen (Tab „Chats“, Seitenleiste,
+/// Menü am App-Symbol)? Wie die Chatliste: ungelesen oder Einladung, aber
+/// kein Space, kein Sticker-Raum und nichts aus dem Archiv. Sonst zeigte
+/// das Abzeichen eine Zahl, zu der in der Liste kein Chat gehört.
+bool countsAsUnreadChat(Room room) =>
+    room.isUnreadOrInvited &&
+    !room.isSpace &&
+    !isStickerRoom(room) &&
+    !isArchived(room);
 
 /// Anzeigename eines eigenen Raum-Tags (`u.…`). Der Archiv-Tag heißt in den
 /// Raumdaten immer `u.Archiv`, angezeigt wird er in der Sprache der App.
