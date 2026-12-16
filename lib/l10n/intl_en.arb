@@ -288,6 +288,10 @@
         "type": "String",
         "placeholders": {}
     },
+    "showInFinder": "Show in Finder",
+    "@showInFinder": {
+        "description": "Action on the toast after saving a file on the Mac: opens the folder with the file in Finder."
+    },
     "cantOpenUri": "Can't open the URI {uri}",
     "@cantOpenUri": {
         "type": "String",

@@ -3,9 +3,16 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:fluffychat/config/popup_style.dart';
+import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Messenger (Dialog-Stil): Auswahl von Aktionen im Stil des
+/// Nachrichtenmenüs (Karte, Einträge mit Icon und Text, destruktive in
+/// `error`). Am Handy fährt sie als Karte von unten herein, am Desktop
+/// ([FluffyThemes.isColumnMode]) geht sie als kompaktes Kartenmenü mittig
+/// auf. Esc oder ein Tipp daneben ergibt `null`.
 Future<T?> showModalActionPopup<T>({
   required BuildContext context,
   required List<AdaptiveModalAction<T>> actions,
@@ -14,91 +21,216 @@ Future<T?> showModalActionPopup<T>({
   String? cancelLabel,
   bool useRootNavigator = true,
 }) {
-  final theme = Theme.of(context);
+  final sheet = !FluffyThemes.isColumnMode(context);
+  return showAppPopup<T>(
+    context: context,
+    useRootNavigator: useRootNavigator,
+    bottomSheet: sheet,
+    builder: (context) => _ActionPopup<T>(
+      actions: actions,
+      title: title,
+      message: message,
+      cancelLabel: cancelLabel,
+      sheet: sheet,
+    ),
+  );
+}
 
-  switch (theme.platform) {
-    case TargetPlatform.android:
-    case TargetPlatform.fuchsia:
-    case TargetPlatform.windows:
-    case TargetPlatform.linux:
-      return showModalBottomSheet(
-        isScrollControlled: true,
-        useRootNavigator: useRootNavigator,
-        context: context,
-        clipBehavior: Clip.hardEdge,
-        constraints: BoxConstraints(
-          maxWidth: 512,
-          maxHeight: MediaQuery.sizeOf(context).height - 32,
-        ),
-        builder: (context) => ListView(
-          shrinkWrap: true,
-          children: [
-            if (title != null || message != null) ...[
-              ListTile(
-                title: title == null
-                    ? null
-                    : Text(title, style: theme.textTheme.labelSmall),
-                subtitle: message == null ? null : Text(message),
-              ),
-              const Divider(height: 1),
-            ],
-            ...actions.map(
-              (action) => ListTile(
-                leading: action.icon,
-                title: Text(
-                  action.label,
-                  maxLines: 1,
-                  style: action.isDestructive
-                      ? TextStyle(
-                          color: theme.colorScheme.error,
-                          fontWeight: action.isDefaultAction
-                              ? FontWeight.bold
-                              : null,
-                        )
-                      : null,
-                ),
-                onTap: () => Navigator.of(context).pop<T>(action.value),
-              ),
+class _ActionPopup<T> extends StatelessWidget {
+  final List<AdaptiveModalAction<T>> actions;
+  final String? title;
+  final String? message;
+  final String? cancelLabel;
+  final bool sheet;
+
+  const _ActionPopup({
+    required this.actions,
+    required this.title,
+    required this.message,
+    required this.cancelLabel,
+    required this.sheet,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = PopupStyle.of(context);
+    final title = this.title;
+    final message = this.message;
+    final cancelLabel = this.cancelLabel;
+    final withIcons = actions.any((action) => action.icon != null);
+    final radius = style.menuRadius(context);
+
+    Widget card(Widget child) => Material(
+      elevation: style.elevation,
+      color: style.cardColor,
+      shadowColor: style.shadowColor,
+      borderRadius: BorderRadius.circular(radius),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+
+    final entries = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null || message != null) ...[
+          Padding(
+            padding: style.entryPaddingTouch,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                if (title != null)
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: style.titleColor,
+                    ),
+                  ),
+                if (message != null)
+                  Text(
+                    message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: style.textColor,
+                    ),
+                  ),
+              ],
             ),
-            if (cancelLabel != null) ...[
-              const Divider(height: 1),
-              ListTile(
-                title: Text(cancelLabel),
-                onTap: () => Navigator.of(context).pop(null),
-              ),
+          ),
+          const Divider(height: 1),
+        ],
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final action in actions)
+                _ActionEntry(
+                  label: action.label,
+                  icon: withIcons ? (action.icon ?? const SizedBox()) : null,
+                  destructive: action.isDestructive,
+                  bold: action.isDefaultAction,
+                  onTap: () => Navigator.of(context).pop<T>(action.value),
+                ),
+              // Am Desktop steht Abbrechen als letzter Eintrag in der Karte.
+              if (!sheet && cancelLabel != null)
+                _ActionEntry(
+                  label: cancelLabel,
+                  icon: withIcons ? const Icon(Icons.close) : null,
+                  onTap: () => Navigator.of(context).pop(null),
+                ),
             ],
-          ],
+          ),
         ),
-      );
-    case TargetPlatform.iOS:
-    case TargetPlatform.macOS:
-      return showCupertinoModalPopup<T>(
-        context: context,
-        useRootNavigator: useRootNavigator,
-        builder: (context) => ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 512),
-          child: CupertinoActionSheet(
-            title: title == null ? null : Text(title),
-            message: message == null ? null : Text(message),
-            cancelButton: cancelLabel == null
-                ? null
-                : CupertinoActionSheetAction(
-                    onPressed: () => Navigator.of(context).pop(null),
-                    child: Text(cancelLabel),
-                  ),
-            actions: actions
-                .map(
-                  (action) => CupertinoActionSheetAction(
-                    isDestructiveAction: action.isDestructive,
-                    isDefaultAction: action.isDefaultAction,
-                    onPressed: () => Navigator.of(context).pop<T>(action.value),
-                    child: Text(action.label, maxLines: 1),
-                  ),
-                )
-                .toList(),
+      ],
+    );
+
+    if (!sheet) {
+      return Center(
+        child: Padding(
+          padding: style.dialogInset,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: style.menuMaxWidth),
+            child: card(SingleChildScrollView(child: entries)),
           ),
         ),
       );
+    }
+
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: style.sheetMaxWidth),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              Flexible(child: card(SingleChildScrollView(child: entries))),
+              // Am Handy wie gewohnt als eigene Karte darunter.
+              if (cancelLabel != null)
+                card(
+                  InkWell(
+                    onTap: () => Navigator.of(context).pop(null),
+                    child: Padding(
+                      padding: style.entryPaddingTouch,
+                      child: Text(
+                        cancelLabel,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: style.accentColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ein Eintrag wie im Nachrichtenmenü: Icon und Text in einer Zeile.
+class _ActionEntry extends StatelessWidget {
+  final String label;
+  final Widget? icon;
+  final bool destructive;
+  final bool bold;
+  final VoidCallback onTap;
+
+  const _ActionEntry({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.destructive = false,
+    this.bold = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = PopupStyle.of(context);
+    final icon = this.icon;
+    final color = destructive ? style.destructiveColor : style.titleColor;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: style.entryPadding(context),
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              IconTheme.merge(
+                data: IconThemeData(
+                  size: style.entryIconSize,
+                  color: destructive ? style.destructiveColor : style.iconColor,
+                ),
+                child: SizedBox.square(
+                  dimension: style.entryIconSize,
+                  child: Center(child: icon),
+                ),
+              ),
+              SizedBox(width: style.entryIconGap),
+            ],
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontWeight: bold ? FontWeight.w600 : null,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

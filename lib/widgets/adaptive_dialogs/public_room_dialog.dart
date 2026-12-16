@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -21,6 +22,7 @@ import '../hover_builder.dart';
 import '../matrix.dart';
 import '../mxc_image_viewer.dart';
 import 'adaptive_dialog_action.dart';
+import 'app_dialog.dart';
 
 class PublicRoomDialog extends StatelessWidget {
   final String? roomAlias;
@@ -100,7 +102,7 @@ class PublicRoomDialog extends StatelessWidget {
     final roomLink = roomAlias ?? chunk?.roomId;
     final roomId = chunk?.roomId;
     var copied = false;
-    return AlertDialog.adaptive(
+    return AppDialog(
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 256),
         child: FutureBuilder<PublishedRoomsChunk>(
@@ -183,7 +185,9 @@ class PublicRoomDialog extends StatelessWidget {
                                                         : Icons.copy,
                                                     size: 12,
                                                     color: copied
-                                                        ? Colors.green
+                                                        ? theme
+                                                              .appColors
+                                                              .success
                                                         : null,
                                                   ),
                                                 ),

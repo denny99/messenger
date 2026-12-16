@@ -4,13 +4,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
-import 'package:flutter_linkify/flutter_linkify.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum OkCancelResult { ok, cancel }
 
+/// Messenger (Dialog-Stil): Rückfrage als `AppDialog` auf jeder Plattform.
+/// Enter bestätigt (der OK-Knopf hat den Fokus), Esc und ein Tipp daneben
+/// brechen ab (Ergebnis `null`).
 Future<OkCancelResult?> showOkCancelAlertDialog({
   required BuildContext context,
   required String title,
@@ -19,48 +21,29 @@ Future<OkCancelResult?> showOkCancelAlertDialog({
   String? cancelLabel,
   bool isDestructive = false,
   bool useRootNavigator = true,
-}) => showAdaptiveDialog<OkCancelResult>(
+}) => showAppDialog<OkCancelResult>(
   context: context,
   useRootNavigator: useRootNavigator,
-  builder: (context) => AlertDialog.adaptive(
-    title: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 256),
-      child: Text(title),
-    ),
-    content: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 256),
-      child: message == null
-          ? null
-          : SelectableLinkify(
-              text: message,
-              textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-              linkStyle: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                decorationColor: Theme.of(context).colorScheme.primary,
-              ),
-              options: const LinkifyOptions(humanize: false),
-              onOpen: (url) => UrlLauncher(context, url.url).launchUrl(),
-            ),
-    ),
+  builder: (context) => AppDialog(
+    title: Text(title),
+    content: message == null ? null : AppDialogMessage(message),
+    scrollable: true,
+    onSubmit: () =>
+        Navigator.of(context).pop<OkCancelResult>(OkCancelResult.ok),
     actions: [
       AdaptiveDialogAction(
-        key: Key('ok_cancel_alert_dialog_cancel_button'),
+        key: const Key('ok_cancel_alert_dialog_cancel_button'),
         onPressed: () =>
             Navigator.of(context).pop<OkCancelResult>(OkCancelResult.cancel),
         child: Text(cancelLabel ?? L10n.of(context).cancel),
       ),
       AdaptiveDialogAction(
-        key: Key('ok_cancel_alert_dialog_ok_button'),
+        key: const Key('ok_cancel_alert_dialog_ok_button'),
         onPressed: () =>
             Navigator.of(context).pop<OkCancelResult>(OkCancelResult.ok),
         autofocus: true,
-        child: Text(
-          okLabel ?? L10n.of(context).ok,
-          style: isDestructive
-              ? TextStyle(color: Theme.of(context).colorScheme.error)
-              : null,
-        ),
+        isDestructive: isDestructive,
+        child: Text(okLabel ?? L10n.of(context).ok),
       ),
     ],
   ),
@@ -72,32 +55,18 @@ Future<OkCancelResult?> showOkAlertDialog({
   String? message,
   String? okLabel,
   bool useRootNavigator = true,
-}) => showAdaptiveDialog<OkCancelResult>(
+}) => showAppDialog<OkCancelResult>(
   context: context,
   useRootNavigator: useRootNavigator,
-  builder: (context) => AlertDialog.adaptive(
-    title: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 256),
-      child: Text(title),
-    ),
-    content: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 256),
-      child: message == null
-          ? null
-          : SelectableLinkify(
-              text: message,
-              textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-              linkStyle: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                decorationColor: Theme.of(context).colorScheme.primary,
-              ),
-              options: const LinkifyOptions(humanize: false),
-              onOpen: (url) => UrlLauncher(context, url.url).launchUrl(),
-            ),
-    ),
+  builder: (context) => AppDialog(
+    title: Text(title),
+    content: message == null ? null : AppDialogMessage(message),
+    scrollable: true,
+    onSubmit: () =>
+        Navigator.of(context).pop<OkCancelResult>(OkCancelResult.ok),
     actions: [
       AdaptiveDialogAction(
+        key: const Key('ok_alert_dialog_ok_button'),
         onPressed: () =>
             Navigator.of(context).pop<OkCancelResult>(OkCancelResult.ok),
         autofocus: true,

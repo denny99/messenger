@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/reveal_file.dart';
 import 'package:fluffychat/utils/size_string.dart';
+import 'package:fluffychat/widgets/toast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:share_plus/share_plus.dart';
@@ -23,21 +24,17 @@ extension MatrixFileExtension on MatrixFile {
     );
     if (downloadPath == null) return;
 
-    scaffoldMessenger.showSnackBar(
-      SnackBar(
-        content: Text(l10n.fileHasBeenSavedAt(downloadPath.toString())),
-        showCloseIcon: true,
-        // Messenger (Mac): gleich den Ordner mit der Datei öffnen.
-        duration: canRevealFiles
-            ? const Duration(seconds: 8)
-            : const Duration(milliseconds: 4000),
-        action: canRevealFiles
-            ? SnackBarAction(
-                label: 'Im Finder zeigen',
-                onPressed: () => revealFile(downloadPath.toFilePath()),
-              )
-            : null,
-      ),
+    scaffoldMessenger.showToast(
+      l10n.fileHasBeenSavedAt(downloadPath.toString()),
+      icon: Icons.download_done_rounded,
+      showCloseIcon: true,
+      // Messenger (Mac): gleich den Ordner mit der Datei öffnen.
+      action: canRevealFiles
+          ? SnackBarAction(
+              label: l10n.showInFinder,
+              onPressed: () => revealFile(downloadPath.toFilePath()),
+            )
+          : null,
     );
   }
 
