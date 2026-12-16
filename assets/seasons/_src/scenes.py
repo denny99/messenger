@@ -750,11 +750,12 @@ def cabin_layers(ctx, x, y, s, lights=True):
             ctx.layer(f'lights{g}', bulbs, motion=[blink(3.6, 0.67, round(g * 1.2, 1))])
 
 
-SNOWMAN_BALLS = [(0, -30, 31), (0, -78, 22.5), (0, -116, 19.5)]
+# Zwei Kugeln wie ein japanischer Yukidaruma: kurz und rund statt lang gestreckt.
+SNOWMAN_BALLS = [(0, -34, 35), (0, -86, 26)]
 
 
 def snowman(ctx, x, y, s=1.0, wool='#D93A3A', stripe='#FFFFFF'):
-    """Schneemann: drei gestaffelte Kugeln, Ast-Arme, Strickmütze mit Bommel, Schal mit Fransen.
+    """Schneemann: großer Kopf auf rundem Bauch, Ast-Arme, Strickmütze mit Bommel, Schal mit Fransen.
 
     wool ist die Farbe von Mütze und Schal, stripe die ihrer Streifen.
     """
@@ -765,8 +766,8 @@ def snowman(ctx, x, y, s=1.0, wool='#D93A3A', stripe='#FFFFFF'):
     wl, st = ctx.c(wool), ctx.c(stripe)
     # Ast-Arme hinter dem Bauch, der linke winkt.
     arm = ctx.c('#9A6A45')
-    o.iline('M-16,-86 Q-30,-94 -45,-110 M-35,-98 L-45,-95 M-45,-110 L-48,-120 M-45,-110 L-55,-112', arm, 4.6, w=0.55)
-    o.iline('M16,-80 Q32,-84 47,-80 M37,-82 L42,-92 M47,-80 L55,-85 M47,-80 L54,-74', arm, 4.6, w=0.55)
+    o.iline('M-24,-50 Q-38,-58 -52,-72 M-43,-62 L-53,-60 M-52,-72 L-55,-82 M-52,-72 L-62,-74', arm, 4.6, w=0.55)
+    o.iline('M24,-46 Q40,-50 55,-46 M45,-48 L50,-58 M55,-46 L63,-51 M55,-46 L62,-40', arm, 4.6, w=0.55)
     # Kugeln: von unten nach oben, jede mit Schatten unten rechts und Glanzlicht.
     for cx, cy, r in SNOWMAN_BALLS:
         o.circle(cx, cy, r, body)
@@ -777,34 +778,34 @@ def snowman(ctx, x, y, s=1.0, wool='#D93A3A', stripe='#FFFFFF'):
         o.circle(cx, cy, r, 'none')
         o.hi(cx - r * 0.45, cy - r * 0.5, r * 0.22, r * 0.12, rot=-40)
     # Knöpfe aus Kohle.
-    for by in (-80, -67):
-        o.circle(0, by, 3.1, coal, w=0)
+    for by in (-40, -24):
+        o.circle(0, by, 3.3, coal, w=0)
         o.circle(-0.9, by - 1, 1, '#FFFFFF', w=0, extra=' opacity="0.7"')
     # Gesicht: Kohleaugen mit Glanz, Bäckchen, Karottennase, Lächeln aus Kohlestücken.
-    hx, hy = 0, -116
-    o.eye(hx - 7, hy - 3, 3.1, 3.7, coal)
-    o.eye(hx + 7, hy - 3, 3.1, 3.7, coal)
-    o.blush(hx - 12.5, hy + 6, 3.6)
-    o.blush(hx + 12.5, hy + 7.5, 3.4)
+    hx, hy = 0, -86
+    o.eye(hx - 8.5, hy - 3, 3.4, 4.0, coal)
+    o.eye(hx + 8.5, hy - 3, 3.4, 4.0, coal)
+    o.blush(hx - 14.5, hy + 6, 4.0)
+    o.blush(hx + 15, hy + 8.5, 3.8)
     for i in range(5):
         t = (i - 2) / 2
-        o.circle(hx + t * 7.5, hy + 9.5 + (1 - t * t) * 2.6, 1.45, coal, w=0)
-    o.path(f'M{hx - 1},{hy - 0.5} Q{hx + 8},{hy + 0.5} {hx + 17},{hy + 3.5} Q{hx + 8},{hy + 6.5} {hx - 1},{hy + 5.5} '
+        o.circle(hx + t * 8.5, hy + 10.5 + (1 - t * t) * 2.8, 1.55, coal, w=0)
+    o.path(f'M{hx - 1},{hy - 0.5} Q{hx + 8},{hy + 0.5} {hx + 14},{hy + 3} Q{hx + 8},{hy + 6.5} {hx - 1},{hy + 5.5} '
            f'Q{hx - 3},{hy + 2.5} {hx - 1},{hy - 0.5} Z', ctx.c('#F29E4C'), w=0.5)
     o.stroke(f'M{hx + 5},{hy + 0.4} l0.8,2.2 M{hx + 10},{hy + 1.3} l0.6,1.8', ctx.c('#D9792E'), 1.2)
     # Schal: Band um den Hals, ein Ende hängt vorn mit Fransen herab.
-    o.stroke('M7.5,-72 L7,-64.5 M10.5,-72 L10.5,-64 M13.5,-72 L14,-64 M16.5,-72 L17.5,-64.5', mix(wl, INK, 0.12), 2)
-    o.path('M3,-97 L16,-96 L18,-70 L6,-71 Z', wl, w=0.7)
-    o.stroke('M5,-88 L16.6,-88.4 M5.6,-80 L17.3,-80.3', st, 2.6)
-    o.path('M-19,-102 Q0,-92 19,-102 Q21,-97 19,-92 Q0,-83 -19,-92 Q-21,-97 -19,-102 Z', wl, w=0.7)
-    o.stroke('M-13,-97.5 L-13,-91 M-4,-94 L-4,-87.5 M5,-94 L5,-87.5 M13,-97.5 L13,-91', st, 2.4)
+    o.stroke('M9.5,-41 L9,-33.5 M12.5,-41 L12.5,-33 M15.5,-41 L16,-33 M18.5,-41 L19.5,-33.5', mix(wl, INK, 0.12), 2)
+    o.path('M5,-66 L18,-65 L20,-39 L8,-40 Z', wl, w=0.7)
+    o.stroke('M7,-57 L18.6,-57.4 M7.6,-49 L19.3,-49.3', st, 2.6)
+    o.path('M-23,-70 Q0,-60 23,-70 Q25,-65 23,-60 Q0,-51 -23,-60 Q-25,-65 -23,-70 Z', wl, w=0.7)
+    o.stroke('M-16,-65.5 L-16,-59 M-5.5,-62 L-5.5,-55.5 M5.5,-62 L5.5,-55.5 M16,-65.5 L16,-59', st, 2.4)
     # Strickmütze mit Umschlag und Bommel.
-    o.path('M-17,-128 Q-17,-150 0,-151 Q17,-150 17,-128 Z', wl, w=0.8)
-    o.stroke('M-8,-148 Q-11,-138 -10,-131 M8,-148 Q11,-138 10,-131 M0,-151 V-131', mix(wl, INK, 0.18), 1.6)
-    o.rect(-20.5, -133, 41, 9.5, st, w=0.7, rx=4.5)
-    o.hi(-9, -144, 3.4, 1.6, rot=-30)
-    o.circle(0, -152, 8, st, w=0.8)
-    o.hi(-2.8, -155, 2.4, 1.3, rot=-30)
+    o.path('M-20,-105 Q-20,-126 0,-127 Q20,-126 20,-105 Z', wl, w=0.8)
+    o.stroke('M-9,-124 Q-12,-114 -11,-107 M9,-124 Q12,-114 11,-107 M0,-127 V-107', mix(wl, INK, 0.18), 1.6)
+    o.rect(-24, -110, 48, 10, st, w=0.7, rx=5)
+    o.hi(-10, -120, 3.6, 1.7, rot=-30)
+    o.circle(0, -128, 8.5, st, w=0.8)
+    o.hi(-3, -131, 2.5, 1.3, rot=-30)
     o.done()
 
 
