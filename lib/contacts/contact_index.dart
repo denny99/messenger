@@ -194,7 +194,9 @@ String? directChatPartner(Room room) {
   if (room.isSpace || isTeamSpeakChannel(room)) return null;
   final me = room.client.userID;
   final direct = room.directChatMatrixID;
-  if (direct != null && direct != me && !isBridgeBot(direct)) return direct;
+  if (direct != null && direct != me && !isBridgeBot(direct)) {
+    return _namedForSomethingElse(room, direct) ? null : direct;
+  }
   var members = room.summary.mHeroes ?? const <String>[];
   if (members.isEmpty) {
     members = room
@@ -209,7 +211,31 @@ String? directChatPartner(Room room) {
   final bots = members.where(isBridgeBot).length;
   final joined = room.summary.mJoinedMemberCount ?? 0;
   if (joined - bots > 2) return null;
-  return others.single;
+  return _namedForSomethingElse(room, others.single) ? null : others.single;
+}
+
+/// Messenger: Ein Raum mit eigenem Namen, der mit dem Gegenüber nichts zu tun
+/// hat, ist kein Einzelchat, auch wenn außer einem selbst nur eine Person
+/// drin ist. So der Chat eines Google-Meet-Termins („F&E Förderung … -
+/// 9. Dez.“), den Google Chat als Einzelchat führt; er hing sonst als Kanal
+/// an der Person. Einzelchats der Bridges tragen keinen Namen oder den des
+/// Gegenübers (Anzeigename, Nummer, Mail-Adresse). Ist der Anzeigename nicht
+/// geladen, bleibt es beim Einzelchat.
+bool _namedForSomethingElse(Room room, String partner) {
+  final name = contactNameKey(room.name);
+  if (name.isEmpty) return false;
+  final displayName = room
+      .getState(EventTypes.RoomMember, partner)
+      ?.content
+      .tryGet<String>('displayname');
+  final email = emailOfGhost(partner);
+  if (displayName == null && email == null) return false;
+  for (final other in [?displayName, ?email]) {
+    final key = contactNameKey(other);
+    if (key.isEmpty) continue;
+    if (name == key || name.contains(key) || key.contains(name)) return false;
+  }
+  return true;
 }
 
 /// Die Telefonnummer (nur Ziffern, mit Ländervorwahl) des Gegenübers, soweit

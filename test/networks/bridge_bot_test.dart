@@ -58,4 +58,68 @@ void main() {
     expect(isBridgeBotChat(botOnly('!b:x', channel: true)), isFalse);
     expect(isBridgeBotChat(botOnly('!c:x')), isTrue);
   });
+
+  group('Raum mit eigenem Namen', () {
+    const rudolf = '@googlechat_123:x';
+    Room named(String id, String name, {String? displayName}) {
+      final r = Room(
+        id: RoomId(id),
+        client: client,
+        membership: Membership.join,
+      );
+      r.summary = RoomSummary.fromJson({
+        'm.heroes': [rudolf],
+        'm.joined_member_count': 2,
+      });
+      if (name.isNotEmpty) {
+        r.setState(
+          StrippedStateEvent(
+            type: EventTypes.RoomName,
+            content: {'name': name},
+            senderId: UserId(rudolf),
+            stateKey: '',
+          ),
+        );
+      }
+      if (displayName != null) {
+        r.setState(
+          StrippedStateEvent(
+            type: EventTypes.RoomMember,
+            content: {'membership': 'join', 'displayname': displayName},
+            senderId: UserId(rudolf),
+            stateKey: rudolf,
+          ),
+        );
+      }
+      return r;
+    }
+
+    test('Termin-Chat mit einer Person ist kein Einzelchat', () {
+      expect(
+        directChatPartner(
+          named(
+            '!t:x',
+            'F&E Förderung SOLUTIONS - 9. Dez.',
+            displayName: 'Rudolf Martin',
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('ohne Namen oder mit dem Namen des Gegenübers schon', () {
+      expect(
+        directChatPartner(named('!u:x', '', displayName: 'Rudolf Martin')),
+        rudolf,
+      );
+      expect(
+        directChatPartner(
+          named('!v:x', 'Rudolf Martin (WA)', displayName: 'Rudolf Martin'),
+        ),
+        rudolf,
+      );
+      // Anzeigename unbekannt: lieber Einzelchat.
+      expect(directChatPartner(named('!w:x', 'Weekly')), rudolf);
+    });
+  });
 }
