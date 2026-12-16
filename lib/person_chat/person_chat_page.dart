@@ -57,6 +57,7 @@ import 'composer_logic.dart';
 import 'composer_widgets.dart';
 import 'delete_on_read.dart';
 import 'delete_on_read_watcher.dart';
+import 'deleted_chats.dart';
 import 'disappearing_timer_view.dart';
 import 'message_actions.dart';
 import 'message_context_menu.dart';
@@ -413,10 +414,18 @@ class _PersonChatPageState extends State<PersonChatPage>
   void _applyIndex() {
     // Messenger (Raum): ein archivierter Raum steht in keinem Index.
     final archived = widget.archived;
+    final index = _personChats.index.value;
     final chat = archived != null
         ? (_chat ?? PersonChat.ofRoom(archived.room))
-        : _personChats.index.value.find(widget.personKey, client: _client);
-    if (chat == null) return;
+        : index.find(widget.personKey, client: _client) ??
+              _successorOf(_chat, index);
+    if (chat == null) {
+      // Messenger (Chat löschen): Ist der offene Chat verschwunden (gelöscht,
+      // auch auf einem anderen Gerät), bleibt sein alter Verlauf nicht
+      // stehen; die Seite sagt „Diesen Chat gibt es nicht mehr“.
+      if (_chat != null && index.ready) _dropChat();
+      return;
+    }
     _chat = chat;
     final roomIds = chat.chats.map((c) => c.room.id).toSet();
     for (final roomId in _timelines.keys.toList()) {
@@ -433,6 +442,29 @@ class _PersonChatPageState extends State<PersonChatPage>
     }
     _merge();
     _pickDefaultChannel();
+  }
+
+  /// Messenger (Chat löschen): die Person, in der ein Raum des bisher offenen
+  /// Chats jetzt steht, wenn sich ihr Schlüssel geändert hat (etwa weil der
+  /// Raum, aus dem er stammte, gelöscht ist).
+  PersonChat? _successorOf(PersonChat? previous, PersonChatIndex index) {
+    if (previous == null) return null;
+    for (final c in previous.chats) {
+      final chat = index.byRoomId[c.room.id];
+      if (chat != null) return chat;
+    }
+    return null;
+  }
+
+  /// Messenger (Chat löschen): vergisst den verschwundenen Chat samt Verlauf.
+  void _dropChat() {
+    for (final timeline in _timelines.values) {
+      timeline.cancelSubscriptions();
+    }
+    _timelines.clear();
+    _items = const [];
+    _chat = null;
+    OpenPersonChat.clear(this);
   }
 
   Future<void> _loadTimeline(Room room) async {
@@ -490,7 +522,13 @@ class _PersonChatPageState extends State<PersonChatPage>
   final _exhausted = <String>{};
 
   bool _canLoadMore(Timeline timeline) =>
-      timeline.canRequestHistory && !_exhausted.contains(timeline.room.id);
+      timeline.canRequestHistory &&
+      !_exhausted.contains(timeline.room.id) &&
+      // Messenger (Chat löschen): vor dem Löschen gibt es nichts zu zeigen.
+      !reachedClear(
+        timeline.events.lastOrNull?.originServerTs,
+        chatClearedAt(timeline.room),
+      );
 
   /// Die Grenze, bis zu der alle Räume geladen sind: die jüngste unter den
   /// ältesten geladenen Nachrichten der Räume, die noch Verlauf haben. Ältere
@@ -514,11 +552,13 @@ class _PersonChatPageState extends State<PersonChatPage>
     final upper = _windowUpper(); // Messenger (Verlauf): Sprungfenster
     final items = <_Item>[];
     for (final timeline in _timelines.values) {
+      final clearedAt = chatClearedAt(timeline.room); // Messenger (Löschen)
       for (final event in personChatVisibleEvents(
         timeline.room.id,
         timeline.events,
         thread,
       )) {
+        if (isClearedEvent(event, clearedAt)) continue; // Messenger (Löschen)
         if (!_showInMerge(event, upper)) continue; // Messenger (Verlauf)
         if (cutoff != null && event.originServerTs.isBefore(cutoff)) continue;
         items.add(_Item(event, timeline));

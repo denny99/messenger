@@ -367,8 +367,12 @@ class PersonChatIndex {
       final room = client?.getRoomById(RoomId(roomId));
       // Messenger (Raum): auch Einladungen in Spaces (Annehmen im
       // Personen-Chat, danach geht es zum Space).
+      // Messenger (Chat löschen): ein verlassener Raum ist kein Chat mehr;
+      // das SDK kennt ihn bis zum nächsten Sync noch.
       if (room == null ||
           isStickerRoom(room) ||
+          (room.membership != Membership.join &&
+              room.membership != Membership.invite) ||
           (room.isSpace && room.membership != Membership.invite)) {
         return null;
       }

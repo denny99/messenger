@@ -1,8 +1,11 @@
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
+import 'package:fluffychat/person_chat/deleted_chats.dart';
+import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -16,6 +19,10 @@ import 'package:matrix/matrix.dart';
 /// das Verlassen; auch mit `true` tut der WhatsApp-Connector in Einzelchats
 /// nichts. Der Chat bleibt im Netz samt Nachrichten bestehen. Die Mail-Bridge
 /// (Patch) legt dagegen alle Mails des Chats in den Papierkorb.
+///
+/// Auf dem Server bleiben die Nachrichten im Raum. Holt eine Bridge den
+/// Nutzer später zurück (neue Mail, neue Nachricht), blendet die App den
+/// alten Verlauf aus ([markChatsDeleted], deleted_chats.dart).
 
 /// Beigetretene Räume: nur die lassen sich archivieren.
 List<Room> joinedRooms(Iterable<Room> rooms) =>
@@ -128,9 +135,18 @@ Future<void> deleteChats(
     isDestructive: true,
   );
   if (confirmed != OkCancelResult.ok || !context.mounted) return;
-  await showFutureLoadingDialog(
+  // Vor dem Warten holen: Der Eintrag (und mit ihm [context] beim Wischen)
+  // verschwindet aus der Liste, sobald der Raum verlassen ist.
+  final router = GoRouter.of(context);
+  // Ist der Chat gerade offen (Spaltenansicht am Mac), schließt er nach dem
+  // Löschen mit. Jetzt prüfen: Die offene Seite gibt ihre Räume frei, sobald
+  // sie verschwinden.
+  final open = OpenPersonChat.roomIds.value;
+  final wasOpen = todo.any((room) => open.contains(room.id));
+  final result = await showFutureLoadingDialog(
     context: context,
     future: () async {
+      await markChatsDeleted(todo);
       for (final room in todo) {
         await room.leave();
         try {
@@ -142,4 +158,5 @@ Future<void> deleteChats(
       }
     },
   );
+  if (!result.isError && wasOpen) router.go('/rooms');
 }
