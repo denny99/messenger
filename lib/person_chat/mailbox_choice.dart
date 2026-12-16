@@ -108,21 +108,11 @@ Room? mailRoomForMailbox(
 }
 
 /// Hinweis im leeren Eingabefeld eines Mail-Kanals: eine Antwort braucht
-/// keinen Betreff, eine neue Mail nimmt die erste Zeile.
-String mailComposerHint(
-  L10n l10n, {
-  required String? mailbox,
-  required bool reply,
-}) {
-  if (reply) {
-    return mailbox == null
-        ? l10n.personChatMailReplyHintNoMailbox
-        : l10n.personChatMailReplyHint(mailbox);
-  }
-  return mailbox == null
-      ? l10n.personChatNewMailHint
-      : l10n.personChatNewMailFromHint(mailbox);
-}
+/// keinen Betreff, eine neue Mail nimmt die erste Zeile. Das Postfach steht
+/// auf dem Knopf daneben (im Hinweis würde es auf dem Handy den Rest
+/// abschneiden).
+String mailComposerHint(L10n l10n, {required bool reply}) =>
+    reply ? l10n.personChatMailReplyHint : l10n.personChatNewMailHint;
 
 /// Zeile unter dem Netz eines Kanals: der Raumname [name], bei einem
 /// Mail-Raum mit dem eigenen Postfach, damit man zwei Postfächer

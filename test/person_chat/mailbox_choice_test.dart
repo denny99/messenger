@@ -217,28 +217,14 @@ void main() {
     });
   });
 
-  test('Hinweis in der Eingabe', () {
+  test('Hinweis in der Eingabe (das Postfach steht auf dem Knopf)', () {
     final de = L10nDe();
     expect(
-      mailComposerHint(de, mailbox: denny, reply: false),
-      'Neue Mail von $denny: erste Zeile ist der Betreff',
-    );
-    expect(
-      mailComposerHint(de, mailbox: null, reply: false),
+      mailComposerHint(de, reply: false),
       'Neue Mail: erste Zeile ist der Betreff',
     );
-    expect(
-      mailComposerHint(de, mailbox: denny, reply: true),
-      'Antwort von $denny',
-    );
-    expect(
-      mailComposerHint(de, mailbox: null, reply: true),
-      'Antwort, ohne Betreff',
-    );
-    expect(
-      mailComposerHint(L10nEn(), mailbox: denny, reply: true),
-      'Reply from $denny',
-    );
+    expect(mailComposerHint(de, reply: true), 'Antwort, ohne Betreff');
+    expect(mailComposerHint(L10nEn(), reply: true), 'Reply, no subject needed');
   });
 
   test('Kanal-Zeile nennt bei Mail das Postfach', () {

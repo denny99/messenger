@@ -3308,29 +3308,9 @@
     "@personChatNewMailHint": {
         "description": "Input hint in a mail chat"
     },
-    "personChatNewMailFromHint": "New mail from {mailbox}: first line is the subject",
-    "@personChatNewMailFromHint": {
-        "description": "Input hint in a mail chat, naming the own mailbox the new mail is sent from",
-        "type": "String",
-        "placeholders": {
-            "mailbox": {
-                "type": "String"
-            }
-        }
-    },
-    "personChatMailReplyHint": "Reply from {mailbox}",
+    "personChatMailReplyHint": "Reply, no subject needed",
     "@personChatMailReplyHint": {
-        "description": "Input hint in a mail chat while replying to a mail; the reply needs no subject and is sent from this own mailbox",
-        "type": "String",
-        "placeholders": {
-            "mailbox": {
-                "type": "String"
-            }
-        }
-    },
-    "personChatMailReplyHintNoMailbox": "Reply, no subject needed",
-    "@personChatMailReplyHintNoMailbox": {
-        "description": "Input hint in a mail chat while replying to a mail, when the own mailbox is unknown"
+        "description": "Input hint in a mail chat while replying to a mail: the reply needs no subject"
     },
     "personChatMailRoomSubtitle": "{room} · {mailbox}",
     "@personChatMailRoomSubtitle": {

@@ -3085,9 +3085,6 @@ class _PersonChatPageState extends State<PersonChatPage>
                                             : mail
                                             ? mailComposerHint(
                                                 L10n.of(context),
-                                                mailbox: mailboxOfRoom(
-                                                  replyTo?.room ?? channel.room,
-                                                ),
                                                 reply: replyTo != null,
                                               )
                                             : L10n.of(
