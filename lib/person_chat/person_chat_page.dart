@@ -38,6 +38,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extensi
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
@@ -199,6 +200,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   // Messenger (Eingabe): welches Fenster über der Eingabe offen ist
   // (Emojis/Sticker/GIFs, Anhängen oder Kanalwahl), höchstens eins.
   ComposerPanel? _panel;
+
+  // Messenger (Eingabe): die `:`/`@`-Vorschläge des Felds; Enter und Tab
+  // übernehmen den markierten Vorschlag, solange die Liste offen ist.
+  final _suggestions = InputBarSuggestions();
 
   // Messenger (Eingabe): Emoji-/Sticker-/GIF-Auswahl als Fläche über der
   // Eingabe statt in ihr.
@@ -1068,6 +1073,17 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // Messenger (Eingabe): Vorschlagsliste offen: Enter oder Tab nimmt den
+    // markierten Vorschlag (Pfeiltasten wählen ihn, das macht die Liste).
+    if (event is KeyDownEvent &&
+        (event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.numpadEnter ||
+            event.logicalKey == LogicalKeyboardKey.tab) &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        _suggestions.isShowing) {
+      _suggestions.selectHighlighted();
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey.keyLabel == 'Enter' &&
         !HardwareKeyboard.instance.isShiftPressed &&
         AppSettings.sendOnEnter.value) {
@@ -1877,6 +1893,20 @@ class _PersonChatPageState extends State<PersonChatPage>
     _addFiles(files);
   }
 
+  /// Messenger (Eingabe): Sticker aus der `:`-Liste des Felds, wie aus der
+  /// Sticker-Auswahl.
+  void _sendStickerFromSearch(Room room, ImagePackImageContent sticker) {
+    final store = Matrix.of(context).store;
+    sendSticker(context, room, sticker)
+        .then((sent) async {
+          if (!sent) return;
+          await RecentStickersStore.add(store, room.client.userID, sticker.url);
+        })
+        .catchError(
+          (Object e, StackTrace s) => Logs().w('Sticker nicht gesendet', e, s),
+        );
+  }
+
   /// Einfügen wie im normalen Chat: Dateien oder ein Bild aus der
   /// Zwischenablage kommen in die Anhangsleiste, sonst wird Text eingefügt.
   Future<void> _pasteFromClipboard() async {
@@ -2106,6 +2136,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                                   controller: _input,
                                   onChanged: (_) => setState(() {}),
                                   suggestionEmojis: _suggestionEmojis(context),
+                                  suggestions: _suggestions,
+                                  onStickerSelected:
+                                      blocked == null && !pendingEmail
+                                      ? (sticker) => _sendStickerFromSearch(
+                                          channel.room,
+                                          sticker,
+                                        )
+                                      : null,
                                   decoration: InputDecoration(
                                     contentPadding: const EdgeInsets.only(
                                       left: 6.0,

@@ -25,6 +25,20 @@ import '../../widgets/avatar.dart';
 import '../../widgets/matrix.dart';
 import 'command_hints.dart';
 
+/// Messenger (Eingabe): Brücke zur Vorschlagsliste des Felds (`:`, `@`, `/`),
+/// damit der Besitzer des Felds Enter und Tab an sie geben kann, statt zu
+/// senden: offen ist die Liste, solange ihr Fenster steht.
+class InputBarSuggestions {
+  int _shown = 0;
+  VoidCallback? _submit;
+
+  /// Die Vorschlagsliste ist offen.
+  bool get isShowing => _shown > 0 && _submit != null;
+
+  /// Übernimmt den markierten Vorschlag (wie ein Tipp darauf).
+  void selectHighlighted() => _submit?.call();
+}
+
 class InputBar extends StatelessWidget {
   final Room room;
   final int? minLines;
@@ -45,6 +59,13 @@ class InputBar extends StatelessWidget {
   final bool readOnly;
   final List<Emoji> suggestionEmojis;
 
+  /// Messenger (Eingabe): siehe [InputBarSuggestions].
+  final InputBarSuggestions? suggestions;
+
+  /// Messenger (Eingabe): mit diesem Rückruf schlägt `:` auch Sticker vor;
+  /// ein gewählter Sticker geht sofort raus, das `:wort` verschwindet.
+  final ValueChanged<ImagePackImageContent>? onStickerSelected;
+
   const InputBar({
     required this.room,
     this.minLines,
@@ -61,8 +82,13 @@ class InputBar extends StatelessWidget {
     this.textInputAction,
     this.readOnly = false,
     required this.suggestionEmojis,
+    this.suggestions,
+    this.onStickerSelected,
     super.key,
   });
+
+  /// Höchstens so viele Sticker hängt `:` an die Emojis an.
+  static const maxStickerSuggestions = 12;
 
   List<Map<String, String?>> getSuggestions(TextEditingValue text) {
     if (text.selection.baseOffset != text.selection.extentOffset ||
@@ -165,6 +191,12 @@ class InputBar extends StatelessWidget {
           break;
         }
       }
+
+      // Messenger (Eingabe): nach den Emojis passende Sticker, nach
+      // Kurzname oder Beschreibung, jede Datei einmal.
+      if (onStickerSelected != null && (packSearch ?? '').isEmpty) {
+        ret.addAll(stickerSuggestions(emoteSearch));
+      }
     }
     final userMatch = RegExp(r'(?:\s|^)@([-\w]+)$').firstMatch(searchText);
     if (userMatch != null) {
@@ -228,14 +260,45 @@ class InputBar extends StatelessWidget {
     return ret;
   }
 
+  /// Messenger (Eingabe): Sticker, deren Kurzname oder Beschreibung
+  /// [search] enthält, für die `:`-Liste.
+  List<Map<String, String?>> stickerSuggestions(String search) {
+    final ret = <Map<String, String?>>[];
+    final seen = <String>{};
+    final query = search.toLowerCase();
+    for (final pack in room.getImagePacks(ImagePackUsage.sticker).entries) {
+      for (final sticker in pack.value.images.entries) {
+        final body = sticker.value.body ?? '';
+        if (!sticker.key.toLowerCase().contains(query) &&
+            !body.toLowerCase().contains(query)) {
+          continue;
+        }
+        if (!seen.add(sticker.value.url.toString())) continue;
+        ret.add({
+          'type': 'sticker',
+          'name': sticker.key,
+          'pack': pack.key,
+          'mxc': sticker.value.url.toString(),
+          'body': body,
+          'pack_display_name': pack.value.pack.displayName ?? pack.key,
+        });
+        if (ret.length >= maxStickerSuggestions) return ret;
+      }
+    }
+    return ret;
+  }
+
   Widget buildSuggestion(
     BuildContext context,
     Map<String, String?> suggestion,
     void Function(Map<String, String?>) onSelected,
-    Client? client,
-  ) {
+    Client? client, {
+    // Messenger (Eingabe): mit den Pfeiltasten markiert.
+    bool highlighted = false,
+  }) {
     final theme = Theme.of(context);
     const size = 30.0;
+    final tileColor = highlighted ? theme.colorScheme.secondaryContainer : null;
     if (suggestion['type'] == 'command') {
       final command = suggestion['name']!;
       final hint = commandHint(L10n.of(context), command);
@@ -243,6 +306,7 @@ class InputBar extends StatelessWidget {
         message: hint,
         waitDuration: const Duration(days: 1), // don't show on hover
         child: ListTile(
+          tileColor: tileColor,
           onTap: () => onSelected(suggestion),
           title: Text(
             commandExample(command),
@@ -263,6 +327,7 @@ class InputBar extends StatelessWidget {
         message: label,
         waitDuration: const Duration(days: 1), // don't show on hover
         child: ListTile(
+          tileColor: tileColor,
           onTap: () => onSelected(suggestion),
           leading: SizedBox.square(
             dimension: size,
@@ -275,8 +340,37 @@ class InputBar extends StatelessWidget {
         ),
       );
     }
+    if (suggestion['type'] == 'sticker') {
+      final body = suggestion['body'] ?? '';
+      return ListTile(
+        tileColor: tileColor,
+        onTap: () => onSelected(suggestion),
+        leading: MxcImage(
+          key: ValueKey('sticker_${suggestion['mxc']}'),
+          uri: Uri.tryParse(suggestion['mxc'] ?? ''),
+          width: size * 1.5,
+          height: size * 1.5,
+          fit: BoxFit.contain,
+          isThumbnail: false,
+        ),
+        title: Text(
+          suggestion['name']!,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          body.isEmpty
+              ? 'Sticker senden · ${suggestion['pack_display_name']}'
+              : 'Sticker · $body',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall,
+        ),
+      );
+    }
     if (suggestion['type'] == 'emote') {
       return ListTile(
+        tileColor: tileColor,
         onTap: () => onSelected(suggestion),
         leading: MxcImage(
           // ensure proper ordering ...
@@ -317,6 +411,7 @@ class InputBar extends StatelessWidget {
     if (suggestion['type'] == 'user' || suggestion['type'] == 'room') {
       final url = Uri.parse(suggestion['avatar_url'] ?? '');
       return ListTile(
+        tileColor: tileColor,
         onTap: () => onSelected(suggestion),
         leading: Avatar(
           mxContent: url,
@@ -382,6 +477,13 @@ class InputBar extends StatelessWidget {
         (Match m) => '${m[1]}$insertText',
       );
     }
+    if (suggestion['type'] == 'sticker') {
+      // Messenger (Eingabe): der Sticker geht raus, das `:wort` verschwindet.
+      startText = replaceText.replaceAllMapped(
+        RegExp(r'(\s|^):(?:[\p{L}\p{N}_-]+~)?[\p{L}\p{N}_-]+$', unicode: true),
+        (Match m) => m[1]!,
+      );
+    }
     if (suggestion['type'] == 'user') {
       insertText = '${suggestion['mention']!} ';
       startText = replaceText.replaceAllMapped(
@@ -408,101 +510,128 @@ class InputBar extends StatelessWidget {
       focusNode: focusNode,
       textEditingController: controller,
       optionsBuilder: getSuggestions,
-      fieldViewBuilder: (context, controller, focusNode, _) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(AppSettings.fontSizeFactor.value),
-        ),
-        child: TextField(
-          controller: controller,
-          focusNode: focusNode,
-          readOnly: readOnly,
-          onEditingComplete: () {
-            // To not lose focus on iOS:
-            // https://github.com/krille-chan/fluffychat/issues/2784
-          },
-          contextMenuBuilder: (c, e) => MarkdownContextBuilder(
-            editableTextState: e,
+      onSelected: (suggestion) {
+        if (suggestion['type'] != 'sticker') return;
+        final sticker = room
+            .getImagePacks(ImagePackUsage.sticker)[suggestion['pack']]
+            ?.images[suggestion['name']];
+        if (sticker != null) onStickerSelected?.call(sticker);
+      },
+      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+        suggestions?._submit = onFieldSubmitted;
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(AppSettings.fontSizeFactor.value),
+          ),
+          child: TextField(
             controller: controller,
-            onPasteImage: PlatformInfos.isIOS && onSubmitImage != null
-                ? () async {
-                    final scaffoldMessenger = ScaffoldMessenger.of(context);
-                    final l10n = L10n.of(context);
-                    final image = await Pasteboard.image;
-                    if (image == null) {
-                      scaffoldMessenger.showSnackBar(
-                        SnackBar(content: Text(l10n.noImageInClipboard)),
-                      );
-                      return;
-                    }
-                    onSubmitImage!(image);
-                  }
-                : null,
-          ),
-          contentInsertionConfiguration: ContentInsertionConfiguration(
-            onContentInserted: (KeyboardInsertedContent content) async {
-              final data = content.data;
-              final onInsertFile = this.onInsertFile;
-              if (data != null && onInsertFile != null) {
-                onInsertFile(
-                  namedXFileFromData(
-                    data,
-                    name: content.uri.split('/').last,
-                    mimeType: content.mimeType,
-                  ),
-                );
-                return;
-              }
-              final proceed = await showTrustUserInRoomDialog(context, room);
-              if (!proceed) return;
-              if (data == null) return;
-
-              final file = MatrixFile(
-                mimeType: content.mimeType,
-                bytes: data,
-                name: content.uri.split('/').last,
-              );
-              room.sendFileEvent(file, shrinkImageMaxDimension: 1600);
+            focusNode: focusNode,
+            readOnly: readOnly,
+            onEditingComplete: () {
+              // To not lose focus on iOS:
+              // https://github.com/krille-chan/fluffychat/issues/2784
             },
+            contextMenuBuilder: (c, e) => MarkdownContextBuilder(
+              editableTextState: e,
+              controller: controller,
+              onPasteImage: PlatformInfos.isIOS && onSubmitImage != null
+                  ? () async {
+                      final scaffoldMessenger = ScaffoldMessenger.of(context);
+                      final l10n = L10n.of(context);
+                      final image = await Pasteboard.image;
+                      if (image == null) {
+                        scaffoldMessenger.showSnackBar(
+                          SnackBar(content: Text(l10n.noImageInClipboard)),
+                        );
+                        return;
+                      }
+                      onSubmitImage!(image);
+                    }
+                  : null,
+            ),
+            contentInsertionConfiguration: ContentInsertionConfiguration(
+              onContentInserted: (KeyboardInsertedContent content) async {
+                final data = content.data;
+                final onInsertFile = this.onInsertFile;
+                if (data != null && onInsertFile != null) {
+                  onInsertFile(
+                    namedXFileFromData(
+                      data,
+                      name: content.uri.split('/').last,
+                      mimeType: content.mimeType,
+                    ),
+                  );
+                  return;
+                }
+                final proceed = await showTrustUserInRoomDialog(context, room);
+                if (!proceed) return;
+                if (data == null) return;
+
+                final file = MatrixFile(
+                  mimeType: content.mimeType,
+                  bytes: data,
+                  name: content.uri.split('/').last,
+                );
+                room.sendFileEvent(file, shrinkImageMaxDimension: 1600);
+              },
+            ),
+            minLines: minLines,
+            maxLines: maxLines,
+            keyboardType: keyboardType,
+            textInputAction: textInputAction,
+            autofocus: autofocus!,
+            inputFormatters: [
+              LengthLimitingTextInputFormatter((maxPDUSize / 3).floor()),
+            ],
+            onSubmitted: (text) {
+              // fix for library for now
+              // it sets the types for the callback incorrectly
+              onSubmitted!(text);
+            },
+            maxLength: AppSettings.textMessageMaxLength.value,
+            decoration: decoration,
+            onChanged: (text) {
+              // fix for the library for now
+              // it sets the types for the callback incorrectly
+              onChanged!(text);
+            },
+            textCapitalization: TextCapitalization.sentences,
           ),
-          minLines: minLines,
-          maxLines: maxLines,
-          keyboardType: keyboardType,
-          textInputAction: textInputAction,
-          autofocus: autofocus!,
-          inputFormatters: [
-            LengthLimitingTextInputFormatter((maxPDUSize / 3).floor()),
-          ],
-          onSubmitted: (text) {
-            // fix for library for now
-            // it sets the types for the callback incorrectly
-            onSubmitted!(text);
-          },
-          maxLength: AppSettings.textMessageMaxLength.value,
-          decoration: decoration,
-          onChanged: (text) {
-            // fix for the library for now
-            // it sets the types for the callback incorrectly
-            onChanged!(text);
-          },
-          textCapitalization: TextCapitalization.sentences,
-        ),
-      ),
+        );
+      },
       optionsViewBuilder: (c, onSelected, s) {
-        final suggestions = s.toList();
-        return Material(
-          elevation: theme.appBarTheme.scrolledUnderElevation ?? 4,
-          shadowColor: theme.appBarTheme.shadowColor,
-          borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-          clipBehavior: Clip.hardEdge,
-          child: ListView.builder(
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            itemCount: suggestions.length,
-            itemBuilder: (context, i) => buildSuggestion(
-              c,
-              suggestions[i],
-              onSelected,
-              Matrix.of(context).client,
+        final options = s.toList();
+        return _ShownWhileMounted(
+          suggestions: suggestions,
+          child: Material(
+            elevation: theme.appBarTheme.scrolledUnderElevation ?? 4,
+            shadowColor: theme.appBarTheme.shadowColor,
+            borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+            clipBehavior: Clip.hardEdge,
+            child: ListView.builder(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              itemCount: options.length,
+              // Messenger (Eingabe): die mit den Pfeiltasten markierte Zeile
+              // hervorheben und sichtbar halten.
+              itemBuilder: (context, i) {
+                final highlighted =
+                    AutocompleteHighlightedOption.of(context) == i;
+                if (highlighted) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (context.mounted) {
+                      Scrollable.ensureVisible(context, alignment: 0.5);
+                    }
+                  });
+                }
+                return buildSuggestion(
+                  c,
+                  options[i],
+                  onSelected,
+                  Matrix.of(context).client,
+                  highlighted: highlighted,
+                );
+              },
             ),
           ),
         );
@@ -511,4 +640,33 @@ class InputBar extends StatelessWidget {
       optionsViewOpenDirection: OptionsViewOpenDirection.up,
     );
   }
+}
+
+/// Messenger (Eingabe): meldet [suggestions], dass die Vorschlagsliste
+/// offen ist, solange sie im Baum steht.
+class _ShownWhileMounted extends StatefulWidget {
+  final InputBarSuggestions? suggestions;
+  final Widget child;
+
+  const _ShownWhileMounted({required this.suggestions, required this.child});
+
+  @override
+  State<_ShownWhileMounted> createState() => _ShownWhileMountedState();
+}
+
+class _ShownWhileMountedState extends State<_ShownWhileMounted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.suggestions?._shown++;
+  }
+
+  @override
+  void dispose() {
+    widget.suggestions?._shown--;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
