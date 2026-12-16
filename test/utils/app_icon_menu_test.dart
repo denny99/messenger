@@ -129,11 +129,14 @@ void main() {
       'unreadChats': '2 ungelesene Chats',
       'unread': 'Ungelesen',
       'more': '… und 1 weiterer',
+      'openWindow': 'Fenster öffnen',
+      'quit': 'Beenden',
     });
     final en = menuArguments(L10nEn(), rooms, dockMaxRooms: 15);
     final labels = en['labels']! as Map<String, String>;
     expect(labels['readAll'], 'Mark all as read');
     expect(labels['unreadChats'], '2 unread chats');
     expect(labels.containsKey('more'), isFalse);
+    expect(labels['quit'], 'Quit');
   });
 }

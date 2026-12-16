@@ -23,13 +23,16 @@ class AppIconMenuRoom {
   };
 }
 
-/// Messenger: Menü am App-Symbol, Rechtsklick aufs Dock-Symbol am Mac und
-/// langes Drücken aufs App-Symbol am iPhone. Es bietet „Alles als gelesen
-/// markieren“ und die ungelesenen Chats.
+/// Messenger: Menü am App-Symbol, Rechtsklick aufs Dock-Symbol am Mac,
+/// langes Drücken aufs App-Symbol am iPhone und das Tray-Symbol unter Linux.
+/// Es bietet „Alles als gelesen markieren“ und die ungelesenen Chats; unter
+/// Linux dazu „Fenster öffnen“ und „Beenden“, denn Schließen blendet das
+/// Fenster dort nur aus.
 ///
 /// Die App schickt die Liste nach jedem Sync an die native Seite
 /// (macos/Runner/MainFlutterWindow.swift und ios/Runner/AppDelegate.swift,
-/// AppIconMenu), dazu die festen Einträge in der Sprache der App (`labels`).
+/// AppIconMenu; linux/runner/tray_icon.cc), dazu die festen Einträge in der
+/// Sprache der App (`labels`).
 /// Die meldet eine Auswahl zurück: `read_all` oder
 /// `room:<roomId>`. Eine Auswahl vom Kaltstart hebt sie auf, bis die App sie
 /// mit takePending abholt.
@@ -39,12 +42,14 @@ abstract final class AppIconMenu {
   static bool get supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.macOS ||
-          defaultTargetPlatform == TargetPlatform.iOS);
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.linux);
 
   static String? _sent;
 
   /// So viele Chats zeigt das Dock-Menü am Mac höchstens
-  /// (AppIconMenu.maxRooms in macos/Runner/MainFlutterWindow.swift).
+  /// (AppIconMenu.maxRooms in macos/Runner/MainFlutterWindow.swift, ebenso
+  /// kMaxRooms in linux/runner/tray_icon.cc).
   static const _dockMaxRooms = 15;
 
   /// Nach jedem Sync: schickt die ungelesenen Chats, wenn sie sich geändert
@@ -96,6 +101,7 @@ abstract final class AppIconMenu {
 /// Was `setItems` an die native Seite schickt: die Chats (`rooms`, je mit
 /// `subtitle` für die Schnellaktion am iPhone) und die festen Einträge
 /// (`labels`); `more` nur, wenn das Dock-Menü nicht alle Chats zeigt.
+/// `openWindow` und `quit` braucht nur das Tray-Menü unter Linux.
 @visibleForTesting
 Map<String, Object> menuArguments(
   L10n l10n,
@@ -113,6 +119,8 @@ Map<String, Object> menuArguments(
     'unread': l10n.unread,
     if (rooms.length > dockMaxRooms)
       'more': l10n.appMenuMoreChats(rooms.length - dockMaxRooms),
+    'openWindow': l10n.appMenuOpenWindow,
+    'quit': l10n.appMenuQuit,
   },
 };
 
