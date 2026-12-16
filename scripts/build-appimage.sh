@@ -85,6 +85,14 @@ mkdir -p "$data/applications"
 sed -e "s|^Exec=.*|Exec=\"$dest\" %U|" -e "/^Exec=/a TryExec=$dest" \
   "linux/packaging/$app_id.desktop" >"$data/applications/$app_id.desktop"
 update-desktop-database "$data/applications" 2>/dev/null || true
+# Dolphin: Rechtsklick → Teilen → „Mit Omnigram teilen“ (wie das Teilen am Mac);
+# statt Omnigram für alle Dateitypen unter „Öffnen mit“ einzutragen. KDE nimmt
+# Service-Menüs außerhalb des Systems nur ausführbar an.
+servicemenus="$data/kio/servicemenus"
+mkdir -p "$servicemenus"
+sed -e "s|^Exec=messenger|Exec=\"$dest\"|" linux/packaging/omnigram-share.desktop \
+  >"$servicemenus/omnigram-share.desktop"
+chmod +x "$servicemenus/omnigram-share.desktop"
 xdg-mime default "$app_id.desktop" x-scheme-handler/matrix x-scheme-handler/$app_id 2>/dev/null || true
 command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
 echo "installiert: $dest (Startmenü: Omnigram)"

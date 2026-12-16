@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/allfiles;
+Actions=shareWithOmnigram;
+X-KDE-Submenu=Teilen
+X-KDE-Submenu[en]=Share
+
+[Desktop Action shareWithOmnigram]
+Name=Share with Omnigram
+Name[de]=Mit Omnigram teilen
+Icon=com.deltastone.chat-dev
+Exec=messenger %F
