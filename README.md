@@ -17,8 +17,9 @@ which network they write on.** WhatsApp, Signal, Telegram, Discord, Google Chat,
 in through [mautrix](https://github.com/mautrix)-style bridges on your own Matrix server, and the app puts them
 back together around the people.
 
-It is built for one household's setup and is opinionated about it: German UI texts in many places, iOS and macOS
-as the main platforms, and features that assume the bridges in [`server/`](server/README.md).
+It is built for one household's setup and is opinionated about it: iOS and macOS are the main platforms, and many
+features assume the bridges in [`server/`](server/README.md). The texts this fork adds come in English and German;
+other languages show them in English.
 
 **This is not FluffyChat and not affiliated with it.** For everything that is not listed below (the Matrix client
 itself, installation, translations, community, bug reports about the base app) please go to the original:
@@ -45,8 +46,8 @@ itself, installation, translations, community, bug reports about the base app) p
 
 ### Networks and bridges
 
-- **Connect networks in the app** through the bridges' provisioning API, with readable German login texts; a
-  bridge health view for debugging.
+- **Connect networks in the app** through the bridges' provisioning API, with readable login texts; a bridge
+  health view for debugging.
 - Additional networks beyond the usual mautrix bridges: **Steam**, **TeamSpeak**, **e-mail / Gmail** (mail
   cards with "view e-mail", drafts into the mailbox, leaving a chat moves its mails to the trash) and **Zuhause**,
   a Home Assistant bridge.
@@ -72,6 +73,14 @@ itself, installation, translations, community, bug reports about the base app) p
   session opens with the message prefilled.
 - Default sticker packs (Claude, deltastone, Fluent Emoji 3D, Noto Animated Emoji), uploaded once per account into a
   hidden private room and offered in the sticker picker like any other Matrix image pack (MSC2545).
+
+### Sharing and looks
+
+- **Share into a person:** "Share with …" offers people and groups like the chat list, contacts without a chat
+  included. Share extensions on iPhone and Mac; the iPhone also suggests people in the system share sheet.
+- **Seasonal look:** animated scenes as chat background and an app icon that follows the season (iPhone, Dock).
+  Each chat can have its own background.
+- **Birthdays** from the address book: a party hat on the avatar, a suggested greeting and effects in the chat.
 
 ### Chat list
 
