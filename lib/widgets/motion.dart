@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -330,5 +332,149 @@ class MotionAppBarSwitcher extends StatelessWidget
       ),
     ),
     child: KeyedSubtree(key: ValueKey(mode), child: child),
+  );
+}
+
+/// Blendet zwischen zwei größeren Inhalten über (Laden → Inhalt, Video ↔
+/// Bild), ohne zu skalieren. Die Kinder bekommen die Maße so, als stünden
+/// sie allein da. Gewechselt wird, wenn sich Typ oder Key von [child]
+/// ändern.
+class MotionCrossFade extends StatelessWidget {
+  final Widget child;
+  final Duration duration;
+
+  const MotionCrossFade({
+    required this.child,
+    this.duration = Motion.medium,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: Motion.of(context, duration),
+    reverseDuration: Motion.of(context, Motion.exit),
+    switchInCurve: Motion.curve,
+    switchOutCurve: Motion.curve,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: Alignment.center,
+      fit: StackFit.passthrough,
+      children: [...previous, ?current],
+    ),
+    child: child,
+  );
+}
+
+/// Eine Decke über allem (Sperrbildschirm, Schutz im App-Umschalter): sie
+/// liegt sofort da, damit nichts durchscheint, und blendet beim Gehen aus.
+/// [child] `null` heißt: keine Decke. Solange sie geht, nimmt sie keine
+/// Tipps mehr an.
+class MotionCover extends StatelessWidget {
+  final Widget? child;
+
+  const MotionCover({required this.child, super.key});
+
+  static const _hiddenKey = ValueKey('motion-cover-hidden');
+  static const _shownKey = ValueKey('motion-cover-shown');
+
+  @override
+  Widget build(BuildContext context) {
+    final child = this.child;
+    return AnimatedSwitcher(
+      duration: Duration.zero,
+      reverseDuration: Motion.of(context, Motion.exit),
+      switchOutCurve: Motion.curve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, child) => IgnorePointer(
+            ignoring: animation.status == AnimationStatus.reverse,
+            child: child,
+          ),
+        ),
+      ),
+      child: child == null
+          ? const SizedBox.shrink(key: _hiddenKey)
+          : KeyedSubtree(key: _shownKey, child: child),
+    );
+  }
+}
+
+/// Für `Image.frameBuilder`: Ein Bild, das erst noch entschlüsselt wird,
+/// blendet ein; eines, das schon im Zwischenspeicher liegt, steht sofort da
+/// (kein Flackern beim Neubauen).
+Widget motionImageFrame(
+  BuildContext context,
+  Widget child,
+  int? frame,
+  bool wasSynchronouslyLoaded,
+) {
+  if (wasSynchronouslyLoaded) return child;
+  return AnimatedOpacity(
+    opacity: frame == null ? 0 : 1,
+    duration: Motion.of(context, Motion.medium),
+    curve: Motion.curve,
+    child: child,
+  );
+}
+
+/// Schüttelt [child] kurz waagerecht, sobald sich [trigger] ändert (etwa
+/// eine falsche PIN). Bei „Bewegung reduzieren“ bleibt es still.
+class MotionShake extends StatefulWidget {
+  final Object? trigger;
+  final Widget child;
+
+  /// Weiteste Auslenkung in logischen Pixeln.
+  final double distance;
+
+  const MotionShake({
+    required this.trigger,
+    required this.child,
+    this.distance = 6,
+    super.key,
+  });
+
+  static const duration = Duration(milliseconds: 300);
+
+  @override
+  State<MotionShake> createState() => _MotionShakeState();
+}
+
+class _MotionShakeState extends State<MotionShake>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: MotionShake.duration,
+  );
+
+  @override
+  void didUpdateWidget(MotionShake oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.trigger != widget.trigger && !Motion.reduced(context)) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, child) {
+      final t = _controller.value;
+      // Drei Ausschläge, die nach hinten abklingen.
+      final dx = t == 0 || t == 1
+          ? 0.0
+          : sin(t * 3 * 2 * pi) * widget.distance * (1 - t);
+      return Transform.translate(offset: Offset(dx, 0), child: child);
+    },
   );
 }
