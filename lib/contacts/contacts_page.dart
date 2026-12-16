@@ -23,6 +23,7 @@ import 'contact_merges.dart';
 import 'contact_widgets.dart';
 import 'network_reach.dart';
 import 'person_media_view.dart';
+import 'split_person.dart';
 import 'write_email.dart';
 
 /// Kontakte: Adressbuch und Chat-Partner aus allen Netzen in einer Liste, mit
@@ -708,9 +709,10 @@ class _PersonSheet extends StatelessWidget {
     );
     if (other == null) return;
     try {
-      await ContactMerges.of(
-        client,
-      ).withGroup({...person.keys, ...other.keys}).save(client);
+      await ContactMerges.of(client)
+          .withoutRejectedBetween(person.keys, other.keys)
+          .withGroup({...person.keys, ...other.keys})
+          .save(client);
     } catch (e, s) {
       Logs().w('Zusammenführung nicht gespeichert', e, s);
       messenger.showSnackBar(
@@ -724,6 +726,13 @@ class _PersonSheet extends StatelessWidget {
       ),
     );
     navigator.pop(_SheetResult.merged);
+  }
+
+  Future<void> _split(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    if (await showSplitPersonSheet(context, person)) {
+      navigator.pop(_SheetResult.merged);
+    }
   }
 
   Future<void> _launch(
@@ -1071,6 +1080,15 @@ class _PersonSheet extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_outlined),
             onTap: () => _merge(context),
           ),
+          // Messenger (Trennen): falsch Zugeordnetes wieder lösen.
+          if (canSplitPerson(person))
+            ListTile(
+              leading: _roundIcon(context, Icons.link_off_outlined),
+              title: const Text('Trennen …'),
+              subtitle: const Text('Chat oder Eintrag gehört nicht dazu'),
+              trailing: const Icon(Icons.chevron_right_outlined),
+              onTap: () => _split(context),
+            ),
         ],
       ),
     );

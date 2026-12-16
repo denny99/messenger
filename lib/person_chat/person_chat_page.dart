@@ -13,6 +13,7 @@ import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/contacts/contacts_page.dart'
     show showPersonCardForRoom;
 import 'package:fluffychat/contacts/network_reach.dart';
+import 'package:fluffychat/contacts/split_person.dart';
 import 'package:fluffychat/contacts/write_email.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/mail_draft.dart';
@@ -1262,6 +1263,13 @@ class _PersonChatPageState extends State<PersonChatPage>
         () => _toggleMuteByShortcut(chat),
         shortcut: shortcutLabelOf(ChatShortcut.mute),
       ),
+      // Messenger (Trennen): falsch zugeordnete Chats aus der Person lösen.
+      if (chat.person case final person? when canSplitPerson(person))
+        ChatMenuAction(
+          Icons.link_off_outlined,
+          'Trennen …',
+          () => showSplitPersonSheet(context, person),
+        ),
       if (hasShortcutKeyboard)
         ChatMenuAction(
           Icons.keyboard_outlined,

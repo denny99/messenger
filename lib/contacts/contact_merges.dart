@@ -55,6 +55,33 @@ class ContactMerges {
   ContactMerges withRejected(Iterable<(String, String)> pairs) =>
       ContactMerges(groups, [...rejected, ...pairs]);
 
+  /// Messenger (Trennen): löst [key] aus der Person mit den Schlüsseln
+  /// [personKeys]. Er verlässt jede Gruppe, und mit jedem anderen Schlüssel
+  /// der Person wird er ein abgelehntes Paar; das hält auch die
+  /// automatische Zusammenführung (Nummer, Adressbuch) auf Abstand.
+  ContactMerges withSplit(String key, Iterable<String> personKeys) =>
+      ContactMerges(
+        [
+          for (final group in groups)
+            if (group.difference({key}).length > 1) group.difference({key}),
+        ],
+        [
+          ...rejected,
+          for (final other in personKeys)
+            if (other != key) (key, other),
+        ],
+      );
+
+  /// Für eine Zusammenführung von Hand: abgelehnte Paare zwischen [a] und
+  /// [b] fallen weg, sonst hielte eine frühere Trennung sie auseinander.
+  ContactMerges withoutRejectedBetween(Set<String> a, Set<String> b) =>
+      ContactMerges(groups, [
+        for (final r in rejected)
+          if (!((a.contains(r.$1) && b.contains(r.$2)) ||
+              (a.contains(r.$2) && b.contains(r.$1))))
+            r,
+      ]);
+
   /// Ob ein Paar aus den Schlüsseln zweier Personen abgelehnt wurde.
   bool isRejected(Set<String> a, Set<String> b) => rejected.any(
     (r) =>

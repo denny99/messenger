@@ -460,13 +460,24 @@ String? _userIdOfLink(String link) {
 /// Union-Find über Adressbuch-Einträge und Chat-Gegenüber. Zwei Teile mit je
 /// einem eigenen Adressbuch-Eintrag werden nie verbunden: doppelte Einträge
 /// zusammenzulegen ist Sache der Kontakte-App.
+///
+/// Messenger (Trennen): Teile, zwischen denen ein abgelehntes Paar liegt
+/// ([ContactMerges.rejected]), werden auch nie verbunden, weder über eine
+/// Nummer noch über das Adressbuch oder eine Gruppe.
 class _Groups {
+  final ContactMerges merges;
   final _parent = <int>[];
   final _entry = <ContactBookEntry?>[];
 
-  int add(ContactBookEntry? entry) {
+  /// Schlüssel (wie [ContactPerson.keys]) je Wurzel.
+  final _keys = <Set<String>>[];
+
+  _Groups([this.merges = ContactMerges.empty]);
+
+  int add(ContactBookEntry? entry, String? key) {
     _parent.add(_parent.length);
     _entry.add(entry);
+    _keys.add({?key});
     return _parent.length - 1;
   }
 
@@ -483,10 +494,13 @@ class _Groups {
     b = find(b);
     if (a == b) return;
     if (_entry[a] != null && _entry[b] != null) return;
+    if (merges.isRejected(_keys[a], _keys[b])) return;
     if (_entry[b] != null) {
       _parent[a] = b;
+      _keys[b].addAll(_keys[a]);
     } else {
       _parent[b] = a;
+      _keys[a].addAll(_keys[b]);
     }
   }
 }
@@ -505,7 +519,7 @@ ContactIndex buildContactIndex(
   ContactMerges merges = ContactMerges.empty,
   List<PendingContact> pending = const [],
 ]) {
-  final groups = _Groups();
+  final groups = _Groups(merges);
   final entryNodes = <int>[];
   final byPhone = <String, int>{};
   final byUserId = <String, int>{};
@@ -514,7 +528,8 @@ ContactIndex buildContactIndex(
   final byEmail = <String, int>{};
 
   for (final entry in book) {
-    final node = groups.add(entry);
+    final abKey = contactNameKey(entry.displayName);
+    final node = groups.add(entry, abKey.isEmpty ? null : 'ab:$abKey');
     entryNodes.add(node);
     final links = _entryLinks(entry);
     for (final digits in links.phones) {
@@ -543,7 +558,10 @@ ContactIndex buildContactIndex(
       .map(ContactChat.fromRoom)
       .whereType<ContactChat>();
   for (final chat in chats) {
-    final node = chatNodes.putIfAbsent(chat.userId, () => groups.add(null));
+    final node = chatNodes.putIfAbsent(
+      chat.userId,
+      () => groups.add(null, chat.userId),
+    );
     (chatsOf[node] ??= []).add(chat);
   }
 
@@ -556,7 +574,7 @@ ContactIndex buildContactIndex(
         pendingNodes.containsKey(contact.userId)) {
       continue;
     }
-    final node = groups.add(null);
+    final node = groups.add(null, contact.userId);
     pendingNodes[contact.userId] = node;
     pendingOf[node] = contact;
   }
