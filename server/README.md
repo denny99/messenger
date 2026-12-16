@@ -269,8 +269,11 @@ Die Reihenfolge zählt, weil Omnigram sich beim Start bei ntfy anmeldet:
 3. ntfy vom Akkusparen ausnehmen: *Android-Einstellungen → Apps → ntfy → Akku → Nicht eingeschränkt*. Samsung,
    Xiaomi und andere beenden die App sonst, und Nachrichten kommen spät oder gar nicht. Bei Samsung ntfy zusätzlich
    aus „Apps im Standby“ heraushalten.
-4. Omnigram öffnen (beim ersten Mal anmelden) und Mitteilungen erlauben. War es schon offen: ganz schließen und neu
-   starten.
+4. Omnigram öffnen (beim ersten Mal anmelden). Es fragt nacheinander nach Kontakten und Mitteilungen, die Mitteilungen
+   braucht es. War es schon offen: ganz schließen und neu starten.
+5. ntfy schlägt dann oben in seiner Liste WebSockets vor (*Switching to WebSockets …*). Mit *Jetzt aktivieren* spart das
+   Akku; der Reverse Proxy muss WebSockets durchlassen. Geht danach nichts mehr, in den ntfy-Einstellungen
+   zurückstellen.
 
 In ntfy steht danach ein Abo, dessen Name mit `up` anfängt; nicht löschen. In Omnigram nennen die *Einstellungen →
 Benachrichtigungen* den Verteiler `io.heckel.ntfy`. Der Hinweis, dieser Build unterstütze kein Firebase, ist normal.
@@ -282,6 +285,7 @@ Zum Testen Omnigram schließen und dir von jemand anderem schreiben lassen. Komm
 | In ntfy fehlt das `up…`-Abo | Omnigram hat sich nicht angemeldet: neu starten, ntfy muss vorher installiert sein |
 | Das Abo zeigt auf ntfy.sh statt auf deinen Server | Standard-Server zu spät eingetragen: Abo in ntfy löschen, Omnigram neu starten |
 | Nachrichten kommen erst, wenn man das Handy entsperrt | Akkusparen, siehe Punkt 3 |
+| Im Abo in ntfy kommen Einträge an, aber Omnigram zeigt nichts | Mitteilungen für Omnigram nicht erlaubt: *Android-Einstellungen → Apps → Omnigram → Benachrichtigungen* |
 | Gar nichts, Abo ist richtig | Synapse erreicht ntfy nicht (Schritt 4 oben) oder `base-url` stimmt nicht genau mit der Adresse überein |
 
 Was Synapse eingetragen hat, zeigt:
