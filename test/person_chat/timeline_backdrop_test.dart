@@ -5,6 +5,7 @@ import 'package:fluffychat/person_chat/timeline_widgets.dart';
 import 'package:fluffychat/seasons/season_calendar.dart';
 import 'package:fluffychat/seasons/season_look.dart';
 import 'package:fluffychat/seasons/season_scene_view.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -48,6 +49,9 @@ void main() {
 
     await SeasonLook.setEnabled(true);
     await tester.pump();
+    // Szene und Hintergrundbild blenden über, danach nur noch die Szene.
+    await tester.pump(Motion.medium);
+    await tester.pump(Motion.medium);
     expect(TimelineBackdrop.isSet(client), isTrue);
     final view = tester.widget<SeasonSceneView>(find.byType(SeasonSceneView));
     expect(view.season, seasonFor(DateTime.now()));
@@ -56,6 +60,8 @@ void main() {
 
     await SeasonLook.setPreview(Season.halloween.name);
     await tester.pump();
+    await tester.pump(Motion.medium);
+    await tester.pump(Motion.medium);
     expect(
       tester.widget<SeasonSceneView>(find.byType(SeasonSceneView)).season,
       Season.halloween,
@@ -63,6 +69,8 @@ void main() {
 
     await SeasonLook.setEnabled(false);
     await tester.pump();
+    await tester.pump(Motion.medium);
+    await tester.pump(Motion.medium);
     expect(find.byType(SeasonSceneView), findsNothing);
     expect(TimelineBackdrop.isSet(client), isFalse);
 
@@ -101,6 +109,9 @@ void main() {
 
     // Einladung: kein Hintergrund.
     await tester.pumpWidget(area(enabled: false));
+    // Der Hintergrund blendet aus.
+    await tester.pump(Motion.medium);
+    await tester.pump(Motion.medium);
     expect(find.byType(TimelineBackdrop), findsNothing);
     expect(find.byKey(composer), findsOneWidget);
 

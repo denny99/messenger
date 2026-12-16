@@ -10,6 +10,7 @@ import 'package:fluffychat/seasons/season_look.dart';
 import 'package:fluffychat/seasons/season_scene_view.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/typing_animation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -191,12 +192,26 @@ class _TimelineBackdropState extends State<TimelineBackdrop>
     });
   }
 
+  /// Messenger (Bewegung): Saison-Szene und Hintergrundbild blenden
+  /// ineinander über, wenn der Look, die Saison oder das Bild wechselt.
   @override
   Widget build(BuildContext context) {
-    if (!SeasonLook.enabled) return TimelineWallpaper(widget.client);
-    return SeasonSceneView(
-      season: SeasonLook.seasonAt(DateTime.now()),
-      dark: Theme.of(context).brightness == Brightness.dark,
+    final Object look;
+    final Widget backdrop;
+    if (SeasonLook.enabled) {
+      final season = SeasonLook.seasonAt(DateTime.now());
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      look = (season, dark);
+      backdrop = SeasonSceneView(season: season, dark: dark);
+    } else {
+      look = widget.client.applicationAccountConfig.wallpaperUrl ?? 'none';
+      backdrop = TimelineWallpaper(widget.client);
+    }
+    return MotionSwitcher(
+      expand: true,
+      scale: 1,
+      duration: Motion.medium,
+      child: KeyedSubtree(key: ValueKey(look), child: backdrop),
     );
   }
 }
@@ -223,7 +238,17 @@ class TimelineBackdropArea extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      if (enabled) Positioned.fill(child: TimelineBackdrop(client)),
+      // Messenger (Bewegung): der Hintergrund blendet ein und aus.
+      Positioned.fill(
+        child: MotionSwitcher(
+          expand: true,
+          scale: 1,
+          duration: Motion.medium,
+          child: enabled
+              ? TimelineBackdrop(client, key: const ValueKey('backdrop'))
+              : const SizedBox.shrink(key: ValueKey('no-backdrop')),
+        ),
+      ),
       child,
     ],
   );
@@ -276,9 +301,13 @@ class ScrollDownButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Badge.count(
-      count: unread,
+    // Messenger (Bewegung): die Zahl wechselt mit Blenden.
+    return Badge(
       isLabelVisible: unread > 0,
+      label: MotionSwitcher(
+        scale: 0.6,
+        child: Text(unread > 999 ? '999+' : '$unread', key: ValueKey(unread)),
+      ),
       child: FloatingActionButton.small(
         onPressed: onPressed,
         heroTag: null,
@@ -345,12 +374,19 @@ class LoadNewerButton extends StatelessWidget {
       padding: const EdgeInsets.all(8),
       child: TextButton.icon(
         onPressed: loading ? null : onPressed,
-        icon: loading
-            ? const SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-              )
-            : const Icon(Icons.arrow_downward_outlined),
+        // Messenger (Bewegung): Pfeil und Kreisel blenden ineinander über.
+        icon: MotionSwitcher(
+          child: loading
+              ? const SizedBox.square(
+                  key: ValueKey('loading'),
+                  dimension: 16,
+                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                )
+              : const Icon(
+                  Icons.arrow_downward_outlined,
+                  key: ValueKey('arrow'),
+                ),
+        ),
         label: Text(L10n.of(context).loadNewerMessages),
       ),
     ),

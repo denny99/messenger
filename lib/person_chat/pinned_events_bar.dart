@@ -71,56 +71,69 @@ class PinnedEventsBar extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
     final lastId = ids.last;
+    // Messenger (Bewegung): eine andere angeheftete Nachricht blendet über,
+    // ebenso „Lädt …“ zum Text und die Zahl.
     return Material(
       color: theme.colorScheme.surfaceContainer,
-      child: FutureBuilder<Event?>(
-        key: ValueKey('${room.id}|$lastId|${ids.length}'),
-        future: room.getEventById(lastId),
-        builder: (context, snapshot) {
-          final event = snapshot.data;
-          return InkWell(
-            onTap: () => _choose(context),
-            child: SizedBox(
-              height: 40,
-              child: Row(
-                children: [
-                  IconButton(
-                    iconSize: 18,
-                    color: theme.colorScheme.onSurfaceVariant,
-                    icon: const Icon(Icons.push_pin),
-                    tooltip: l10n.unpin,
-                    onPressed:
-                        room.canChangeStateEvent(EventTypes.RoomPinnedEvents)
-                        ? () => unpinMessage(context, room, lastId)
-                        : null,
-                  ),
-                  Expanded(
-                    child: Text(
-                      // Wie upstream (pinned_events.dart): nicht ewig
-                      // „Lädt …“, wenn das Event nicht zu holen ist.
-                      event == null
-                          ? snapshot.connectionState == ConnectionState.done
-                                ? l10n.oopsSomethingWentWrong
-                                : l10n.loadingPleaseWait
-                          : _label(l10n, event),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
+      child: MotionSwitcher(
+        scale: 1,
+        child: FutureBuilder<Event?>(
+          key: ValueKey('${room.id}|$lastId|${ids.length}'),
+          future: room.getEventById(lastId),
+          builder: (context, snapshot) {
+            final event = snapshot.data;
+            return InkWell(
+              onTap: () => _choose(context),
+              child: SizedBox(
+                height: 40,
+                child: Row(
+                  children: [
+                    IconButton(
+                      iconSize: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                      icon: const Icon(Icons.push_pin),
+                      tooltip: l10n.unpin,
+                      onPressed:
+                          room.canChangeStateEvent(EventTypes.RoomPinnedEvents)
+                          ? () => unpinMessage(context, room, lastId)
+                          : null,
                     ),
-                  ),
-                  if (ids.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(
-                        '${ids.length}',
-                        style: theme.textTheme.labelSmall,
+                    Expanded(
+                      child: MotionSwitcher(
+                        scale: 1,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          // Wie upstream (pinned_events.dart): nicht ewig
+                          // „Lädt …“, wenn das Event nicht zu holen ist.
+                          event == null
+                              ? snapshot.connectionState == ConnectionState.done
+                                    ? l10n.oopsSomethingWentWrong
+                                    : l10n.loadingPleaseWait
+                              : _label(l10n, event),
+                          key: ValueKey(
+                            snapshot.connectionState == ConnectionState.done ||
+                                event != null,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
                     ),
-                ],
+                    if (ids.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          '${ids.length}',
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

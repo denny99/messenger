@@ -486,35 +486,44 @@ class _ScheduledMessagesSheetState extends State<_ScheduledMessagesSheet> {
                       : const TextStyle(fontStyle: FontStyle.italic),
                 ),
                 subtitle: Text(formatScheduleTime(l10n, message.sendAt, now)),
-                trailing: _busy.contains(message.delayId)
-                    ? const SizedBox.square(
-                        dimension: 24,
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
+                // Messenger (Bewegung): Knöpfe und Kreisel blenden über.
+                trailing: MotionSwitcher(
+                  scale: 0.8,
+                  child: _busy.contains(message.delayId)
+                      ? const SizedBox.square(
+                          key: ValueKey('busy'),
+                          dimension: 24,
+                          child: CircularProgressIndicator.adaptive(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Row(
+                          key: const ValueKey('actions'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: l10n.scheduledSendNow,
+                              icon: const Icon(Icons.send_outlined),
+                              onPressed: () => _act(
+                                service,
+                                message,
+                                DelayedEventAction.send,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: l10n.cancel,
+                              icon: const Icon(
+                                Icons.cancel_schedule_send_outlined,
+                              ),
+                              onPressed: () => _act(
+                                service,
+                                message,
+                                DelayedEventAction.cancel,
+                              ),
+                            ),
+                          ],
                         ),
-                      )
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: l10n.scheduledSendNow,
-                            icon: const Icon(Icons.send_outlined),
-                            onPressed: () =>
-                                _act(service, message, DelayedEventAction.send),
-                          ),
-                          IconButton(
-                            tooltip: l10n.cancel,
-                            icon: const Icon(
-                              Icons.cancel_schedule_send_outlined,
-                            ),
-                            onPressed: () => _act(
-                              service,
-                              message,
-                              DelayedEventAction.cancel,
-                            ),
-                          ),
-                        ],
-                      ),
+                ),
               ),
           ],
         ),

@@ -11,6 +11,7 @@ import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/pulsating_widget.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -210,7 +211,17 @@ class RoomStateBar extends StatelessWidget {
               color: theme.colorScheme.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(AppConfig.borderRadius),
               clipBehavior: Clip.hardEdge,
-              child: content,
+              // Messenger (Bewegung): wechselt der Zustand (etwa nach dem
+              // Annehmen), blendet der Inhalt über und die Höhe folgt.
+              child: AnimatedSize(
+                duration: Motion.of(context, Motion.medium),
+                curve: Motion.curve,
+                alignment: Alignment.bottomCenter,
+                child: MotionSwitcher(
+                  scale: 1,
+                  child: KeyedSubtree(key: ValueKey(banner), child: content),
+                ),
+              ),
             ),
           ),
         ),

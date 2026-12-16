@@ -9,6 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -199,12 +200,22 @@ class _DisappearingTimerHintState extends State<DisappearingTimerHint> {
     super.dispose();
   }
 
+  /// Messenger (Bewegung): der Hinweis schiebt sich auf und zu, ein neuer
+  /// Wert blendet über.
   @override
   Widget build(BuildContext context) {
     final timer = disappearingTimerOf(widget.room);
-    if (timer == null) return const SizedBox.shrink();
+    return MotionReveal(
+      axis: Axis.horizontal,
+      alignment: Alignment.centerLeft,
+      child: timer == null ? null : _hint(context, timer),
+    );
+  }
+
+  Widget _hint(BuildContext context, Duration timer) {
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
     final l10n = L10n.of(context);
+    final label = disappearingShortLabel(l10n, timer);
     return Tooltip(
       message: disappearingTooltip(l10n, timer),
       child: Padding(
@@ -214,9 +225,14 @@ class _DisappearingTimerHintState extends State<DisappearingTimerHint> {
           children: [
             Icon(Icons.timer_outlined, size: widget.size + 2, color: color),
             const SizedBox(width: 2),
-            Text(
-              disappearingShortLabel(l10n, timer),
-              style: TextStyle(fontSize: widget.size, color: color),
+            MotionSwitcher(
+              scale: 0.8,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                key: ValueKey(label),
+                style: TextStyle(fontSize: widget.size, color: color),
+              ),
             ),
           ],
         ),

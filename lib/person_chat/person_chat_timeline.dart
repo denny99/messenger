@@ -451,13 +451,17 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
               : null,
         ),
       ),
-      if (_jumping)
-        const Positioned(
-          top: 16,
-          left: 0,
-          right: 0,
-          child: Center(child: CircularProgressIndicator.adaptive()),
+      Positioned(
+        top: 16,
+        left: 0,
+        right: 0,
+        child: Center(
+          child: MotionPop(
+            visible: _jumping,
+            child: const CircularProgressIndicator.adaptive(),
+          ),
         ),
+      ),
       Positioned(
         right: 16,
         bottom: 16,

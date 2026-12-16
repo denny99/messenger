@@ -1581,14 +1581,36 @@ class _PersonChatPageState extends State<PersonChatPage>
     jumpToEvent(roomId, eventId);
   }
 
+  /// Messenger (Bewegung): ob die Seite (Chat oder neuer Chat) schon einmal
+  /// stand; siehe [build].
+  bool _pageShown = false;
+
+  /// Messenger (Bewegung): vom Warten (Kreisel) blendet die Seite einmal
+  /// herüber. Danach wechselt nichts mehr mit Blende (neuer Chat zum Chat,
+  /// „Chat weg“): sonst stünden zwei Seiten mit demselben GlobalKey und
+  /// demselben Fokus kurz nebeneinander.
   @override
   Widget build(BuildContext context) {
     final chat = _chat;
+    if (chat != null || _newPerson != null) _pageShown = true;
+    return MotionSwitcher(
+      expand: true,
+      scale: 1,
+      duration: Motion.medium,
+      child: KeyedSubtree(
+        key: ValueKey(_pageShown),
+        child: _pageFor(context, chat),
+      ),
+    );
+  }
+
+  Widget _pageFor(BuildContext context, PersonChat? chat) {
     final newPerson = _newPerson;
     if (chat == null && newPerson != null) {
       return _newChatScaffold(context, newPerson);
     }
     if (chat == null) {
+      final ready = _personChats.index.value.ready;
       return Scaffold(
         appBar: AppBar(
           leading: FluffyThemes.isColumnMode(context)
@@ -1596,15 +1618,21 @@ class _PersonChatPageState extends State<PersonChatPage>
               : BackButton(onPressed: () => context.go('/rooms')),
         ),
         body: Center(
-          child: _personChats.index.value.ready
-              ? Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Text(
-                    L10n.of(context).personChatGone,
-                    textAlign: TextAlign.center,
+          child: MotionSwitcher(
+            scale: 1,
+            child: ready
+                ? Padding(
+                    key: const ValueKey('gone'),
+                    padding: const EdgeInsets.all(32),
+                    child: Text(
+                      L10n.of(context).personChatGone,
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                : const CircularProgressIndicator.adaptive(
+                    key: ValueKey('loading'),
                   ),
-                )
-              : const CircularProgressIndicator.adaptive(),
+          ),
         ),
       );
     }
@@ -1672,15 +1700,22 @@ class _PersonChatPageState extends State<PersonChatPage>
           Expanded(
             // Messenger (Leere Seiten): Logo statt reinem Text; beim Fragen
             // der Netze schaut es mit der Lupe.
-            child: EmptyState(
-              kind: asking && choice == null
-                  ? EmptyStateKind.noResults
-                  : EmptyStateKind.empty,
-              text: hint,
-              detail: choice != null ? l10n.emptyStateSayHello : null,
-              child: asking && choice == null
-                  ? const CircularProgressIndicator.adaptive()
-                  : null,
+            // Messenger (Bewegung): Fragen und Ergebnis blenden über.
+            child: MotionSwitcher(
+              expand: true,
+              scale: 1,
+              duration: Motion.medium,
+              child: EmptyState(
+                key: ValueKey(hint),
+                kind: asking && choice == null
+                    ? EmptyStateKind.noResults
+                    : EmptyStateKind.empty,
+                text: hint,
+                detail: choice != null ? l10n.emptyStateSayHello : null,
+                child: asking && choice == null
+                    ? const CircularProgressIndicator.adaptive()
+                    : null,
+              ),
             ),
           ),
           _newChatComposer(context, choices, choice),
@@ -1835,28 +1870,33 @@ class _PersonChatPageState extends State<PersonChatPage>
                         ),
                       Padding(
                         padding: const EdgeInsetsDirectional.only(end: 8),
-                        child: busy
-                            ? const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator.adaptive(
-                                    strokeWidth: 2,
+                        // Messenger (Bewegung): Senden und Kreisel blenden über.
+                        child: MotionSwitcher(
+                          scale: 0.6,
+                          child: busy
+                              ? const Padding(
+                                  key: ValueKey('busy'),
+                                  padding: EdgeInsets.all(12),
+                                  child: SizedBox.square(
+                                    dimension: 20,
+                                    child: CircularProgressIndicator.adaptive(
+                                      strokeWidth: 2,
+                                    ),
                                   ),
+                                )
+                              : IconButton(
+                                  key: const Key('person_chat_send_button'),
+                                  tooltip: L10n.of(context).send,
+                                  icon: const Icon(Icons.send_outlined),
+                                  onPressed: canSend ? _send : null,
+                                  style: canSend
+                                      ? IconButton.styleFrom(
+                                          backgroundColor: theme.bubbleColor,
+                                          foregroundColor: theme.onBubbleColor,
+                                        )
+                                      : null,
                                 ),
-                              )
-                            : IconButton(
-                                key: const Key('person_chat_send_button'),
-                                tooltip: L10n.of(context).send,
-                                icon: const Icon(Icons.send_outlined),
-                                onPressed: canSend ? _send : null,
-                                style: canSend
-                                    ? IconButton.styleFrom(
-                                        backgroundColor: theme.bubbleColor,
-                                        foregroundColor: theme.onBubbleColor,
-                                      )
-                                    : null,
-                              ),
+                        ),
                       ),
                     ],
                   ),
@@ -1925,46 +1965,85 @@ class _PersonChatPageState extends State<PersonChatPage>
                     enabled: banner != RoomStateBanner.invite,
                     child: Column(
                       children: [
+                        // Messenger (Bewegung): Einladung und Verlauf blenden
+                        // ineinander über, Zustandsleiste und Eingabe klappen
+                        // auf und zu (etwa beim Annehmen einer Einladung).
                         Expanded(
-                          child: banner == RoomStateBanner.invite
-                              ? RoomInviteCard(stateRoom)
-                              // Messenger (Verlauf): Leiste, Knopf „nach unten“;
-                              // neu bei jeder Änderung des Saison-Looks (Blasen im
-                              // Hintergrund-Stil).
-                              : ListenableBuilder(
-                                  listenable: SeasonLook.changes,
-                                  builder: (context, _) => _timelineOverlays(
-                                    _timeline(context, chat),
+                          child: MotionSwitcher(
+                            expand: true,
+                            scale: 1,
+                            duration: Motion.medium,
+                            child: banner == RoomStateBanner.invite
+                                ? RoomInviteCard(
+                                    stateRoom,
+                                    key: const ValueKey('invite'),
+                                  )
+                                // Messenger (Verlauf): Leiste, Knopf „nach unten“;
+                                // neu bei jeder Änderung des Saison-Looks (Blasen im
+                                // Hintergrund-Stil).
+                                : ListenableBuilder(
+                                    key: const ValueKey('timeline'),
+                                    listenable: SeasonLook.changes,
+                                    builder: (context, _) => _timelineOverlays(
+                                      _timeline(context, chat),
+                                    ),
                                   ),
+                          ),
+                        ),
+                        MotionReveal(
+                          alignment: Alignment.bottomCenter,
+                          child: banner != RoomStateBanner.none
+                              ? RoomStateBar(room: stateRoom, banner: banner)
+                              : null,
+                        ),
+                        MotionReveal(
+                          alignment: Alignment.bottomCenter,
+                          child:
+                              roomStateHidesComposer(
+                                banner,
+                                onlyRoom: chat.chats.length == 1,
+                              )
+                              ? null
+                              // Messenger (Eingabe): Aufnahme der Sprachnachricht.
+                              : RecordingViewModel(
+                                  builder: (context, recording) =>
+                                      _composer(context, chat, recording),
                                 ),
                         ),
-                        if (banner != RoomStateBanner.none)
-                          RoomStateBar(room: stateRoom, banner: banner),
-                        if (!roomStateHidesComposer(
-                          banner,
-                          onlyRoom: chat.chats.length == 1,
-                        ))
-                          // Messenger (Eingabe): Aufnahme der Sprachnachricht.
-                          RecordingViewModel(
-                            builder: (context, recording) =>
-                                _composer(context, chat, recording),
-                          ),
                       ],
                     ),
                   ),
                 ),
               ],
             ),
-            if (_dragging)
-              Positioned.fill(
-                child: Container(
-                  color: Theme.of(
-                    context,
-                  ).scaffoldBackgroundColor.withAlpha(230),
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.upload_outlined, size: 100),
+            // Messenger (Bewegung): die Fläche zum Ablegen blendet ein und
+            // aus, das Symbol wächst dabei leicht.
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !_dragging,
+                child: MotionSwitcher(
+                  expand: true,
+                  scale: 1,
+                  child: _dragging
+                      ? Container(
+                          key: const ValueKey('drop'),
+                          color: Theme.of(
+                            context,
+                          ).scaffoldBackgroundColor.withAlpha(230),
+                          alignment: Alignment.center,
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0.8, end: 1),
+                            duration: Motion.of(context, Motion.medium),
+                            curve: Motion.curve,
+                            builder: (context, scale, child) =>
+                                Transform.scale(scale: scale, child: child),
+                            child: const Icon(Icons.upload_outlined, size: 100),
+                          ),
+                        )
+                      : const SizedBox.shrink(key: ValueKey('no-drop')),
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -2035,30 +2114,50 @@ class _PersonChatPageState extends State<PersonChatPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(chat.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                // Messenger (Bewegung): ein neuer Name blendet über.
+                MotionSwitcher(
+                  scale: 1,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    chat.name,
+                    key: ValueKey(chat.name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    for (final network in chat.networks)
+                    // Messenger (Bewegung): ein Netz ohne Chat wird
+                    // kräftig, sobald es einen hat (gleicher Key, also
+                    // dasselbe Logo).
+                    for (final (network, pending) in [
+                      for (final n in chat.networks) (n, false),
+                      for (final n in chat.pendingNetworks) (n, true),
+                    ])
                       Padding(
+                        key: ValueKey(network),
                         padding: const EdgeInsets.only(right: 3),
-                        child: NetworkLogo(network, size: 14),
-                      ),
-                    for (final network in chat.pendingNetworks)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 3),
-                        child: Opacity(
-                          opacity: 0.45,
+                        child: AnimatedOpacity(
+                          opacity: pending ? 0.45 : 1,
+                          duration: Motion.of(context, Motion.medium),
+                          curve: Motion.curve,
                           child: NetworkLogo(network, size: 14),
                         ),
                       ),
                     const SizedBox(width: 4),
                     // Messenger (Geburtstag): Hinweis vor dem Status.
-                    if (chat.person?.hasBirthdayToday() ?? false)
-                      const Padding(
-                        padding: EdgeInsets.only(right: 6),
-                        child: BirthdayHint(),
-                      ),
+                    // Messenger (Bewegung): Hinweise schieben sich auf.
+                    MotionReveal(
+                      axis: Axis.horizontal,
+                      alignment: Alignment.centerLeft,
+                      child: (chat.person?.hasBirthdayToday() ?? false)
+                          ? const Padding(
+                              padding: EdgeInsets.only(right: 6),
+                              child: BirthdayHint(),
+                            )
+                          : null,
+                    ),
                     // Messenger: Timer selbstlöschender Nachrichten im
                     // gewählten Raum.
                     DisappearingTimerHint((_channel ?? chat.newestChat).room),
@@ -2184,19 +2283,63 @@ class _PersonChatPageState extends State<PersonChatPage>
     final latestOwn = _latestOwnEventIds();
     final hasWallpaper = TimelineBackdrop.isSet(_client);
     // Messenger (Leere Seiten): ganz ohne Nachrichten das Logo.
-    if (items.isEmpty &&
+    final empty =
+        items.isEmpty &&
         !_hasMoreHistory &&
         !_loadingHistory &&
         _loading.isEmpty &&
-        _timelines.isNotEmpty) {
-      final l10n = L10n.of(context);
-      return EmptyState(
-        kind: EmptyStateKind.empty,
-        text: l10n.personChatNoMessagesWith(chat.name),
-        detail: l10n.emptyStateSayHello,
-        framed: true,
-      );
+        _timelines.isNotEmpty;
+    // Messenger (Bewegung): Logo und Verlauf blenden ineinander über.
+    return MotionSwitcher(
+      expand: true,
+      scale: 1,
+      duration: Motion.medium,
+      child: KeyedSubtree(
+        key: ValueKey(empty),
+        child: empty
+            ? EmptyState(
+                kind: EmptyStateKind.empty,
+                text: L10n.of(context).personChatNoMessagesWith(chat.name),
+                detail: L10n.of(context).emptyStateSayHello,
+                framed: true,
+              )
+            : _timelineList(
+                context,
+                items: items,
+                colors: colors,
+                horizontalPadding: horizontalPadding,
+                networks: networks,
+                readMarkerIndex: readMarkerIndex,
+                latestOwn: latestOwn,
+                hasWallpaper: hasWallpaper,
+              ),
+      ),
+    );
+  }
+
+  Widget _timelineList(
+    BuildContext context, {
+    required List<_Item> items,
+    required List<Color> colors,
+    required double horizontalPadding,
+    required Map<String, ChatNetwork> networks,
+    required int? readMarkerIndex,
+    required Set<String> latestOwn,
+    required bool hasWallpaper,
+  }) {
+    // Messenger (Bewegung): Zeilen behalten ihren Zustand, wenn unten eine
+    // neue Nachricht dazukommt (sonst baute jede neu und nichts könnte sich
+    // in ihr bewegen, etwa „gesehen von“, das zur neuen Nachricht wandert).
+    Map<String, int>? indexOfKey;
+    int? findIndex(Key key) {
+      if (key is! ValueKey<String>) return null;
+      indexOfKey ??= {
+        for (final (i, item) in items.indexed)
+          item.event.transactionId ?? item.event.eventId: i,
+      };
+      return indexOfKey![key.value];
     }
+
     return SelectionArea(
       child: MediaQuery(
         data: MediaQuery.of(context).copyWith(
@@ -2213,6 +2356,7 @@ class _PersonChatPageState extends State<PersonChatPage>
               ? ScrollViewKeyboardDismissBehavior.onDrag
               : ScrollViewKeyboardDismissBehavior.manual,
           itemCount: items.length + 1,
+          findChildIndexCallback: findIndex,
           itemBuilder: (context, i) {
             if (i == items.length) return _historyFooter(context);
             final item = items[i];
@@ -2234,62 +2378,81 @@ class _PersonChatPageState extends State<PersonChatPage>
             final tile = Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (displayDate && !collapse.isCollapsed)
-                  _DateChip(event.originServerTs),
-                Message(
-                  event,
-                  // Nachbarn nur aus demselben Raum: so beginnt bei jedem
-                  // Wechsel des Netzes ein neuer Block mit Uhrzeit und Logo.
-                  nextEvent: older?.timeline == item.timeline
-                      ? older!.event
-                      : null,
-                  previousEvent: newer?.timeline == item.timeline
-                      ? newer!.event
-                      : null,
-                  bigEmojis: _bigEmojis,
-                  onSwipe: () => _reply(event),
-                  // Messenger (Aktionen): Info, Erwähnen, Mehrfachauswahl.
-                  onInfoTab: (e) => e.showInfoDialog(context),
-                  onMention: () => _mention(event),
-                  onEdit: () => _startEdit(event),
-                  onSelect: _onSelect,
-                  // Messenger (Verlauf): Tippen auf die Antwort-Vorlage.
-                  scrollToEventId: (id) => jumpToEvent(event.room.id, id),
-                  highlightMarker: _highlightEventId == event.eventId,
-                  animateIn: key == _animateInKey,
-                  // Die Linie kommt unter „gesehen von“, siehe unten.
-                  displayReadMarker: false,
-                  wallpaperMode: hasWallpaper,
-                  isCollapsed: collapse.isCollapsed,
-                  onExpand: collapse.canExpand
-                      ? () => _expandFrom(
-                          i,
-                          !_expandedEventIds.contains(event.eventId),
-                        )
-                      : null,
-                  longPressSelect: _selectedEvents.isNotEmpty,
-                  selected: _isSelected(event),
-                  singleSelected:
-                      _selectedEvents.singleOrNull?.eventId == event.eventId,
-                  timeline: item.timeline,
-                  scrollController: _scroll,
-                  colors: colors,
-                  // Messenger (Raum): Thread-Wurzeln mit „n Antworten“.
-                  enterThread: _thread == null
-                      ? (id) => _enterThread(event.room, id)
-                      : null,
-                  networkBadge: network == null
-                      ? null
-                      : NetworkLogo(network, size: 13),
-                  // Messenger (Nachrichten-Menü): Rechtsklick, langes
-                  // Drücken und Knöpfe beim Überfahren statt Auswahl.
-                  onContextMenu: (anchor, {reactionsOnly = false}) =>
-                      _openMessageMenu(event, anchor, reactionsOnly),
+                // Messenger (Bewegung): eine neue Nachricht (samt Datum)
+                // klappt mit Blenden auf; beim ersten Laden und beim Scrollen
+                // steht sie sofort da.
+                MotionEnter(
+                  animate: key == _animateInKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (displayDate && !collapse.isCollapsed)
+                        _DateChip(event.originServerTs),
+                      Message(
+                        event,
+                        // Nachbarn nur aus demselben Raum: so beginnt bei jedem
+                        // Wechsel des Netzes ein neuer Block mit Uhrzeit und Logo.
+                        nextEvent: older?.timeline == item.timeline
+                            ? older!.event
+                            : null,
+                        previousEvent: newer?.timeline == item.timeline
+                            ? newer!.event
+                            : null,
+                        bigEmojis: _bigEmojis,
+                        onSwipe: () => _reply(event),
+                        // Messenger (Aktionen): Info, Erwähnen, Mehrfachauswahl.
+                        onInfoTab: (e) => e.showInfoDialog(context),
+                        onMention: () => _mention(event),
+                        onEdit: () => _startEdit(event),
+                        onSelect: _onSelect,
+                        // Messenger (Verlauf): Tippen auf die Antwort-Vorlage.
+                        scrollToEventId: (id) => jumpToEvent(event.room.id, id),
+                        highlightMarker: _highlightEventId == event.eventId,
+                        // Die Linie kommt unter „gesehen von“, siehe unten.
+                        displayReadMarker: false,
+                        wallpaperMode: hasWallpaper,
+                        isCollapsed: collapse.isCollapsed,
+                        onExpand: collapse.canExpand
+                            ? () => _expandFrom(
+                                i,
+                                !_expandedEventIds.contains(event.eventId),
+                              )
+                            : null,
+                        longPressSelect: _selectedEvents.isNotEmpty,
+                        selected: _isSelected(event),
+                        singleSelected:
+                            _selectedEvents.singleOrNull?.eventId ==
+                            event.eventId,
+                        timeline: item.timeline,
+                        scrollController: _scroll,
+                        colors: colors,
+                        // Messenger (Raum): Thread-Wurzeln mit „n Antworten“.
+                        enterThread: _thread == null
+                            ? (id) => _enterThread(event.room, id)
+                            : null,
+                        networkBadge: network == null
+                            ? null
+                            : NetworkLogo(network, size: 13),
+                        // Messenger (Nachrichten-Menü): Rechtsklick, langes
+                        // Drücken und Knöpfe beim Überfahren statt Auswahl.
+                        onContextMenu: (anchor, {reactionsOnly = false}) =>
+                            _openMessageMenu(event, anchor, reactionsOnly),
+                      ),
+                    ],
+                  ),
                 ),
                 // Messenger (Verlauf): gesehen von, Tippen, Verschlüsselung.
-                if (latestOwn.contains(event.eventId))
-                  SeenByRow(event: event, timeline: item.timeline),
-                if (i == readMarkerIndex) const ReadMarkerLine(),
+                // Messenger (Bewegung): „gesehen von“ und die Linie klappen
+                // auf und zu, etwa wenn „gesehen von“ zur neuen Nachricht
+                // wandert.
+                MotionReveal(
+                  child: latestOwn.contains(event.eventId)
+                      ? SeenByRow(event: event, timeline: item.timeline)
+                      : null,
+                ),
+                MotionReveal(
+                  child: i == readMarkerIndex ? const ReadMarkerLine() : null,
+                ),
                 if (i == 0) _timelineBottom(networks),
               ],
             );
@@ -2326,13 +2489,21 @@ class _PersonChatPageState extends State<PersonChatPage>
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: _loadingHistory
-            ? const CircularProgressIndicator.adaptive(strokeWidth: 2)
-            : TextButton.icon(
-                onPressed: () => _requestHistory(force: true),
-                icon: const Icon(Icons.arrow_upward_outlined),
-                label: Text(L10n.of(context).personChatLoadOlder),
-              ),
+        // Messenger (Bewegung): Kreisel und Knopf blenden ineinander über.
+        child: MotionSwitcher(
+          scale: 0.9,
+          child: _loadingHistory
+              ? const CircularProgressIndicator.adaptive(
+                  key: ValueKey('history-loading'),
+                  strokeWidth: 2,
+                )
+              : TextButton.icon(
+                  key: const ValueKey('history-button'),
+                  onPressed: () => _requestHistory(force: true),
+                  icon: const Icon(Icons.arrow_upward_outlined),
+                  label: Text(L10n.of(context).personChatLoadOlder),
+                ),
+        ),
       ),
     );
   }
