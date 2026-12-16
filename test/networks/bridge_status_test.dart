@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/networks/bridge_status.dart';
+import 'package:fluffychat/networks/networks_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -278,5 +279,24 @@ void main() {
     final back = BridgeCheck.fromJson(check.toJson());
     expect(back.checkedAt, at);
     expect(back.logins.single.summary(l10n), 'A (a) – verbunden');
+  });
+
+  test('gescheiterter Befehl nennt den Bot, auch nach dem Speichern', () {
+    final check = BridgeCheck.failed(
+      const BridgeBotException('@whatsappbot:family-price.de'),
+    );
+    expect(check.failure, BridgeCheckFailure.commandNotSent);
+    expect(
+      check.errorText(l10n),
+      'Befehl an @whatsappbot:family-price.de nicht gesendet',
+    );
+    final back = BridgeCheck.fromJson(check.toJson());
+    expect(back.errorText(l10n), check.errorText(l10n));
+    // Alter gespeicherter Stand ohne Bot: allgemeiner Text.
+    final old = BridgeCheck(
+      checkedAt: at,
+      failure: BridgeCheckFailure.commandNotSent,
+    );
+    expect(old.errorText(l10n), 'Befehl an den Bot nicht gesendet');
   });
 }

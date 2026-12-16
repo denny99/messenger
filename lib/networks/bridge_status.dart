@@ -130,6 +130,10 @@ class BridgeCheck {
   /// Keine Antwort, kein Bot, Befehl nicht gesendet …
   final BridgeCheckFailure? failure;
 
+  /// Bot, an dem es scheiterte (aus [BridgeBotException]); macht den Text zu
+  /// [failure] genauer.
+  final String? failureBot;
+
   /// Text einer anderen Ausnahme (`'$e'`), zur Anzeige wie er ist.
   final String? error;
 
@@ -145,6 +149,7 @@ class BridgeCheck {
     this.logins = const [],
     this.notLoggedIn = false,
     this.failure,
+    this.failureBot,
     this.error,
     this.noBotChat = false,
     this.raw,
@@ -160,11 +165,22 @@ class BridgeCheck {
       BridgeBotException() => BridgeCheckFailure.commandNotSent,
       _ => null,
     },
+    failureBot: e is BridgeBotException ? e.botId : null,
     error: e is TimeoutException || e is BridgeBotException ? null : '$e',
   );
 
   /// [failure] oder [error] zur Anzeige, null ohne Fehler.
-  String? errorText(L10n l10n) => failure?.text(l10n) ?? error;
+  String? errorText(L10n l10n) => switch ((failure, failureBot)) {
+    (
+      BridgeCheckFailure.commandNotSent || BridgeCheckFailure.notConfigured,
+      final String bot,
+    ) =>
+      BridgeBotException(
+        bot,
+        notConfigured: failure == BridgeCheckFailure.notConfigured,
+      ).message(l10n),
+    _ => failure?.text(l10n) ?? error,
+  };
 
   BridgeHealth get health {
     if (failure != null || error != null) return BridgeHealth.error;
@@ -186,6 +202,7 @@ class BridgeCheck {
     'logins': logins.map((l) => l.toJson()).toList(),
     'notLoggedIn': notLoggedIn,
     'failure': failure?.name,
+    'failureBot': failureBot,
     'error': error,
     'noBotChat': noBotChat,
     'raw': raw,
@@ -201,6 +218,7 @@ class BridgeCheck {
     ],
     notLoggedIn: json['notLoggedIn'] == true,
     failure: BridgeCheckFailure.values.asNameMap()[json['failure']],
+    failureBot: json['failureBot'] as String?,
     error: json['error'] as String?,
     noBotChat: json['noBotChat'] == true,
     raw: json['raw'] as String?,
