@@ -3072,15 +3072,23 @@ class _NewChatChannelButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (busy)
-                const SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                )
-              else if (selected == null)
-                const Icon(Icons.chat_bubble_outline, size: 24)
-              else
-                NetworkLogo(selected.network, size: 24),
+              // Messenger (Bewegung): ein neuer Kanal blendet sein Logo über.
+              MotionSwitcher(
+                child: busy
+                    ? const SizedBox.square(
+                        key: ValueKey('busy'),
+                        dimension: 24,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : selected == null
+                    ? const Icon(Icons.chat_bubble_outline, size: 24)
+                    : KeyedSubtree(
+                        key: ValueKey(selected),
+                        child: NetworkLogo(selected.network, size: 24),
+                      ),
+              ),
               const Icon(Icons.arrow_drop_down, size: 18),
             ],
           ),
