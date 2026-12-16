@@ -3437,6 +3437,39 @@
           }
         }
       }
+    },
+    "Cancel" : {
+      "comment" : "Share extension",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbrechen"
+          }
+        }
+      }
+    },
+    "Couldn't share this" : {
+      "comment" : "Share extension: loading failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ließ sich nicht teilen"
+          }
+        }
+      }
+    },
+    "Preparing…" : {
+      "comment" : "Share extension: loading the shared files",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird vorbereitet …"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
