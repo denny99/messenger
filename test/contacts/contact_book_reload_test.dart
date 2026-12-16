@@ -55,13 +55,12 @@ void main() {
     ]);
   });
 
-  test('liest nach einem selbst angelegten Kontakt neu', () async {
+  test('liest nach einem selbst angelegten Kontakt sofort neu', () async {
     names = ['Anna'];
     await ContactBook.load(force: true);
     final loaded = ContactBook.loaded.value;
 
     await ContactBook.createContact(const ContactAddition());
-    await Future<void>.delayed(const Duration(milliseconds: 1000));
 
     expect(ContactBook.cached!.entries.map((e) => e.displayName), [
       'Anna',

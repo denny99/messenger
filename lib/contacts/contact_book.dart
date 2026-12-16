@@ -215,11 +215,28 @@ abstract final class ContactBook {
   /// iCloud-Abgleich) nur einmal liest. Nur, wenn schon einmal gelesen wurde:
   /// Ohne Zugriff fragt das nicht nach.
   static void scheduleReload({
-    Duration delay = const Duration(milliseconds: 800),
+    Duration delay = const Duration(milliseconds: 300),
   }) {
     if (_cache == null) return;
+    final seenAt = DateTime.now();
     _reloadTimer?.cancel();
-    _reloadTimer = Timer(delay, () => load(force: true));
+    _reloadTimer = Timer(delay, () {
+      // Die Meldung zu einer eigenen Änderung kommt nach dem sofortigen
+      // Neulesen in [_reloadNow]: dann nicht noch einmal lesen.
+      final last = _loadedAt;
+      if (last != null && last.isAfter(seenAt)) return;
+      load(force: true);
+    });
+  }
+
+  static DateTime? _loadedAt;
+
+  /// Nach einer Änderung aus der App selbst sofort neu lesen, damit Chatliste,
+  /// Chat und Kontakte den neuen Namen zeigen, sobald der Aufruf zurück ist.
+  static Future<void> _reloadNow() async {
+    _reloadTimer?.cancel();
+    if (_cache == null) return;
+    await load(force: true);
   }
 
   static Future<ContactBookStatus> status() async {
@@ -258,6 +275,7 @@ abstract final class ContactBook {
       return const ContactBookLoad([], ContactBookProblem.unreadable);
     }
     _cache = load;
+    _loadedAt = DateTime.now();
     loaded.value++;
     return load;
   }
@@ -304,14 +322,21 @@ abstract final class ContactBook {
 
   /// Ergänzt einen Kontakt um alles aus [addition], was er noch nicht hat.
   /// Liefert die Zahl der hinzugefügten Felder.
-  static Future<int> addToContact(String id, ContactAddition addition) async {
+  ///
+  /// Liest danach sofort neu (siehe [_reloadNow]), außer mit
+  /// `reload: false` für viele Änderungen am Stück, die einmal am Ende lesen.
+  static Future<int> addToContact(
+    String id,
+    ContactAddition addition, {
+    bool reload = true,
+  }) async {
     final added =
         await _channel.invokeMethod<int>('addToContact', {
           'id': id,
           'payload': addition.toMap(),
         }) ??
         0;
-    scheduleReload();
+    if (reload) await _reloadNow();
     return added;
   }
 
@@ -320,12 +345,13 @@ abstract final class ContactBook {
   static Future<String?> createContact(
     ContactAddition addition, {
     String? containerId,
+    bool reload = true,
   }) async {
     final id = await _channel.invokeMethod<String>(
       'createContact',
       addition.toMap(containerId: containerId),
     );
-    scheduleReload();
+    if (reload) await _reloadNow();
     return id;
   }
 

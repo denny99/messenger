@@ -322,10 +322,15 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
       try {
         final entry = person.entry;
         if (entry == null) {
-          await ContactBook.createContact(addition, containerId: containerId);
+          // Gelesen wird einmal am Ende (Seite Kontakte), nicht je Person.
+          await ContactBook.createContact(
+            addition,
+            containerId: containerId,
+            reload: false,
+          );
           created++;
         } else {
-          await ContactBook.addToContact(entry.id, addition);
+          await ContactBook.addToContact(entry.id, addition, reload: false);
           added++;
         }
       } catch (e, s) {
