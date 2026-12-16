@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Omnigram
+GenericName=Messenger
+Comment=One Messenger To Rule Them All
+Exec=messenger %U
+Icon=com.deltastone.chat-dev
+Terminal=false
+StartupNotify=true
+StartupWMClass=com.deltastone.chat-dev
+Categories=Network;Chat;InstantMessaging;
+Keywords=Matrix;Chat;WhatsApp;Signal;
+MimeType=x-scheme-handler/matrix;x-scheme-handler/com.deltastone.chat-dev;

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Startet Omnigram aus dem AppImage. Der Flutter-Bundle liegt unverändert in
+# usr/lib/omnigram (messenger, lib/, data/); er findet seine Daten relativ zur
+# eigenen Datei.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/lib/omnigram/messenger" "$@"
