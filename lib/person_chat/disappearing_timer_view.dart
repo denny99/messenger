@@ -146,7 +146,7 @@ Future<void> showDisappearingTimerDialog(
 }
 
 String _networkOf(L10n l10n, Room room) =>
-    ContactChat.fromRoom(room)?.network.label ??
+    ContactChat.fromRoom(room)?.network.displayName(l10n) ??
     l10n.disappearingNetworkFallback;
 
 /// Kleiner Hinweis „⏱ 90 T“, solange im Raum ein Timer läuft.

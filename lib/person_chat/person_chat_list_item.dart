@@ -265,7 +265,7 @@ class PersonRoomTile extends StatelessWidget {
     final count = room.notificationCount;
     return ListTile(
       leading: NetworkLogo(chat.network, size: 28),
-      title: Text(title ?? chat.network.label),
+      title: Text(title ?? chat.network.displayName(L10n.of(context))),
       subtitle: Text(
         room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
         maxLines: 1,

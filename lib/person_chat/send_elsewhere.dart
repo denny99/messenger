@@ -82,19 +82,29 @@ Future<void> sendElsewhere(
   } catch (e, s) {
     Logs().w('Nachricht nicht über den anderen Kanal gesendet', e, s);
     messenger.showSnackBar(
-      SnackBar(content: Text(l10n.sendViaChannelFailed(target.network.label))),
+      SnackBar(
+        content: Text(
+          l10n.sendViaChannelFailed(target.network.displayName(l10n)),
+        ),
+      ),
     );
     return;
   }
   if (eventId == null) {
     messenger.showSnackBar(
-      SnackBar(content: Text(l10n.sendViaChannelFailed(target.network.label))),
+      SnackBar(
+        content: Text(
+          l10n.sendViaChannelFailed(target.network.displayName(l10n)),
+        ),
+      ),
     );
     return;
   }
   if (event.status.isError) await event.cancelSend();
   onSent(target.room);
   messenger.showSnackBar(
-    SnackBar(content: Text(l10n.sentViaChannel(target.network.label))),
+    SnackBar(
+      content: Text(l10n.sentViaChannel(target.network.displayName(l10n))),
+    ),
   );
 }

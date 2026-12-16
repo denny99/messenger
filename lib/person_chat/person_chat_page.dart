@@ -578,7 +578,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         SnackBar(
           content: Text(
             L10n.of(context).personChatCreateFailed(
-              choice.network.label,
+              choice.network.displayName(L10n.of(context)),
               e.toLocalizedString(context),
             ),
           ),
@@ -891,7 +891,7 @@ class _PersonChatPageState extends State<PersonChatPage>
               '$_startChoice${start.network.name}:${start.identifier}',
             ),
             leading: NetworkLogo(start.network, size: 28),
-            title: Text(start.network.label),
+            title: Text(start.network.displayName(L10n.of(context))),
             subtitle: Text(
               start.label,
               maxLines: 1,
@@ -903,7 +903,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         ListTile(
           onTap: () => choose('$_emailChoice$address'),
           leading: NetworkLogo(ChatNetwork.email, size: 28),
-          title: Text(ChatNetwork.email.label),
+          title: Text(ChatNetwork.email.displayName(L10n.of(context))),
           subtitle: Text(address, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: const Icon(Icons.add),
         ),
@@ -1747,13 +1747,15 @@ class _PersonChatPageState extends State<PersonChatPage>
                       decoration: InputDecoration(
                         hintText: busy
                             ? l10n.personChatCreatingVia(
-                                choice?.network.label ?? '',
+                                choice?.network.displayName(l10n) ?? '',
                               )
                             : choice == null
                             ? l10n.personChatNoChannel
                             : mail
                             ? l10n.personChatNewMailHint
-                            : l10n.personChatMessageVia(choice.network.label),
+                            : l10n.personChatMessageVia(
+                                choice.network.displayName(l10n),
+                              ),
                         hintMaxLines: 1,
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
@@ -2083,9 +2085,9 @@ class _PersonChatPageState extends State<PersonChatPage>
       else if (chat.chats.length == 1)
         IconButton(
           icon: const Icon(Icons.info_outlined),
-          tooltip: L10n.of(
-            context,
-          ).personChatDetailsVia(chat.chats.first.network.label),
+          tooltip: L10n.of(context).personChatDetailsVia(
+            chat.chats.first.network.displayName(L10n.of(context)),
+          ),
           onPressed: () => _openDetails(chat.chats.first.room.id),
         )
       else
@@ -2099,7 +2101,9 @@ class _PersonChatPageState extends State<PersonChatPage>
                 value: c.room.id,
                 child: PersonRoomTile(
                   c,
-                  title: L10n.of(context).personChatDetailsVia(c.network.label),
+                  title: L10n.of(context).personChatDetailsVia(
+                    c.network.displayName(L10n.of(context)),
+                  ),
                 ),
               ),
           ],
@@ -2605,7 +2609,9 @@ class _PersonChatPageState extends State<PersonChatPage>
                                             : L10n.of(
                                                 context,
                                               ).personChatMessageVia(
-                                                channel.network.label,
+                                                channel.network.displayName(
+                                                  L10n.of(context),
+                                                ),
                                               )),
                                     hintMaxLines: blocked == null ? 1 : 3,
                                     border: InputBorder.none,
@@ -2950,7 +2956,7 @@ class _NewChatChannelButton extends StatelessWidget {
             child: ListTile(
               contentPadding: EdgeInsets.zero,
               leading: NetworkLogo(choice.network, size: 28),
-              title: Text(choice.network.label),
+              title: Text(choice.network.displayName(L10n.of(context))),
               subtitle: Text(
                 choice.label,
                 maxLines: 1,
