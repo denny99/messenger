@@ -2214,7 +2214,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                   scrollToEventId: (id) => jumpToEvent(event.room.id, id),
                   highlightMarker: _highlightEventId == event.eventId,
                   animateIn: key == _animateInKey,
-                  displayReadMarker: i == readMarkerIndex,
+                  // Die Linie kommt unter „gesehen von“, siehe unten.
+                  displayReadMarker: false,
                   wallpaperMode: hasWallpaper,
                   isCollapsed: collapse.isCollapsed,
                   onExpand: collapse.canExpand
@@ -2245,6 +2246,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                 // Messenger (Verlauf): gesehen von, Tippen, Verschlüsselung.
                 if (latestOwn.contains(event.eventId))
                   SeenByRow(event: event, timeline: item.timeline),
+                if (i == readMarkerIndex) const ReadMarkerLine(),
                 if (i == 0) _timelineBottom(networks),
               ],
             );

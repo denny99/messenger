@@ -1022,41 +1022,7 @@ class Message extends StatelessWidget {
                           ),
                         ),
                 ),
-              if (displayReadMarker)
-                Row(
-                  children: [
-                    Expanded(
-                      child: Divider(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                      ),
-                    ),
-                    Container(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 16.0,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(
-                          AppConfig.borderRadius / 3,
-                        ),
-                        color: theme.colorScheme.surface.withAlpha(128),
-                      ),
-                      child: Text(
-                        L10n.of(context).readUpToHere,
-                        style: TextStyle(fontSize: 11),
-                      ),
-                    ),
-                    Expanded(
-                      child: Divider(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                      ),
-                    ),
-                  ],
-                ),
+              if (displayReadMarker) const ReadMarkerLine(),
             ],
           ),
         ),
@@ -1164,6 +1130,38 @@ class __AnimateInState extends State<_AnimateIn> {
       duration: FluffyThemes.animationDuration,
       curve: FluffyThemes.animationCurve,
       child: _animationFinished ? widget.child : const SizedBox.shrink(),
+    );
+  }
+}
+
+/// Linie „Bis hierher gelesen“ zwischen gelesenen und neuen Nachrichten.
+class ReadMarkerLine extends StatelessWidget {
+  const ReadMarkerLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Divider(color: theme.colorScheme.surfaceContainerHighest),
+        ),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppConfig.borderRadius / 3),
+            color: theme.colorScheme.surface.withAlpha(128),
+          ),
+          child: Text(
+            L10n.of(context).readUpToHere,
+            style: const TextStyle(fontSize: 11),
+          ),
+        ),
+        Expanded(
+          child: Divider(color: theme.colorScheme.surfaceContainerHighest),
+        ),
+      ],
     );
   }
 }
