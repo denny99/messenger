@@ -332,14 +332,19 @@ class ContactPerson {
   ContactPerson._(this.name, this.entry, this.phones)
     : sortKey = _sortKey(name);
 
-  factory ContactPerson.fromEntry(ContactBookEntry entry) {
+  /// [unnamed] ist der Name für einen Eintrag ohne Namen, Nummer und
+  /// Adresse (in der Sprache der App, vom Aufrufer mit Context).
+  factory ContactPerson.fromEntry(
+    ContactBookEntry entry, [
+    String unnamed = '',
+  ]) {
     final name = entry.displayName.trim().isNotEmpty
         ? entry.displayName.trim()
         : entry.phones.isNotEmpty
         ? entry.phones.first.value
         : entry.emails.isNotEmpty
         ? entry.emails.first
-        : 'Ohne Namen';
+        : unnamed;
     return ContactPerson._(name, entry, List.of(entry.phones));
   }
 
@@ -522,11 +527,17 @@ class _Groups {
 /// [_entryLinks]). Dazu kommen die von Hand bestätigten Gruppen aus
 /// [merges]. Gleiche Namen allein reichen nicht, „Anna“ gibt es oft; sie
 /// werden zu Vorschlägen, die man bestätigt oder ablehnt.
+///
+/// [unnamed]: Name für Adressbuch-Einträge ganz ohne Namen, Nummer und
+/// Adresse (`L10n.contactsUnnamed`). Zu sehen sind solche Einträge nur in der
+/// Kontaktliste; wer ohne Context baut (Index der Chats, Siri, MCP), lässt
+/// ihn leer.
 ContactIndex buildContactIndex(
   Client client,
   List<ContactBookEntry> book, [
   ContactMerges merges = ContactMerges.empty,
   List<PendingContact> pending = const [],
+  String unnamed = '',
 ]) {
   final groups = _Groups(merges);
   final entryNodes = <int>[];
@@ -621,7 +632,10 @@ ContactIndex buildContactIndex(
 
   final persons = <int, ContactPerson>{};
   for (var i = 0; i < book.length; i++) {
-    persons[groups.find(entryNodes[i])] = ContactPerson.fromEntry(book[i]);
+    persons[groups.find(entryNodes[i])] = ContactPerson.fromEntry(
+      book[i],
+      unnamed,
+    );
   }
   chatsOf.forEach((node, list) {
     final person = persons[groups.find(node)] ??= ContactPerson.fromChat(

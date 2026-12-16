@@ -3470,5 +3470,6 @@
     "mcpCopyCommand": "Befehl kopieren",
     "mcpCopyCommandHint": "claude mcp add … mit Token, einmal im Terminal ausführen",
     "mcpRegenerateToken": "Token neu erzeugen",
-    "mcpRegenerateTokenHint": "Der alte Token gilt danach sofort nicht mehr"
+    "mcpRegenerateTokenHint": "Der alte Token gilt danach sofort nicht mehr",
+    "contactsUnnamed": "Ohne Namen"
 }

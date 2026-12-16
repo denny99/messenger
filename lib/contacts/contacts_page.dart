@@ -81,6 +81,10 @@ class _ContactsPageState extends State<ContactsPage> {
   late final Client _client;
   StreamSubscription? _syncSub;
 
+  /// Name für Adressbuch-Einträge ohne Namen; kommt in
+  /// [didChangeDependencies], weil `L10n.of` in `initState` nicht geht.
+  String _unnamed = '';
+
   @override
   void initState() {
     super.initState();
@@ -143,12 +147,29 @@ class _ContactsPageState extends State<ContactsPage> {
     super.dispose();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final unnamed = L10n.of(context).contactsUnnamed;
+    if (unnamed == _unnamed) return;
+    _unnamed = unnamed;
+    // Nur die Namen ändern sich; die Erreichbarkeit nicht neu abfragen.
+    _index = buildContactIndex(
+      _client,
+      _book,
+      ContactMerges.of(_client),
+      SteamFriends.pendingContacts(_client),
+      _unnamed,
+    );
+  }
+
   void _rebuild() {
     _index = buildContactIndex(
       _client,
       _book,
       ContactMerges.of(_client),
       SteamFriends.pendingContacts(_client),
+      _unnamed,
     );
     unawaited(NetworkReach.scan(_client, _index.people));
   }
@@ -456,11 +477,13 @@ enum _SheetResult { book, merged }
 /// ändern.
 Future<void> showPersonCardForRoom(BuildContext context, String roomId) async {
   final client = Matrix.of(context).client;
+  final unnamed = L10n.of(context).contactsUnnamed;
   ContactIndex build(List<ContactBookEntry> book) => buildContactIndex(
     client,
     book,
     ContactMerges.of(client),
     SteamFriends.pendingContacts(client),
+    unnamed,
   );
   ContactPerson? find(ContactIndex index) => index.people.firstWhereOrNull(
     (p) => p.chats.any((c) => c.room.id == roomId),

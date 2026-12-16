@@ -6312,5 +6312,9 @@
     "mcpRegenerateTokenHint": "The old token stops working right away",
     "@mcpRegenerateTokenHint": {
         "description": "Subtitle of 'Regenerate token'"
+    },
+    "contactsUnnamed": "No name",
+    "@contactsUnnamed": {
+        "description": "Name shown in the contact list for an address book entry without name, phone number or email address"
     }
 }
