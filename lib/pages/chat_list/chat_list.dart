@@ -23,6 +23,7 @@ import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
+import 'package:fluffychat/utils/mac_share_inbox.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -408,6 +409,14 @@ class ChatListController extends State<ChatList>
   }
 
   void _initReceiveSharingIntent() {
+    // Messenger: Auf dem Mac kommt das Geteilte über die eigene Share
+    // Extension (lib/utils/mac_share_inbox.dart), nicht über das Plugin.
+    if (PlatformInfos.isMacOS) {
+      MacShareInbox.listen((files) {
+        if (mounted) _processIncomingSharedMedia(files);
+      });
+      return;
+    }
     if (!PlatformInfos.isMobile) return;
 
     // For sharing images coming from outside the app while the app is in the memory
