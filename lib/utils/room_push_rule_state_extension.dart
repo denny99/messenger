@@ -14,6 +14,16 @@ import 'package:matrix/matrix.dart';
 // außer Erwähnungen heraus. Am iPhone entscheidet das die Notification Service
 // Extension (`NotificationService.swift`, `MentionCheck.swift`).
 
+/// Messenger: Weck-Regeln aus (16.12.2026). Ohne das Entitlement
+/// `com.apple.developer.usernotifications.filtering` kann die Extension am
+/// iPhone eine Mitteilung nicht verstecken: Liefert sie einen leeren Inhalt
+/// aus, zeigt iOS den ursprünglichen Push („Neue Nachricht“). Jede Weck-Regel
+/// brachte so bei jeder Nachricht einer stummen Gruppe eine Mitteilung.
+/// Stumm heißt deshalb: kein Push. Erwähnungen in stummen verschlüsselten
+/// Räumen meldet nur die laufende App (Mac). Mit dem Entitlement wieder auf
+/// `true`; der Abgleich beim Start legt die Regeln dann neu an.
+const encryptedRoomWakeupEnabled = false;
+
 extension RoomPushRuleStateExtension on Room {
   static const String encryptedRoomWakeupRulePrefix = 'encrypted_wakeup.';
 
@@ -39,7 +49,11 @@ extension RoomPushRuleStateExtension on Room {
         if (pushRuleState != PushRuleState.mentionsOnly) {
           await setPushRuleState(PushRuleState.mentionsOnly);
         }
-        await _setEncryptedRoomWakeupRule();
+        if (encryptedRoomWakeupEnabled) {
+          await _setEncryptedRoomWakeupRule();
+        } else {
+          await _deleteEncryptedRoomWakeupRule();
+        }
         break;
       case PushRuleState.dontNotify:
         await _deleteEncryptedRoomWakeupRule();
@@ -125,12 +139,9 @@ extension EncryptedRoomWakeupRuleExtension on Client {
           '${change.roomId}';
       try {
         if (change.add) {
-          await setPushRule(
-            PushRuleKind.override,
-            ruleId,
-            ['notify'],
-            conditions: encryptedRoomWakeupConditions(change.roomId),
-          );
+          await setPushRule(PushRuleKind.override, ruleId, [
+            'notify',
+          ], conditions: encryptedRoomWakeupConditions(change.roomId));
         } else {
           await deletePushRule(PushRuleKind.override, ruleId);
         }
@@ -142,11 +153,25 @@ extension EncryptedRoomWakeupRuleExtension on Client {
 }
 
 /// Messenger: Was [Client.ensureEncryptedRoomWakeupRules] ändern würde, ohne
-/// den Server anzufassen (für Tests).
+/// den Server anzufassen (für Tests). Mit [enabled] = false (siehe
+/// [encryptedRoomWakeupEnabled]) fallen alle Weck-Regeln weg, auch die von
+/// Räumen, die der Client nicht kennt.
 List<({String roomId, bool add})> encryptedRoomWakeupRuleChanges(
-  Client client,
-) {
+  Client client, {
+  bool enabled = encryptedRoomWakeupEnabled,
+}) {
   final changes = <({String roomId, bool add})>[];
+  const wakeupPrefix = RoomPushRuleStateExtension.encryptedRoomWakeupRulePrefix;
+  if (!enabled) {
+    for (final rule in client.globalPushRules?.override ?? const <PushRule>[]) {
+      if (!client.isEncryptedRoomWakeupRule(rule)) continue;
+      changes.add((
+        roomId: rule.ruleId.substring(wakeupPrefix.length),
+        add: false,
+      ));
+    }
+    return changes;
+  }
   for (final room in client.rooms) {
     if (room.membership != Membership.join || !room.encrypted) continue;
     if (room.pushRuleState != PushRuleState.mentionsOnly) continue;

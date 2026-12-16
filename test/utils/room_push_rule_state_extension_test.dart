@@ -198,13 +198,25 @@ void main() {
       ],
     );
 
-    final changes = encryptedRoomWakeupRuleChanges(client);
+    final changes = encryptedRoomWakeupRuleChanges(client, enabled: true);
     expect(
       changes,
       unorderedEquals([
         (roomId: muted.id, add: true),
         (roomId: loud.id, add: false),
         (roomId: left.id, add: false),
+      ]),
+    );
+
+    // Abgeschaltet (iOS kann ohne Entitlement nicht verstecken): alle
+    // Weck-Regeln weg, auch die unbekannter Räume, keine neuen.
+    expect(
+      encryptedRoomWakeupRuleChanges(client),
+      unorderedEquals([
+        (roomId: done.id, add: false),
+        (roomId: loud.id, add: false),
+        (roomId: left.id, add: false),
+        (roomId: '!unbekannt:family-price.de', add: false),
       ]),
     );
   });
