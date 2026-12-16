@@ -24,6 +24,7 @@ In diesem Ordner:
 | `doublepuppet.example.yaml` | Registrierung für Double Puppeting (eine für alle Bridges) |
 | `sygnal.example.yaml` | Push-Gateway für Apple Push |
 | `bridges/<bridge>/` | Eigene Images: Dockerfile plus Patch auf eine gepinnte Upstream-Version, siehe [Patches](#patches) |
+| `bridges/provision/nginx.conf` | Kleiner Proxy, über den die App die Bridges von außen erreicht, siehe [Provisioning von außen](#provisioning-von-außen) |
 | `bridges/teamspeak/`, `bridges/zuhause/` | Eigene Bridges (Go, Quelltext hier), je mit README |
 | `hermes/` | Minimales Setup für den KI-Agenten Hermes (optional, für den Chat „Hermes“ der Zuhause-Bridge) |
 
@@ -83,7 +84,8 @@ docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml -a
 ```
 
 **Von außen erreichbar machen:** Der Reverse Proxy leitet `https://example.org` mit den Pfaden `/_matrix`,
-`/_synapse/client` und `/.well-known/matrix` an `127.0.0.1:8008` weiter. Mehr nicht; die Admin-API
+`/_synapse/client` und `/.well-known/matrix` an `127.0.0.1:8008` weiter; nur `/_matrix/provision` geht an die
+Bridges (siehe [Provisioning von außen](#provisioning-von-außen)). Mehr nicht; die Admin-API
 (`/_synapse/admin`) bleibt intern. Prüfen: `https://example.org/_matrix/client/versions` liefert JSON.
 
 ## 2. Double Puppeting
@@ -127,6 +129,7 @@ Dann `data/whatsapp/config.yaml` bearbeiten. Was der Messenger erwartet:
 | `encryption` | `allow: true`, `default: true` (optional) | Ende-zu-Ende in den Bridge-Räumen |
 | `backfill.enabled` | `true` | Verlauf beim Verbinden holen |
 | `network.enable_status_broadcast` (nur WhatsApp) | `false` | sonst gibt es einen Raum „WhatsApp Status Broadcast“ |
+| `provisioning.allow_matrix_auth` | `true` | Die App verbindet Netze und legt Mail-Gruppen über die Provisioning-API an, angemeldet mit ihrem Matrix-Token |
 
 Namen von Bot und Ghosts je Netz:
 
@@ -184,6 +187,21 @@ Besonderheiten:
   kleine HTTP-API mit geteiltem Token spricht; Port 29343 nur im LAN freigeben. Die App zeigt jede Sitzung als eigenen
   Chat, nie als Person. Die Dateien gehören UID 1337.
 - **Discord** (v0.7.x) nutzt noch das alte Config-Format: Bot, Ghosts und Namen stehen unter `appservice` und `bridge` statt unter `network`.
+
+### Provisioning von außen
+
+Bei bridgev2-Bridges (WhatsApp, Signal, Telegram, Steam, Mail, Zuhause, TeamSpeak) spricht „Netze verbinden“ nicht
+mit dem Bot, sondern mit der Provisioning-API der Bridge; über sie legt die App auch Mail-Gruppen an. Die App ruft
+`https://example.org/_matrix/provision/<netz>/v3/…` auf. Der Proxy `bridge-provision` (in
+`docker-compose.example.yml`, Config `bridges/provision/nginx.conf`) reicht das an die Bridge weiter:
+
+1. In jeder Bridge-Config `provisioning.allow_matrix_auth: true` setzen. Die Bridge prüft den Token der App beim
+   Homeserver; das shared secret der Bridges bleibt auf dem Server.
+2. In `nginx.conf` je Bridge Container und Port eintragen (wie `appservice.address`), fehlende Bridges weglassen.
+3. Im Reverse Proxy `/_matrix/provision` an `127.0.0.1:8009` geben, vor der Regel für `/_matrix`.
+
+Prüfen: `https://example.org/_matrix/provision/whatsapp/v3/capabilities` ohne Token antwortet die Bridge mit
+`M_MISSING_TOKEN` (401), nicht Synapse mit `M_UNRECOGNIZED` (404).
 
 ## 4. Push fürs iPhone und den Mac
 
@@ -258,7 +276,7 @@ prüfen, ob der Patch noch passt (`git apply --check`).
 | Steam | `messenger-left-portals.patch` | **Verlassene Chats bleiben verlassen:** upstream tritt man ihnen bei jedem Neustart wieder bei; eine neue Nachricht holt einen weiterhin zurück. Dazu der Befehl `friends` (ganze Freundesliste in einer Antwort, für die Kontakte der App) und der **Online-Status** der Freunde als Presence ihrer Ghosts (online, abwesend, zuletzt online) |
 | Steam | `messenger-left-groups.patch` | **Verlassene Gruppen verschwinden:** Gruppen, aus denen man in Steam ausgetreten ist, löscht die Bridge beim nächsten Start samt Kanälen; upstream legt Gruppen nur an, und Steam meldet den Austritt nicht |
 | Steam | `messenger-sync-dms.patch` | **Alte Chats holen:** Befehl `sync-dms [Tage]` (Vorgabe 180) legt für jeden Freund, mit dem es in der Zeit Nachrichten gab, einen Chat an; der Backfill holt den Verlauf. Upstream entsteht ein Chat erst mit der nächsten Nachricht. Etwa eine Sekunde je Freund |
-| Mail | `strato.patch`, `login.patch`, `sentfolder.patch`, `body.patch`, `kontakte.patch` | Strato-Server erkennen, Login in einer Zeile, Gesendet-Ordner suchen, HTML-Mails richtig dekodieren, **ein Chat je Kontakt** statt je Mail-Verlauf (Betreff in jeder Nachricht, Antworten werden Mail-Antworten, gelesen/gelöscht wird per IMAP oder bei Gmail-OAuth-Konten per Gmail-API abgeglichen, Anhänge auch bei Gmail-API-Konten), verlassene Räume wie bei Steam; **Chat verlassen legt alle Mails des Chats in den Papierkorb** (setzt `bridge_matrix_leave` fest an) |
+| Mail | `strato.patch`, `login.patch`, `sentfolder.patch`, `body.patch`, `kontakte.patch` | Strato-Server erkennen, Login in einer Zeile, Gesendet-Ordner suchen, HTML-Mails richtig dekodieren, **ein Chat je Kontakt** statt je Mail-Verlauf (Betreff in jeder Nachricht, Antworten werden Mail-Antworten, gelesen/gelöscht wird per IMAP oder bei Gmail-OAuth-Konten per Gmail-API abgeglichen, Anhänge auch bei Gmail-API-Konten), verlassene Räume wie bei Steam; **Chat verlassen legt alle Mails des Chats in den Papierkorb** (setzt `bridge_matrix_leave` fest an); **Entwürfe**: der getippte, nicht gesendete Text eines Mail-Chats (Event `com.deltastone.mail.draft`) liegt als Entwurf im Postfach; **Sammeladressen** (noreply, notifications …) bekommen je echtem Absender einen eigenen Ghost und Chat, Antworten gehen an Reply-To; **Mail-Gruppen anlegen** über die Provisioning-API (`create_group`, dafür mautrix-go v0.26.1) |
 | Google Chat | `fix_world_sections.py`, `retry_initial_backfill.py` | Fix für [mautrix/googlechat#119](https://github.com/mautrix/googlechat/issues/119) (keine Räume nach Neustart) und erneuter Versuch, wenn der erste Abruf des Verlaufs scheitert |
 
 ## Was die App ohne Server-Patch kann

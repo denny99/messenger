@@ -20,6 +20,8 @@
 # Papierkorb über die Gmail-API. Eingebettete Fotos (JPEG/HEIC ab 100 KB) kommen zusätzlich als Bild.
 # Entwürfe: das Event com.deltastone.mail.draft {body, reply_to?} der App legt je Chat einen Entwurf im
 # Postfach ab (IMAP \Draft im Entwurfsordner, Gmail drafts.*); leerer Text oder Senden löscht ihn.
+# Sammeladressen (noreply, notifications …): Ghost und Raum je echtem Absender (adresse#name), Antworten
+# gehen an Reply-To. Mail-Gruppen über die Provisioning-API (create_group). mautrix v0.26.1.
 FROM golang:1.25-bookworm AS builder
 RUN apt-get update -y && apt-get install -y --no-install-recommends libolm-dev && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch v1.9.3 https://github.com/Leicas/matrimail /build \

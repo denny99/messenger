@@ -1,9 +1,147 @@
+diff --git a/go.mod b/go.mod
+index 560bcaa..3913bf7 100644
+--- a/go.mod
++++ b/go.mod
+@@ -4,13 +4,14 @@ go 1.25.0
+ 
+ require (
+ 	github.com/emersion/go-imap/v2 v2.0.0-beta.6
+-	github.com/mattn/go-sqlite3 v1.14.28
++	github.com/emersion/go-message v0.18.2
++	github.com/mattn/go-sqlite3 v1.14.32
+ 	github.com/rs/zerolog v1.34.0
+-	go.mau.fi/util v0.8.9-0.20250723171559-474867266038
++	go.mau.fi/util v0.9.4
+ 	golang.org/x/crypto v0.50.0
+ 	golang.org/x/oauth2 v0.36.0
+ 	google.golang.org/api v0.278.0
+-	maunium.net/go/mautrix v0.24.2
++	maunium.net/go/mautrix v0.26.1
+ )
+ 
+ require (
+@@ -19,9 +20,8 @@ require (
+ 	cloud.google.com/go/compute/metadata v0.9.0 // indirect
+ 	filippo.io/edwards25519 v1.1.0 // indirect
+ 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+-	github.com/coder/websocket v1.8.13 // indirect
+-	github.com/coreos/go-systemd/v22 v22.5.0 // indirect
+-	github.com/emersion/go-message v0.18.2 // indirect
++	github.com/coder/websocket v1.8.14 // indirect
++	github.com/coreos/go-systemd/v22 v22.6.0 // indirect
+ 	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6 // indirect
+ 	github.com/felixge/httpsnoop v1.0.4 // indirect
+ 	github.com/go-logr/logr v1.4.3 // indirect
+@@ -33,21 +33,21 @@ require (
+ 	github.com/lib/pq v1.10.9 // indirect
+ 	github.com/mattn/go-colorable v0.1.14 // indirect
+ 	github.com/mattn/go-isatty v0.0.20 // indirect
+-	github.com/petermattis/goid v0.0.0-20250721140440-ea1c0173183e // indirect
++	github.com/petermattis/goid v0.0.0-20251121121749-a11dd1a45f9a // indirect
+ 	github.com/rs/xid v1.6.0 // indirect
+ 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
+ 	github.com/tidwall/gjson v1.18.0 // indirect
+ 	github.com/tidwall/match v1.1.1 // indirect
+ 	github.com/tidwall/pretty v1.2.1 // indirect
+ 	github.com/tidwall/sjson v1.2.5 // indirect
+-	github.com/yuin/goldmark v1.7.12 // indirect
+-	go.mau.fi/zeroconfig v0.1.3 // indirect
++	github.com/yuin/goldmark v1.7.13 // indirect
++	go.mau.fi/zeroconfig v0.2.0 // indirect
+ 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
+ 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.67.0 // indirect
+ 	go.opentelemetry.io/otel v1.43.0 // indirect
+ 	go.opentelemetry.io/otel/metric v1.43.0 // indirect
+ 	go.opentelemetry.io/otel/trace v1.43.0 // indirect
+-	golang.org/x/exp v0.0.0-20250718183923-645b1fa84792 // indirect
++	golang.org/x/exp v0.0.0-20251209150349-8475f28825e9 // indirect
+ 	golang.org/x/net v0.53.0 // indirect
+ 	golang.org/x/sync v0.20.0 // indirect
+ 	golang.org/x/sys v0.43.0 // indirect
+@@ -59,5 +59,3 @@ require (
+ 	gopkg.in/yaml.v3 v3.0.1 // indirect
+ 	maunium.net/go/mauflag v1.0.0 // indirect
+ )
+-
+-replace maunium.net/go/mautrix => maunium.net/go/mautrix v0.24.3-0.20250801084753-196164ed6749
+diff --git a/go.sum b/go.sum
+index f16586e..154be6b 100644
+--- a/go.sum
++++ b/go.sum
+@@ -10,10 +10,11 @@ github.com/DATA-DOG/go-sqlmock v1.5.2 h1:OcvFkGmslmlZibjAjaHm3L//6LiuBgolP7Oputl
+ github.com/DATA-DOG/go-sqlmock v1.5.2/go.mod h1:88MAG/4G7SMwSE3CeA0ZKzrT5CiOU3OJ+JlNzwDqpNU=
+ github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
+ github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
+-github.com/coder/websocket v1.8.13 h1:f3QZdXy7uGVz+4uCJy2nTZyM0yTBj8yANEHhqlXZ9FE=
+-github.com/coder/websocket v1.8.13/go.mod h1:LNVeNrXQZfe5qhS9ALED3uA+l5pPqvwXg3CKoDBB2gs=
+-github.com/coreos/go-systemd/v22 v22.5.0 h1:RrqgGjYQKalulkV8NGVIfkXQf6YYmOyiJKk8iXXhfZs=
++github.com/coder/websocket v1.8.14 h1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=
++github.com/coder/websocket v1.8.14/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+ github.com/coreos/go-systemd/v22 v22.5.0/go.mod h1:Y58oyj3AT4RCenI/lSvhwexgC+NSVTIJ3seZv2GcEnc=
++github.com/coreos/go-systemd/v22 v22.6.0 h1:aGVa/v8B7hpb0TKl0MWoAavPDmHvobFe5R5zn0bCJWo=
++github.com/coreos/go-systemd/v22 v22.6.0/go.mod h1:iG+pp635Fo7ZmV/j14KUcmEyWF+0X7Lua8rrTWzYgWU=
+ github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
+ github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+ github.com/emersion/go-imap/v2 v2.0.0-beta.6 h1:3w7QGUcDEoZXr+okRZR75VBjX0yvvJqkfy3gibbH2yY=
+@@ -55,10 +56,10 @@ github.com/mattn/go-isatty v0.0.16/go.mod h1:kYGgaQfpe5nmfYZH+SKPsOc2e4SrIfOl2e/
+ github.com/mattn/go-isatty v0.0.19/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D7dTCTo3Y=
+ github.com/mattn/go-isatty v0.0.20 h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY=
+ github.com/mattn/go-isatty v0.0.20/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D7dTCTo3Y=
+-github.com/mattn/go-sqlite3 v1.14.28 h1:ThEiQrnbtumT+QMknw63Befp/ce/nUPgBPMlRFEum7A=
+-github.com/mattn/go-sqlite3 v1.14.28/go.mod h1:Uh1q+B4BYcTPb+yiD3kU8Ct7aC0hY9fxUwlHK0RXw+Y=
+-github.com/petermattis/goid v0.0.0-20250721140440-ea1c0173183e h1:D0bJD+4O3G4izvrQUmzCL80zazlN7EwJ0PPDhpJWC/I=
+-github.com/petermattis/goid v0.0.0-20250721140440-ea1c0173183e/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
++github.com/mattn/go-sqlite3 v1.14.32 h1:JD12Ag3oLy1zQA+BNn74xRgaBbdhbNIDYvQUEuuErjs=
++github.com/mattn/go-sqlite3 v1.14.32/go.mod h1:Uh1q+B4BYcTPb+yiD3kU8Ct7aC0hY9fxUwlHK0RXw+Y=
++github.com/petermattis/goid v0.0.0-20251121121749-a11dd1a45f9a h1:VweslR2akb/ARhXfqSfRbj1vpWwYXf3eeAUyw/ndms0=
++github.com/petermattis/goid v0.0.0-20251121121749-a11dd1a45f9a/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
+ github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
+ github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+ github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+@@ -83,12 +84,12 @@ github.com/tidwall/pretty v1.2.1/go.mod h1:ITEVvHYasfjBbM0u2Pg8T2nJnzm8xPwvNhhso
+ github.com/tidwall/sjson v1.2.5 h1:kLy8mja+1c9jlljvWTlSazM7cKDRfJuR/bOJhcY5NcY=
+ github.com/tidwall/sjson v1.2.5/go.mod h1:Fvgq9kS/6ociJEDnK0Fk1cpYF4FIW6ZF7LAe+6jwd28=
+ github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
+-github.com/yuin/goldmark v1.7.12 h1:YwGP/rrea2/CnCtUHgjuolG/PnMxdQtPMO5PvaE2/nY=
+-github.com/yuin/goldmark v1.7.12/go.mod h1:ip/1k0VRfGynBgxOz0yCqHrbZXhcjxyuS66Brc7iBKg=
+-go.mau.fi/util v0.8.9-0.20250723171559-474867266038 h1:RVL8TVaYc3LTBBopfjCNDtD+6eZks0O+qgXN/9hsz7k=
+-go.mau.fi/util v0.8.9-0.20250723171559-474867266038/go.mod h1:GZZp5f9r2MgEu4GDvtB0XxCF7i6Z7Z8fM0w9a5oZH3Y=
+-go.mau.fi/zeroconfig v0.1.3 h1:As9wYDKmktjmNZW5i1vn8zvJlmGKHeVxHVIBMXsm4kM=
+-go.mau.fi/zeroconfig v0.1.3/go.mod h1:NcSJkf180JT+1IId76PcMuLTNa1CzsFFZ0nBygIQM70=
++github.com/yuin/goldmark v1.7.13 h1:GPddIs617DnBLFFVJFgpo1aBfe/4xcvMc3SB5t/D0pA=
++github.com/yuin/goldmark v1.7.13/go.mod h1:ip/1k0VRfGynBgxOz0yCqHrbZXhcjxyuS66Brc7iBKg=
++go.mau.fi/util v0.9.4 h1:gWdUff+K2rCynRPysXalqqQyr2ahkSWaestH6YhSpso=
++go.mau.fi/util v0.9.4/go.mod h1:647nVfwUvuhlZFOnro3aRNPmRd2y3iDha9USb8aKSmM=
++go.mau.fi/zeroconfig v0.2.0 h1:e/OGEERqVRRKlgaro7E6bh8xXiKFSXB3eNNIud7FUjU=
++go.mau.fi/zeroconfig v0.2.0/go.mod h1:J0Vn0prHNOm493oZoQ84kq83ZaNCYZnq+noI1b1eN8w=
+ go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
+ go.opentelemetry.io/auto/sdk v1.2.1/go.mod h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y=
+ go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.67.0 h1:OyrsyzuttWTSur2qN/Lm0m2a8yqyIjUVBZcxFPuXq2o=
+@@ -107,8 +108,8 @@ golang.org/x/crypto v0.0.0-20190308221718-c2843e01d9a2/go.mod h1:djNgcEr1/C05ACk
+ golang.org/x/crypto v0.0.0-20210921155107-089bfa567519/go.mod h1:GvvjBRRGRdwPK5ydBHafDWAxML/pGHZbMvKqRZ5+Abc=
+ golang.org/x/crypto v0.50.0 h1:zO47/JPrL6vsNkINmLoo/PH1gcxpls50DNogFvB5ZGI=
+ golang.org/x/crypto v0.50.0/go.mod h1:3muZ7vA7PBCE6xgPX7nkzzjiUq87kRItoJQM1Yo8S+Q=
+-golang.org/x/exp v0.0.0-20250718183923-645b1fa84792 h1:R9PFI6EUdfVKgwKjZef7QIwGcBKu86OEFpJ9nUEP2l4=
+-golang.org/x/exp v0.0.0-20250718183923-645b1fa84792/go.mod h1:A+z0yzpGtvnG90cToK5n2tu8UJVP2XUATh+r+sfOOOc=
++golang.org/x/exp v0.0.0-20251209150349-8475f28825e9 h1:MDfG8Cvcqlt9XXrmEiD4epKn7VJHZO84hejP9Jmp0MM=
++golang.org/x/exp v0.0.0-20251209150349-8475f28825e9/go.mod h1:EPRbTFwzwjXj9NpYyyrvenVh9Y+GFeEvMNh7Xuz7xgU=
+ golang.org/x/mod v0.6.0-dev.0.20220419223038-86c51ed26bb4/go.mod h1:jJ57K6gSWd91VN4djpZkiMVwK6gcyfeH4XE8wZrZaV4=
+ golang.org/x/mod v0.8.0/go.mod h1:iBbtSCu2XBx23ZKBPSOrRkjjQPZFPuis4dIYUhu/chs=
+ golang.org/x/net v0.0.0-20190620200207-3b0461eec859/go.mod h1:z5CRVTTTmAJ677TzLLGU+0bjPO0LkuOLi4/5GtJWs/s=
+@@ -173,5 +174,5 @@ gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+ gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+ maunium.net/go/mauflag v1.0.0 h1:YiaRc0tEI3toYtJMRIfjP+jklH45uDHtT80nUamyD4M=
+ maunium.net/go/mauflag v1.0.0/go.mod h1:nLivPOpTpHnpzEh8jEdSL9UqO9+/KBJFmNRlwKfkPeA=
+-maunium.net/go/mautrix v0.24.3-0.20250801084753-196164ed6749 h1:eEIsN9CufSHs4SeRjUwIpJo3n8QaX0rfO2sEERjPkKY=
+-maunium.net/go/mautrix v0.24.3-0.20250801084753-196164ed6749/go.mod h1:KrE/TdIeAo6cfAUICmbaiZ18UgHimTOozAGOrioK9SU=
++maunium.net/go/mautrix v0.26.1 h1:FWCC1xY5vwJ5ou3duEBjB6w9IIlwfc9el3q3Mju3Dlg=
++maunium.net/go/mautrix v0.26.1/go.mod h1:UySSpb8OqXG1sMJ6dDqyzmfcqr2ayZK+KzwqOTAkAOM=
 diff --git a/pkg/connector/chat_leave.go b/pkg/connector/chat_leave.go
 new file mode 100644
-index 0000000..54073f5
+index 0000000..0bb3484
 --- /dev/null
 +++ b/pkg/connector/chat_leave.go
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,267 @@
 +package connector
 +
 +// Patch "kontakte": Verlässt der Nutzer einen Mail-Chat ("Chat löschen" in
@@ -64,20 +202,22 @@ index 0000000..54073f5
 +// aus Matrix. Nur das Verlassen durch den Nutzer selbst hat eine Wirkung
 +// (Mails in den Papierkorb, im Hintergrund); es gilt für bridgev2 immer als
 +// erledigt. Alles andere bleibt wie vorher "nicht unterstützt".
-+func (ec *EmailClient) HandleMatrixMembership(ctx context.Context, msg *bridgev2.MatrixMembershipChange) (bool, error) {
++// Seit mautrix v0.26 liefert die Methode ein Ergebnis statt bool; nil heißt
++// "keine Umleitung" (nur für Einladungen von Bedeutung).
++func (ec *EmailClient) HandleMatrixMembership(ctx context.Context, msg *bridgev2.MatrixMembershipChange) (*bridgev2.MatrixMembershipResult, error) {
 +	if msg == nil {
-+		return false, nil
++		return nil, nil
 +	}
 +	if msg.Type != bridgev2.Leave {
-+		return false, bridgev2.ErrMembershipNotSupported
++		return nil, bridgev2.ErrMembershipNotSupported
 +	}
 +	log := zerolog.Ctx(ctx)
 +	if reason := ec.chatLeaveSkipReason(msg); reason != "" {
 +		log.Debug().Str("reason", reason).Msg("Chat left: mails stay in the mailbox")
-+		return false, nil
++		return nil, nil
 +	}
 +	ec.startChatTrash(ctx, msg.Portal)
-+	return false, nil
++	return nil, nil
 +}
 +
 +// chatLeaveSkipReason sagt, warum ein Verlassen keine Mails anfasst ("" =
@@ -271,7 +411,7 @@ index 0000000..54073f5
 +}
 diff --git a/pkg/connector/chat_leave_test.go b/pkg/connector/chat_leave_test.go
 new file mode 100644
-index 0000000..25fa8e4
+index 0000000..3b97cae
 --- /dev/null
 +++ b/pkg/connector/chat_leave_test.go
 @@ -0,0 +1,313 @@
@@ -402,10 +542,10 @@ index 0000000..25fa8e4
 +	ec.chatLeaveIMAP = fake
 +	portal := leavePortal("contact:bob@example.org")
 +
-+	ok, err := ec.HandleMatrixMembership(context.Background(),
++	res, err := ec.HandleMatrixMembership(context.Background(),
 +		memberChange(portal, bridgev2.Leave, ec.UserLogin.UserMXID, ec.UserLogin.UserMXID, nil))
-+	if err != nil || ok {
-+		t.Fatalf("HandleMatrixMembership = %v, %v; want false, nil", ok, err)
++	if err != nil || res != nil {
++		t.Fatalf("HandleMatrixMembership = %v, %v; want nil, nil", res, err)
 +	}
 +	stats := waitStats(t, done)
 +
@@ -785,10 +925,10 @@ index 512e80a..48c6339 100644
  		UserID:   userID,
 diff --git a/pkg/connector/client_contact.go b/pkg/connector/client_contact.go
 new file mode 100644
-index 0000000..5d3f52b
+index 0000000..1539254
 --- /dev/null
 +++ b/pkg/connector/client_contact.go
-@@ -0,0 +1,582 @@
+@@ -0,0 +1,651 @@
 +// Kontakt-Räume (Patch "kontakte"): Mails verhalten sich wie Chat-Nachrichten
 +// je Kontakt statt ein Raum je Mail-Thread.
 +//
@@ -876,8 +1016,8 @@ index 0000000..5d3f52b
 +			return append([]email.ContactParticipant(nil), pm.Contacts...)
 +		}
 +	}
-+	if addr, ok := email.ContactAddressFromPortalID(portalID); ok {
-+		return []email.ContactParticipant{{Address: addr}}
++	if p, ok := email.ContactParticipantFromPortalID(portalID); ok {
++		return []email.ContactParticipant{p}
 +	}
 +	return nil
 +}
@@ -922,7 +1062,8 @@ index 0000000..5d3f52b
 +		},
 +	}
 +	for _, p := range ps {
-+		ghostID := common.EmailToGhostID(p.Address)
++		// Sammel-Absender: Ghost aus Adresse plus Name (pkg/email/collective.go).
++		ghostID := p.GhostID()
 +		member := bridgev2.ChatMember{
 +			EventSender: bridgev2.EventSender{Sender: ghostID},
 +			Membership:  event.MembershipJoin,
@@ -931,6 +1072,11 @@ index 0000000..5d3f52b
 +		if p.Name != "" {
 +			name := p.Name
 +			member.UserInfo = &bridgev2.UserInfo{Name: &name, Identifiers: []string{"email:" + p.Address}}
++			// Die Sammeladresse ist nicht die Kennung der Person dahinter
++			// (sonst sähen alle GitHub-Absender gleich aus).
++			if p.Collective {
++				member.UserInfo.Identifiers = nil
++			}
 +		}
 +		memberMap[ghostID] = member
 +	}
@@ -967,12 +1113,16 @@ index 0000000..5d3f52b
 +	}
 +	if isDM {
 +		roomType = database.RoomTypeDM
-+		members.OtherUserID = common.EmailToGhostID(ps[0].Address)
++		members.OtherUserID = ps[0].GhostID()
 +	}
 +
 +	name := contactRoomName(ps)
 +	if noteToSelf {
 +		name = "Notes to self"
++	}
++	// Name einer über create_group angelegten Mail-Gruppe (create_group.go).
++	if pm, ok := portalMetadataOf(portal); ok && pm.GroupName != "" && !isDM && !noteToSelf {
++		name = pm.GroupName
 +	}
 +	topic := "Email with " + strings.Join(addrs, ", ")
 +	if noteToSelf {
@@ -1005,6 +1155,15 @@ index 0000000..5d3f52b
 +			return true
 +		},
 +	}
++}
++
++// portalMetadataOf liefert die Metadaten eines Portals (nil-sicher).
++func portalMetadataOf(portal *bridgev2.Portal) (*PortalMetadata, bool) {
++	if portal == nil || portal.Portal == nil {
++		return nil, false
++	}
++	pm, ok := portal.Metadata.(*PortalMetadata)
++	return pm, ok && pm != nil
 +}
 +
 +func contactsEqual(a, b []email.ContactParticipant) bool {
@@ -1147,18 +1306,64 @@ index 0000000..5d3f52b
 +	return nil
 +}
 +
++// errOnlyCollective: im Raum gibt es nur Sammeladressen und keine
++// Reply-To-Adresse, an die man antworten könnte.
++var errOnlyCollective = errors.New("matrimail: in diesem Chat schreibt eine Sammeladresse (no-reply/notifications); man kann nur auf eine ihrer Mails antworten, und die braucht eine Reply-To-Adresse")
++
 +// contactRecipients returns the room's participants as To addresses.
-+func (ec *EmailClient) contactRecipients(portal *bridgev2.Portal) ([]netmail.Address, error) {
++//
++// Sammeladressen (pkg/email/collective.go) bekommen nie eine Mail: Absender
++// hinter einer Sammeladresse (Collective) und Adressen mit
++// Sammeladressen-Muster fallen weg. Ist parent eine Mail und fiel dabei
++// jemand weg, gehen die Reply-To-Adressen von parent an ihre Stelle (bei
++// GitHub reply+…@reply.github.com).
++func (ec *EmailClient) contactRecipients(portal *bridgev2.Portal, parent *email.MessageMetadata) ([]netmail.Address, error) {
 +	ps := ec.Main.contactParticipants(string(ec.UserLogin.ID), portal, portal.ID)
++	out, err := contactRecipientsFor(ps, parent, ec.selfAddresses())
++	if err != nil && !errors.Is(err, errOnlyCollective) {
++		return nil, fmt.Errorf("%w for %s (participant set missing in portal metadata)", err, portal.ID)
++	}
++	return out, err
++}
++
++// errNoRecipients: der Raum kennt keine Teilnehmer.
++var errNoRecipients = errors.New("matrimail: no recipients known")
++
++// contactRecipientsFor ist der Kern von contactRecipients (ohne Portal).
++func contactRecipientsFor(ps []email.ContactParticipant, parent *email.MessageMetadata, selves []string) ([]netmail.Address, error) {
 +	out := make([]netmail.Address, 0, len(ps))
++	seen := map[string]bool{}
++	dropped := false
 +	for _, p := range ps {
 +		if p.Address == "" {
 +			continue
 +		}
++		if p.Collective || email.IsCollectiveAddress(p.Address) {
++			dropped = true
++			continue
++		}
++		k := strings.ToLower(p.Address)
++		if seen[k] {
++			continue
++		}
++		seen[k] = true
 +		out = append(out, netmail.Address{Name: p.Name, Address: p.Address})
 +	}
++	if dropped && parent != nil {
++		for _, r := range email.ReplyTargets(parent.ReplyTo, selves) {
++			k := strings.ToLower(r)
++			if seen[k] {
++				continue
++			}
++			seen[k] = true
++			out = append(out, netmail.Address{Address: r})
++		}
++	}
 +	if len(out) == 0 {
-+		return nil, fmt.Errorf("matrimail: no recipients known for %s (participant set missing in portal metadata)", portal.ID)
++		if dropped {
++			return nil, errOnlyCollective
++		}
++		return nil, errNoRecipients
 +	}
 +	return out, nil
 +}
@@ -1170,6 +1375,10 @@ index 0000000..5d3f52b
 +	pm, _ := msg.Portal.Metadata.(*PortalMetadata)
 +	om, h, err := ec.composeContactMail(msg.Portal, msg.Content, parent)
 +	if err != nil {
++		if errors.Is(err, errOnlyCollective) {
++			_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Nicht gesendet",
++				"Hier schreibt eine Sammeladresse (no-reply, Benachrichtigungen). Antworte direkt auf die Mail, um die es geht; die Antwort geht dann an deren Reply-To-Adresse.")
++		}
 +		return nil, err
 +	}
 +	to := om.To
@@ -1306,7 +1515,7 @@ index 0000000..5d3f52b
 +// by sending and by drafts (mail_draft.go), so a draft looks exactly like
 +// the mail that sending the same text would produce.
 +func (ec *EmailClient) composeContactMail(portal *bridgev2.Portal, content *event.MessageEventContent, parent *email.MessageMetadata) (*email.OutgoingMessage, contactMailHeaders, error) {
-+	to, err := ec.contactRecipients(portal)
++	to, err := ec.contactRecipients(portal, parent)
 +	if err != nil {
 +		return nil, contactMailHeaders{}, err
 +	}
@@ -1573,7 +1782,7 @@ index 0000000..71561ad
 +	}
 +}
 diff --git a/pkg/connector/client_send.go b/pkg/connector/client_send.go
-index 89309c8..cf4f102 100644
+index 89309c8..fc69e25 100644
 --- a/pkg/connector/client_send.go
 +++ b/pkg/connector/client_send.go
 @@ -59,6 +59,12 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
@@ -1589,6 +1798,223 @@ index 89309c8..cf4f102 100644
  	thread, err := ec.resolveThreadForPortalWithMetadata(msg.Portal)
  	if err != nil {
  		return nil, err
+@@ -389,7 +395,11 @@ func resolveReplyAllRecipients(thread *email.EmailThread, selves []string) ([]ne
+ 		}
+ 	}
+ 	if len(to) == 0 && len(cc) == 0 {
+-		return nil, nil, errors.New("matrimail: no recipients (reply-all set empty after self-exclusion)")
++		return nil, nil, errors.New("matrimail: no recipients (reply-all set empty after excluding own and collective addresses)")
++	}
++	// Fiel To ganz weg (etwa nur Sammeladressen), rückt Cc nach To.
++	if len(to) == 0 {
++		to, cc = cc, nil
+ 	}
+ 	return to, cc, nil
+ }
+@@ -431,6 +441,11 @@ func parseAddrIfAllowed(raw string, selves, seen map[string]bool) (netmail.Addre
+ 	if err != nil {
+ 		return netmail.Address{}, false
+ 	}
++	// Nie an eine Sammeladresse (no-reply, notifications …) senden
++	// (pkg/email/collective.go).
++	if email.IsCollectiveAddress(a.Address) {
++		return netmail.Address{}, false
++	}
+ 	key := strings.ToLower(a.Address)
+ 	if selves[key] {
+ 		return netmail.Address{}, false
+diff --git a/pkg/connector/collective_test.go b/pkg/connector/collective_test.go
+new file mode 100644
+index 0000000..6d5faf2
+--- /dev/null
++++ b/pkg/connector/collective_test.go
+@@ -0,0 +1,186 @@
++package connector
++
++import (
++	"context"
++	"errors"
++	"path/filepath"
++	"testing"
++
++	_ "github.com/mattn/go-sqlite3"
++	"github.com/rs/zerolog"
++	"go.mau.fi/util/dbutil"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++var selvesForTest = []string{"me@home.de"}
++
++func TestContactRecipients_CollectiveUsesReplyTo(t *testing.T) {
++	nastia := email.ContactParticipant{Address: "notifications@github.com", Name: "Nastia", Collective: true}
++	parent := &email.MessageMetadata{
++		MessageID: "pr-1@github.com",
++		From:      "notifications@github.com",
++	}
++	parent.ReplyTo = email.ParseReplyTo("deltastone/x <reply+ABC123@reply.github.com>, noreply@github.com")
++	to, err := contactRecipientsFor([]email.ContactParticipant{nastia}, parent, selvesForTest)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(to) != 1 || to[0].Address != "reply+ABC123@reply.github.com" {
++		t.Fatalf("to = %+v (Schreibweise der Antwort-Kennung muss bleiben)", to)
++	}
++}
++
++func TestContactRecipients_NeverToCollective(t *testing.T) {
++	nastia := email.ContactParticipant{Address: "notifications@github.com", Name: "Nastia", Collective: true}
++	// Neue Mail (keine Antwort) in einen Raum mit nur einer Sammeladresse.
++	if _, err := contactRecipientsFor([]email.ContactParticipant{nastia}, nil, selvesForTest); !errors.Is(err, errOnlyCollective) {
++		t.Fatalf("err = %v, want errOnlyCollective", err)
++	}
++	// Antwort auf eine Mail ohne Reply-To: ebenso.
++	if _, err := contactRecipientsFor([]email.ContactParticipant{nastia}, &email.MessageMetadata{MessageID: "x"}, selvesForTest); !errors.Is(err, errOnlyCollective) {
++		t.Fatalf("err = %v, want errOnlyCollective", err)
++	}
++	// Alter Raum (vor der Regel) mit einer No-reply-Adresse ohne Merker:
++	// fällt nach dem Muster weg.
++	old := []email.ContactParticipant{{Address: "noreply@bank.de"}, {Address: "bob@example.com", Name: "Bob"}}
++	to, err := contactRecipientsFor(old, nil, selvesForTest)
++	if err != nil || len(to) != 1 || to[0].Address != "bob@example.com" {
++		t.Fatalf("to = %+v err = %v", to, err)
++	}
++	// Reply-To einer normalen Mail ändert nichts, solange niemand wegfällt.
++	to, err = contactRecipientsFor([]email.ContactParticipant{{Address: "alice@example.com"}},
++		&email.MessageMetadata{MessageID: "m", ReplyTo: []string{"list@example.org"}}, selvesForTest)
++	if err != nil || len(to) != 1 || to[0].Address != "alice@example.com" {
++		t.Fatalf("normal reply: to = %+v err = %v", to, err)
++	}
++	// Leerer Raum: der alte Fehler.
++	if _, err := contactRecipientsFor(nil, nil, selvesForTest); !errors.Is(err, errNoRecipients) {
++		t.Fatalf("err = %v", err)
++	}
++}
++
++func TestContactRecipients_GroupWithCollectiveAndPerson(t *testing.T) {
++	ps := []email.ContactParticipant{
++		{Address: "bob@example.com", Name: "Bob"},
++		{Address: "notifications@github.com", Name: "Nastia", Collective: true},
++	}
++	parent := &email.MessageMetadata{MessageID: "m", ReplyTo: []string{"reply+X@reply.github.com", "Bob@Example.com", "me@home.de"}}
++	to, err := contactRecipientsFor(ps, parent, selvesForTest)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(to) != 2 || to[0].Address != "bob@example.com" || to[1].Address != "reply+X@reply.github.com" {
++		t.Fatalf("to = %+v", to)
++	}
++}
++
++func TestLegacyThreadRecipientsSkipCollective(t *testing.T) {
++	thread := &email.EmailThread{
++		LastFrom: "Nastia <notifications@github.com>",
++		LastTo:   []string{"repo <ds-file-generator@noreply.github.com>", "me@home.de"},
++		LastCc:   []string{"Bob <bob@example.com>", "review_requested@noreply.github.com"},
++	}
++	to, cc, err := resolveReplyAllRecipients(thread, selvesForTest)
++	if err != nil {
++		t.Fatal(err)
++	}
++	// Ohne To-Empfänger rückt Cc nach To.
++	if len(to) != 1 || len(cc) != 0 || to[0].Address != "bob@example.com" {
++		t.Fatalf("to = %+v cc = %+v", to, cc)
++	}
++	thread.LastCc = nil
++	if _, _, err := resolveReplyAllRecipients(thread, selvesForTest); err == nil {
++		t.Fatal("only collective addresses must not be sent to")
++	}
++}
++
++func TestGetContactChatInfo_CollectiveSender(t *testing.T) {
++	log := zerolog.Nop()
++	ec := &EmailConnector{Processor: email.NewProcessor(&log, nil, false, "")}
++	login := &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "email:me@home.de"}}
++
++	ps := email.OtherParticipants("Nastia <notifications@github.com>",
++		[]string{"ds-file-generator@noreply.github.com"}, []string{"review_requested@noreply.github.com", "me@home.de"}, selvesForTest)
++	id := email.ContactPortalID(ps, "me@home.de")
++	ec.contactDirectory().Remember("email:me@home.de", id, ps)
++	info := ec.getContactChatInfo(nil, login, id)
++	if *info.Type != database.RoomTypeDM || *info.Name != "Nastia" {
++		t.Fatalf("type=%v name=%q", *info.Type, *info.Name)
++	}
++	if info.Members.OtherUserID != "email:notifications@github.com#nastia" {
++		t.Errorf("other = %q", info.Members.OtherUserID)
++	}
++	m, ok := info.Members.MemberMap["email:notifications@github.com#nastia"]
++	if !ok || m.UserInfo == nil || *m.UserInfo.Name != "Nastia" || len(m.UserInfo.Identifiers) != 0 {
++		t.Errorf("member = %+v", m)
++	}
++	if _, plain := info.Members.MemberMap["email:notifications@github.com"]; plain {
++		t.Error("the plain address ghost must not be a member")
++	}
++
++	// Kalt (ohne Verzeichnis und Metadaten): Teilnehmer aus der Portal-ID.
++	ec2 := &EmailConnector{Processor: email.NewProcessor(&log, nil, false, "")}
++	cold := ec2.getContactChatInfo(nil, login, "contact:notifications@github.com#nastia")
++	if cold.Members.OtherUserID != "email:notifications@github.com#nastia" {
++		t.Errorf("cold other = %q", cold.Members.OtherUserID)
++	}
++}
++
++func TestGetUserInfo_CollectiveGhost(t *testing.T) {
++	log := zerolog.Nop()
++	ec := &EmailConnector{Processor: email.NewProcessor(&log, nil, false, "")}
++	ec.contactDirectory().RememberGhostName(email.ContactParticipant{Address: "notifications@github.com", Name: "Nastia", Collective: true})
++	ghost := &bridgev2.Ghost{Ghost: &database.Ghost{ID: "email:notifications@github.com#nastia"}}
++	info, err := ec.GetUserInfo(context.Background(), ghost)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if *info.Name != "Nastia" || len(info.Identifiers) != 0 {
++		t.Errorf("info = %q %v", *info.Name, info.Identifiers)
++	}
++	// Unbekannter Name: Kurzform aus der ID.
++	ghost2 := &bridgev2.Ghost{Ghost: &database.Ghost{ID: "email:notifications@github.com#deltastone-claude-bot"}}
++	info2, _ := ec.GetUserInfo(context.Background(), ghost2)
++	if *info2.Name != "deltastone-claude-bot" {
++		t.Errorf("fallback name = %q", *info2.Name)
++	}
++	// Normale Ghosts wie bisher.
++	plain := &bridgev2.Ghost{Ghost: &database.Ghost{ID: "email:alice@example.com"}}
++	info3, _ := ec.GetUserInfo(context.Background(), plain)
++	if *info3.Name != "alice@example.com" {
++		t.Errorf("plain name = %q", *info3.Name)
++	}
++}
++
++func TestSenderNameQuery_SQLite(t *testing.T) {
++	raw, err := dbutil.NewWithDialect(filepath.Join(t.TempDir(), "t.db"), "sqlite3")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer raw.Close()
++	q := &SenderNameQuery{DB: &database.Database{Database: raw}, BridgeID: "email"}
++	ctx := context.Background()
++	if err := q.CreateTable(ctx); err != nil {
++		t.Fatal(err)
++	}
++	if err := q.CreateTable(ctx); err != nil {
++		t.Fatalf("CreateTable must be idempotent: %v", err)
++	}
++	names, c, err := q.LoadSender(ctx, "team@startup.io")
++	if err != nil || names != nil || c {
++		t.Fatalf("empty load = %v %v %v", names, c, err)
++	}
++	if err := q.SaveSender(ctx, "Team@Startup.io", []string{"Anna", "Bob"}, false); err != nil {
++		t.Fatal(err)
++	}
++	if err := q.SaveSender(ctx, "team@startup.io", []string{"Anna", "Bob", "Carla"}, true); err != nil {
++		t.Fatal(err)
++	}
++	names, c, err = q.LoadSender(ctx, "TEAM@startup.io")
++	if err != nil || !c || len(names) != 3 || names[2] != "Carla" {
++		t.Fatalf("load = %v %v %v", names, c, err)
++	}
++}
 diff --git a/pkg/connector/commands.go b/pkg/connector/commands.go
 index a055350..02994f2 100644
 --- a/pkg/connector/commands.go
@@ -1764,7 +2190,7 @@ index a055350..02994f2 100644
  
  // fnConfig handles bridge configuration commands
 diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
-index da580c6..41ef6cb 100644
+index da580c6..56b367f 100644
 --- a/pkg/connector/connector.go
 +++ b/pkg/connector/connector.go
 @@ -23,13 +23,16 @@ import (
@@ -1815,10 +2241,19 @@ index da580c6..41ef6cb 100644
  
  	// Initialize config with default values
  	imapConfig := IMAPConfig{
-@@ -237,6 +250,12 @@ func (ec *EmailConnector) Init(bridge *bridgev2.Bridge) {
+@@ -237,6 +250,21 @@ func (ec *EmailConnector) Init(bridge *bridgev2.Bridge) {
  	}
  	ec.Processor.SetDedupChecker(&dedupAdapter{store: ec.SentDedup})
  
++	// Sammeladressen an wechselnden Anzeigenamen erkennen
++	// (pkg/email/collective.go). Ohne Tabelle zählt nur das Adressmuster.
++	senderNames := &SenderNameQuery{DB: bridge.DB, BridgeID: ec.GetName().BeeperBridgeType}
++	if err := senderNames.CreateTable(ctx); err != nil {
++		bridge.Log.Error().Err(err).Msg("Failed to create matrimail_sender_names; collective senders only by address pattern")
++	} else {
++		ec.Processor.SetSenderNameStore(senderNames)
++	}
++
 +	// Patch "kontakte": Entwürfe aus der App (mail_draft.go). Tabelle und
 +	// Handler für das Event com.deltastone.mail.draft.
 +	if err := ec.initDrafts(ctx); err != nil {
@@ -1828,7 +2263,7 @@ index da580c6..41ef6cb 100644
  	// Alias resolver: when an inbound email lands, pickDeliveredTo needs the
  	// list of addresses that count as "this user" (primary + send-as
  	// aliases) so it can detect that mail addressed to e.g.
-@@ -404,6 +423,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
+@@ -404,6 +432,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
  				Args:        `paste-code <redirect-url> | paste-token <email> <refresh_token> | revoke <email>`,
  			},
  		},
@@ -1844,7 +2279,7 @@ index da580c6..41ef6cb 100644
  		&commands.FullHandler{
  			Func: func(ce *commands.Event) { fnBacklog(ce, ec) },
  			Name: "backlog",
-@@ -520,6 +548,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
+@@ -520,6 +557,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
  	if d == nil || d.store == nil {
  		return false, nil
  	}
@@ -1857,7 +2292,33 @@ index da580c6..41ef6cb 100644
  	return d.store.Exists(ctx, receiver, messageID)
  }
  
-@@ -549,6 +583,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
+@@ -529,6 +572,8 @@ func (ec *EmailConnector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities
+ 	return &bridgev2.NetworkGeneralCapabilities{
+ 		DisappearingMessages: false,
+ 		AggressiveUpdateInfo: false,
++		// Einzelchat per Adresse, Mail-Gruppen per create_group (create_group.go).
++		Provisioning: mailProvisioningCaps,
+ 	}
+ }
+ 
+@@ -539,6 +584,16 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
+ 	if len(userIDStr) > 6 && userIDStr[:6] == "email:" {
+ 		userIDStr = userIDStr[6:]
+ 	}
++	// Sammel-Absender (pkg/email/collective.go): Name aus der Mail, sonst die
++	// Kurzform aus der ID. Keine Kennung: die Sammeladresse teilen sich alle
++	// Absender dahinter.
++	if _, slug := email.SplitParticipantKey(userIDStr); slug != "" {
++		name := slug
++		if n, ok := ec.contactDirectory().GhostName(ghost.ID); ok {
++			name = n
++		}
++		return &bridgev2.UserInfo{Name: &name}, nil
++	}
+ 	return &bridgev2.UserInfo{
+ 		Name:        &userIDStr,
+ 		Avatar:      nil,
+@@ -549,6 +604,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
  
  // GetChatInfo implements the bridgev2 interface for portal/room creation
  func (ec *EmailConnector) GetChatInfo(ctx context.Context, portal *bridgev2.Portal, userLogin *bridgev2.UserLogin, portalID networkid.PortalKey) (*bridgev2.ChatInfo, error) {
@@ -1868,7 +2329,7 @@ index da580c6..41ef6cb 100644
  	// Extract thread ID from portal ID
  	threadID := string(portalID.ID)
  	if len(threadID) > 7 && threadID[:7] == "thread:" {
-@@ -649,6 +687,9 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
+@@ -649,6 +708,9 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
  		// last-known thread state for normal threads) across the 24h
  		// ThreadManager cache TTL. See pkg/connector/portal_metadata.go.
  		Portal: func() any { return &PortalMetadata{} },
@@ -1878,8 +2339,400 @@ index da580c6..41ef6cb 100644
  	}
  }
  
+diff --git a/pkg/connector/create_group.go b/pkg/connector/create_group.go
+new file mode 100644
+index 0000000..320cea5
+--- /dev/null
++++ b/pkg/connector/create_group.go
+@@ -0,0 +1,208 @@
++// Mail-Gruppen anlegen (bridgev2 GroupCreatingNetworkAPI).
++//
++// Eine Mail-Gruppe ist der Raum für genau eine Menge anderer Adressen, also
++// derselbe "group:<sha1-16>"-Raum, in den eingehende Mails mit genau diesen
++// Beteiligten und "Allen antworten" ohnehin fallen (pkg/email/contact_portal.go).
++// Gibt es den Raum schon, kommt er zurück. Eine einzelne Adresse ist ein
++// Einzelchat (start-chat / ResolveIdentifier), keine Gruppe.
++//
++// Aufruf über die Provisioning-API von bridgev2:
++//
++//	POST /_matrix/provision/v3/create_group/group?login_id=email:<eigenes Postfach>
++//	{"participants": ["@email_…:server", "email:anna@example.com", "bob@example.com"],
++//	 "name": {"name": "Grillen"}}
++//
++// Teilnehmer dürfen Ghost-MXIDs (bridgev2 macht daraus Ghost-IDs),
++// Ghost-IDs ("email:<adresse>") oder rohe Adressen sein. Eigene Adressen
++// fallen weg. Sammeladressen (no-reply, notifications …) und Sammel-Absender
++// ("email:<adresse>#<name>") werden abgelehnt: an sie geht nie eine Mail.
++// Der Name ist nur der Matrix-Raumname; er steht in den Portal-Metadaten,
++// damit ein späterer Abgleich ihn nicht durch die Namen der Beteiligten
++// ersetzt.
++package connector
++
++import (
++	"context"
++	"fmt"
++	netmail "net/mail"
++	"strings"
++	"time"
++
++	"maunium.net/go/mautrix"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++var _ bridgev2.GroupCreatingNetworkAPI = (*EmailClient)(nil)
++
++const (
++	// MailGroupType ist der Gruppentyp in den Provisioning-Capabilities und
++	// im Pfad von create_group.
++	MailGroupType = "group"
++	// mailGroupMinParticipants: andere Adressen ohne die eigene.
++	mailGroupMinParticipants = 2
++	// mailGroupMaxName begrenzt den Raumnamen.
++	mailGroupMaxName = 255
++)
++
++// mailProvisioningCaps beschreibt, was die Provisioning-API von matrimail
++// kann (GET /v3/capabilities).
++var mailProvisioningCaps = bridgev2.ProvisioningCapabilities{
++	ResolveIdentifier: bridgev2.ResolveIdentifierCapabilities{
++		CreateDM:    true,
++		LookupEmail: true,
++	},
++	GroupCreation: map[string]bridgev2.GroupTypeCapabilities{
++		MailGroupType: {
++			TypeDescription: "a mail group: one room for exactly these addresses",
++			Name:            bridgev2.GroupFieldCapability{Allowed: true, MaxLength: mailGroupMaxName},
++			Participants: bridgev2.GroupFieldCapability{
++				Allowed:   true,
++				Required:  true,
++				MinLength: mailGroupMinParticipants,
++				// Rohe Adressen ohne "email:" sind erlaubt; CreateGroup prüft
++				// jede Adresse selbst (ValidateUserID bleibt für Einladungen
++				// streng).
++				SkipIdentifierValidation: true,
++			},
++		},
++	},
++}
++
++func invalidParam(format string, args ...any) error {
++	return bridgev2.RespError(mautrix.MInvalidParam.WithMessage(format, args...))
++}
++
++// mailGroupParticipant macht aus einem Teilnehmer der Anfrage eine Adresse.
++// Ghost-MXIDs hat bridgev2 schon in Ghost-IDs übersetzt.
++func mailGroupParticipant(raw networkid.UserID) (string, error) {
++	s := strings.TrimSpace(string(raw))
++	s = strings.TrimPrefix(s, "email:")
++	if strings.HasPrefix(s, "@") {
++		return "", invalidParam("%q ist kein Mail-Kontakt dieser Bridge", string(raw))
++	}
++	if _, slug := email.SplitParticipantKey(s); slug != "" {
++		return "", invalidParam("%q ist ein Absender hinter einer Sammeladresse; dorthin geht keine Mail", string(raw))
++	}
++	addr, err := netmail.ParseAddress(s)
++	if err != nil || !strings.Contains(addr.Address, "@") {
++		return "", invalidParam("%q ist keine gültige Mail-Adresse", string(raw))
++	}
++	a := strings.ToLower(strings.TrimSpace(addr.Address))
++	if email.IsCollectiveAddress(a) {
++		return "", invalidParam("%s ist eine Sammeladresse (no-reply, Benachrichtigungen); dorthin geht keine Mail", a)
++	}
++	return a, nil
++}
++
++// mailGroupParticipants prüft die Teilnehmer und baut die Gegenüber-Menge:
++// ohne eigene Adressen, ohne doppelte, mit bekanntem Namen (nameOf).
++func mailGroupParticipants(raw []networkid.UserID, selves []string, nameOf func(addr string) string) ([]email.ContactParticipant, error) {
++	self := map[string]bool{}
++	for _, s := range selves {
++		self[strings.ToLower(strings.TrimSpace(s))] = true
++	}
++	seen := map[string]bool{}
++	var out []email.ContactParticipant
++	for _, r := range raw {
++		addr, err := mailGroupParticipant(r)
++		if err != nil {
++			return nil, err
++		}
++		if self[addr] || seen[addr] {
++			continue
++		}
++		seen[addr] = true
++		p := email.ContactParticipant{Address: addr}
++		if nameOf != nil {
++			p.Name = nameOf(addr)
++		}
++		out = append(out, p)
++	}
++	if len(out) < mailGroupMinParticipants {
++		return nil, invalidParam("eine Mail-Gruppe braucht mindestens %d andere Adressen; mit einer Adresse ist es ein Einzelchat (start-chat)", mailGroupMinParticipants)
++	}
++	return out, nil
++}
++
++// knownGhostName liefert den Namen eines vorhandenen Ghosts der Adresse, wenn
++// er nicht bloß die Adresse ist.
++func (ec *EmailClient) knownGhostName(ctx context.Context, addr string) string {
++	if ec.UserLogin == nil || ec.UserLogin.Bridge == nil {
++		return ""
++	}
++	ghost, err := ec.UserLogin.Bridge.GetExistingGhostByID(ctx, MakeUserID(addr))
++	if err != nil || ghost == nil || ghost.Ghost == nil {
++		return ""
++	}
++	if n := strings.TrimSpace(ghost.Name); n != "" && !strings.EqualFold(n, addr) {
++		return n
++	}
++	return ""
++}
++
++// CreateGroup legt die Mail-Gruppe an (oder liefert die vorhandene).
++func (ec *EmailClient) CreateGroup(ctx context.Context, params *bridgev2.GroupCreateParams) (*bridgev2.CreateChatResponse, error) {
++	if params == nil {
++		return nil, invalidParam("keine Angaben")
++	}
++	if params.Type != "" && params.Type != MailGroupType {
++		return nil, bridgev2.RespError(mautrix.MUnrecognized.WithMessage("unbekannter Gruppentyp %s", params.Type))
++	}
++	if params.RoomID != "" {
++		return nil, invalidParam("einen vorhandenen Matrix-Raum als Mail-Gruppe zu verbinden geht nicht")
++	}
++	others, err := mailGroupParticipants(params.Participants, ec.selfAddresses(), func(addr string) string {
++		return ec.knownGhostName(ctx, addr)
++	})
++	if err != nil {
++		return nil, err
++	}
++	name := ""
++	if params.Name != nil {
++		name = strings.TrimSpace(params.Name.Name)
++	}
++
++	portal, err := ec.ensureContactPortal(ctx, others)
++	if err != nil {
++		return nil, fmt.Errorf("matrimail: portal for mail group: %w", err)
++	}
++	if name != "" {
++		pm, _ := portal.Metadata.(*PortalMetadata)
++		if pm == nil {
++			pm = &PortalMetadata{}
++			portal.Metadata = pm
++		}
++		if pm.GroupName != name {
++			pm.GroupName = name
++			if err := portal.Save(ctx); err != nil {
++				return nil, fmt.Errorf("matrimail: save mail group name: %w", err)
++			}
++			// Vorhandener Raum: nur den Namen nachziehen (ohne Mitgliederliste,
++			// die lüde in verlassene Räume ein).
++			if portal.MXID != "" {
++				portal.UpdateInfo(ctx, &bridgev2.ChatInfo{Name: &name}, ec.UserLogin, nil, time.Time{})
++			}
++		}
++	}
++	var info *bridgev2.ChatInfo
++	if portal.MXID == "" {
++		info = ec.Main.getContactChatInfo(portal, ec.UserLogin, portal.ID)
++	} else {
++		// Ausdrücklich angelegt: hat man den Raum verlassen, holt das einen
++		// zurück, wie eine neue Mail (pkg/email/rejoin.go).
++		email.RejoinPortalIfLeft(ctx, ec.UserLogin, portal)
++	}
++	ec.UserLogin.Log.Info().
++		Str("portal_id", string(portal.ID)).
++		Int("participants", len(others)).
++		Bool("exists", portal.MXID != "").
++		Msg("Mail group requested via provisioning")
++	return &bridgev2.CreateChatResponse{
++		PortalKey:  portal.PortalKey,
++		Portal:     portal,
++		PortalInfo: info,
++	}, nil
++}
+diff --git a/pkg/connector/create_group_test.go b/pkg/connector/create_group_test.go
+new file mode 100644
+index 0000000..3db485c
+--- /dev/null
++++ b/pkg/connector/create_group_test.go
+@@ -0,0 +1,172 @@
++package connector
++
++import (
++	"context"
++	"errors"
++	"strings"
++	"testing"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++func uids(s ...string) []networkid.UserID {
++	out := make([]networkid.UserID, len(s))
++	for i, v := range s {
++		out[i] = networkid.UserID(v)
++	}
++	return out
++}
++
++func wantInvalidParam(t *testing.T, err error, contains string) {
++	t.Helper()
++	var re bridgev2.RespError
++	if !errors.As(err, &re) || re.ErrCode != mautrix.MInvalidParam.ErrCode {
++		t.Fatalf("err = %v, want M_INVALID_PARAM", err)
++	}
++	if contains != "" && !strings.Contains(re.Err, contains) {
++		t.Fatalf("err = %q, want %q darin", re.Err, contains)
++	}
++}
++
++func TestMailGroupParticipants_Forms(t *testing.T) {
++	names := map[string]string{"anna@example.com": "Anna Schmidt"}
++	ps, err := mailGroupParticipants(
++		// Ghost-ID (aus einer MXID von bridgev2 übersetzt), rohe Adresse mit
++		// Namen, Großschreibung, doppelt, eigene Adresse und Alias.
++		uids("email:anna@example.com", "Bob <Bob@Example.com>", "bob@example.com", "me@home.de", "ME@alias.de"),
++		[]string{"me@home.de", "me@alias.de"},
++		func(a string) string { return names[a] },
++	)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(ps) != 2 || ps[0].Address != "anna@example.com" || ps[1].Address != "bob@example.com" {
++		t.Fatalf("ps = %+v", ps)
++	}
++	if ps[0].Name != "Anna Schmidt" || ps[1].Name != "" {
++		t.Errorf("Namen = %q, %q", ps[0].Name, ps[1].Name)
++	}
++}
++
++func TestMailGroupParticipants_Rejects(t *testing.T) {
++	selves := []string{"me@home.de"}
++	cases := []struct {
++		name string
++		in   []string
++		want string
++	}{
++		{"keine Adresse", []string{"anna@example.com", "kein-at"}, "keine gültige Mail-Adresse"},
++		{"Unsinn", []string{"anna@example.com", "a@b@c"}, "keine gültige Mail-Adresse"},
++		{"fremde MXID", []string{"anna@example.com", "@bob:matrix.org"}, "kein Mail-Kontakt"},
++		{"no-reply", []string{"anna@example.com", "noreply@github.com"}, "Sammeladresse"},
++		{"Benachrichtigungen", []string{"anna@example.com", "email:notifications@github.com"}, "Sammeladresse"},
++		{"Sammel-Absender", []string{"anna@example.com", "email:notifications@github.com#nastia"}, "Sammeladresse"},
++		{"nur eine Adresse", []string{"anna@example.com"}, "Einzelchat"},
++		{"doppelt", []string{"anna@example.com", "ANNA@example.com"}, "mindestens 2"},
++		{"mit sich selbst", []string{"anna@example.com", "me@home.de"}, "mindestens 2"},
++	}
++	for _, c := range cases {
++		t.Run(c.name, func(t *testing.T) {
++			_, err := mailGroupParticipants(uids(c.in...), selves, nil)
++			wantInvalidParam(t, err, c.want)
++		})
++	}
++}
++
++// Die angelegte Gruppe ist derselbe Raum, in den eine Mail an genau diese
++// Leute (und "Allen antworten") fällt.
++func TestMailGroup_SamePortalAsIncomingMail(t *testing.T) {
++	ps, err := mailGroupParticipants(uids("carla@example.org", "email:bob@example.com", "anna@example.com"), selvesForTest, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	created := email.ContactPortalID(ps, "me@home.de")
++	incoming := email.ContactPortalID(email.OtherParticipants(
++		"Bob <bob@example.com>",
++		[]string{"me@home.de", "Anna <anna@example.com>"},
++		[]string{"carla@example.org"},
++		selvesForTest,
++	), "me@home.de")
++	if created != incoming {
++		t.Fatalf("created = %s, incoming = %s", created, incoming)
++	}
++	if !strings.HasPrefix(string(created), "group:") {
++		t.Fatalf("id = %s", created)
++	}
++}
++
++func TestGetContactChatInfo_GroupName(t *testing.T) {
++	log := zerolog.Nop()
++	ec := &EmailConnector{Processor: email.NewProcessor(&log, nil, false, "")}
++	login := &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "email:me@home.de"}}
++	ps := []email.ContactParticipant{{Address: "anna@example.com", Name: "Anna"}, {Address: "bob@example.com", Name: "Bob"}}
++	id := email.ContactPortalID(ps, "me@home.de")
++	ec.contactDirectory().Remember("email:me@home.de", id, ps)
++
++	portal := &bridgev2.Portal{Portal: &database.Portal{
++		PortalKey: networkid.PortalKey{ID: id, Receiver: "email:me@home.de"},
++		Metadata:  &PortalMetadata{GroupName: "Grillen"},
++	}}
++	if n := *ec.getContactChatInfo(portal, login, id).Name; n != "Grillen" {
++		t.Errorf("name = %q, want Grillen", n)
++	}
++	// Ohne Gruppennamen: wie bisher die Namen der Beteiligten.
++	portal.Metadata = &PortalMetadata{}
++	if n := *ec.getContactChatInfo(portal, login, id).Name; n != "Anna, Bob" {
++		t.Errorf("name = %q", n)
++	}
++	// Ein Einzelchat behält den Namen der Person.
++	dm := []email.ContactParticipant{{Address: "anna@example.com", Name: "Anna"}}
++	dmID := email.ContactPortalID(dm, "me@home.de")
++	ec.contactDirectory().Remember("email:me@home.de", dmID, dm)
++	dmPortal := &bridgev2.Portal{Portal: &database.Portal{Metadata: &PortalMetadata{GroupName: "x"}}}
++	if n := *ec.getContactChatInfo(dmPortal, login, dmID).Name; n != "Anna" {
++		t.Errorf("dm name = %q", n)
++	}
++}
++
++func TestCapabilities_GroupCreation(t *testing.T) {
++	caps := (&EmailConnector{}).GetCapabilities()
++	g, ok := caps.Provisioning.GroupCreation[MailGroupType]
++	if !ok {
++		t.Fatalf("kein Gruppentyp %q: %+v", MailGroupType, caps.Provisioning.GroupCreation)
++	}
++	if !g.Participants.Allowed || !g.Participants.Required || g.Participants.MinLength != 2 || !g.Participants.SkipIdentifierValidation {
++		t.Errorf("participants = %+v", g.Participants)
++	}
++	if !g.Name.Allowed || g.Name.Required || g.Name.MaxLength != 255 {
++		t.Errorf("name = %+v", g.Name)
++	}
++	if g.Avatar.Allowed || g.Topic.Allowed || g.Username.Allowed {
++		t.Error("nur Name und Teilnehmer sind vorgesehen")
++	}
++	if !caps.Provisioning.ResolveIdentifier.CreateDM {
++		t.Error("CreateDM fehlt")
++	}
++}
++
++// Die Prüfungen vor dem Anlegen brauchen keine Bridge.
++func TestCreateGroup_RejectsBeforeTouchingBridge(t *testing.T) {
++	ec := &EmailClient{Email: "me@home.de"}
++	ctx := context.Background()
++	if _, err := ec.CreateGroup(ctx, nil); err == nil {
++		t.Error("nil params")
++	}
++	_, err := ec.CreateGroup(ctx, &bridgev2.GroupCreateParams{Type: "channel", Participants: uids("a@x.de", "b@x.de")})
++	var re bridgev2.RespError
++	if !errors.As(err, &re) || re.ErrCode != mautrix.MUnrecognized.ErrCode {
++		t.Errorf("type: err = %v", err)
++	}
++	_, err = ec.CreateGroup(ctx, &bridgev2.GroupCreateParams{Type: MailGroupType, RoomID: "!r:x", Participants: uids("a@x.de", "b@x.de")})
++	wantInvalidParam(t, err, "vorhandenen Matrix-Raum")
++	_, err = ec.CreateGroup(ctx, &bridgev2.GroupCreateParams{Type: MailGroupType, Participants: uids("a@x.de", "noreply@x.de")})
++	wantInvalidParam(t, err, "Sammeladresse")
++	_, err = ec.CreateGroup(ctx, &bridgev2.GroupCreateParams{Type: MailGroupType, Participants: uids("a@x.de", "me@home.de")})
++	wantInvalidParam(t, err, "mindestens 2")
++}
 diff --git a/pkg/connector/gmail_inbound.go b/pkg/connector/gmail_inbound.go
-index 7da014c..8794e2b 100644
+index 7da014c..52b20c1 100644
 --- a/pkg/connector/gmail_inbound.go
 +++ b/pkg/connector/gmail_inbound.go
 @@ -62,6 +62,9 @@ func (m *GmailInboundManager) Start(ctx context.Context, login *bridgev2.UserLog
@@ -1910,10 +2763,15 @@ index 7da014c..8794e2b 100644
  	parsed, err := email.ParseGmailAPIMessage(msg)
  	if err != nil {
  		return fmt.Errorf("parse gmail message %s: %w", msg.Id, err)
-@@ -178,6 +181,14 @@ func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2
+@@ -177,6 +180,18 @@ func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2
+ 		// dedup hit — nothing to forward
  		return nil
  	}
- 
++	// Schon gebridgt: keinen Raum nach einer geänderten Raum-Regel anlegen.
++	if email.AlreadyBridged(ctx, login, emailMsg.MessageID) {
++		return nil
++	}
++
 +	// Patch "kontakte": Anhang-Bytes erst nach dem Dedup holen; ohne sie
 +	// lud convertAttachmentToMatrix leere Medien hoch.
 +	if len(parsed.Attachments) > 0 {
@@ -1921,11 +2779,10 @@ index 7da014c..8794e2b 100644
 +		parsed.Attachments = email.FillGmailAttachmentData(ctx, msg.Id, parsed.Attachments, fetch,
 +			int64(m.connector.Processor.MaxUploadBytes), &log)
 +	}
-+
+ 
  	matrixEvent := m.connector.Processor.ToMatrixEvent(ctx, emailMsg, login)
  
- 	portal, err := login.Bridge.GetExistingPortalByKey(ctx, emailMsg.PortalKey)
-@@ -196,6 +207,7 @@ func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2
+@@ -196,6 +211,7 @@ func (m *GmailInboundManager) handleMessage(ctx context.Context, login *bridgev2
  		}
  	}
  
@@ -4023,7 +4880,7 @@ index 0000000..7cfa20c
 +	}
 +}
 diff --git a/pkg/connector/portal_metadata.go b/pkg/connector/portal_metadata.go
-index 939d083..8ffbc74 100644
+index 939d083..257fb9a 100644
 --- a/pkg/connector/portal_metadata.go
 +++ b/pkg/connector/portal_metadata.go
 @@ -12,7 +12,11 @@
@@ -4039,7 +4896,7 @@ index 939d083..8ffbc74 100644
  
  // PortalMetadata mirrors the parts of email.EmailThread that are useful to
  // reconstruct a thread from cold storage. Kept narrow on purpose: the
-@@ -75,4 +79,12 @@ type PortalMetadata struct {
+@@ -75,4 +79,16 @@ type PortalMetadata struct {
  	// LastHTMLBody is the html body of the most recent inbound, capped at
  	// email.MaxQuoteBodyBytes.
  	LastHTMLBody string `json:"last_html_body,omitempty"`
@@ -4051,7 +4908,107 @@ index 939d083..8ffbc74 100644
 +	// PendingSubject is the subject given with `!matrimail compose
 +	// subject:"…"`; used for the next new mail from the room, then cleared.
 +	PendingSubject string `json:"pending_subject,omitempty"`
++	// GroupName ist der Raumname einer über create_group angelegten
++	// Mail-Gruppe (create_group.go); ohne ihn heißt der Raum nach den
++	// Beteiligten.
++	GroupName string `json:"group_name,omitempty"`
  }
+diff --git a/pkg/connector/sender_names.go b/pkg/connector/sender_names.go
+new file mode 100644
+index 0000000..10124d3
+--- /dev/null
++++ b/pkg/connector/sender_names.go
+@@ -0,0 +1,90 @@
++// Sammeladressen an wechselnden Namen erkennen (pkg/email/collective.go):
++// je Absenderadresse die gesehenen Anzeigenamen und ob die Adresse als
++// Sammeladresse gilt. Eigene Tabelle in der Bridge-DB, wie
++// matrimail_sent_dedup; die Adressen sind bridge-weit (Ghosts sind es auch).
++package connector
++
++import (
++	"context"
++	"database/sql"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"strings"
++	"time"
++
++	"maunium.net/go/mautrix/bridgev2/database"
++)
++
++// SenderNameQuery implementiert email.SenderNameStore.
++type SenderNameQuery struct {
++	DB       *database.Database
++	BridgeID string
++}
++
++// CreateTable legt matrimail_sender_names an (idempotent).
++func (q *SenderNameQuery) CreateTable(ctx context.Context) error {
++	if q == nil || q.DB == nil {
++		return fmt.Errorf("SenderNameQuery: nil DB")
++	}
++	if _, err := q.DB.Exec(ctx, `
++		CREATE TABLE IF NOT EXISTS matrimail_sender_names (
++			bridge_id  TEXT    NOT NULL,
++			address    TEXT    NOT NULL,
++			names      TEXT    NOT NULL,
++			collective INTEGER NOT NULL DEFAULT 0,
++			updated_at BIGINT  NOT NULL,
++			PRIMARY KEY (bridge_id, address)
++		)
++	`); err != nil {
++		return fmt.Errorf("create matrimail_sender_names: %w", err)
++	}
++	return nil
++}
++
++// LoadSender liefert die gemerkten Namen und den Sammeladressen-Merker.
++func (q *SenderNameQuery) LoadSender(ctx context.Context, addr string) ([]string, bool, error) {
++	if q == nil || q.DB == nil {
++		return nil, false, fmt.Errorf("SenderNameQuery: nil DB")
++	}
++	var raw string
++	var collective int
++	err := q.DB.QueryRow(ctx, dialectQuery(q.DB.Dialect, `
++		SELECT names, collective FROM matrimail_sender_names
++		WHERE bridge_id = ? AND address = ?
++	`), q.BridgeID, strings.ToLower(addr)).Scan(&raw, &collective)
++	if errors.Is(err, sql.ErrNoRows) {
++		return nil, false, nil
++	} else if err != nil {
++		return nil, false, err
++	}
++	var names []string
++	if raw != "" {
++		if err := json.Unmarshal([]byte(raw), &names); err != nil {
++			return nil, collective != 0, nil
++		}
++	}
++	return names, collective != 0, nil
++}
++
++// SaveSender speichert Namen und Merker.
++func (q *SenderNameQuery) SaveSender(ctx context.Context, addr string, names []string, collective bool) error {
++	if q == nil || q.DB == nil {
++		return fmt.Errorf("SenderNameQuery: nil DB")
++	}
++	raw, err := json.Marshal(names)
++	if err != nil {
++		return err
++	}
++	c := 0
++	if collective {
++		c = 1
++	}
++	_, err = q.DB.Exec(ctx, dialectQuery(q.DB.Dialect, `
++		INSERT INTO matrimail_sender_names (bridge_id, address, names, collective, updated_at)
++		VALUES (?, ?, ?, ?, ?)
++		ON CONFLICT (bridge_id, address)
++		DO UPDATE SET names = EXCLUDED.names, collective = EXCLUDED.collective, updated_at = EXCLUDED.updated_at
++	`), q.BridgeID, strings.ToLower(addr), string(raw), c, time.Now().Unix())
++	return err
++}
 diff --git a/pkg/connector/thread_resolver_db.go b/pkg/connector/thread_resolver_db.go
 index 1fb0315..a350f3e 100644
 --- a/pkg/connector/thread_resolver_db.go
@@ -4078,12 +5035,927 @@ index 1fb0315..a350f3e 100644
  			ntid := normalizeThreadID(result)
  			if r.Log != nil {
  				r.Log.Debug().Str("receiver", receiver).Str("remote_id", rid).Str("thread_id", ntid).Msg("DB resolver: resolved email message to thread")
+diff --git a/pkg/email/collective.go b/pkg/email/collective.go
+new file mode 100644
+index 0000000..b582378
+--- /dev/null
++++ b/pkg/email/collective.go
+@@ -0,0 +1,480 @@
++// Sammeladressen: eine Absenderadresse, hinter der viele echte Absender
++// stehen (GitHub-Benachrichtigungen, Jira, Google Docs, Newsletter-Systeme).
++//
++// Ohne Sonderregel bekommt jede Absenderadresse genau einen Ghost
++// (common.EmailToGhostID). Kommt "Nastia <notifications@github.com>" und
++// danach "deltastone-claude[bot] <notifications@github.com>", ist das ein
++// Ghost, dessen Name ständig springt, und alle Mails landen im selben Raum.
++//
++// Regel: Ist die Absenderadresse eine Sammeladresse, bildet die Bridge den
++// Ghost (und damit den Einzelraum) aus Adresse plus Anzeigename. Die ID ist
++// stabil (Adresse + "#" + Kurzform des Namens), der Name kommt aus From.
++// Normale Absender bleiben, wie sie sind.
++//
++// Erkennung, in dieser Reihenfolge (allgemein, nicht an einen Anbieter
++// gebunden):
++//
++//  1. Absender-Kennung: Local-Part-Muster wie noreply, no-reply, donotreply,
++//     notifications, notify, alerts, mailer-daemon, bounce(s), auch als Teil
++//     ("noreply-…", "noreply+…", "messages-noreply") oder als Subdomain
++//     ("…@noreply.github.com").
++//  2. Eine Adresse, die mit wechselnden Anzeigenamen kommt (gemerkt im
++//     SenderNameStore). Als Alternative zählen die Standard-Header
++//     Auto-Submitted (RFC 3834, alles außer "no"), Precedence: bulk|list und
++//     List-Id (RFC 2919): Mit ihnen reicht schon der zweite fremde Name, ohne
++//     sie braucht es drei. Header allein machen keine Sammeladresse, denn
++//     Beiträge echter Leute über eine Mailingliste tragen dieselben Header.
++//
++// Empfänger in To/Cc, auf die dieselben Muster passen (bei GitHub die
++// Repo-Adresse und der Grund als Schein-Adresse, etwa
++// review_requested@noreply.github.com), zählen nicht für die Gegenüber-Menge
++// eines Raums. Antworten gehen nie an eine Sammeladresse, sondern an die
++// Reply-To-Adresse der beantworteten Mail (client_contact.go).
++package email
++
++import (
++	"bufio"
++	"bytes"
++	"context"
++	"crypto/sha1"
++	"encoding/hex"
++	netmail "net/mail"
++	"net/textproto"
++	"strings"
++	"unicode"
++
++	"github.com/emersion/go-imap/v2"
++	"github.com/emersion/go-imap/v2/imapclient"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++
++	"github.com/Leicas/matrimail/pkg/common"
++)
++
++// collectiveKeySep trennt Adresse und Namens-Kurzform in einem
++// Sammeladressen-Schlüssel ("notifications@github.com#nastia"). Ein "#" kann
++// im Domain-Teil einer Adresse nicht vorkommen, der Schlüssel bleibt also
++// eindeutig zerlegbar.
++const collectiveKeySep = "#"
++
++// noReplyWords sind Local-Part-Wörter, die "keine Antwort möglich" sagen. Die
++// mehrteiligen Formen ("no-reply", "do_not_reply") werden nach dem Zerlegen
++// des Local-Parts an "-", "_", "." und "+" als Wortfolge erkannt.
++var noReplyWords = [][]string{
++	{"noreply"}, {"donotreply"}, {"dontreply"},
++	{"no", "reply"}, {"do", "not", "reply"}, {"dont", "reply"},
++}
++
++// collectiveWords sind Local-Part-Wörter typischer Sammeladressen, die
++// nicht schon "no-reply" heißen.
++var collectiveWords = [][]string{
++	{"notifications"}, {"notification"}, {"notify"},
++	{"alerts"}, {"alert"},
++	{"mailer", "daemon"}, {"mailerdaemon"},
++	{"bounce"}, {"bounces"},
++}
++
++// splitAddrParts zerlegt eine Adresse in Local-Part und Domain (beides
++// kleingeschrieben). ok ist false ohne "@".
++func splitAddrParts(addr string) (local, domain string, ok bool) {
++	addr = strings.ToLower(strings.Trim(strings.TrimSpace(addr), "<>"))
++	at := strings.LastIndex(addr, "@")
++	if at <= 0 || at == len(addr)-1 {
++		return "", "", false
++	}
++	return addr[:at], addr[at+1:], true
++}
++
++// localWords zerlegt einen Local-Part an "-", "_", "." und "+".
++func localWords(local string) []string {
++	return strings.FieldsFunc(local, func(r rune) bool {
++		return r == '-' || r == '_' || r == '.' || r == '+'
++	})
++}
++
++// containsWordSeq meldet, ob words die Folge seq (zusammenhängend) enthält.
++func containsWordSeq(words, seq []string) bool {
++	if len(seq) == 0 || len(seq) > len(words) {
++		return false
++	}
++	for i := 0; i+len(seq) <= len(words); i++ {
++		match := true
++		for j := range seq {
++			if words[i+j] != seq[j] {
++				match = false
++				break
++			}
++		}
++		if match {
++			return true
++		}
++	}
++	return false
++}
++
++func matchesAny(words []string, seqs [][]string) bool {
++	for _, s := range seqs {
++		if containsWordSeq(words, s) {
++			return true
++		}
++	}
++	return false
++}
++
++// IsNoReplyAddress meldet Adressen, auf die man nicht antworten kann:
++// Local-Part mit noreply/no-reply/no_reply/donotreply/do-not-reply/
++// do_not_reply (auch mit Zusatz wie "noreply-x", "noreply+x",
++// "messages-noreply") oder eine Domain, die mit "noreply." beginnt bzw. eine
++// Subdomain "noreply" hat (ds-file-generator@noreply.github.com).
++func IsNoReplyAddress(addr string) bool {
++	local, domain, ok := splitAddrParts(addr)
++	if !ok {
++		return false
++	}
++	if matchesAny(localWords(local), noReplyWords) {
++		return true
++	}
++	for _, label := range strings.Split(domain, ".") {
++		if label == "noreply" || label == "no-reply" || label == "donotreply" {
++			return true
++		}
++	}
++	return false
++}
++
++// IsCollectiveAddress meldet Sammeladressen nach dem Adressmuster: alle
++// No-reply-Adressen (IsNoReplyAddress) plus Local-Parts wie notifications,
++// notification, notify, alerts, mailer-daemon, bounce(s).
++func IsCollectiveAddress(addr string) bool {
++	if IsNoReplyAddress(addr) {
++		return true
++	}
++	local, _, ok := splitAddrParts(addr)
++	if !ok {
++		return false
++	}
++	return matchesAny(localWords(local), collectiveWords)
++}
++
++// SenderSignals sind die Standard-Header einer Mail, die auf automatisch
++// erzeugte oder Massen-Post hinweisen.
++type SenderSignals struct {
++	AutoSubmitted string // RFC 3834
++	Precedence    string // bulk, list, junk (nicht standardisiert, aber verbreitet)
++	ListID        string // RFC 2919
++}
++
++// IsAutomated meldet, ob die Header auf automatische oder Listen-Post
++// hinweisen: Auto-Submitted mit einem Wert außer "no", Precedence bulk oder
++// list, oder eine List-Id.
++func (s SenderSignals) IsAutomated() bool {
++	if v := headerToken(s.AutoSubmitted); v != "" && v != "no" {
++		return true
++	}
++	switch headerToken(s.Precedence) {
++	case "bulk", "list":
++		return true
++	}
++	return strings.TrimSpace(s.ListID) != ""
++}
++
++// headerToken liefert das erste Wort eines Header-Werts kleingeschrieben,
++// ohne Parameter und Kommentar ("auto-generated; foo" -> "auto-generated").
++func headerToken(v string) string {
++	v = strings.TrimSpace(v)
++	if i := strings.IndexAny(v, ";( \t"); i >= 0 {
++		v = v[:i]
++	}
++	return strings.ToLower(strings.TrimSpace(v))
++}
++
++// nameSlug ist die Kurzform eines Anzeigenamens im Sammeladressen-Schlüssel:
++// Buchstaben und Ziffern kleingeschrieben, alles andere wird zu einem "-".
++// Groß-/Kleinschreibung, Leer- und Satzzeichen ändern den Schlüssel also
++// nicht ("Anna M." == "anna m"). Lange Namen werden gekürzt und bekommen
++// einen Hash-Rest; ein Name ganz ohne Buchstaben/Ziffern wird zum Hash.
++func nameSlug(name string) string {
++	name = strings.TrimSpace(name)
++	if name == "" {
++		return ""
++	}
++	var b strings.Builder
++	dash := false
++	for _, r := range strings.ToLower(name) {
++		if unicode.IsLetter(r) || unicode.IsDigit(r) {
++			b.WriteRune(r)
++			dash = false
++		} else if !dash && b.Len() > 0 {
++			b.WriteByte('-')
++			dash = true
++		}
++	}
++	slug := strings.TrimRight(b.String(), "-")
++	sum := sha1.Sum([]byte(strings.ToLower(name)))
++	h := hex.EncodeToString(sum[:])
++	if slug == "" {
++		return h[:12]
++	}
++	const maxSlug = 40
++	if len(slug) > maxSlug {
++		cut := maxSlug - 7
++		// nicht mitten in einem UTF-8-Zeichen schneiden
++		for cut > 0 && !isRuneStart(slug[cut]) {
++			cut--
++		}
++		slug = strings.TrimRight(slug[:cut], "-") + "-" + h[:6]
++	}
++	return slug
++}
++
++func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
++
++// CollectiveKey ist der Schlüssel eines Absenders hinter einer
++// Sammeladresse: Adresse + "#" + Kurzform des Namens. Ohne verwertbaren
++// Namen bleibt es die Adresse.
++func CollectiveKey(addr, name string) string {
++	addr = strings.ToLower(strings.TrimSpace(addr))
++	if !usableName(name, addr) {
++		return addr
++	}
++	return addr + collectiveKeySep + nameSlug(name)
++}
++
++// SplitParticipantKey zerlegt einen Teilnehmer-Schlüssel (Adresse oder
++// Adresse#Kurzform) in Adresse und Kurzform.
++func SplitParticipantKey(key string) (addr, slug string) {
++	at := strings.LastIndex(key, "@")
++	if at < 0 {
++		return key, ""
++	}
++	if i := strings.Index(key[at:], collectiveKeySep); i >= 0 {
++		return key[:at+i], key[at+i+len(collectiveKeySep):]
++	}
++	return key, ""
++}
++
++// usableName: ein Anzeigename trägt nur dann eine Identität, wenn er nicht
++// leer ist und nicht bloß eine Adresse wiederholt.
++func usableName(name, addr string) bool {
++	name = strings.Trim(strings.TrimSpace(name), `"'`)
++	if name == "" || strings.Contains(name, "@") {
++		return false
++	}
++	return !strings.EqualFold(name, addr)
++}
++
++// Key ist der Schlüssel des Teilnehmers in der Gegenüber-Menge: die Adresse,
++// bei einem Absender hinter einer Sammeladresse Adresse#Kurzform.
++func (p ContactParticipant) Key() string {
++	if p.Collective {
++		return CollectiveKey(p.Address, p.Name)
++	}
++	return strings.ToLower(strings.TrimSpace(p.Address))
++}
++
++// GhostID ist der Ghost des Teilnehmers.
++func (p ContactParticipant) GhostID() networkid.UserID {
++	return common.EmailToGhostID(p.Key())
++}
++
++// IsCollectiveGhostID meldet einen Ghost, der für einen Absender hinter
++// einer Sammeladresse steht (ID mit "#" hinter der Domain).
++func IsCollectiveGhostID(id networkid.UserID) bool {
++	key := strings.TrimPrefix(string(id), "email:")
++	_, slug := SplitParticipantKey(key)
++	return slug != ""
++}
++
++// SenderParticipant baut den Teilnehmer für das From einer Mail. collective
++// markiert die Adresse als Sammeladresse; ohne verwertbaren Namen bleibt es
++// trotzdem der Ghost der Adresse.
++func SenderParticipant(from string, collective bool) ContactParticipant {
++	addr, name := splitAddress(from)
++	p := ContactParticipant{Address: addr, Name: name}
++	if collective && usableName(name, addr) {
++		p.Collective = true
++	}
++	return p
++}
++
++// ParseReplyTo liest einen Reply-To-Header in nackte Adressen. Groß- und
++// Kleinschreibung bleiben erhalten: Antwort-Kennungen wie
++// reply+ABC…@reply.github.com sind im Local-Part nicht immer
++// unempfindlich.
++func ParseReplyTo(header string) []string {
++	header = strings.TrimSpace(header)
++	if header == "" {
++		return nil
++	}
++	var out []string
++	if list, err := netmail.ParseAddressList(header); err == nil {
++		for _, a := range list {
++			if a.Address != "" {
++				out = append(out, strings.TrimSpace(a.Address))
++			}
++		}
++		return out
++	}
++	for _, raw := range splitAddressList(header) {
++		if a := strings.TrimSpace(extractEmailAddress(raw)); a != "" && strings.Contains(a, "@") {
++			out = append(out, a)
++		}
++	}
++	return out
++}
++
++// ReplyTargets wählt aus Reply-To-Adressen die, an die man antworten darf:
++// keine Sammeladresse, keine eigene Adresse, keine doppelte.
++func ReplyTargets(replyTo, selves []string) []string {
++	self := map[string]bool{}
++	for _, s := range selves {
++		self[strings.ToLower(strings.TrimSpace(s))] = true
++	}
++	seen := map[string]bool{}
++	var out []string
++	for _, r := range replyTo {
++		r = strings.Trim(strings.TrimSpace(r), "<>")
++		k := strings.ToLower(r)
++		if r == "" || !strings.Contains(r, "@") || self[k] || seen[k] || IsCollectiveAddress(r) {
++			continue
++		}
++		seen[k] = true
++		out = append(out, r)
++	}
++	return out
++}
++
++// --- wechselnde Anzeigenamen ---------------------------------------------
++
++// SenderNameStore merkt sich je Absenderadresse die gesehenen Anzeigenamen
++// und ob die Adresse als Sammeladresse erkannt ist. Die Bridge legt dafür
++// eine eigene Tabelle an (pkg/connector/sender_names.go).
++type SenderNameStore interface {
++	LoadSender(ctx context.Context, addr string) (names []string, collective bool, err error)
++	SaveSender(ctx context.Context, addr string, names []string, collective bool) error
++}
++
++// maxStoredNames begrenzt die gemerkten Namen je Adresse.
++const maxStoredNames = 8
++
++// nameTokens zerlegt einen Anzeigenamen in kleingeschriebene Wörter
++// (Buchstaben/Ziffern).
++func nameTokens(name string) map[string]bool {
++	out := map[string]bool{}
++	for _, f := range strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
++		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
++	}) {
++		out[f] = true
++	}
++	return out
++}
++
++func tokenSubset(a, b map[string]bool) bool {
++	if len(a) == 0 {
++		return false
++	}
++	for t := range a {
++		if !b[t] {
++			return false
++		}
++	}
++	return true
++}
++
++// sameIdentityName: zwei Namen gelten als dieselbe Person, wenn die Wörter
++// des einen alle im anderen vorkommen ("Max" / "Max Mustermann",
++// "Mustermann, Max" / "Max Mustermann"). "Anna (Jira)" und "Bob (Jira)"
++// sind verschieden.
++func sameIdentityName(a, b string) bool {
++	ta, tb := nameTokens(a), nameTokens(b)
++	return tokenSubset(ta, tb) || tokenSubset(tb, ta)
++}
++
++// nameGroups zählt, wie viele verschiedene Personen hinter den Namen stehen:
++// Namen, die per sameIdentityName (auch über Zwischenschritte) verbunden
++// sind, zählen als eine.
++func nameGroups(names []string) int {
++	parent := make([]int, len(names))
++	for i := range parent {
++		parent[i] = i
++	}
++	var find func(int) int
++	find = func(i int) int {
++		for parent[i] != i {
++			parent[i] = parent[parent[i]]
++			i = parent[i]
++		}
++		return i
++	}
++	for i := range names {
++		for j := i + 1; j < len(names); j++ {
++			if sameIdentityName(names[i], names[j]) {
++				parent[find(i)] = find(j)
++			}
++		}
++	}
++	groups := map[int]bool{}
++	for i := range names {
++		groups[find(i)] = true
++	}
++	return len(groups)
++}
++
++// ObserveSenderName nimmt einen Anzeigenamen in die gemerkten Namen einer
++// Adresse auf und entscheidet, ob die Adresse (ab jetzt) als Sammeladresse
++// gilt. Bereits erkannte bleiben es. Sonst gilt: mit automatischen Headern
++// reichen zwei verschiedene Personen, ohne sie braucht es drei.
++// changed meldet, ob names/collective neu gespeichert werden müssen.
++func ObserveSenderName(names []string, collective bool, name, addr string, automated bool) (newNames []string, isCollective, changed bool) {
++	if collective {
++		return names, true, false
++	}
++	if !usableName(name, addr) {
++		return names, false, false
++	}
++	name = strings.TrimSpace(name)
++	for _, n := range names {
++		if strings.EqualFold(strings.TrimSpace(n), name) {
++			return names, false, false
++		}
++	}
++	newNames = append(append([]string(nil), names...), name)
++	if len(newNames) > maxStoredNames {
++		newNames = newNames[len(newNames)-maxStoredNames:]
++	}
++	threshold := 3
++	if automated {
++		threshold = 2
++	}
++	return newNames, nameGroups(newNames) >= threshold, true
++}
++
++// applyHeaderSignals liest Reply-To, Auto-Submitted, Precedence und List-Id
++// aus dem HEADER-Abschnitt eines IMAP-Abrufs.
++func applyHeaderSignals(parsed *ParsedEmail, buf *imapclient.FetchMessageBuffer) {
++	if parsed == nil || buf == nil {
++		return
++	}
++	for _, section := range buf.BodySection {
++		if section.Section.Specifier != imap.PartSpecifierHeader || len(section.Bytes) == 0 {
++			continue
++		}
++		h, err := textproto.NewReader(bufio.NewReader(bytes.NewReader(section.Bytes))).ReadMIMEHeader()
++		if err != nil && len(h) == 0 {
++			continue
++		}
++		applyHeaderValues(parsed, h)
++		return
++	}
++}
++
++// applyHeaderValues übernimmt die Header-Werte (aus einem MIME-Header).
++func applyHeaderValues(parsed *ParsedEmail, h textproto.MIMEHeader) {
++	if v := h.Get("Reply-To"); v != "" {
++		parsed.ReplyTo = ParseReplyTo(v)
++	}
++	parsed.Signals = SenderSignals{
++		AutoSubmitted: h.Get("Auto-Submitted"),
++		Precedence:    h.Get("Precedence"),
++		ListID:        h.Get("List-Id"),
++	}
++}
+diff --git a/pkg/email/collective_test.go b/pkg/email/collective_test.go
+new file mode 100644
+index 0000000..6782ec4
+--- /dev/null
++++ b/pkg/email/collective_test.go
+@@ -0,0 +1,423 @@
++package email
++
++import (
++	"bufio"
++	"bytes"
++	"context"
++	"crypto/sha1"
++	"encoding/hex"
++	"net/textproto"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++)
++
++func TestIsNoReplyAndCollectiveAddress(t *testing.T) {
++	cases := []struct {
++		addr       string
++		noReply    bool
++		collective bool
++	}{
++		// No-reply-Formen
++		{"noreply@example.com", true, true},
++		{"No-Reply@Example.com", true, true},
++		{"no_reply@example.com", true, true},
++		{"donotreply@example.com", true, true},
++		{"do-not-reply@example.com", true, true},
++		{"do_not_reply@example.com", true, true},
++		{"noreply-dmarc-support@google.com", true, true},
++		{"noreply+abc@example.com", true, true},
++		{"messages-noreply@linkedin.com", true, true},
++		{"comments-noreply@docs.google.com", true, true},
++		// Subdomain noreply (GitHub: Repo-Adresse und Grund als Schein-Adresse)
++		{"ds-file-generator@noreply.github.com", true, true},
++		{"review_requested@noreply.github.com", true, true},
++		{"subscribed@noreply.github.com", true, true},
++		// Sammeladressen, die nicht no-reply heißen
++		{"notifications@github.com", false, true},
++		{"notification@example.com", false, true},
++		{"notify@example.com", false, true},
++		{"jira-notify@example.com", false, true},
++		{"alerts@example.com", false, true},
++		{"MAILER-DAEMON@example.com", false, true},
++		{"bounce@example.com", false, true},
++		{"bounces+123@example.com", false, true},
++		// Normale Adressen
++		{"alice@example.com", false, false},
++		{"reply+ABC123@reply.github.com", false, false},
++		{"norbert@example.com", false, false},
++		{"replyall@example.com", false, false},
++		{"anna.notifier@example.com", false, false},
++		{"", false, false},
++		{"kein-at-zeichen", false, false},
++	}
++	for _, c := range cases {
++		if got := IsNoReplyAddress(c.addr); got != c.noReply {
++			t.Errorf("IsNoReplyAddress(%q) = %v, want %v", c.addr, got, c.noReply)
++		}
++		if got := IsCollectiveAddress(c.addr); got != c.collective {
++			t.Errorf("IsCollectiveAddress(%q) = %v, want %v", c.addr, got, c.collective)
++		}
++	}
++}
++
++func TestSenderSignalsIsAutomated(t *testing.T) {
++	cases := []struct {
++		s    SenderSignals
++		want bool
++	}{
++		{SenderSignals{}, false},
++		{SenderSignals{AutoSubmitted: "no"}, false},
++		{SenderSignals{AutoSubmitted: "No (comment)"}, false},
++		{SenderSignals{AutoSubmitted: "auto-generated"}, true},
++		{SenderSignals{AutoSubmitted: "auto-replied; owner-email=\"x@y\""}, true},
++		{SenderSignals{Precedence: "bulk"}, true},
++		{SenderSignals{Precedence: "List"}, true},
++		{SenderSignals{Precedence: "first-class"}, false},
++		{SenderSignals{ListID: "owner/repo <repo.owner.github.com>"}, true},
++	}
++	for _, c := range cases {
++		if got := c.s.IsAutomated(); got != c.want {
++			t.Errorf("%+v.IsAutomated() = %v, want %v", c.s, got, c.want)
++		}
++	}
++}
++
++func TestCollectiveKeyAndGhostID(t *testing.T) {
++	if k := CollectiveKey("Notifications@GitHub.com", "Nastia"); k != "notifications@github.com#nastia" {
++		t.Errorf("key = %q", k)
++	}
++	// Schreibweise und Satzzeichen ändern den Schlüssel nicht.
++	if a, b := CollectiveKey("n@x.com", "Anna M."), CollectiveKey("n@x.com", " anna  m "); a != b {
++		t.Errorf("%q != %q", a, b)
++	}
++	if k := CollectiveKey("notifications@github.com", "deltastone-claude[bot]"); k != "notifications@github.com#deltastone-claude-bot" {
++		t.Errorf("bot key = %q", k)
++	}
++	if k := CollectiveKey("n@x.com", "Jürgen Müller"); k != "n@x.com#jürgen-müller" {
++		t.Errorf("umlaut key = %q", k)
++	}
++	// Ohne verwertbaren Namen bleibt es die Adresse.
++	for _, n := range []string{"", "  ", "n@x.com", "other@x.com"} {
++		if k := CollectiveKey("n@x.com", n); k != "n@x.com" {
++			t.Errorf("CollectiveKey(name %q) = %q", n, k)
++		}
++	}
++	// Nur Zeichen ohne Buchstaben: Hash, aber stabil.
++	if a, b := CollectiveKey("n@x.com", "🚀🚀"), CollectiveKey("n@x.com", "🚀🚀"); a != b || !strings.HasPrefix(a, "n@x.com#") || len(a) != len("n@x.com#")+12 {
++		t.Errorf("emoji key = %q", a)
++	}
++	// Lange Namen werden gekürzt, bleiben aber unterscheidbar.
++	long1 := CollectiveKey("n@x.com", strings.Repeat("a", 60)+" eins")
++	long2 := CollectiveKey("n@x.com", strings.Repeat("a", 60)+" zwei")
++	if long1 == long2 || len(long1) > len("n@x.com#")+40 {
++		t.Errorf("long keys %q / %q", long1, long2)
++	}
++
++	p := SenderParticipant("Nastia <notifications@github.com>", true)
++	if !p.Collective || p.GhostID() != "email:notifications@github.com#nastia" {
++		t.Errorf("participant = %+v ghost %q", p, p.GhostID())
++	}
++	if !IsCollectiveGhostID(p.GhostID()) || IsCollectiveGhostID("email:alice@example.com") {
++		t.Error("IsCollectiveGhostID")
++	}
++	addr, slug := SplitParticipantKey("notifications@github.com#nastia")
++	if addr != "notifications@github.com" || slug != "nastia" {
++		t.Errorf("split = %q %q", addr, slug)
++	}
++	// Ein "#" im Local-Part ist Teil der Adresse, keine Kurzform.
++	if addr, slug := SplitParticipantKey("a#b@example.com"); addr != "a#b@example.com" || slug != "" {
++		t.Errorf("split local # = %q %q", addr, slug)
++	}
++	// Normaler Absender: Ghost der Adresse wie bisher.
++	n := SenderParticipant("Alice <Alice@Example.com>", false)
++	if n.Collective || n.GhostID() != "email:alice@example.com" {
++		t.Errorf("normal = %+v", n)
++	}
++	// Sammeladresse ohne Namen: Ghost der Adresse.
++	if q := SenderParticipant("noreply@bank.de", true); q.Collective || q.GhostID() != "email:noreply@bank.de" {
++		t.Errorf("no name = %+v", q)
++	}
++}
++
++func githubMail(from, reason string) (string, []string, []string) {
++	return from,
++		[]string{"deltastone/ds-file-generator <ds-file-generator@noreply.github.com>"},
++		[]string{"Denny <me@home.de>", reason + " <" + reason + "@noreply.github.com>"}
++}
++
++func TestGitHubMailLandsInSenderRoom(t *testing.T) {
++	selves := []string{"me@home.de"}
++	from, to, cc := githubMail("Nastia <notifications@github.com>", "review_requested")
++	ps := OtherParticipants(from, to, cc, selves)
++	if len(ps) != 1 || !ps[0].Collective || ps[0].Name != "Nastia" || ps[0].Address != "notifications@github.com" {
++		t.Fatalf("participants = %+v", ps)
++	}
++	id := ContactPortalID(ps, "me@home.de")
++	if id != "contact:notifications@github.com#nastia" {
++		t.Fatalf("portal = %q", id)
++	}
++	// Anderer Grund (Cc-Schein-Adresse), derselbe Absender: derselbe Raum.
++	from2, to2, cc2 := githubMail("Nastia <notifications@github.com>", "subscribed")
++	if id2 := ContactPortalID(OtherParticipants(from2, to2, cc2, selves), "me@home.de"); id2 != id {
++		t.Errorf("same sender other reason: %q != %q", id2, id)
++	}
++	// Anderer Absender über dieselbe Adresse: anderer Raum, anderer Ghost.
++	from3, to3, cc3 := githubMail("deltastone-claude[bot] <notifications@github.com>", "review_requested")
++	ps3 := OtherParticipants(from3, to3, cc3, selves)
++	if id3 := ContactPortalID(ps3, "me@home.de"); id3 == id || id3 != "contact:notifications@github.com#deltastone-claude-bot" {
++		t.Errorf("other sender portal = %q", id3)
++	}
++	if ps3[0].GhostID() == ps[0].GhostID() {
++		t.Error("ghosts must differ per sender name")
++	}
++	// Eine echte Person in Cc bleibt in der Gegenüber-Menge.
++	ps4 := OtherParticipants("Nastia <notifications@github.com>",
++		[]string{"subscribed@noreply.github.com"}, []string{"Bob <bob@example.com>"}, selves)
++	if len(ps4) != 2 || !strings.HasPrefix(string(ContactPortalID(ps4, "me@home.de")), GroupPortalPrefix) {
++		t.Errorf("with real Cc = %+v", ps4)
++	}
++}
++
++func TestNormalMailsKeepTheirRooms(t *testing.T) {
++	selves := []string{"me@home.de"}
++	if id := ContactPortalID(OtherParticipants("Alice <alice@example.com>", []string{"me@home.de"}, nil, selves), "me@home.de"); id != "contact:alice@example.com" {
++		t.Errorf("DM = %q", id)
++	}
++	// Gruppen-ID unverändert gegenüber der Regel vor den Sammeladressen
++	// (sha1 über die sortierten Adressen).
++	ps := OtherParticipants("alice@example.com", []string{"bob@example.com", "me@home.de"}, nil, selves)
++	if id := ContactPortalID(ps, "me@home.de"); string(id) != "group:"+groupHashForTest("alice@example.com", "bob@example.com") {
++		t.Errorf("group = %q", id)
++	}
++	// Mail von einer No-reply-Adresse ohne Namen: Raum der Adresse wie bisher.
++	if id := ContactPortalID(OtherParticipants("noreply@bank.de", []string{"me@home.de"}, nil, selves), "me@home.de"); id != "contact:noreply@bank.de" {
++		t.Errorf("noreply without name = %q", id)
++	}
++	// Selbst gesendet an No-reply-Adressen: zählt nicht, bleibt "an mich".
++	if id := ContactPortalID(OtherParticipants("me@home.de", []string{"noreply@x.com"}, nil, selves), "me@home.de"); id != "contact:me@home.de" {
++		t.Errorf("sent to noreply = %q", id)
++	}
++}
++
++// groupHashForTest rechnet die Gruppen-ID wie vor den Sammeladressen:
++// sha1 über die sortierten Adressen, durch "\n" getrennt, 16 Hex-Zeichen.
++func groupHashForTest(addrs ...string) string {
++	sum := sha1.Sum([]byte(strings.Join(addrs, "\n")))
++	return hex.EncodeToString(sum[:])[:16]
++}
++
++func TestContactDirectoryKeepsNamesByKey(t *testing.T) {
++	d := NewContactDirectory()
++	p := ContactParticipant{Address: "notifications@github.com", Name: "Nastia", Collective: true}
++	d.Remember("email:me@home.de", "contact:notifications@github.com#nastia", []ContactParticipant{p})
++	if n, ok := d.GhostName(p.GhostID()); !ok || n != "Nastia" {
++		t.Errorf("ghost name = %q %v", n, ok)
++	}
++	got, ok := ContactParticipantFromPortalID("contact:notifications@github.com#nastia")
++	if !ok || !got.Collective || got.Address != "notifications@github.com" || got.GhostID() != p.GhostID() {
++		t.Errorf("from portal ID = %+v", got)
++	}
++	if addr, ok := ContactAddressFromPortalID("contact:notifications@github.com#nastia"); !ok || addr != "notifications@github.com" {
++		t.Errorf("address from portal ID = %q", addr)
++	}
++}
++
++func TestParseReplyToAndTargets(t *testing.T) {
++	got := ParseReplyTo(`deltastone/ds-file-generator <reply+ABEFKX2RVOJ3BMIF@reply.github.com>`)
++	if len(got) != 1 || got[0] != "reply+ABEFKX2RVOJ3BMIF@reply.github.com" {
++		t.Fatalf("reply-to = %q", got)
++	}
++	multi := ParseReplyTo(`"Müller, Hans" <hans@example.com>, noreply@example.com, me@home.de`)
++	if len(multi) != 3 {
++		t.Fatalf("multi = %q", multi)
++	}
++	targets := ReplyTargets(append(multi, "HANS@example.com"), []string{"me@home.de"})
++	if len(targets) != 1 || targets[0] != "hans@example.com" {
++		t.Errorf("targets = %q", targets)
++	}
++	if ParseReplyTo("") != nil {
++		t.Error("empty header")
++	}
++}
++
++func TestApplyHeaderValues(t *testing.T) {
++	raw := "Reply-To: repo <reply+XYZ@reply.github.com>\r\nList-ID: owner/repo <repo.owner.github.com>\r\nPrecedence: list\r\nAuto-Submitted: auto-generated\r\n\r\n"
++	h, err := textproto.NewReader(bufio.NewReader(bytes.NewReader([]byte(raw)))).ReadMIMEHeader()
++	if err != nil {
++		t.Fatal(err)
++	}
++	var p ParsedEmail
++	applyHeaderValues(&p, h)
++	if len(p.ReplyTo) != 1 || p.ReplyTo[0] != "reply+XYZ@reply.github.com" {
++		t.Errorf("reply-to = %q", p.ReplyTo)
++	}
++	if !p.Signals.IsAutomated() || p.Signals.ListID == "" || p.Signals.Precedence != "list" {
++		t.Errorf("signals = %+v", p.Signals)
++	}
++}
++
++func TestObserveSenderName(t *testing.T) {
++	addr := "team@startup.io"
++	// Erster Name: merken, keine Sammeladresse.
++	names, c, changed := ObserveSenderName(nil, false, "Anna Schmidt", addr, false)
++	if c || !changed || len(names) != 1 {
++		t.Fatalf("first: %v %v %v", names, c, changed)
++	}
++	// Variante derselben Person zählt nicht als neue Person.
++	names, c, _ = ObserveSenderName(names, false, "Schmidt, Anna", addr, true)
++	if c {
++		t.Fatal("name variant must not make it collective")
++	}
++	names, c, _ = ObserveSenderName(names, false, "Anna", addr, true)
++	if c {
++		t.Fatal("short form must not make it collective")
++	}
++	// Zweite Person ohne automatische Header: noch nicht.
++	names2, c, _ := ObserveSenderName(names, false, "Bob Meier", addr, false)
++	if c {
++		t.Fatal("two people without headers is not enough")
++	}
++	// Dritte Person: Sammeladresse.
++	names3, c, changed := ObserveSenderName(names2, false, "Carla (Support)", addr, false)
++	if !c || !changed {
++		t.Fatalf("three people: %v %v", names3, c)
++	}
++	// Mit automatischen Headern reicht die zweite Person.
++	_, c, _ = ObserveSenderName(names, false, "Bob Meier", addr, true)
++	if !c {
++		t.Fatal("two people with automated headers must be collective")
++	}
++	// "Anna (Jira)" und "Bob (Jira)" sind verschiedene Personen.
++	jn, _, _ := ObserveSenderName(nil, false, "Anna (Jira)", "jira@x.atlassian.net", true)
++	if _, c, _ = ObserveSenderName(jn, false, "Bob (Jira)", "jira@x.atlassian.net", true); !c {
++		t.Fatal("Anna (Jira) / Bob (Jira) must be collective with headers")
++	}
++	// Erkannt bleibt erkannt, auch ohne Namen.
++	if _, c, changed = ObserveSenderName(nil, true, "", addr, false); !c || changed {
++		t.Fatal("sticky collective")
++	}
++	// Bekannter Name: nichts zu speichern.
++	if _, _, changed = ObserveSenderName([]string{"Anna"}, false, "anna", addr, false); changed {
++		t.Fatal("known name must not change")
++	}
++	// Leerer Name oder Adresse als Name: keine Information.
++	if _, c, changed = ObserveSenderName([]string{"Anna"}, false, "team@startup.io", addr, true); c || changed {
++		t.Fatal("address as name carries no information")
++	}
++}
++
++type memSenderNames struct {
++	names      map[string][]string
++	collective map[string]bool
++}
++
++func (m *memSenderNames) LoadSender(_ context.Context, addr string) ([]string, bool, error) {
++	return m.names[addr], m.collective[addr], nil
++}
++
++func (m *memSenderNames) SaveSender(_ context.Context, addr string, names []string, collective bool) error {
++	m.names[addr] = names
++	m.collective[addr] = collective
++	return nil
++}
++
++func newTestLogin() *bridgev2.UserLogin {
++	return &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "email:me@home.de"}}
++}
++
++func processForTest(t *testing.T, p *Processor, parsed *ParsedEmail) *EmailMessage {
++	t.Helper()
++	msg, err := p.ProcessParsedEmail(context.Background(), parsed, newTestLogin(), "INBOX")
++	if err != nil {
++		t.Fatal(err)
++	}
++	return msg
++}
++
++func TestProcessParsedEmail_GitHubSenderGhostAndRoom(t *testing.T) {
++	log := zerolog.Nop()
++	p := NewProcessor(&log, NewThreadManager(nil), false, "")
++	from, to, cc := githubMail("Nastia <notifications@github.com>", "review_requested")
++	parsed := &ParsedEmail{
++		MessageID: "pr-1@github.com",
++		Subject:   "Re: [deltastone/ds-file-generator] Fix (PR #1)",
++		From:      from, To: to, Cc: cc,
++		Date:    time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC),
++		ReplyTo: []string{"reply+ABC@reply.github.com"},
++		Signals: SenderSignals{ListID: "deltastone/ds-file-generator <ds-file-generator.deltastone.github.com>", Precedence: "list"},
++	}
++	msg := processForTest(t, p, parsed)
++	if msg.PortalKey.ID != "contact:notifications@github.com#nastia" {
++		t.Errorf("portal = %q", msg.PortalKey.ID)
++	}
++	evt := p.ToMatrixEvent(context.Background(), msg, newTestLogin())
++	if s := evt.GetSender(); s.Sender != "email:notifications@github.com#nastia" || s.IsFromMe {
++		t.Errorf("sender = %+v", s)
++	}
++	if n, ok := p.Contacts().GhostName("email:notifications@github.com#nastia"); !ok || n != "Nastia" {
++		t.Errorf("ghost name = %q", n)
++	}
++	meta := msg.messageMetadata()
++	if len(meta.ReplyTo) != 1 || meta.ReplyTo[0] != "reply+ABC@reply.github.com" {
++		t.Errorf("metadata reply-to = %q", meta.ReplyTo)
++	}
++}
++
++func TestProcessParsedEmail_ChangingNamesWithHeaders(t *testing.T) {
++	log := zerolog.Nop()
++	p := NewProcessor(&log, NewThreadManager(nil), false, "")
++	store := &memSenderNames{names: map[string][]string{}, collective: map[string]bool{}}
++	p.SetSenderNameStore(store)
++	jira := SenderSignals{AutoSubmitted: "auto-generated", Precedence: "bulk"}
++	mail := func(id, from string) *ParsedEmail {
++		return &ParsedEmail{MessageID: id, Subject: "[JIRA] X-1", From: from, To: []string{"me@home.de"},
++			Date: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC), Signals: jira}
++	}
++	first := processForTest(t, p, mail("j1@x", "Anna (Jira) <jira@x.atlassian.net>"))
++	if first.PortalKey.ID != "contact:jira@x.atlassian.net" || first.Sender.Collective {
++		t.Fatalf("first mail stays on the address: %q", first.PortalKey.ID)
++	}
++	// Ungequotet ist "(Jira)" für net/mail ein Kommentar: der Name ist "Bob".
++	second := processForTest(t, p, mail("j2@x", "Bob (Jira) <jira@x.atlassian.net>"))
++	if second.PortalKey.ID != "contact:jira@x.atlassian.net#bob" || !second.Sender.Collective {
++		t.Fatalf("second name must make it collective: %q", second.PortalKey.ID)
++	}
++	// Ab jetzt gilt die Adresse als Sammeladresse, auch für Anna.
++	third := processForTest(t, p, mail("j3@x", `"Anna (Jira)" <jira@x.atlassian.net>`))
++	if third.PortalKey.ID != "contact:jira@x.atlassian.net#anna-jira" {
++		t.Fatalf("third = %q", third.PortalKey.ID)
++	}
++	if !store.collective["jira@x.atlassian.net"] {
++		t.Error("store must remember the collective address")
++	}
++}
++
++func TestProcessParsedEmail_PersonalMailUnchanged(t *testing.T) {
++	log := zerolog.Nop()
++	p := NewProcessor(&log, NewThreadManager(nil), false, "")
++	store := &memSenderNames{names: map[string][]string{}, collective: map[string]bool{}}
++	p.SetSenderNameStore(store)
++	for i, from := range []string{"Max Mustermann <max@example.com>", "Max <max@example.com>", "Mustermann, Max <max@example.com>"} {
++		msg := processForTest(t, p, &ParsedEmail{MessageID: string(rune('a'+i)) + "@x", From: from, To: []string{"me@home.de"},
++			Date: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC), Signals: SenderSignals{ListID: "list <l.example.com>"}})
++		if msg.PortalKey.ID != "contact:max@example.com" || msg.Sender.Collective {
++			t.Fatalf("%q: portal %q", from, msg.PortalKey.ID)
++		}
++		evt := p.ToMatrixEvent(context.Background(), msg, newTestLogin())
++		if s := evt.GetSender(); s.Sender != networkid.UserID("email:max@example.com") {
++			t.Fatalf("sender = %q", s.Sender)
++		}
++	}
++	// Eigene Mails sind nie eine Sammeladresse.
++	own := processForTest(t, p, &ParsedEmail{MessageID: "own@x", From: "Me <me@home.de>", To: []string{"Alice <alice@example.com>"},
++		Date: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)})
++	if own.PortalKey.ID != "contact:alice@example.com" || !own.IsOutbound {
++		t.Fatalf("own mail: %q outbound=%v", own.PortalKey.ID, own.IsOutbound)
++	}
++}
 diff --git a/pkg/email/contact_portal.go b/pkg/email/contact_portal.go
 new file mode 100644
-index 0000000..d3ac5c3
+index 0000000..d22dd09
 --- /dev/null
 +++ b/pkg/email/contact_portal.go
-@@ -0,0 +1,313 @@
+@@ -0,0 +1,404 @@
 +// Kontakt-Portale: ein Matrix-Raum je Gegenüber-Menge statt je Mail-Verlauf.
 +//
 +// Upstream matrimail legt für jeden Mail-Thread einen eigenen Raum an
@@ -4099,6 +5971,11 @@ index 0000000..d3ac5c3
 +// gebildet wird; die Menge ist also unabhängig von Reihenfolge, Groß-/
 +// Kleinschreibung und davon, ob jemand in To oder Cc stand. Der Receiver der
 +// PortalKey bleibt die UserLogin-ID ("email:<adresse>").
++//
++// Sammeladressen (collective.go): Ein Absender hinter einer Sammeladresse
++// zählt mit dem Schlüssel Adresse#Kurzform-des-Namens
++// ("contact:notifications@github.com#nastia"); Empfänger mit
++// Sammeladressen-Muster in To/Cc zählen gar nicht.
 +//
 +// Weil ein Raum kein Thread mehr ist, trägt jedes gebridgte Mail-Event den
 +// Betreff im Content-Feld SubjectContentField, und jede gebridgte Nachricht
@@ -4139,6 +6016,9 @@ index 0000000..d3ac5c3
 +type ContactParticipant struct {
 +	Address string `json:"address"`
 +	Name    string `json:"name,omitempty"`
++	// Collective: Absender hinter einer Sammeladresse; Ghost und Raum hängen
++	// dann an Adresse plus Name (Key), und an Address wird nie geantwortet.
++	Collective bool `json:"collective,omitempty"`
 +}
 +
 +// DisplayName returns the name, or the address when no name is known.
@@ -4162,6 +6042,9 @@ index 0000000..d3ac5c3
 +	Subject string `json:"subject,omitempty"`
 +	// From is the bare sender address (lowercased).
 +	From string `json:"from,omitempty"`
++	// ReplyTo sind die Adressen aus dem Reply-To-Header (Schreibweise wie in
++	// der Mail). Eine Antwort in einem Raum mit Sammeladresse geht dorthin.
++	ReplyTo []string `json:"reply_to,omitempty"`
 +	// DeliveredTo is the own alias the mail was addressed to; a reply uses it
 +	// as From.
 +	DeliveredTo string `json:"delivered_to,omitempty"`
@@ -4196,40 +6079,66 @@ index 0000000..d3ac5c3
 +
 +// OtherParticipants returns the participants of a mail other than the login's
 +// own addresses: From, To and Cc, lowercased, deduplicated and sorted by
-+// address. The first non-empty display name seen for an address wins.
++// key. The first non-empty display name seen for an address wins.
++//
++// Sammeladressen werden hier nur nach dem Adressmuster erkannt (ohne
++// gemerkte Namen); der Processor nimmt ContactParticipants mit dem
++// vollständig erkannten Absender.
 +func OtherParticipants(from string, to, cc, selves []string) []ContactParticipant {
++	addr, _ := splitAddress(from)
++	return ContactParticipants(SenderParticipant(from, IsCollectiveAddress(addr)), to, cc, selves)
++}
++
++// ContactParticipants ist OtherParticipants mit schon gebildetem
++// Absender-Teilnehmer (sender.Address leer = kein Absender, etwa beim
++// Verfassen). Empfänger in To/Cc mit Sammeladressen-Muster zählen nicht,
++// ebenso die Adresse eines Sammel-Absenders selbst.
++func ContactParticipants(sender ContactParticipant, to, cc, selves []string) []ContactParticipant {
 +	self := make(map[string]bool, len(selves))
 +	for _, s := range selves {
 +		if s = strings.ToLower(strings.TrimSpace(s)); s != "" {
 +			self[s] = true
 +		}
 +	}
-+	byAddr := map[string]*ContactParticipant{}
-+	add := func(raw string) {
-+		addr, name := splitAddress(raw)
-+		if addr == "" || !strings.Contains(addr, "@") || self[addr] {
++	byKey := map[string]*ContactParticipant{}
++	add := func(p ContactParticipant) {
++		p.Address = strings.ToLower(strings.TrimSpace(p.Address))
++		if p.Address == "" || !strings.Contains(p.Address, "@") || self[p.Address] {
 +			return
 +		}
-+		if p, ok := byAddr[addr]; ok {
-+			if p.Name == "" {
-+				p.Name = name
++		key := p.Key()
++		if old, ok := byKey[key]; ok {
++			if old.Name == "" {
++				old.Name = p.Name
 +			}
 +			return
 +		}
-+		byAddr[addr] = &ContactParticipant{Address: addr, Name: name}
++		cp := p
++		byKey[key] = &cp
 +	}
-+	add(from)
++	add(sender)
++	collectiveSender := ""
++	if sender.Collective {
++		collectiveSender = strings.ToLower(strings.TrimSpace(sender.Address))
++	}
++	addRecipient := func(raw string) {
++		addr, name := splitAddress(raw)
++		if addr == "" || addr == collectiveSender || IsCollectiveAddress(addr) {
++			return
++		}
++		add(ContactParticipant{Address: addr, Name: name})
++	}
 +	for _, r := range to {
-+		add(r)
++		addRecipient(r)
 +	}
 +	for _, r := range cc {
-+		add(r)
++		addRecipient(r)
 +	}
-+	out := make([]ContactParticipant, 0, len(byAddr))
-+	for _, p := range byAddr {
++	out := make([]ContactParticipant, 0, len(byKey))
++	for _, p := range byKey {
 +		out = append(out, *p)
 +	}
-+	sort.Slice(out, func(i, j int) bool { return out[i].Address < out[j].Address })
++	sort.Slice(out, func(i, j int) bool { return out[i].Key() < out[j].Key() })
 +	return out
 +}
 +
@@ -4240,7 +6149,7 @@ index 0000000..d3ac5c3
 +	addrs := make([]string, 0, len(others))
 +	seen := map[string]bool{}
 +	for _, p := range others {
-+		a := strings.ToLower(strings.TrimSpace(p.Address))
++		a := p.Key()
 +		if a == "" || seen[a] {
 +			continue
 +		}
@@ -4266,13 +6175,32 @@ index 0000000..d3ac5c3
 +}
 +
 +// ContactAddressFromPortalID returns the address of a "contact:" portal.
++// Bei einem Sammel-Absender ("contact:adresse#kurzform") ist es die Adresse.
 +func ContactAddressFromPortalID(id networkid.PortalID) (string, bool) {
 +	s := string(id)
 +	if !strings.HasPrefix(s, ContactPortalPrefix) {
 +		return "", false
 +	}
-+	addr := strings.TrimPrefix(s, ContactPortalPrefix)
++	addr, _ := SplitParticipantKey(strings.TrimPrefix(s, ContactPortalPrefix))
 +	return addr, addr != ""
++}
++
++// ContactParticipantFromPortalID baut den Teilnehmer eines "contact:"-Portals
++// aus der ID allein (wenn Verzeichnis und Portal-Metadaten fehlen). Bei einem
++// Sammel-Absender fehlt dann der echte Name; die Kurzform steht dafür.
++func ContactParticipantFromPortalID(id networkid.PortalID) (ContactParticipant, bool) {
++	s := string(id)
++	if !strings.HasPrefix(s, ContactPortalPrefix) {
++		return ContactParticipant{}, false
++	}
++	addr, slug := SplitParticipantKey(strings.TrimPrefix(s, ContactPortalPrefix))
++	if addr == "" {
++		return ContactParticipant{}, false
++	}
++	if slug == "" {
++		return ContactParticipant{Address: addr}, true
++	}
++	return ContactParticipant{Address: addr, Name: slug, Collective: true}, true
 +}
 +
 +// ContactDirectory remembers the participant set (with display names) of
@@ -4282,11 +6210,38 @@ index 0000000..d3ac5c3
 +type ContactDirectory struct {
 +	mu sync.Mutex
 +	m  map[string][]ContactParticipant
++	// ghostNames: Anzeigename je Sammel-Absender-Ghost, für GetUserInfo
++	// (dessen ID trägt nur die Kurzform des Namens).
++	ghostNames map[networkid.UserID]string
 +}
 +
 +// NewContactDirectory creates an empty directory.
 +func NewContactDirectory() *ContactDirectory {
-+	return &ContactDirectory{m: map[string][]ContactParticipant{}}
++	return &ContactDirectory{m: map[string][]ContactParticipant{}, ghostNames: map[networkid.UserID]string{}}
++}
++
++// RememberGhostName merkt den Anzeigenamen eines Sammel-Absender-Ghosts.
++func (d *ContactDirectory) RememberGhostName(p ContactParticipant) {
++	if d == nil || !p.Collective || strings.TrimSpace(p.Name) == "" {
++		return
++	}
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	if d.ghostNames == nil {
++		d.ghostNames = map[networkid.UserID]string{}
++	}
++	d.ghostNames[p.GhostID()] = strings.TrimSpace(p.Name)
++}
++
++// GhostName liefert den gemerkten Anzeigenamen eines Ghosts.
++func (d *ContactDirectory) GhostName(id networkid.UserID) (string, bool) {
++	if d == nil {
++		return "", false
++	}
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	n, ok := d.ghostNames[id]
++	return n, ok
 +}
 +
 +func contactDirKey(receiver string, id networkid.PortalID) string {
@@ -4304,13 +6259,19 @@ index 0000000..d3ac5c3
 +	key := contactDirKey(receiver, id)
 +	old := map[string]string{}
 +	for _, p := range d.m[key] {
-+		old[p.Address] = p.Name
++		old[p.Key()] = p.Name
 +	}
 +	cp := make([]ContactParticipant, len(ps))
 +	for i, p := range ps {
 +		cp[i] = p
 +		if cp[i].Name == "" {
-+			cp[i].Name = old[p.Address]
++			cp[i].Name = old[p.Key()]
++		}
++		if cp[i].Collective && cp[i].Name != "" {
++			if d.ghostNames == nil {
++				d.ghostNames = map[networkid.UserID]string{}
++			}
++			d.ghostNames[cp[i].GhostID()] = cp[i].Name
 +		}
 +	}
 +	d.m[key] = cp
@@ -4366,6 +6327,7 @@ index 0000000..d3ac5c3
 +		References:    refs,
 +		Subject:       m.Subject,
 +		From:          from,
++		ReplyTo:       append([]string(nil), m.ReplyTo...),
 +		DeliveredTo:   m.DeliveredTo,
 +		Date:          m.Date,
 +		GmailThreadID: m.GmailThreadID,
@@ -4393,6 +6355,7 @@ index 0000000..d3ac5c3
 +		if meta != nil {
 +			cp := *meta
 +			cp.References = append([]string(nil), meta.References...)
++			cp.ReplyTo = append([]string(nil), meta.ReplyTo...)
 +			part.DBMetadata = &cp
 +		}
 +	}
@@ -5297,8 +7260,66 @@ index e140671..6228c18 100644
  				lbl := primaryLabel(ma.Message.LabelIds, g.MonitoredLabelIDs)
  				newMsgIDs[ma.Message.Id] = lbl
  			}
+diff --git a/pkg/email/oauth_authcode_test.go b/pkg/email/oauth_authcode_test.go
+index cb588c4..ce7f872 100644
+--- a/pkg/email/oauth_authcode_test.go
++++ b/pkg/email/oauth_authcode_test.go
+@@ -141,7 +141,7 @@ func TestBuildAuthURL_MissingFields(t *testing.T) {
+ }
+ 
+ func TestExchangeCode_Success(t *testing.T) {
+-	t.Parallel()
++	// Nicht parallel: withFakeGoogle tauscht die Google-Endpunkte paketweit.
+ 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+ 		if got := r.FormValue("grant_type"); got != "authorization_code" {
+ 			t.Errorf("grant_type = %q", got)
+@@ -173,7 +173,7 @@ func TestExchangeCode_Success(t *testing.T) {
+ }
+ 
+ func TestExchangeCode_NoRefreshToken(t *testing.T) {
+-	t.Parallel()
++	// Nicht parallel: withFakeGoogle tauscht die Google-Endpunkte paketweit.
+ 	// Google sometimes returns no refresh_token (e.g. when the user has
+ 	// already consented and didn't get re-prompted). We refuse to persist
+ 	// because that would set up a 1h-then-die account.
+@@ -195,7 +195,7 @@ func TestExchangeCode_NoRefreshToken(t *testing.T) {
+ }
+ 
+ func TestExchangeCode_Error(t *testing.T) {
+-	t.Parallel()
++	// Nicht parallel: withFakeGoogle tauscht die Google-Endpunkte paketweit.
+ 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+ 		w.Header().Set("Content-Type", "application/json")
+ 		w.WriteHeader(http.StatusBadRequest)
+@@ -215,7 +215,7 @@ func TestExchangeCode_Error(t *testing.T) {
+ }
+ 
+ func TestExchangeRefreshToken_Success(t *testing.T) {
+-	t.Parallel()
++	// Nicht parallel: withFakeGoogle tauscht die Google-Endpunkte paketweit.
+ 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+ 		if got := r.FormValue("grant_type"); got != "refresh_token" {
+ 			t.Errorf("grant_type = %q", got)
+@@ -239,7 +239,7 @@ func TestExchangeRefreshToken_Success(t *testing.T) {
+ }
+ 
+ func TestRevokeToken(t *testing.T) {
+-	t.Parallel()
++	// Nicht parallel: withFakeGoogle tauscht die Google-Endpunkte paketweit.
+ 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+ 		if r.FormValue("token") != "TOK" {
+ 			t.Errorf("token = %q", r.FormValue("token"))
+@@ -255,7 +255,7 @@ func TestRevokeToken(t *testing.T) {
+ }
+ 
+ func TestRevokeToken_AlreadyInvalid(t *testing.T) {
+-	t.Parallel()
++	// Nicht parallel: withFakeGoogle tauscht die Google-Endpunkte paketweit.
+ 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+ 		w.WriteHeader(http.StatusBadRequest)
+ 		_, _ = w.Write([]byte(`{"error":"invalid_token"}`))
 diff --git a/pkg/email/parse_gmail_api.go b/pkg/email/parse_gmail_api.go
-index 1dbdd1b..e426c49 100644
+index 1dbdd1b..423ed1f 100644
 --- a/pkg/email/parse_gmail_api.go
 +++ b/pkg/email/parse_gmail_api.go
 @@ -17,10 +17,10 @@ import (
@@ -5316,7 +7337,22 @@ index 1dbdd1b..e426c49 100644
  func ParseGmailAPIMessage(msg *gmail.Message) (*ParsedEmail, error) {
  	if msg == nil {
  		return nil, fmt.Errorf("ParseGmailAPIMessage: nil message")
-@@ -89,22 +89,21 @@ func walkGmailPayload(part *gmail.MessagePart, out *ParsedEmail) {
+@@ -62,6 +62,14 @@ func ParseGmailAPIMessage(msg *gmail.Message) (*ParsedEmail, error) {
+ 			}
+ 		case "references":
+ 			parsed.References = parseReferencesHeader(h.Value)
++		case "reply-to":
++			parsed.ReplyTo = ParseReplyTo(h.Value)
++		case "auto-submitted":
++			parsed.Signals.AutoSubmitted = h.Value
++		case "precedence":
++			parsed.Signals.Precedence = h.Value
++		case "list-id":
++			parsed.Signals.ListID = h.Value
+ 		case "date":
+ 			if t, err := mail.ParseDate(h.Value); err == nil {
+ 				parsed.Date = t
+@@ -89,22 +97,21 @@ func walkGmailPayload(part *gmail.MessagePart, out *ParsedEmail) {
  
  	mimeType := strings.ToLower(part.MimeType)
  	disposition := strings.ToLower(headerValue(part.Headers, "Content-Disposition"))
@@ -5351,7 +7387,7 @@ index 1dbdd1b..e426c49 100644
  	case strings.HasPrefix(mimeType, "multipart/"):
  		for _, child := range part.Parts {
  			walkGmailPayload(child, out)
-@@ -129,6 +128,39 @@ func walkGmailPayload(part *gmail.MessagePart, out *ParsedEmail) {
+@@ -129,6 +136,39 @@ func walkGmailPayload(part *gmail.MessagePart, out *ParsedEmail) {
  	}
  }
  
@@ -5420,7 +7456,7 @@ index 0000000..ae7dfaf
 +	}
 +}
 diff --git a/pkg/email/processor.go b/pkg/email/processor.go
-index e549da1..0d308a3 100644
+index e549da1..04ebb36 100644
 --- a/pkg/email/processor.go
 +++ b/pkg/email/processor.go
 @@ -7,6 +7,7 @@ import (
@@ -5431,7 +7467,15 @@ index e549da1..0d308a3 100644
  	"fmt"
  	"html"
  	"io"
-@@ -102,8 +103,16 @@ type Processor struct {
+@@ -17,6 +18,7 @@ import (
+ 	"net/textproto"
+ 	"regexp"
+ 	"strings"
++	"sync"
+ 	"unicode"
+ 	"unicode/utf8"
+ 	"time"
+@@ -102,8 +104,59 @@ type Processor struct {
  	// errorNotifier surfaces user-visible processing errors back into the
  	// affected Matrix room. nil-tolerant.
  	errorNotifier ErrorNotifier
@@ -5439,6 +7483,49 @@ index e549da1..0d308a3 100644
 +	// contacts remembers the participant sets of contact/group portals
 +	// (see contact_portal.go).
 +	contacts *ContactDirectory
++
++	// senderNames merkt sich die Anzeigenamen je Absenderadresse, um
++	// Sammeladressen an wechselnden Namen zu erkennen (collective.go).
++	// nil: nur das Adressmuster zählt.
++	senderNames SenderNameStore
++	senderMu    sync.Mutex
++}
++
++// SetSenderNameStore wires the store for display names per sender address.
++func (p *Processor) SetSenderNameStore(s SenderNameStore) { p.senderNames = s }
++
++// isCollectiveSender entscheidet, ob die Absenderadresse eine Sammeladresse
++// ist: Adressmuster, sonst gemerkte wechselnde Namen (mit den Standard-
++// Headern als Alternative, siehe ObserveSenderName). Fehler des Speichers
++// werden geloggt und zählen als "nein".
++func (p *Processor) isCollectiveSender(ctx context.Context, addr, name string, signals SenderSignals) bool {
++	if addr == "" {
++		return false
++	}
++	if IsCollectiveAddress(addr) {
++		return true
++	}
++	if p.senderNames == nil {
++		return false
++	}
++	p.senderMu.Lock()
++	defer p.senderMu.Unlock()
++	names, collective, err := p.senderNames.LoadSender(ctx, addr)
++	if err != nil {
++		p.log.Warn().Err(err).Msg("Absendernamen nicht geladen; Sammeladresse nur nach Muster")
++		return false
++	}
++	newNames, isCollective, changed := ObserveSenderName(names, collective, name, addr, signals.IsAutomated())
++	if changed {
++		if err := p.senderNames.SaveSender(ctx, addr, newNames, isCollective); err != nil {
++			p.log.Warn().Err(err).Msg("Absendernamen nicht gespeichert")
++		}
++		if isCollective {
++			p.log.Info().Str("from_masked", logging.MaskEmail(addr)).Int("names", len(newNames)).
++				Msg("Adresse kommt mit wechselnden Namen: ab jetzt Sammeladresse")
++		}
++	}
++	return isCollective
  }
  
 +// Contacts returns the processor's contact directory (never nil after
@@ -5448,7 +7535,7 @@ index e549da1..0d308a3 100644
  // SetDedupChecker wires a DedupChecker into the processor. Called once at
  // startup from EmailConnector.Init.
  func (p *Processor) SetDedupChecker(d DedupChecker) { p.dedupChecker = d }
-@@ -159,6 +168,7 @@ return &Processor{
+@@ -159,6 +212,7 @@ return &Processor{
  		secret:       secret,
  		MaxUploadBytes: 0, // set by connector; 0 means unlimited unless overridden
  		GzipLargeBodies: true,
@@ -5456,16 +7543,19 @@ index e549da1..0d308a3 100644
  	}
  }
  
-@@ -171,6 +181,8 @@ type EmailMessage struct {
+@@ -171,6 +225,11 @@ type EmailMessage struct {
  	Timestamp   time.Time
  	IsOutbound  bool // True if this email was sent by the bridge user
  	Attachments []*EmailAttachment
 +	// Mailbox is the IMAP folder (or Gmail label) the mail was read from.
 +	Mailbox string
++	// Sender ist der Absender als Teilnehmer; bei einer Sammeladresse trägt
++	// er Adresse plus Name (Ghost = Sender.GhostID()).
++	Sender ContactParticipant
  }
  
  // ProcessIMAPMessage processes an IMAP FetchMessageData and converts it to Matrix events
-@@ -259,9 +271,12 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+@@ -259,9 +318,12 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
  	// Resolve DeliveredTo (which alias this inbound was addressed to) before
  	// threading so the resulting thread sticks the alias for outbound use.
  	receiver := string(userLogin.ID)
@@ -5478,7 +7568,7 @@ index e549da1..0d308a3 100644
  		}
  	}
  
-@@ -272,17 +287,32 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+@@ -272,17 +334,40 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
  		return nil, fmt.Errorf("failed to determine thread for message %s", parsedEmail.MessageID)
  	}
  
@@ -5487,13 +7577,26 @@ index e549da1..0d308a3 100644
 +	// der anderen Beteiligten (From/To/Cc ohne eigene Adressen), siehe
 +	// contact_portal.go. Gilt auch für Mails aus dem Gesendet-Ordner (dann
 +	// sind die Empfänger die anderen) und für Antworten auf alte Threads.
-+	others := OtherParticipants(parsedEmail.From, parsedEmail.To, parsedEmail.Cc, selves)
++	// Sammeladresse (collective.go): Ghost und Raum aus Adresse plus Name;
++	// eigene Adressen sind nie eine.
++	fromAddr, fromName := splitAddress(parsedEmail.From)
++	isSelf := false
++	for _, s := range selves {
++		if fromAddr != "" && strings.EqualFold(fromAddr, strings.TrimSpace(s)) {
++			isSelf = true
++			break
++		}
++	}
++	collective := !isSelf && p.isCollectiveSender(ctx, fromAddr, fromName, parsedEmail.Signals)
++	sender := SenderParticipant(parsedEmail.From, collective)
++	others := ContactParticipants(sender, parsedEmail.To, parsedEmail.Cc, selves)
  	portalKey := networkid.PortalKey{
 -		ID:       networkid.PortalID(fmt.Sprintf("thread:%s", thread.ThreadID)),
 +		ID:       ContactPortalID(others, selfAddr),
  		Receiver: userLogin.ID,
  	}
 +	p.contacts.Remember(receiver, portalKey.ID, others)
++	p.contacts.RememberGhostName(sender)
  
  	// Step 3: Create network message ID
  	networkMessageID := networkid.MessageID(fmt.Sprintf("email:%s", parsedEmail.MessageID))
@@ -5502,26 +7605,22 @@ index e549da1..0d308a3 100644
  	isOutbound := p.isOutboundMessage(mailbox)
 +	// Kontakte: a mail from one of my own addresses (e.g. Bcc to myself, or a
 +	// Sent folder under an unusual name) is shown as mine, too.
-+	if fromAddr, _ := splitAddress(parsedEmail.From); fromAddr != "" {
-+		for _, s := range selves {
-+			if strings.EqualFold(fromAddr, strings.TrimSpace(s)) {
-+				isOutbound = true
-+				break
-+			}
-+		}
++	if isSelf {
++		isOutbound = true
 +	}
  
  	if p.sanitized {
  		p.log.Debug().
-@@ -307,6 +337,7 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
+@@ -307,6 +392,8 @@ func (p *Processor) ProcessParsedEmail(ctx context.Context, parsedEmail *ParsedE
  		MessageID:   networkMessageID,
  		Timestamp:   parsedEmail.Date,
  		IsOutbound:  isOutbound,
 +		Mailbox:     mailbox,
++		Sender:      sender,
  	}
  
  	if p.sanitized {
-@@ -339,6 +370,7 @@ func (p *Processor) parseIMAPFetchData(fetchData *imapclient.FetchMessageData) (
+@@ -339,6 +426,7 @@ func (p *Processor) parseIMAPFetchData(fetchData *imapclient.FetchMessageData) (
  	parsedEmail := &ParsedEmail{
  		MessageID: fmt.Sprintf("uid-%d", buf.UID), // Fallback if no Message-ID found
  		Date:     time.Now(), // Fallback if no date found
@@ -5529,7 +7628,32 @@ index e549da1..0d308a3 100644
  	}
  
  	// Surface the \Draft flag so ProcessIMAPMessage can drop drafts before
-@@ -1026,6 +1058,9 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -413,6 +501,11 @@ func (p *Processor) parseIMAPFetchData(fetchData *imapclient.FetchMessageData) (
+ 		parsedEmail.References = references
+ 	}
+ 
++	// Reply-To und die Header der Sammeladressen-Erkennung (collective.go)
++	// aus dem HEADER-Abschnitt. Der Envelope taugt für Reply-To nicht: der
++	// Server füllt ihn mit From, wenn der Header fehlt.
++	applyHeaderSignals(parsedEmail, buf)
++
+ 	return parsedEmail, nil
+ }
+ 
+@@ -978,7 +1071,11 @@ func (e *EmailMatrixEvent) GetSender() bridgev2.EventSender {
+ 		}
+ 	}
+ 	ghostID := common.EmailToGhostID(fromEmail)
+-	
++	// Sammeladresse: Ghost aus Adresse plus Name (collective.go).
++	if s := e.emailMessage.Sender; s.Collective && strings.EqualFold(s.Address, fromEmail) {
++		ghostID = s.GhostID()
++	}
++
+ 	if e.emailMessage.IsOutbound {
+ 		// For outbound messages: set both IsFromMe=true (for Matrix attribution) 
+ 		// AND Sender=ghostID (for database storage and thread resolution)
+@@ -1026,6 +1123,9 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  	// Pre-size maps based on typical attachment counts to reduce allocations
  	attachmentCount := len(e.emailMessage.Attachments)
  	usedInline := make(map[int]bool, attachmentCount)
@@ -5539,7 +7663,7 @@ index e549da1..0d308a3 100644
  	// For CSS url(cid:...) rewriting later
  	cidToMXC := make(map[string]string, attachmentCount)
  	locToMXC := make(map[string]string, attachmentCount)
-@@ -1121,10 +1156,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1121,10 +1221,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  					if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
  						return "[Image omitted: too large]"
  					}
@@ -5554,7 +7678,7 @@ index e549da1..0d308a3 100644
  						return add(mxc, att.ContentType, int(att.Size), bestFilename(att, cid))
  					}
  				}
-@@ -1139,10 +1178,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1139,10 +1243,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  					if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
  						return "[Image omitted: too large]"
  					}
@@ -5569,7 +7693,7 @@ index e549da1..0d308a3 100644
  						return add(mxc, att.ContentType, int(att.Size), bestFilename(att, key))
  					}
  				}
-@@ -1168,6 +1211,9 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1168,6 +1276,9 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  			if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
  				return "", ""
  			}
@@ -5579,7 +7703,7 @@ index e549da1..0d308a3 100644
  			mxc, _, err := intent.UploadMedia(ctx, "", att.Data, bestFilename(att, cid), att.ContentType)
  			if err != nil {
  				e.processor.log.Warn().Err(err).Str("cid", cid).Msg("Failed to upload cid background image")
-@@ -1255,6 +1301,10 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1255,6 +1366,10 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  		content.Body = "[No text content]"
  	}
  
@@ -5590,7 +7714,7 @@ index e549da1..0d308a3 100644
  	// htmlAttachedAsFile tracks whether the original HTML ends up uploaded as
  	// a sidecar file (because it was either too large to ship as
  	// formatted_body or detected as marketing-heavy and intentionally
-@@ -1391,10 +1441,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1391,10 +1506,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  		content.FormattedBody = ""
  	}
  
@@ -5608,7 +7732,7 @@ index e549da1..0d308a3 100644
  		// Clear the changes after processing
  		e.emailMessage.Thread.ClearParticipantChanges()
  	}
-@@ -1479,6 +1533,21 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
+@@ -1479,6 +1598,21 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
  // Process attachments and upload them to Matrix (skip those used inline)
  	for idx, attachment := range e.emailMessage.Attachments {
  		if usedInline[idx] {
@@ -5630,7 +7754,7 @@ index e549da1..0d308a3 100644
  			continue
  		}
  		if attachmentPart, err := e.convertAttachmentToMatrix(ctx, attachment, intent); err == nil {
-@@ -1493,6 +1562,7 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
+@@ -1493,6 +1627,7 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
  		}
  	}
  
@@ -5638,7 +7762,7 @@ index e549da1..0d308a3 100644
  	return &bridgev2.ConvertedMessage{Parts: parts}, nil
  }
  
-@@ -1651,6 +1721,10 @@ func truncateUTF8PreserveWords(s string, maxBytes int) (string, bool) {
+@@ -1651,6 +1786,10 @@ func truncateUTF8PreserveWords(s string, maxBytes int) (string, bool) {
  }
  
  
@@ -5649,7 +7773,7 @@ index e549da1..0d308a3 100644
  // convertAttachmentToMatrix uploads an email attachment to Matrix and returns a ConvertedMessagePart
  func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attachment *EmailAttachment, intent bridgev2.MatrixAPI) (*bridgev2.ConvertedMessagePart, error) {
  	e.processor.log.Debug().
-@@ -1663,6 +1737,12 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
+@@ -1663,6 +1802,12 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
  	if e.processor.MaxUploadBytes > 0 && attachment.Size > int64(e.processor.MaxUploadBytes) {
  		return nil, fmt.Errorf("attachment exceeds upload limit (%d bytes > %d bytes)", attachment.Size, e.processor.MaxUploadBytes)
  	}
@@ -5662,7 +7786,7 @@ index e549da1..0d308a3 100644
  
  	// Sanitize filename for upload
  	safeName := sanitizeFilename(attachment.Filename)
-@@ -1707,6 +1787,23 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
+@@ -1707,6 +1852,23 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
  	}, nil
  }
  
@@ -5688,16 +7812,17 @@ index e549da1..0d308a3 100644
  	switch {
 diff --git a/pkg/email/rejoin.go b/pkg/email/rejoin.go
 new file mode 100644
-index 0000000..61f3df2
+index 0000000..43fd1d4
 --- /dev/null
 +++ b/pkg/email/rejoin.go
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,53 @@
 +package email
 +
 +import (
 +	"context"
 +
 +	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/networkid"
 +	"maunium.net/go/mautrix/bridgev2/simplevent"
 +	"maunium.net/go/mautrix/event"
 +)
@@ -5707,7 +7832,17 @@ index 0000000..61f3df2
 +// sodass er die Mail sieht. Beim Start bleiben verlassene Räume dagegen in Ruhe (syncContactRooms).
 +// Eigene, anderswo gesendete Mails holen ihn nicht zurück.
 +func RejoinIfLeft(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal, evt bridgev2.RemoteMessage) {
-+	if portal == nil || portal.MXID == "" || evt == nil || evt.GetSender().IsFromMe {
++	if evt == nil || evt.GetSender().IsFromMe {
++		return
++	}
++	RejoinPortalIfLeft(ctx, login, portal)
++}
++
++// RejoinPortalIfLeft holt den Nutzer in einen verlassenen Raum zurück (wie
++// RejoinIfLeft, ohne Mail; etwa wenn eine Mail-Gruppe ausdrücklich neu
++// angelegt wird, die es schon gibt).
++func RejoinPortalIfLeft(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal) {
++	if portal == nil || portal.MXID == "" || login == nil {
 +		return
 +	}
 +	member, err := login.Bridge.Matrix.GetMemberInfo(ctx, portal.MXID, login.UserMXID)
@@ -5715,14 +7850,27 @@ index 0000000..61f3df2
 +		(member.Membership != event.MembershipLeave && member.Membership != event.MembershipBan) {
 +		return
 +	}
-+	login.Log.Info().Str("portal_id", string(portal.ID)).Msg("New mail in left room, inviting user again")
++	login.Log.Info().Str("portal_id", string(portal.ID)).Msg("User left the room, inviting again")
 +	login.QueueRemoteEvent(&simplevent.ChatResync{
 +		EventMeta:       simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, PortalKey: portal.PortalKey},
 +		GetChatInfoFunc: login.Client.GetChatInfo,
 +	})
 +}
++
++// AlreadyBridged meldet, ob die Mail beim Login schon in einem Raum liegt.
++// bridgev2 verwürfe sie ohnehin als Duplikat; die Eingangswege prüfen das
++// vorher, damit eine erneut abgerufene alte Mail (Start-Abgleich, backlog)
++// keinen neuen Raum anlegt, wenn sich die Raum-Regel seitdem geändert hat
++// (Sammeladressen, collective.go). Fehler zählen als "nein".
++func AlreadyBridged(ctx context.Context, login *bridgev2.UserLogin, id networkid.MessageID) bool {
++	if login == nil || login.Bridge == nil || login.Bridge.DB == nil || id == "" {
++		return false
++	}
++	msg, err := login.Bridge.DB.Message.GetFirstPartByID(ctx, login.ID, id)
++	return err == nil && msg != nil
++}
 diff --git a/pkg/email/threading.go b/pkg/email/threading.go
-index c4c3adf..23c950e 100644
+index c4c3adf..4c27f5e 100644
 --- a/pkg/email/threading.go
 +++ b/pkg/email/threading.go
 @@ -20,6 +20,10 @@ type EmailAttachment struct {
@@ -5736,18 +7884,23 @@ index c4c3adf..23c950e 100644
  }
  
  // EmailThread represents an email conversation thread
-@@ -248,6 +252,9 @@ type ParsedEmail struct {
+@@ -248,6 +252,14 @@ type ParsedEmail struct {
  	// to (matched against the user's send-as aliases). Empty if no match.
  	// Used so replies preserve the alias as the From header.
  	DeliveredTo string
 +	// UID is the IMAP UID of the message in its mailbox (0 = unknown, e.g.
 +	// Gmail API ingest).
 +	UID uint32
++	// ReplyTo sind die Adressen aus dem Reply-To-Header (leer, wenn er fehlt).
++	ReplyTo []string
++	// Signals sind die Header, die auf automatische oder Listen-Post
++	// hinweisen (Sammeladressen-Erkennung, collective.go).
++	Signals SenderSignals
  }
  
  
 diff --git a/pkg/imap/client.go b/pkg/imap/client.go
-index 4806cd4..2d5a23d 100644
+index 4806cd4..9ac3744 100644
 --- a/pkg/imap/client.go
 +++ b/pkg/imap/client.go
 @@ -1326,6 +1326,15 @@ func (c *Client) ensurePortalRoom(ctx context.Context, portal *bridgev2.Portal)
@@ -5795,7 +7948,20 @@ index 4806cd4..2d5a23d 100644
  			}
  		}
  
-@@ -1417,7 +1430,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+@@ -1403,6 +1416,12 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+ 			c.log.Debug().Uint32("uid", uint32(uid)).Str("mailbox", mailbox).Msg("Processor returned nil message (dedup); skipping")
+ 			continue
+ 		}
++		// Schon gebridgt (Start-Abgleich holt die letzten Minuten erneut):
++		// keinen Raum nach einer inzwischen geänderten Raum-Regel anlegen.
++		if emailpkg.AlreadyBridged(ctx, c.login, emailMessage.MessageID) {
++			c.log.Debug().Uint32("uid", uint32(uid)).Str("mailbox", mailbox).Msg("Mail already bridged; skipping")
++			continue
++		}
+ 
+ 		// Convert to Matrix event and queue it
+ 		matrixEvent := c.processor.ToMatrixEvent(ctx, emailMessage, c.login)
+@@ -1417,7 +1436,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
  		portal, err := c.login.Bridge.GetExistingPortalByKey(ctx, portalKey)
  		if err != nil {
  			c.log.Error().Err(err).Str("portal_key", string(portalKey.ID)).Msg("Failed to check existing portal")
@@ -5804,7 +7970,7 @@ index 4806cd4..2d5a23d 100644
  		}
  
  		if portal == nil {
-@@ -1426,7 +1439,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+@@ -1426,7 +1445,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
  			portal, err = c.login.Bridge.GetPortalByKey(ctx, portalKey)
  			if err != nil {
  				c.log.Error().Err(err).Str("portal_key", string(portalKey.ID)).Msg("Failed to create portal")
@@ -5813,7 +7979,7 @@ index 4806cd4..2d5a23d 100644
  			}
  			c.log.Info().Str("portal_key", string(portalKey.ID)).Interface("portal", portal).Msg("Successfully created portal for email thread")
  		} else {
-@@ -1439,7 +1452,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+@@ -1439,7 +1458,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
  			// Force room creation by calling the portal's CreateMatrixRoom method
  			if err := portal.CreateMatrixRoom(ctx, c.login, nil); err != nil {
  				c.log.Error().Err(err).Str("portal_key", string(portalKey.ID)).Msg("Failed to force create Matrix room")
@@ -5822,7 +7988,7 @@ index 4806cd4..2d5a23d 100644
  			}
  			c.log.Info().Str("portal_key", string(portalKey.ID)).Str("new_mxid", portal.MXID.String()).Msg("Successfully forced Matrix room creation")
  		}
-@@ -1447,9 +1460,11 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+@@ -1447,9 +1466,11 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
  		// Ensure the Matrix room exists (idempotent, concurrency-safe)
  		if err := c.ensurePortalRoom(ctx, portal); err != nil {
  			c.log.Error().Err(err).Str("portal_key", string(portalKey.ID)).Msg("Failed to ensure Matrix room exists for portal")
@@ -5835,7 +8001,7 @@ index 4806cd4..2d5a23d 100644
  		// Queue the event with the bridge framework
  		if !c.login.QueueRemoteEvent(matrixEvent).Success {
  			if c.sanitized {
-@@ -1464,6 +1479,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+@@ -1464,6 +1485,7 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
  					Msg("Failed to queue remote event")
  			}
  		} else {
@@ -5843,7 +8009,7 @@ index 4806cd4..2d5a23d 100644
  			if c.sanitized {
  				c.log.Info().
  					Str("message_id_hash", logging.HashHMAC(string(emailMessage.MessageID), c.secret, 10)).
-@@ -1480,10 +1496,10 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
+@@ -1480,10 +1502,10 @@ func (c *Client) processMessageWith(ctx context.Context, cli *imapclient.Client,
  
  	// Wait for fetch to complete
  	if err := fetchCmd.Close(); err != nil {

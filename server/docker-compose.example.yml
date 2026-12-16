@@ -1,5 +1,6 @@
 # Beispiel: Matrix-Server und Bridges für den Messenger. Anleitung: server/README.md.
-# Alles läuft im internen Netz "matrix"; von außen braucht nur Synapse eine Freigabe (Reverse Proxy, siehe README).
+# Alles läuft im internen Netz "matrix"; von außen brauchen nur Synapse und bridge-provision eine Freigabe
+# (Reverse Proxy, siehe README).
 # Daten liegen unter ./data/<dienst> (nicht ins Git). Versionen bewusst gepinnt.
 services:
   synapse:
@@ -11,6 +12,15 @@ services:
       - ./data/synapse:/data
     ports:
       - "127.0.0.1:8008:8008"   # für den Reverse Proxy auf demselben Rechner
+    networks: [matrix]
+
+  bridge-provision:            # Provisioning-API der Bridges von außen (für „Netze verbinden“, bridges/provision/)
+    image: nginx:1.31.11
+    restart: unless-stopped
+    volumes: [./bridges/provision/nginx.conf:/etc/nginx/conf.d/default.conf:ro]
+    ports:
+      - "127.0.0.1:8009:8080"   # der Reverse Proxy gibt /_matrix/provision hierher
+    mem_limit: 64m
     networks: [matrix]
 
   matrix-postgres:
