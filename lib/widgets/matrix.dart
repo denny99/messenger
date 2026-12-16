@@ -22,6 +22,7 @@ import 'package:fluffychat/utils/notifications/notification_background_handler.d
 import 'package:fluffychat/utils/notifications/push_helper.dart';
 import 'package:fluffychat/utils/notifications/show_local_notification.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/share_suggestions.dart';
 import 'package:fluffychat/utils/siri_persons.dart';
 import 'package:fluffychat/utils/uia_request_manager.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -320,6 +321,8 @@ class MatrixState extends State<Matrix> {
     DeleteOnReadWatcher.of(c).start();
     // Messenger: Siri kennt jede Person einmal, nicht je Netz.
     SiriPersons.watch(c);
+    // Messenger: Personen und Gruppen als Vorschläge im Teilen-Fenster.
+    ShareSuggestions.watch(c);
     final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
     if (PlatformInfos.isWeb || PlatformInfos.isDesktop) {
       c.onSync.stream.first.then((s) {
@@ -390,6 +393,7 @@ class MatrixState extends State<Matrix> {
     if (c != null) {
       DeleteOnReadWatcher.of(c).stop();
       SiriPersons.unwatch(c);
+      ShareSuggestions.unwatch(c);
     }
   }
 

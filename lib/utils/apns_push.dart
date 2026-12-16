@@ -45,6 +45,21 @@ abstract final class ApnsPush {
     Map<String, Map<String, String>> mapping,
   ) => _channel.invokeMethod<void>('setSiriPersons', mapping);
 
+  /// Eine gesendete Nachricht als Spende für die Vorschläge im
+  /// Teilen-Fenster und für Siri (lib/utils/share_suggestions.dart).
+  static Future<bool> donateConversation(Map<String, Object?> donation) async =>
+      await _channel.invokeMethod<bool>('donateConversation', donation) ??
+      false;
+
+  /// Löscht die Spenden dieser Unterhaltungen (verlassene Chats).
+  static Future<void> forgetConversations(List<String> conversations) =>
+      _channel.invokeMethod<void>('forgetConversations', conversations);
+
+  /// Die Unterhaltung des Vorschlags, über den eben geteilt wurde; nur
+  /// einmal, null beim Teilen ohne Vorschlag.
+  static Future<String?> takeSharedConversation() =>
+      _channel.invokeMethod<String>('takeSharedConversation');
+
   /// Push-Mitteilungen im Vordergrund: iOS fragt die App
   /// (`NotificationCenterDelegate` in ios/Runner/AppDelegate.swift), ob die
   /// Mitteilung zu `roomId` erscheinen soll, und zeigt sie bei `true`.

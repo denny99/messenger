@@ -28,6 +28,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dar
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/position_from_build_context.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
+import 'package:fluffychat/utils/share_suggestions.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/utils/show_update_snackbar.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
@@ -371,7 +372,7 @@ class ChatListController extends State<ChatList>
 
   String? get activeChat => widget.activeChat;
 
-  void _processIncomingSharedMedia(List<SharedMediaFile> files) {
+  Future<void> _processIncomingSharedMedia(List<SharedMediaFile> files) async {
     files.removeWhere(
       (file) =>
           file.path.startsWith(AppConfig.deepLinkPrefix) ||
@@ -379,21 +380,30 @@ class ChatListController extends State<ChatList>
     );
     if (files.isEmpty) return;
 
+    final items = files.map<ShareItem>((file) {
+      if ({SharedMediaType.text, SharedMediaType.url}.contains(file.type)) {
+        return TextShareItem(file.path);
+      }
+      return FileShareItem(
+        XFile(file.path.replaceFirst('file://', ''), mimeType: file.mimeType),
+      );
+    }).toList();
+
+    // Messenger (Teilen): über einen Vorschlag im Teilen-Fenster von iOS
+    // geteilt, ist der Chat schon gewählt; das Geteilte liegt dann gleich in
+    // seiner Eingabe (lib/utils/share_suggestions.dart).
+    final route = await takeSharedConversationRoute(
+      Matrix.of(context).widget.clients,
+    );
+    if (!mounted) return;
+    if (route != null) {
+      context.go(route, extra: items);
+      return;
+    }
+
     showScaffoldDialog(
       context: context,
-      builder: (context) => ShareScaffoldDialog(
-        items: files.map((file) {
-          if ({SharedMediaType.text, SharedMediaType.url}.contains(file.type)) {
-            return TextShareItem(file.path);
-          }
-          return FileShareItem(
-            XFile(
-              file.path.replaceFirst('file://', ''),
-              mimeType: file.mimeType,
-            ),
-          );
-        }).toList(),
-      ),
+      builder: (context) => ShareScaffoldDialog(items: items),
     );
   }
 
