@@ -5,6 +5,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -140,12 +141,19 @@ class _PersonStatusState extends State<PersonStatus> {
       ],
       now: DateTime.now(),
     );
-    if (text == null) return const SizedBox.shrink();
-    return Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: widget.style,
+    // Messenger: Die Zeile blendet ein, wenn ein Status da ist, und ein
+    // neuer Status blendet über den alten.
+    return MotionFade(
+      alignment: AlignmentDirectional.centerStart,
+      child: text == null
+          ? const SizedBox.shrink(key: ValueKey('none'))
+          : Text(
+              text,
+              key: ValueKey(text),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: widget.style,
+            ),
     );
   }
 }

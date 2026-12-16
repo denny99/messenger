@@ -7,6 +7,7 @@ import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -276,63 +277,108 @@ class _NetworkSection extends StatelessWidget {
             backgroundImage: AssetImage('assets/networks/${spec.asset}.png'),
           ),
           title: Text(spec.displayName(l10n)),
-          subtitle: Text(subtitle),
+          // Messenger: „Lade …“ blendet in die Zusammenfassung über.
+          subtitle: MotionFade(child: Text(subtitle, key: ValueKey(subtitle))),
           isThreeLine: subtitle.contains('\n'),
-          trailing: loading
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : o == null
-              ? null
-              : healthIcon(theme, o.health),
-        ),
-        if (o != null)
-          for (final account in o.accounts)
-            ListTile(
-              contentPadding: const EdgeInsets.only(left: 72, right: 8),
-              dense: true,
-              leading: healthIcon(theme, account.health, size: 20),
-              title: Text(account.title),
-              subtitle: Text(
-                [
-                  ?account.detail,
-                  account.statusText(l10n),
-                  ?account.problem,
-                ].join(' · '),
-              ),
-              trailing: IconButton(
-                tooltip: l10n.networkDisconnect,
-                icon: const Icon(Icons.link_off_outlined),
-                onPressed: loading ? null : () => onDisconnect(o, account),
-              ),
-            ),
-        if (o != null && !o.notConfigured)
-          Padding(
-            padding: const EdgeInsets.only(left: 64, bottom: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: o.canConnect
-                  ? TextButton.icon(
-                      onPressed: loading ? null : onConnect,
-                      icon: Icon(
-                        connected
-                            ? Icons.add_link_outlined
-                            : Icons.link_outlined,
-                      ),
-                      label: Text(connectLabel),
-                    )
-                  : o.provisioningUnavailable
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 16, 4),
-                      child: Text(
-                        l10n.networkSignInOnlyViaApi,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
+          // Kreisel und Zustandssymbol wechseln mit Blenden.
+          trailing: MotionSwitcher(
+            child: loading
+                ? const SizedBox.square(
+                    key: ValueKey('loading'),
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : o == null
+                ? const SizedBox.shrink(key: ValueKey('none'))
+                : healthIcon(theme, o.health),
           ),
+        ),
+        // Konten und Verbinden klappen nach dem Laden auf; kommt ein Konto
+        // dazu oder geht eins, gleitet die Höhe mit.
+        MotionReveal(
+          child: o == null
+              ? null
+              : MotionSize(
+                  alignment: Alignment.topCenter,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final account in o.accounts)
+                        ListTile(
+                          contentPadding: const EdgeInsets.only(
+                            left: 72,
+                            right: 8,
+                          ),
+                          dense: true,
+                          leading: MotionSwitcher(
+                            child: healthIcon(theme, account.health, size: 20),
+                          ),
+                          title: Text(account.title),
+                          subtitle: Text(
+                            [
+                              ?account.detail,
+                              account.statusText(l10n),
+                              ?account.problem,
+                            ].join(' · '),
+                          ),
+                          trailing: IconButton(
+                            tooltip: l10n.networkDisconnect,
+                            icon: const Icon(Icons.link_off_outlined),
+                            onPressed: loading
+                                ? null
+                                : () => onDisconnect(o, account),
+                          ),
+                        ),
+                      if (!o.notConfigured)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 64, bottom: 8),
+                          child: MotionFade(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: o.canConnect
+                                ? Align(
+                                    key: const ValueKey('connect'),
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: TextButton.icon(
+                                      onPressed: loading ? null : onConnect,
+                                      icon: MotionSwitcher(
+                                        child: Icon(
+                                          connected
+                                              ? Icons.add_link_outlined
+                                              : Icons.link_outlined,
+                                          key: ValueKey(connected),
+                                        ),
+                                      ),
+                                      label: MotionFade(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: Text(
+                                          connectLabel,
+                                          key: ValueKey(connectLabel),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : o.provisioningUnavailable
+                                ? Padding(
+                                    key: const ValueKey('api-hint'),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      8,
+                                      0,
+                                      16,
+                                      4,
+                                    ),
+                                    child: Text(
+                                      l10n.networkSignInOnlyViaApi,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  )
+                                : const SizedBox.shrink(key: ValueKey('none')),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
       ],
     );
   }
@@ -353,7 +399,8 @@ Widget healthIcon(ThemeData theme, BridgeHealth health, {double? size}) {
       theme.colorScheme.onSurfaceVariant,
     ),
   };
-  return Icon(icon, color: color, size: size);
+  // Messenger: Key je Zustand, damit ein MotionSwitcher den Wechsel zeigt.
+  return Icon(icon, key: ValueKey(health), color: color, size: size);
 }
 
 /// „Geprüft heute 21:40“, „Geprüft am 12.12. 21:40“ …

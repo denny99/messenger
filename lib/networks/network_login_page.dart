@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -230,22 +231,47 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
                   style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: 16),
-                if (_error != null) ...[
-                  _ErrorBox(message: _error!),
-                  const SizedBox(height: 12),
-                  if (step == null || step.type != LoginStepType.userInput)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FilledButton.tonalIcon(
-                        onPressed: _busy ? null : _start,
-                        icon: const Icon(Icons.refresh_outlined),
-                        label: Text(l10n.networkLoginRestart),
-                      ),
+                // Messenger: Fehler klappt auf und zu, statt zu springen.
+                MotionReveal(
+                  child: _error == null
+                      ? null
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _ErrorBox(message: _error!),
+                            const SizedBox(height: 12),
+                            if (step == null ||
+                                step.type != LoginStepType.userInput)
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: FilledButton.tonalIcon(
+                                  onPressed: _busy ? null : _start,
+                                  icon: const Icon(Icons.refresh_outlined),
+                                  label: Text(l10n.networkLoginRestart),
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+                // Ein neuer Schritt blendet ein, die Höhe gleitet mit. Der
+                // alte Schritt geht sofort: Formular und Eingabefelder
+                // dürfen nicht zweimal im Baum stehen.
+                MotionFade(
+                  crossFade: false,
+                  child: Column(
+                    key: ValueKey(
+                      step == null
+                          ? 'start-${_error == null}'
+                          : '${step.loginId}/${step.stepId}/${step.type}',
                     ),
-                ],
-                if (step == null && _error == null)
-                  _Progress(l10n.networkLoginStarting),
-                if (step != null) ..._stepContent(theme, step),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (step == null && _error == null)
+                        _Progress(l10n.networkLoginStarting),
+                      if (step != null) ..._stepContent(theme, step),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -286,12 +312,15 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
               minimumSize: const Size.fromHeight(48),
             ),
             onPressed: _busy ? null : _submit,
-            child: _busy
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(text.button),
+            child: MotionSwitcher(
+              child: _busy
+                  ? const SizedBox.square(
+                      key: ValueKey('busy'),
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(text.button, key: const ValueKey('label')),
+            ),
           ),
         ];
       case LoginStepType.displayAndWait:
@@ -417,12 +446,15 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
         ),
       const SizedBox(height: 20),
       if (!step.displaysUrl) _StepIntro(text),
-      if (_error == null)
-        _Progress(
-          step.displayType == LoginDisplayType.qr
-              ? l10n.networkLoginWaitingForScan
-              : l10n.networkLoginWaiting,
-        ),
+      MotionReveal(
+        child: _error == null
+            ? _Progress(
+                step.displayType == LoginDisplayType.qr
+                    ? l10n.networkLoginWaitingForScan
+                    : l10n.networkLoginWaiting,
+              )
+            : null,
+      ),
     ];
   }
 
