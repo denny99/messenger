@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/escape_to_close.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix_api_lite/utils/logs.dart';
 
@@ -128,54 +129,81 @@ class LoadingDialogState<T> extends State<LoadingDialog> {
     // Messenger (Dialog-Stil): kleine Karte mit Kreisel und Text; bei einem
     // Fehler Symbol, Meldung und „Schließen“.
     final style = PopupStyle.of(context);
-    if (exception == null) {
-      return AppDialog(
-        maxWidth: style.loadingMaxWidth,
-        content: Row(
-          spacing: 16,
-          children: [
-            SizedBox.square(
-              dimension: 28,
-              child: StreamBuilder(
-                stream: widget.onProgressStream,
-                builder: (context, snapshot) => CircularProgressIndicator(
-                  value: snapshot.data,
-                  strokeWidth: 3,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                titleLabel,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: style.titleColor),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return AppDialog(
-      maxWidth: style.loadingMaxWidth,
-      icon: Icon(Icons.error_outline_outlined, color: style.destructiveColor),
-      content: Text(
-        titleLabel,
-        maxLines: 4,
-        textAlign: TextAlign.center,
-        overflow: TextOverflow.ellipsis,
-      ),
-      actions: [
-        AdaptiveDialogAction(
-          autofocus: true,
-          onPressed: () => Navigator.of(
-            context,
-          ).pop<Result<T>>(Result.error(exception, stackTrace)),
-          child: Text(widget.backLabel ?? L10n.of(context).close),
-        ),
-      ],
+    // Messenger: Laden → Fehler blendet über, statt zu springen.
+    return MotionCrossFade(
+      child: exception == null
+          ? _buildLoading(context, style, titleLabel)
+          : _buildError(context, style, titleLabel, exception),
     );
   }
+
+  Widget _buildLoading(
+    BuildContext context,
+    PopupStyle style,
+    String titleLabel,
+  ) => AppDialog(
+    key: const ValueKey('loading'),
+    maxWidth: style.loadingMaxWidth,
+    content: Row(
+      spacing: 16,
+      children: [
+        SizedBox.square(
+          dimension: 28,
+          child: StreamBuilder(
+            stream: widget.onProgressStream,
+            builder: (context, snapshot) {
+              final progress = snapshot.data;
+              if (progress == null) {
+                return const CircularProgressIndicator(strokeWidth: 3);
+              }
+              // Messenger: Fortschritt gleitet statt zu springen.
+              return TweenAnimationBuilder<double>(
+                tween: Tween(end: progress),
+                duration: Motion.of(context, Motion.medium),
+                curve: Motion.curve,
+                builder: (context, value, _) =>
+                    CircularProgressIndicator(value: value, strokeWidth: 3),
+              );
+            },
+          ),
+        ),
+        Expanded(
+          child: Text(
+            titleLabel,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: style.titleColor),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildError(
+    BuildContext context,
+    PopupStyle style,
+    String titleLabel,
+    Object exception,
+  ) => AppDialog(
+    key: const ValueKey('error'),
+    maxWidth: style.loadingMaxWidth,
+    icon: Icon(Icons.error_outline_outlined, color: style.destructiveColor),
+    content: Text(
+      titleLabel,
+      maxLines: 4,
+      textAlign: TextAlign.center,
+      overflow: TextOverflow.ellipsis,
+    ),
+    actions: [
+      AdaptiveDialogAction(
+        autofocus: true,
+        onPressed: () => Navigator.of(
+          context,
+        ).pop<Result<T>>(Result.error(exception, stackTrace)),
+        child: Text(widget.backLabel ?? L10n.of(context).close),
+      ),
+    ],
+  );
 }
 
 extension DeprecatedApiAccessExtension<T> on Result<T> {
