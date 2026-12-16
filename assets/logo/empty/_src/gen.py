@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Logo für leere Seiten und Geburtstagshut, im Stil der Sticker (dicke dunkle Kontur, Glanzlichter).
 
-Aus dem App-Logo (assets/logo/vector/logo_standalone.svg) werden drei Gesichter, dazu einzelne Teile, die die App
+Aus dem App-Logo (assets/logo/vector/logo_standalone.svg, ohne den Kasten) werden drei Gesichter, dazu einzelne Teile, die die App
 selbst bewegt (Lupe, ein „Z“ zum Schlafen, Partyhut am Avatar):
 
   logo_face_awake.png    Logo mit offenen Augen (leer, „noch nichts hier“)
@@ -29,9 +29,26 @@ EDGE = '#FFFFFF'  # weißer Sticker-Rand, damit die Teile auch auf dunklem Grund
 PX = 4  # Pixel je Einheit
 
 
+BOX = '<rect x="4" y="4" width="92" height="92" rx="21" fill="url(#bg)"/>'
+RING = '<g transform="rotate(-18 50 47)"><ellipse cx="50" cy="47" rx="40" ry="11" fill="none" stroke="{c}" stroke-width="{w}"/></g>'
+BUBBLE = ('<rect x="30" y="33" width="40" height="34" rx="11" fill="{c}" stroke="{c}" stroke-width="{w}" stroke-linejoin="round"/>'
+          '<path d="M35 61 L31 76 L46 67 Z" fill="{c}" stroke="{c}" stroke-width="{w}" stroke-linejoin="round"/>')
+
+
+def silhouette(color, grow):
+    """Ring und Blase als eine Fläche, um [grow] Einheiten nach außen gewachsen."""
+    return (RING.format(c=color, w=7.2 + 2 * grow) + BUBBLE.format(c=color, w=2 * grow))
+
+
 def logo_with(face):
+    """Das Logo als Figur: ohne den Kasten des App-Symbols, dafür mit dunkler Kontur und weißem
+    Sticker-Rand wie die Saison-Figuren, damit es auf hellem und dunklem Grund steht. Wo der Ring
+    vor der Blase vorbeiläuft, zeigt die Lücke die Kontur."""
     svg = open(LOGO).read().strip()
-    assert svg.endswith('</svg>')
+    assert svg.endswith('</svg>') and svg.count(BOX) == 1
+    outline = ('<g transform="translate(50 50) scale(0.97) translate(-50 -50)">'
+               + silhouette(EDGE, 4.2) + silhouette(OUTLINE, 2.2) + '</g>')
+    svg = svg.replace(BOX, outline)
     return svg[:-len('</svg>')] + face + '</svg>'
 
 
