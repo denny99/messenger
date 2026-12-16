@@ -12,10 +12,12 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/seasons/season_icon.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/flutter_matrix_dart_sdk_database/database_key.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
 import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
+import 'package:fluffychat/widgets/database_key_error_app.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
@@ -105,7 +107,26 @@ void main(List<String> args) => runZonedGuarded(() async {
     return;
   }
 
-  final clients = await ClientManager.getClients(store: store);
+  // Messenger: Ohne Zugriff auf den Schlüssel der Datenbank (Schlüsselbund
+  // gesperrt oder nicht erlaubt) kommt ein Hinweis statt der Anmeldung.
+  // Gelöscht wird dabei nichts.
+  final List<Client> clients;
+  try {
+    clients = await ClientManager.getClients(store: store);
+  } on DatabaseKeyUnavailableException catch (e, s) {
+    Logs().e('No access to the database key. Show hint instead of login', e, s);
+    runApp(
+      DatabaseKeyErrorApp(
+        onRetry: () async =>
+            startGui(await ClientManager.getClients(store: store), store),
+        onReset: () async {
+          await ClientManager.deleteLocalDatabases(store);
+          await startGui(await ClientManager.getClients(store: store), store);
+        },
+      ),
+    );
+    return;
+  }
 
   // Started in foreground mode.
   Logs().i(

@@ -6647,5 +6647,29 @@
     "aboutViewLicenses": "View licenses",
     "@aboutViewLicenses": {
         "description": "Button in the About dialog that opens the list of open-source licenses"
+    },
+    "databaseKeyUnavailableTitle": "No access to the keychain",
+    "@databaseKeyUnavailableTitle": {
+        "description": "Title of the screen shown at startup when the database key cannot be read from the keychain"
+    },
+    "databaseKeyUnavailableBody": "Your data is still there. Restart the app or unlock the keychain.",
+    "@databaseKeyUnavailableBody": {
+        "description": "Text of the screen shown at startup when the database key cannot be read from the keychain"
+    },
+    "databaseKeyStillUnavailable": "Still no access to the keychain.",
+    "@databaseKeyStillUnavailable": {
+        "description": "Shown on the keychain error screen when trying again failed"
+    },
+    "resetLocalData": "Delete local data and sign in again",
+    "@resetLocalData": {
+        "description": "Button on the keychain error screen that deletes the local database"
+    },
+    "resetLocalDataQuestion": "Delete local data?",
+    "@resetLocalDataQuestion": {
+        "description": "Title of the confirmation before deleting the local database"
+    },
+    "resetLocalDataWarning": "The chat history on this device and the keys of your encrypted chats will be deleted. Then you sign in again. Without a key backup, older encrypted messages can no longer be read.",
+    "@resetLocalDataWarning": {
+        "description": "Text of the confirmation before deleting the local database"
     }
 }

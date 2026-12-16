@@ -3539,5 +3539,11 @@
     "birthdaySuggestionDismiss": "Für heute ausblenden",
     "chatListClearMailTrash": "Die E-Mails dieses Chats bis jetzt kommen in den Papierkorb deines Postfachs, auch deine gesendeten.",
     "chatListClearMailTrashFailed": "Die E-Mails des Chats konnten nicht in den Papierkorb verschoben werden. Der Chat bleibt geleert.",
-    "aboutViewLicenses": "Lizenzen ansehen"
+    "aboutViewLicenses": "Lizenzen ansehen",
+    "databaseKeyUnavailableTitle": "Kein Zugriff auf den Schlüsselbund",
+    "databaseKeyUnavailableBody": "Deine Daten sind noch da. Starte die App neu oder entsperre den Schlüsselbund.",
+    "databaseKeyStillUnavailable": "Immer noch kein Zugriff auf den Schlüsselbund.",
+    "resetLocalData": "Lokale Daten löschen und neu anmelden",
+    "resetLocalDataQuestion": "Lokale Daten löschen?",
+    "resetLocalDataWarning": "Der Verlauf auf diesem Gerät und die Schlüssel deiner verschlüsselten Chats werden gelöscht. Danach meldest du dich neu an. Ohne Schlüsselsicherung sind ältere verschlüsselte Nachrichten nicht mehr lesbar."
 }

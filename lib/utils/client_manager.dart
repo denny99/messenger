@@ -97,6 +97,14 @@ abstract class ClientManager {
     await store.setStringList(clientNamespace, clientNamesList);
   }
 
+  /// Messenger: löscht die lokalen Datenbanken aller Konten – nur über
+  /// „Lokale Daten löschen und neu anmelden“ im Hinweis, wenn der Schlüssel
+  /// der Datenbank nicht zu bekommen ist.
+  static Future<void> deleteLocalDatabases(SharedPreferences store) =>
+      deleteDatabaseFiles(
+        store.getStringList(clientNamespace) ?? [PlatformInfos.appDisplayName],
+      );
+
   static NativeImplementations get nativeImplementations => kIsWeb
       ? NativeImplementationsWebWorker(
           Uri.parse('native_executor.js'),

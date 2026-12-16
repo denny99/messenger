@@ -18,10 +18,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:universal_html/html.dart' as html;
 
 import 'cipher.dart';
+import 'database_key.dart';
 
 Future<DatabaseApi> flutterMatrixSdkDatabaseBuilder(String clientName) async {
   try {
     return await _constructDatabase(clientName);
+  } on DatabaseKeyUnavailableException {
+    // Messenger: Ohne Schlüssel nichts löschen und nichts neu anlegen, sonst
+    // ist man abgemeldet und die Daten sind weg. Der Start zeigt einen Hinweis.
+    rethrow;
   } catch (e, s) {
     Logs().wtf('Unable to construct database!', e, s);
 
@@ -79,8 +84,6 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
     return await MatrixSdkDatabase.init(clientName);
   }
 
-  final cipher = await getDatabaseCipher();
-
   final fileStorageLocation = await getFileStorageLocation();
 
   final path = await _getDatabasePath(clientName);
@@ -93,6 +96,12 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
 
   // migrate from potential previous SQLite database path to current one
   await _migrateLegacyLocation(path, clientName);
+
+  // Messenger: Erst nachsehen, was schon da ist, dann den Schlüssel holen –
+  // ob ein neuer Schlüssel oder eine leere Datenbank erlaubt ist, hängt
+  // davon ab (siehe database_key.dart).
+  final key = await getDatabaseKey(await readDatabaseFileState(path));
+  final cipher = key.cipher;
 
   // in case we got a cipher, we use the encryption helper
   // to manage SQLite encryption
@@ -114,6 +123,10 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
   try {
     database = await factory.openDatabase(path, options: openDatabaseOptions);
   } catch (e, s) {
+    // Messenger: Nur löschen, wenn der Schlüssel gelesen wurde und die Datei
+    // trotzdem nicht aufgeht (kaputte Datenbank, wie bei FluffyChat). Ohne
+    // Schlüssel bleibt die Datei, wie sie ist.
+    if (cipher == null) throw DatabaseKeyUnavailableException(key.status, e);
     Logs().wtf('Unable to open database! Delete file and try again...', e, s);
     await File(path).delete();
     database = await openDatabase(path, options: openDatabaseOptions);
@@ -137,6 +150,19 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
             delete: (key) => secureStorage.delete(key: key),
           ),
   );
+}
+
+/// Messenger: löscht die Datenbank-Dateien der [clientNames] – nur auf
+/// ausdrücklichen Wunsch („Lokale Daten löschen und neu anmelden“).
+Future<void> deleteDatabaseFiles(Iterable<String> clientNames) async {
+  if (kIsWeb) return;
+  for (final clientName in clientNames) {
+    final path = await _getDatabasePath(clientName);
+    for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+      final file = File('$path$suffix');
+      if (await file.exists()) await file.delete();
+    }
+  }
 }
 
 Future<String> _getDatabaseDirectory() async {
