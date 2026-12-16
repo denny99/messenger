@@ -8,6 +8,7 @@ import 'package:fluffychat/pages/chat_list/messenger_bottom_bar.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/user_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
@@ -44,11 +45,17 @@ class ContactsPage extends StatefulWidget {
   /// Eine Person ohne Chat (Steam-Freund) über die Matrix-ID ihres Ghosts.
   final String? openUserId;
 
+  /// „Neuer Chat“ (Wunsch von Denny, 16.12.2026): nur Suche und Kontakte,
+  /// oben „Neue Gruppe“. Ein Tipp öffnet den Chat mit der Person; wer noch
+  /// keinen hat, bekommt ihr Fenster mit „Chat starten über …“.
+  final bool newChat;
+
   const ContactsPage({
     super.key,
     this.openRoomId,
     this.openEntryId,
     this.openUserId,
+    this.newChat = false,
   });
 
   @override
@@ -231,41 +238,52 @@ class _ContactsPageState extends State<ContactsPage> {
     return Scaffold(
       appBar: AppBar(
         // Kein Zurück: auf dem Handy führt die untere Leiste zu den Chats.
-        automaticallyImplyLeading: false,
-        title: const Text('Kontakte'),
+        // „Neuer Chat“ ist eine Unterseite der Chats, mit Zurück.
+        automaticallyImplyLeading: widget.newChat,
+        title: Text(widget.newChat ? 'Neuer Chat' : 'Kontakte'),
         actions: [
-          PopupMenuButton<_MenuAction>(
-            icon: Badge(
-              isLabelVisible: suggestions > 0,
-              label: Text('$suggestions'),
-              child: const Icon(Icons.more_vert),
+          if (widget.newChat)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: () => context.go('/rooms/newgroup'),
+                icon: const Icon(Icons.group_add_outlined),
+                label: const Text('Neue Gruppe'),
+              ),
+            )
+          else
+            PopupMenuButton<_MenuAction>(
+              icon: Badge(
+                isLabelVisible: suggestions > 0,
+                label: Text('$suggestions'),
+                child: const Icon(Icons.more_vert),
+              ),
+              onSelected: _onMenu,
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: _MenuAction.suggestions,
+                  child: ListTile(
+                    leading: const Icon(Icons.call_merge_outlined),
+                    title: Text('Vorschläge zusammenführen ($suggestions)'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _MenuAction.writeAll,
+                  enabled: _canWrite,
+                  child: const ListTile(
+                    leading: Icon(Icons.contact_page_outlined),
+                    title: Text('Alle ins Adressbuch übernehmen'),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: _MenuAction.reload,
+                  child: ListTile(
+                    leading: Icon(Icons.refresh_outlined),
+                    title: Text('Adressbuch neu laden'),
+                  ),
+                ),
+              ],
             ),
-            onSelected: _onMenu,
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _MenuAction.suggestions,
-                child: ListTile(
-                  leading: const Icon(Icons.call_merge_outlined),
-                  title: Text('Vorschläge zusammenführen ($suggestions)'),
-                ),
-              ),
-              PopupMenuItem(
-                value: _MenuAction.writeAll,
-                enabled: _canWrite,
-                child: const ListTile(
-                  leading: Icon(Icons.contact_page_outlined),
-                  title: Text('Alle ins Adressbuch übernehmen'),
-                ),
-              ),
-              const PopupMenuItem(
-                value: _MenuAction.reload,
-                child: ListTile(
-                  leading: Icon(Icons.refresh_outlined),
-                  title: Text('Adressbuch neu laden'),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
       body: Column(
@@ -274,6 +292,8 @@ class _ContactsPageState extends State<ContactsPage> {
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             child: TextField(
               textInputAction: TextInputAction.search,
+              // Neuer Chat am Desktop: gleich tippen.
+              autofocus: widget.newChat && !PlatformInfos.isMobile,
               onChanged: (text) => setState(() => _query = text),
               decoration: InputDecoration(
                 filled: true,
@@ -294,7 +314,7 @@ class _ContactsPageState extends State<ContactsPage> {
               ),
             ),
           ),
-          if (filters.isNotEmpty)
+          if (filters.isNotEmpty && !widget.newChat)
             SizedBox(
               height: 40,
               child: ListView(
@@ -318,12 +338,12 @@ class _ContactsPageState extends State<ContactsPage> {
                 ],
               ),
             ),
-          if (hint != null)
+          if (hint != null && !widget.newChat)
             ListTile(
               leading: const Icon(Icons.info_outlined),
               title: Text(hint, style: theme.textTheme.bodySmall),
             ),
-          if (suggestions > 0 && _query.isEmpty)
+          if (suggestions > 0 && _query.isEmpty && !widget.newChat)
             ListTile(
               leading: const Icon(Icons.call_merge_outlined),
               title: Text(
@@ -338,6 +358,17 @@ class _ContactsPageState extends State<ContactsPage> {
               onTap: _openSuggestions,
             ),
           if (_loadingBook) const LinearProgressIndicator(minHeight: 2),
+          // Neuer Chat mit einer Matrix-ID, die (noch) kein Kontakt ist.
+          if (widget.newChat && _query.trim().isValidMatrixIdStrict())
+            if (_query.trim() case final userId when userId.startsWith('@'))
+              ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.person_add_alt)),
+                title: Text('Chat mit $userId'),
+                onTap: () => UserDialog.show(
+                  context: context,
+                  profile: Profile(userId: UserId(userId)),
+                ),
+              ),
           Expanded(
             child: people.isEmpty && !_loadingBook
                 ? Center(
@@ -351,17 +382,33 @@ class _ContactsPageState extends State<ContactsPage> {
                     itemCount: people.length,
                     itemBuilder: (context, i) => _PersonTile(
                       people[i],
-                      onTap: () => _openPerson(people[i]),
+                      onTap: () => widget.newChat
+                          ? _startChat(people[i])
+                          : _openPerson(people[i]),
                     ),
                   ),
           ),
         ],
       ),
       // Handy: Kontakte ist ein Ziel der unteren Leiste, keine Unterseite.
-      bottomNavigationBar: FluffyThemes.isColumnMode(context)
+      bottomNavigationBar: FluffyThemes.isColumnMode(context) || widget.newChat
           ? null
           : const MessengerBottomBar(selected: MessengerTab.contacts),
     );
+  }
+
+  /// Neuer Chat: der Chat mit der Person (der zuletzt aktive, der
+  /// Personen-Chat zeigt ohnehin alle Netze); ohne Chat ihr Fenster.
+  void _startChat(ContactPerson person) {
+    final chat = maxBy(
+      person.chats,
+      (ContactChat c) => c.room.latestEventReceivedTime,
+    );
+    if (chat == null) {
+      unawaited(_openPerson(person));
+      return;
+    }
+    context.go('/rooms/${chat.room.id}');
   }
 
   Future<void> _openPerson(ContactPerson person) async {

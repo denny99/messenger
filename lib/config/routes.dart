@@ -222,10 +222,15 @@ abstract class AppRoutes {
               pageBuilder: (context, state) => defaultPageBuilder(
                 context,
                 state,
-                NewPrivateChat(
-                  key: ValueKey('new_chat_${state.uri.fragment}'),
-                  deeplink: state.uri.fragment,
-                ),
+                // Messenger: „Neuer Chat“ sind die Kontakte mit Suche und
+                // „Neue Gruppe“; Links (matrix.to, QR) gehen weiter über
+                // NewPrivateChat.
+                state.uri.fragment.isEmpty
+                    ? const ContactsPage(newChat: true)
+                    : NewPrivateChat(
+                        key: ValueKey('new_chat_${state.uri.fragment}'),
+                        deeplink: state.uri.fragment,
+                      ),
               ),
               redirect: loggedOutRedirect,
             ),

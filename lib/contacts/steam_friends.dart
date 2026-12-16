@@ -76,7 +76,9 @@ class SteamFriends {
     if (!force && at != null && DateTime.now().difference(at) < _maxAge) {
       return;
     }
-    final botId = '@$_botLocalpart:${client.userID!.domain}';
+    final me = client.userID;
+    if (me == null) return;
+    final botId = '@$_botLocalpart:${me.domain}';
     if (!await bridgeBotExists(client, botId)) return;
     final found = <String, SteamFriend>{};
     try {
