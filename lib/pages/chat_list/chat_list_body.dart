@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
@@ -21,6 +21,7 @@ import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/public_room_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/empty_state.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,8 +39,6 @@ class ChatListViewBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     final client = Matrix.of(context).client;
     final activeSpace = controller.activeSpaceId;
     if (activeSpace != null) {
@@ -211,55 +210,52 @@ class ChatListViewBody extends StatelessWidget {
                       title: L10n.of(context).chats,
                       icon: const Icon(Icons.forum_outlined),
                     ),
-                  if (client.prevBatch != null &&
-                      rooms.isEmpty &&
-                      !controller.isSearchMode) ...[
-                    Column(
-                      mainAxisAlignment: .center,
-                      children: [
-                        Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            const Column(
-                              mainAxisSize: .min,
-                              children: [
-                                DummyChatListItem(opacity: 0.5, animate: false),
-                                DummyChatListItem(opacity: 0.3, animate: false),
-                              ],
-                            ),
-                            Icon(
-                              CupertinoIcons.chat_bubble_text_fill,
-                              size: 128,
-                              color: theme.colorScheme.secondary,
-                            ),
-                          ],
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Text(
-                            client.rooms.isEmpty
-                                ? L10n.of(context).noChatsFoundHere
-                                : L10n.of(context).noMoreChatsFound,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 18,
-                              color: theme.colorScheme.secondary,
-                            ),
+                  // Messenger (Leere Seiten): das Logo statt Sprechblase und
+                  // Platzhaltern; mit Suche oder Filter eigene Texte.
+                  if (client.prevBatch != null && rooms.isEmpty)
+                    controller.isSearchMode
+                        ? EmptyState(
+                            kind: EmptyStateKind.noResults,
+                            text: L10n.of(context).emptyStateNoChatsFound,
+                            logoSize: 72,
+                          )
+                        : client.rooms.isEmpty
+                        ? EmptyState(
+                            kind: EmptyStateKind.empty,
+                            text: L10n.of(context).emptyStateNoChats,
+                            detail: L10n.of(context).emptyStateNoChatsDetail,
+                          )
+                        : EmptyState(
+                            kind: EmptyStateKind.empty,
+                            text: L10n.of(context).emptyStateNoChatsInFilter,
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
                 ]),
               ),
+              // Messenger (Leere Seiten): ohne Verbindung und ohne geladene
+              // Chats schläft das Logo statt der Platzhalter.
               if (client.prevBatch == null)
-                SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) => DummyChatListItem(
-                      opacity: (dummyChatCount - i) / dummyChatCount,
-                      animate: true,
-                    ),
-                    childCount: dummyChatCount,
+                SliverToBoxAdapter(
+                  child: StreamBuilder(
+                    stream: client.onSyncStatus.stream,
+                    builder: (context, _) =>
+                        client.onSyncStatus.value?.status == SyncStatus.error
+                        ? EmptyState(
+                            kind: EmptyStateKind.offline,
+                            text: L10n.of(context).emptyStateOffline,
+                            detail: L10n.of(
+                              context,
+                            ).emptyStateOfflineDetail(AppConfig.appName),
+                          )
+                        : Column(
+                            children: [
+                              for (var i = 0; i < dummyChatCount; i++)
+                                DummyChatListItem(
+                                  opacity:
+                                      (dummyChatCount - i) / dummyChatCount,
+                                  animate: true,
+                                ),
+                            ],
+                          ),
                   ),
                 ),
               if (client.prevBatch != null)

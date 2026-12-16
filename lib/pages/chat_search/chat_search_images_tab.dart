@@ -56,6 +56,7 @@ class ChatSearchImagesTab extends StatelessWidget {
             endReached: endReached,
             isLoading: isLoading,
             onStartSearch: onStartSearch,
+            noResults: events.isEmpty,
           );
         }
 

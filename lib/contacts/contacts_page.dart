@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/user_dialog.dart';
+import 'package:fluffychat/widgets/empty_state.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
@@ -400,14 +401,17 @@ class _ContactsPageState extends State<ContactsPage> {
                 ),
               ),
           Expanded(
+            // Messenger (Leere Seiten): Logo, bei einer Suche mit Lupe.
             child: people.isEmpty && !_loadingBook
-                ? Center(
-                    child: Text(
-                      _query.isEmpty
-                          ? l10n.contactsEmpty
-                          : l10n.contactsNoneFound,
-                    ),
-                  )
+                ? _query.isEmpty
+                      ? EmptyState(
+                          kind: EmptyStateKind.empty,
+                          text: l10n.contactsEmpty,
+                        )
+                      : EmptyState(
+                          kind: EmptyStateKind.noResults,
+                          text: l10n.contactsNoneFound,
+                        )
                 : ListView.builder(
                     itemCount: people.length,
                     itemBuilder: (context, i) => _PersonTile(

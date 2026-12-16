@@ -103,6 +103,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('anna@example.org'), findsOneWidget);
     await tester.tap(find.text('anna@example.org'));
-    await tester.pumpAndSettle();
+    // Kein pumpAndSettle: das Logo der leeren Seite bewegt sich dauernd.
+    await tester.pump(const Duration(milliseconds: 500));
   });
 }

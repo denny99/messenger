@@ -42,6 +42,7 @@ class ChatSearchFilesTab extends StatelessWidget {
               endReached: endReached,
               isLoading: isLoading,
               onStartSearch: onStartSearch,
+              noResults: events.isEmpty,
             );
           }
           final event = events[i];

@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/empty_state.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,21 +40,12 @@ class ChatSearchMessageTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (events.isEmpty && searchQuery.isEmpty) {
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.search_outlined, size: 64),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32.0),
-            child: Text(
-              L10n.of(context).searchIn(
-                room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
+      // Messenger (Leere Seiten): Logo mit Lupe statt Suchsymbol.
+      return EmptyState(
+        kind: EmptyStateKind.noResults,
+        text: L10n.of(context).searchIn(
+          room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
+        ),
       );
     }
 
@@ -69,6 +61,7 @@ class ChatSearchMessageTab extends StatelessWidget {
               endReached: endReached,
               isLoading: isLoading,
               onStartSearch: onStartSearch,
+              noResults: events.isEmpty,
             );
           }
           final event = events[i];

@@ -6389,5 +6389,42 @@
     "notificationChatReset": "Notify normally again",
     "@notificationChatReset": {
         "description": "Tooltip of the button that removes a chat's own notification setting"
+    },
+    "emptyStateNoChats": "No chats yet",
+    "@emptyStateNoChats": {
+        "description": "Empty chat list: title under the logo"
+    },
+    "emptyStateNoChatsDetail": "Start a new chat with someone.",
+    "@emptyStateNoChatsDetail": {
+        "description": "Empty chat list: hint under the title"
+    },
+    "emptyStateNoChatsInFilter": "No chats here",
+    "@emptyStateNoChatsInFilter": {
+        "description": "Chat list with an active filter that matches no chat"
+    },
+    "emptyStateNoChatsFound": "No chat matches your search",
+    "@emptyStateNoChatsFound": {
+        "description": "Chat list search without matching chats"
+    },
+    "emptyStateNothingFound": "Nothing found",
+    "@emptyStateNothingFound": {
+        "description": "Search without any result (chat search, contacts)"
+    },
+    "emptyStateSayHello": "Say hello!",
+    "@emptyStateSayHello": {
+        "description": "Hint under \"No messages with X yet\" in an empty chat"
+    },
+    "emptyStateOffline": "No connection",
+    "@emptyStateOffline": {
+        "description": "Chat list when the app has no connection to the server and nothing loaded yet"
+    },
+    "emptyStateOfflineDetail": "{appName} is taking a nap until the connection is back.",
+    "@emptyStateOfflineDetail": {
+        "description": "Hint under \"No connection\"; appName is the name of the app",
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            }
+        }
     }
 }

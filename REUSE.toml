@@ -51,6 +51,7 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 path = [
     "assets/logo/*/logo**",
+    "assets/logo/empty/_src/**",
     "android/app/src/main/res/mipmap**/**",
     "android/app/src/main/res/drawable-*dpi/**",
     "android/fastlane/metadata/android/*/images/logo.png",

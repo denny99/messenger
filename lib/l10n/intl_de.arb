@@ -3487,5 +3487,13 @@
     "notificationChatMuted": "Stumm",
     "notificationChatMentionsOnly": "Nur Erwähnungen",
     "notificationChatGone": "Chat gibt es nicht mehr",
-    "notificationChatReset": "Wieder normal melden"
+    "notificationChatReset": "Wieder normal melden",
+    "emptyStateNoChats": "Noch keine Chats",
+    "emptyStateNoChatsDetail": "Starte einen neuen Chat mit jemandem.",
+    "emptyStateNoChatsInFilter": "Hier sind keine Chats",
+    "emptyStateNoChatsFound": "Kein Chat passt zur Suche",
+    "emptyStateNothingFound": "Nichts gefunden",
+    "emptyStateSayHello": "Sag doch mal Hallo!",
+    "emptyStateOffline": "Keine Verbindung",
+    "emptyStateOfflineDetail": "{appName} macht ein Nickerchen, bis die Verbindung wieder da ist."
 }

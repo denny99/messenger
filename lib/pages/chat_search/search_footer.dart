@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/widgets/empty_state.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SearchFooter extends StatelessWidget {
@@ -12,16 +13,27 @@ class SearchFooter extends StatelessWidget {
   final bool endReached, isLoading;
   final void Function() onStartSearch;
 
+  /// Messenger (Leere Seiten): die Suche hat gar nichts gefunden.
+  final bool noResults;
+
   const SearchFooter({
     super.key,
     required this.searchedUntil,
     required this.endReached,
     required this.isLoading,
     required this.onStartSearch,
+    this.noResults = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    // Messenger (Leere Seiten): ganz ohne Treffer das Logo mit Lupe.
+    if (endReached && noResults) {
+      return EmptyState(
+        kind: EmptyStateKind.noResults,
+        text: L10n.of(context).emptyStateNothingFound,
+      );
+    }
     if (endReached) {
       return Center(
         child: Padding(

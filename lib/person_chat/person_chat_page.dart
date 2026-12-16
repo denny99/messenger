@@ -46,6 +46,7 @@ import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
+import 'package:fluffychat/widgets/empty_state.dart';
 import 'package:fluffychat/widgets/escape_to_close.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -1632,7 +1633,6 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Person, unten die Eingabe wie im Chat, mit Kanalwahl aus den Netzen,
   /// in denen sich ein Chat anlegen lässt.
   Widget _newChatScaffold(BuildContext context, ContactPerson person) {
-    final theme = Theme.of(context);
     final columnMode = FluffyThemes.isColumnMode(context);
     final choices = personStartChoices(person);
     final choice = _newChoiceOf(choices);
@@ -1670,26 +1670,17 @@ class _PersonChatPageState extends State<PersonChatPage>
       body: Column(
         children: [
           Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      hint,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (asking && choice == null) ...[
-                      const SizedBox(height: 16),
-                      const CircularProgressIndicator.adaptive(),
-                    ],
-                  ],
-                ),
-              ),
+            // Messenger (Leere Seiten): Logo statt reinem Text; beim Fragen
+            // der Netze schaut es mit der Lupe.
+            child: EmptyState(
+              kind: asking && choice == null
+                  ? EmptyStateKind.noResults
+                  : EmptyStateKind.empty,
+              text: hint,
+              detail: choice != null ? l10n.emptyStateSayHello : null,
+              child: asking && choice == null
+                  ? const CircularProgressIndicator.adaptive()
+                  : null,
             ),
           ),
           _newChatComposer(context, choices, choice),
@@ -2186,6 +2177,20 @@ class _PersonChatPageState extends State<PersonChatPage>
     final readMarkerIndex = _readMarkerIndex();
     final latestOwn = _latestOwnEventIds();
     final hasWallpaper = TimelineBackdrop.isSet(_client);
+    // Messenger (Leere Seiten): ganz ohne Nachrichten das Logo.
+    if (items.isEmpty &&
+        !_hasMoreHistory &&
+        !_loadingHistory &&
+        _loading.isEmpty &&
+        _timelines.isNotEmpty) {
+      final l10n = L10n.of(context);
+      return EmptyState(
+        kind: EmptyStateKind.empty,
+        text: l10n.personChatNoMessagesWith(chat.name),
+        detail: l10n.emptyStateSayHello,
+        framed: true,
+      );
+    }
     return SelectionArea(
       child: MediaQuery(
         data: MediaQuery.of(context).copyWith(
