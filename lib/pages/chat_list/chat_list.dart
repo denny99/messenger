@@ -17,6 +17,8 @@ import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_view.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
+import 'package:fluffychat/person_chat/chat_shortcuts.dart';
+import 'package:fluffychat/person_chat/chat_shortcuts_view.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
@@ -605,7 +607,6 @@ class ChatListController extends State<ChatList>
           PopupMenuItem(
             value: ChatContextAction.mute,
             child: Row(
-              mainAxisSize: .min,
               children: [
                 Icon(
                   room.effectivePushRuleState == PushRuleState.notify
@@ -613,18 +614,21 @@ class ChatListController extends State<ChatList>
                       : Icons.notifications_off,
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  room.effectivePushRuleState == PushRuleState.notify
-                      ? L10n.of(context).muteChat
-                      : L10n.of(context).unmuteChat,
+                Expanded(
+                  child: Text(
+                    room.effectivePushRuleState == PushRuleState.notify
+                        ? L10n.of(context).muteChat
+                        : L10n.of(context).unmuteChat,
+                  ),
                 ),
+                if (shortcutLabelOf(ChatShortcut.mute) case final label?)
+                  ShortcutLabel(label),
               ],
             ),
           ),
           PopupMenuItem(
             value: ChatContextAction.markUnread,
             child: Row(
-              mainAxisSize: .min,
               children: [
                 Icon(
                   room.isUnread
@@ -632,11 +636,15 @@ class ChatListController extends State<ChatList>
                       : Icons.mark_as_unread_outlined,
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  room.isUnread
-                      ? L10n.of(context).markAsRead
-                      : L10n.of(context).markAsUnread,
+                Expanded(
+                  child: Text(
+                    room.isUnread
+                        ? L10n.of(context).markAsRead
+                        : L10n.of(context).markAsUnread,
+                  ),
                 ),
+                if (shortcutLabelOf(ChatShortcut.toggleRead) case final label?)
+                  ShortcutLabel(label),
               ],
             ),
           ),
@@ -661,13 +669,18 @@ class ChatListController extends State<ChatList>
           PopupMenuItem(
             value: ChatContextAction.archive,
             child: Row(
-              mainAxisSize: .min,
               children: [
                 Icon(
                   archived ? Icons.unarchive_outlined : Icons.archive_outlined,
                 ),
                 const SizedBox(width: 12),
-                Text(archived ? 'Aus dem Archiv holen' : 'Archivieren'),
+                Expanded(
+                  child: Text(
+                    archived ? 'Aus dem Archiv holen' : 'Archivieren',
+                  ),
+                ),
+                if (shortcutLabelOf(ChatShortcut.archive) case final label?)
+                  ShortcutLabel(label),
               ],
             ),
           ),
@@ -760,19 +773,22 @@ class ChatListController extends State<ChatList>
           PopupMenuItem(
             value: ChatContextAction.deleteChat,
             child: Row(
-              mainAxisSize: .min,
               children: [
                 Icon(
                   Icons.delete_outlined,
                   color: Theme.of(context).colorScheme.onErrorContainer,
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  'Chat löschen',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
+                Expanded(
+                  child: Text(
+                    'Chat löschen',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
                   ),
                 ),
+                if (shortcutLabelOf(ChatShortcut.deleteChat) case final label?)
+                  ShortcutLabel(label),
               ],
             ),
           ),
