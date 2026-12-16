@@ -1,6 +1,7 @@
 import UIKit
 import Contacts
 import Flutter
+import ImageIO
 import Intents
 import UserNotifications
 import WebKit
@@ -52,6 +53,9 @@ import webview_flutter_wkwebview
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppIconMenu") {
       AppIconMenuPlugin.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KeyboardSticker") {
+      KeyboardStickerBridge.register(messenger: registrar.messenger())
     }
     
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
@@ -887,5 +891,106 @@ final class SiriMessageHandler: NSObject, INSendMessageIntentHandling {
         payload: target.replyPayload, text: text, thread: target.thread)
       completion(INSendMessageIntentResponse(code: .success, userActivity: nil))
     }
+  }
+}
+
+// MARK: - Messenger: Sticker und Genmoji aus der Tastatur
+
+/// Messenger (Eingabe): Flutter nimmt am iPhone nur Text von der Tastatur.
+/// Sticker, Memoji und Genmoji kommen seit iOS 18 als `NSAdaptiveImageGlyph`,
+/// und nur in Felder, die das melden. Das Eingabefeld von Flutter
+/// (`FlutterTextInputView`, eine interne Klasse der Engine) bekommt hier zur
+/// Laufzeit `supportsAdaptiveImageGlyph`,
+/// `insertAdaptiveImageGlyph(_:replacementRange:)` und
+/// `insertAttributedText(_:)`. Das Bild geht als PNG an Dart
+/// (lib/person_chat/keyboard_stickers.dart), das es als Sticker schickt.
+/// Bringt die Engine eine der Methoden selbst mit, bleibt ihre Fassung.
+final class KeyboardStickerBridge {
+  private static var channel: FlutterMethodChannel?
+  private static var patched = false
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "com.deltastone.messenger/keyboard_sticker",
+      binaryMessenger: messenger
+    )
+    if #available(iOS 18.0, *) {
+      patchTextInputView()
+    }
+  }
+
+  @available(iOS 18.0, *)
+  private static func patchTextInputView() {
+    guard !patched, let cls = NSClassFromString("FlutterTextInputView") else { return }
+    patched = true
+
+    let supports: @convention(block) (AnyObject) -> Bool = { _ in true }
+    class_addMethod(
+      cls, NSSelectorFromString("supportsAdaptiveImageGlyph"),
+      imp_implementationWithBlock(supports), "B@:"
+    )
+    let setSupports: @convention(block) (AnyObject, Bool) -> Void = { _, _ in }
+    class_addMethod(
+      cls, NSSelectorFromString("setSupportsAdaptiveImageGlyph:"),
+      imp_implementationWithBlock(setSupports), "v@:B"
+    )
+
+    let insertGlyph: @convention(block) (AnyObject, AnyObject, AnyObject?) -> Void = {
+      _, glyph, _ in
+      if let glyph = glyph as? NSAdaptiveImageGlyph { send(glyph) }
+    }
+    class_addMethod(
+      cls, NSSelectorFromString("insertAdaptiveImageGlyph:replacementRange:"),
+      imp_implementationWithBlock(insertGlyph), "v@:@@"
+    )
+
+    // Falls UIKit den Glyph als Attributed String einfügt: Glyphen als
+    // Sticker, der übrige Text wie getippt.
+    let insertAttributed: @convention(block) (AnyObject, NSAttributedString) -> Void = {
+      view, text in
+      var plain = ""
+      let whole = NSRange(location: 0, length: text.length)
+      text.enumerateAttribute(.adaptiveImageGlyph, in: whole) { value, range, _ in
+        if let glyph = value as? NSAdaptiveImageGlyph {
+          send(glyph)
+        } else {
+          plain += (text.string as NSString).substring(with: range)
+        }
+      }
+      if !plain.isEmpty { (view as? UIKeyInput)?.insertText(plain) }
+    }
+    class_addMethod(
+      cls, NSSelectorFromString("insertAttributedText:"),
+      imp_implementationWithBlock(insertAttributed), "v@:@"
+    )
+  }
+
+  @available(iOS 18.0, *)
+  private static func send(_ glyph: NSAdaptiveImageGlyph) {
+    guard let channel,
+      let image = stickerImage(in: glyph.imageContent),
+      let png = UIImage(cgImage: image).pngData()
+    else { return }
+    channel.invokeMethod(
+      "sticker",
+      arguments: [
+        "png": FlutterStandardTypedData(bytes: png),
+        "w": image.width,
+        "h": image.height,
+        "description": glyph.contentDescription,
+      ]
+    )
+  }
+
+  /// Die HEIC-Datei eines Glyphs enthält mehrere Auflösungen: die größte bis
+  /// 512 Pixel, sonst die kleinste.
+  private static func stickerImage(in data: Data) -> CGImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    let images = (0..<CGImageSourceGetCount(source)).compactMap {
+      CGImageSourceCreateImageAtIndex(source, $0, nil)
+    }
+    let fitting = images.filter { max($0.width, $0.height) <= 512 }
+    if let best = fitting.max(by: { $0.width < $1.width }) { return best }
+    return images.min(by: { $0.width < $1.width })
   }
 }

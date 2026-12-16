@@ -17,6 +17,7 @@ import 'package:universal_html/universal_html.dart' as web;
 
 import 'composer_logic.dart';
 import 'giphy.dart';
+import 'keyboard_stickers.dart';
 
 /// Was das Eingabefeld des Personen-Chats in einen Raum schickt, aus dem
 /// früheren Einzelchat (lib/pages/chat/chat.dart) übernommen und auf einen
@@ -130,6 +131,73 @@ Future<bool> sendSticker(
     'url': sticker.url.toString(),
   }, type: EventTypes.Sticker);
   return true;
+}
+
+/// Messenger (Eingabe): schickt einen Sticker aus der iPhone-Tastatur als
+/// `m.sticker` in [room]. Das PNG wird hochgeladen, in verschlüsselten Räumen
+/// verschlüsselt (`file` statt `url`, wie `Room.sendFileEvent`). `false`, wenn
+/// der Nutzer beim Vertrauens-Dialog abbricht.
+Future<bool> sendKeyboardSticker(
+  BuildContext context,
+  Room room,
+  KeyboardSticker sticker,
+) async {
+  final proceed = await showTrustUserInRoomDialog(context, room);
+  if (!proceed) return false;
+  final client = room.client;
+  const name = 'sticker.png';
+  final encryption = room.encrypted && client.fileEncryptionEnabled
+      ? await MatrixFile(
+          bytes: sticker.png,
+          name: name,
+          mimeType: 'image/png',
+        ).encrypt()
+      : null;
+  final uri = await client.uploadContent(
+    encryption?.data ?? sticker.png,
+    filename: name,
+    contentType: encryption == null ? 'image/png' : 'application/octet-stream',
+  );
+  await room.sendEvent(
+    keyboardStickerContent(sticker, uri, encryption: encryption),
+    type: EventTypes.Sticker,
+  );
+  return true;
+}
+
+/// Inhalt des `m.sticker` für [sticker], hochgeladen nach [uri]; mit
+/// [encryption] als verschlüsselte Datei.
+Map<String, Object?> keyboardStickerContent(
+  KeyboardSticker sticker,
+  Uri uri, {
+  EncryptedFile? encryption,
+}) {
+  final size = sticker.displaySize;
+  return {
+    'body': sticker.description,
+    'info': {
+      'mimetype': 'image/png',
+      'size': sticker.png.length,
+      'w': size.w,
+      'h': size.h,
+    },
+    if (encryption == null) 'url': uri.toString(),
+    if (encryption != null)
+      'file': {
+        'url': uri.toString(),
+        'mimetype': 'image/png',
+        'v': 'v2',
+        'key': {
+          'alg': 'A256CTR',
+          'ext': true,
+          'k': encryption.k,
+          'key_ops': ['encrypt', 'decrypt'],
+          'kty': 'oct',
+        },
+        'iv': encryption.iv,
+        'hashes': {'sha256': encryption.sha256},
+      },
+  };
 }
 
 /// Messenger (GIFs): lädt das Original von [gif] und schickt es als Bild

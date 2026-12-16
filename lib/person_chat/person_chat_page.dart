@@ -63,6 +63,7 @@ import 'delete_on_read.dart';
 import 'delete_on_read_watcher.dart';
 import 'deleted_chats.dart';
 import 'disappearing_timer_view.dart';
+import 'keyboard_stickers.dart';
 import 'message_actions.dart';
 import 'message_context_menu.dart';
 import 'message_selection_bar.dart';
@@ -272,6 +273,8 @@ class _PersonChatPageState extends State<PersonChatPage>
     _loadDraft();
     _applyShare();
     _input.addListener(_onInputChanged);
+    // Messenger (Eingabe): Sticker aus der iPhone-Tastatur.
+    KeyboardStickers.register(_focus, _sendKeyboardSticker);
     // Messenger (Eingabe): Tippen ins Feld schließt die Emoji-Auswahl.
     _focus.addListener(_onFocusForEmojiPicker);
     if (kIsWeb) _stopWebPaste = listenWebFilePaste(() => context, _addFiles);
@@ -402,6 +405,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     _input.removeListener(_onInputChanged);
     _stopWebPaste?.call(); // Messenger (Eingabe)
     _input.dispose();
+    KeyboardStickers.unregister(_focus);
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -905,6 +909,24 @@ class _PersonChatPageState extends State<PersonChatPage>
       _channelPicked = true;
     });
     _focus.requestFocus();
+  }
+
+  /// Messenger (Eingabe): Sticker, Memoji oder Genmoji aus der
+  /// iPhone-Tastatur gehen sofort als Sticker in den gewählten Kanal, wie aus
+  /// der Sticker-Auswahl.
+  Future<void> _sendKeyboardSticker(KeyboardSticker sticker) async {
+    final room = _channel?.room;
+    if (room == null || _pendingEmailRoomId != null) return;
+    if (composerBlockedReason(context, room) != null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await sendKeyboardSticker(context, room, sticker);
+    } catch (e, s) {
+      Logs().w('Tastatur-Sticker nicht gesendet', e, s);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Sticker konnte nicht gesendet werden')),
+      );
+    }
   }
 
   Future<void> _send() async {
