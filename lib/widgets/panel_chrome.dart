@@ -1,4 +1,5 @@
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Messenger (Eingabe): gemeinsame Teile der Fenster über der Eingabe
@@ -94,16 +95,23 @@ class PanelBarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mark = theme.colorScheme.surfaceContainerHighest;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
       child: Tooltip(
         message: tooltip,
-        child: Material(
-          color: selected
-              ? theme.colorScheme.surfaceContainerHighest
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-          clipBehavior: Clip.antiAlias,
+        // Messenger (Bewegung): die Markierung des gewählten Tabs blendet
+        // über.
+        child: TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: selected ? mark : mark.withAlpha(0)),
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.curve,
+          builder: (context, color, child) => Material(
+            color: color,
+            borderRadius: BorderRadius.circular(10),
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          ),
           child: InkWell(
             onTap: onTap,
             child: SizedBox(

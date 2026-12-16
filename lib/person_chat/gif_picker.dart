@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -182,14 +183,18 @@ class _GifPickerState extends State<GifPicker> {
         crossAxisSpacing: 4,
       ),
       itemCount: gifs.length,
-      itemBuilder: (context, i) => InkWell(
-        onTap: () => widget.onSelected(gifs[i]),
-        child: Tooltip(
-          message: gifs[i].title,
-          child: Image.network(
-            gifs[i].previewUrl,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+      // Messenger (Bewegung): kleiner beim Drücken, größer mit der Maus.
+      itemBuilder: (context, i) => PressScale(
+        child: InkWell(
+          onTap: () => widget.onSelected(gifs[i]),
+          child: Tooltip(
+            message: gifs[i].title,
+            child: Image.network(
+              gifs[i].previewUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  const Icon(Icons.broken_image_outlined),
+            ),
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/panel_chrome.dart';
 import 'package:flutter/services.dart';
@@ -243,18 +244,21 @@ class _StickerPanelState extends State<StickerPanel> {
   }
 
   /// Ein Feld, das die Tastatur ansteuern kann: markiert mit heller Fläche.
+  /// Messenger (Bewegung): die Markierung blendet über; der Baum bleibt
+  /// gleich (nur die Farbe wechselt), sonst lädt das Bild neu.
   Widget _cell(String id, VoidCallback activate, Widget child) {
     _cellActions[id] = activate;
+    final mark = Theme.of(context).colorScheme.secondaryContainer;
     return KeyedSubtree(
       key: _cellKeys.putIfAbsent(id, GlobalKey.new),
-      child: DecoratedBox(
+      child: AnimatedContainer(
+        duration: Motion.of(context, Motion.fast),
+        curve: Motion.curve,
         decoration: BoxDecoration(
-          color: _cursor == id
-              ? Theme.of(context).colorScheme.secondaryContainer
-              : Colors.transparent,
+          color: _cursor == id ? mark : mark.withAlpha(0),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: child,
+        child: PressScale(hoverScale: 1.06, child: child),
       ),
     );
   }
