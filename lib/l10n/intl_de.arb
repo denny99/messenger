@@ -3467,6 +3467,8 @@
     "chatEmailImagesOff": "Bilder aus",
     "chatEmailImagesLoad": "Bilder laden",
     "chatEmailLoadFailed": "Die Mail ließ sich nicht laden.",
+    "chatEmailOpenInWindow": "Die Mail ist in einem eigenen Fenster geöffnet.",
+    "chatEmailShowAgain": "Wieder anzeigen",
     "chatMessageReadSemantic": "Gelesen",
     "chatMessageSentSemantic": "Gesendet",
     "settingsDisappearingDefault": "Standard für selbstlöschende Nachrichten",

@@ -6297,6 +6297,14 @@
     "@chatEmailLoadFailed": {
         "description": "Email view: error"
     },
+    "chatEmailOpenInWindow": "The email is open in its own window.",
+    "@chatEmailOpenInWindow": {
+        "description": "Email view on Linux: the email is shown in a separate window"
+    },
+    "chatEmailShowAgain": "Show again",
+    "@chatEmailShowAgain": {
+        "description": "Email view on Linux: open the separate email window again"
+    },
     "chatMessageReadSemantic": "Read",
     "@chatMessageReadSemantic": {
         "description": "Message status for screen readers: read by others"
