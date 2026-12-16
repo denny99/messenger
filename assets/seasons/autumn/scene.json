@@ -162,7 +162,7 @@
         {
           "id": "hedgehog",
           "frames": {"light": ["hedgehog_light.webp"], "dark": ["hedgehog_dark.webp"]},
-          "rect": [246, 656, 126, 44],
+          "rect": [246, 650, 126, 50],
           "anchor": [0.5, 0.5],
           "modes": ["light", "dark"],
           "motion": []
@@ -465,7 +465,7 @@
         {
           "id": "hedgehog",
           "frames": {"light": ["hedgehog_wide_light.webp"], "dark": ["hedgehog_wide_dark.webp"]},
-          "rect": [962, 588, 180, 60],
+          "rect": [962, 580, 180, 68],
           "anchor": [0.5, 0.5],
           "modes": ["light", "dark"],
           "motion": []

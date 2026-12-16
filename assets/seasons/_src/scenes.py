@@ -236,25 +236,51 @@ class Ob:
         self.stroke(d, INK, width + 2 * self.k(w))
         self.stroke(d, color, width)
 
+    @staticmethod
+    def _geo(sh):
+        """Anfang eines SVG-Elements für eine Form aus blob: ('c', x, y, r), ('e', x, y, rx, ry[, rot]), ('r', …), ('p', d)."""
+        kind = sh[0]
+        if kind == 'c':
+            _, cx, cy, r = sh
+            return f'<circle cx="{n(cx)}" cy="{n(cy)}" r="{n(r)}"'
+        if kind == 'e':
+            _, cx, cy, rx, ry, *rot = sh
+            t = f' transform="rotate({n(rot[0])} {n(cx)} {n(cy)})"' if rot and rot[0] else ''
+            return f'<ellipse cx="{n(cx)}" cy="{n(cy)}" rx="{n(rx)}" ry="{n(ry)}"{t}'
+        if kind == 'p':
+            return f'<path d="{sh[1]}"'
+        _, x, y, ww, hh, *rx = sh
+        r = f' rx="{n(rx[0])}"' if rx else ''
+        return f'<rect x="{n(x)}" y="{n(y)}" width="{n(ww)}" height="{n(hh)}"{r}'
+
     def blob(self, shapes, fill, w=1.0):
-        """Vereinigung von Kreisen, Ellipsen und Rechtecken mit einer gemeinsamen Außenkontur."""
+        """Vereinigung von Kreisen, Ellipsen, Rechtecken und Pfaden mit einer gemeinsamen Außenkontur."""
         ink, body = [], []
         for sh in shapes:
-            kind = sh[0]
-            if kind == 'c':
-                _, cx, cy, r = sh
-                geo = f'<circle cx="{n(cx)}" cy="{n(cy)}" r="{n(r)}"'
-            elif kind == 'e':
-                _, cx, cy, rx, ry, *rot = sh
-                t = f' transform="rotate({n(rot[0])} {n(cx)} {n(cy)})"' if rot and rot[0] else ''
-                geo = f'<ellipse cx="{n(cx)}" cy="{n(cy)}" rx="{n(rx)}" ry="{n(ry)}"{t}'
-            else:
-                _, x, y, ww, hh, *rx = sh
-                r = f' rx="{n(rx[0])}"' if rx else ''
-                geo = f'<rect x="{n(x)}" y="{n(y)}" width="{n(ww)}" height="{n(hh)}"{r}'
+            geo = self._geo(sh)
             ink.append(f'{geo} fill="{INK}" stroke="{INK}" stroke-width="{n(2 * self.k(w), 2)}" stroke-linejoin="round"/>')
             body.append(f'{geo} fill="{fill}"/>')
         self.p += ink + body
+
+    def clip(self, shapes):
+        """Beschneidet alles bis zu unclip() auf die Vereinigung der Formen (Schatten, Bauch, Muster)."""
+        cid = self.ctx.nid('fc')
+        self.p.append(f'<clipPath id="{cid}">' + ''.join(f'{self._geo(sh)}/>' for sh in shapes) + '</clipPath>'
+                      f'<g clip-path="url(#{cid})">')
+
+    def unclip(self):
+        self.p.append('</g>')
+
+    def eye(self, cx, cy, rx, ry, color=INK, shine=1.0):
+        """Großes glänzendes Auge wie bei den Stickern: dunkles Oval, Glanzpunkt oben, kleiner Punkt unten."""
+        self.ellipse(cx, cy, rx, ry, color, w=0)
+        op = 0.95 if not self.ctx.dark else 0.85
+        self.circle(cx + rx * 0.3, cy - ry * 0.36, rx * 0.46 * shine, '#FFFFFF', w=0, extra=f' opacity="{op}"')
+        self.circle(cx - rx * 0.32, cy + ry * 0.42, rx * 0.22 * shine, '#FFFFFF', w=0, extra=f' opacity="{op}"')
+
+    def blush(self, cx, cy, rx, ry=None):
+        """Rosiges Bäckchen."""
+        self.ellipse(cx, cy, rx, ry or rx * 0.62, self.ctx.c('#F4A6AE', t=0.3), w=0, extra=' opacity="0.85"')
 
     def hi(self, cx, cy, rx, ry, rot=-30):
         """Kleines weißes Glanzlicht, nachts schwächer."""
@@ -724,31 +750,61 @@ def cabin_layers(ctx, x, y, s, lights=True):
             ctx.layer(f'lights{g}', bulbs, motion=[blink(3.6, 0.67, round(g * 1.2, 1))])
 
 
-def snowman(ctx, x, y, s=1.0):
+SNOWMAN_BALLS = [(0, -30, 31), (0, -78, 22.5), (0, -116, 19.5)]
+
+
+def snowman(ctx, x, y, s=1.0, wool='#D93A3A', stripe='#FFFFFF'):
+    """Schneemann: drei gestaffelte Kugeln, Ast-Arme, Strickmütze mit Bommel, Schal mit Fransen.
+
+    wool ist die Farbe von Mütze und Schal, stripe die ihrer Streifen.
+    """
     o = Ob(ctx, x, y, s)
     body = ctx.snow('cap')
-    arm = ctx.c('#8B5A3C')
-    o.iline('M-20,-80 L-48,-100 M-40,-94 L-44,-108', arm, 3.4, w=0.6)
-    o.iline('M20,-80 L46,-96 M38,-91 L48,-90', arm, 3.4, w=0.6)
-    o.circle(0, -31, 33, body)
-    o.circle(0, -82, 24, body)
-    o.circle(0, -120, 18, body)
-    for by in (-74, -88):
-        o.circle(0, by, 3, INK, w=0)
-    red = ctx.c('#D93A3A')
-    o.path('M-18,-104 Q0,-96 18,-104 L18,-97 Q0,-88 -18,-97 Z', red, w=0.8)
-    o.path('M7,-98 L13,-76 L22,-79 L17,-99 Z', red, w=0.8)
-    o.circle(-6, -124, 2.6, INK, w=0)
-    o.circle(6, -124, 2.6, INK, w=0)
-    o.path('M0,-118 L20,-114 L0,-111 Z', ctx.c('#F29E4C'), w=0.6)
-    for dx in (-6, -2, 2, 6):
-        o.circle(dx, -108 + abs(dx) * -0.3, 1.2, INK, w=0)
-    hat = ctx.c('#3B3F52')
-    o.rect(-14, -162, 28, 26, hat, rx=3)
-    o.rect(-14, -144, 28, 6, red, w=0)
-    o.rect(-22, -140, 44, 7, hat, rx=3)
-    o.hi(-14, -46, 8, 5)
-    o.hi(-9, -128, 4, 2.5)
+    shade = ctx.c('#DCE7F3', mix(SNOW['cap'][1], ctx.night, 0.28))
+    coal = mix(INK, '#3B3F52', 0.4)
+    wl, st = ctx.c(wool), ctx.c(stripe)
+    # Ast-Arme hinter dem Bauch, der linke winkt.
+    arm = ctx.c('#9A6A45')
+    o.iline('M-16,-86 Q-30,-94 -45,-110 M-35,-98 L-45,-95 M-45,-110 L-48,-120 M-45,-110 L-55,-112', arm, 4.6, w=0.55)
+    o.iline('M16,-80 Q32,-84 47,-80 M37,-82 L42,-92 M47,-80 L55,-85 M47,-80 L54,-74', arm, 4.6, w=0.55)
+    # Kugeln: von unten nach oben, jede mit Schatten unten rechts und Glanzlicht.
+    for cx, cy, r in SNOWMAN_BALLS:
+        o.circle(cx, cy, r, body)
+        o.clip([('c', cx, cy, r)])
+        o.path(f'M{n(cx - r)},{n(cy + r * 0.1)} Q{n(cx + r * 0.1)},{n(cy + r * 0.95)} {n(cx + r)},{n(cy - r * 0.25)} '
+               f'L{n(cx + r + 4)},{n(cy + r + 4)} L{n(cx - r - 4)},{n(cy + r + 4)} Z', shade, w=0)
+        o.unclip()
+        o.circle(cx, cy, r, 'none')
+        o.hi(cx - r * 0.45, cy - r * 0.5, r * 0.22, r * 0.12, rot=-40)
+    # Knöpfe aus Kohle.
+    for by in (-80, -67):
+        o.circle(0, by, 3.1, coal, w=0)
+        o.circle(-0.9, by - 1, 1, '#FFFFFF', w=0, extra=' opacity="0.7"')
+    # Gesicht: Kohleaugen mit Glanz, Bäckchen, Karottennase, Lächeln aus Kohlestücken.
+    hx, hy = 0, -116
+    o.eye(hx - 7, hy - 3, 3.1, 3.7, coal)
+    o.eye(hx + 7, hy - 3, 3.1, 3.7, coal)
+    o.blush(hx - 12.5, hy + 6, 3.6)
+    o.blush(hx + 12.5, hy + 7.5, 3.4)
+    for i in range(5):
+        t = (i - 2) / 2
+        o.circle(hx + t * 7.5, hy + 9.5 + (1 - t * t) * 2.6, 1.45, coal, w=0)
+    o.path(f'M{hx - 1},{hy - 0.5} Q{hx + 8},{hy + 0.5} {hx + 17},{hy + 3.5} Q{hx + 8},{hy + 6.5} {hx - 1},{hy + 5.5} '
+           f'Q{hx - 3},{hy + 2.5} {hx - 1},{hy - 0.5} Z', ctx.c('#F29E4C'), w=0.5)
+    o.stroke(f'M{hx + 5},{hy + 0.4} l0.8,2.2 M{hx + 10},{hy + 1.3} l0.6,1.8', ctx.c('#D9792E'), 1.2)
+    # Schal: Band um den Hals, ein Ende hängt vorn mit Fransen herab.
+    o.stroke('M7.5,-72 L7,-64.5 M10.5,-72 L10.5,-64 M13.5,-72 L14,-64 M16.5,-72 L17.5,-64.5', mix(wl, INK, 0.12), 2)
+    o.path('M3,-97 L16,-96 L18,-70 L6,-71 Z', wl, w=0.7)
+    o.stroke('M5,-88 L16.6,-88.4 M5.6,-80 L17.3,-80.3', st, 2.6)
+    o.path('M-19,-102 Q0,-92 19,-102 Q21,-97 19,-92 Q0,-83 -19,-92 Q-21,-97 -19,-102 Z', wl, w=0.7)
+    o.stroke('M-13,-97.5 L-13,-91 M-4,-94 L-4,-87.5 M5,-94 L5,-87.5 M13,-97.5 L13,-91', st, 2.4)
+    # Strickmütze mit Umschlag und Bommel.
+    o.path('M-17,-128 Q-17,-150 0,-151 Q17,-150 17,-128 Z', wl, w=0.8)
+    o.stroke('M-8,-148 Q-11,-138 -10,-131 M8,-148 Q11,-138 10,-131 M0,-151 V-131', mix(wl, INK, 0.18), 1.6)
+    o.rect(-20.5, -133, 41, 9.5, st, w=0.7, rx=4.5)
+    o.hi(-9, -144, 3.4, 1.6, rot=-30)
+    o.circle(0, -152, 8, st, w=0.8)
+    o.hi(-2.8, -155, 2.4, 1.3, rot=-30)
     o.done()
 
 
@@ -802,50 +858,101 @@ def birdhouse(ctx, x, y, s=1.0):
     o.done()
 
 
-def reindeer(o, nose=False, pose=0, harness=True):
-    """Rentier nach links; pose 0 gestreckt im Galopp, pose 1 Beine angezogen."""
+# Beine des Rentiers (nach links): vorn nah, vorn fern, hinten nah, hinten fern; je Pose ein Pfad mit Knie.
+DEER_LEGS = [
+    # 0: gestreckt im Galopp, Vorderbeine nach vorn, Hinterbeine nach hinten
+    ['M-9,-20 Q-15,-13 -23,-12', 'M-3,-20 Q-9,-11 -17,-8', 'M14,-20 Q21,-13 29,-13', 'M19,-21 Q26,-15 33,-16'],
+    # 1: angezogen, Beine unter dem Bauch
+    ['M-9,-20 Q-19,-15 -13,-6', 'M-3,-20 Q-12,-13 -5,-5', 'M14,-20 Q23,-14 13,-6', 'M19,-21 Q28,-14 20,-6'],
+    # 2: stehend
+    ['M-9,-20 L-10,-3', 'M-3,-20 L-3,-3', 'M13,-20 L13,-3', 'M19,-21 L20,-3'],
+]
+
+
+def reindeer(o, nose='red', pose=0, harness=True):
+    """Rentier nach links, im Stil der Sticker: runder Körper, großer Kopf, große Augen, Knubbelnase.
+
+    pose 0 gestreckt im Galopp, 1 Beine angezogen, 2 stehend. nose: 'glow' rote Nase, die nachts leuchtet (Rudolph),
+    'red' rote Nase ohne Schein, 'dark' braune Nase (Rentier im Wald).
+    """
     ctx = o.ctx
-    fur, cream, antler = ctx.c('#B07A4E'), ctx.c('#F6EFE6'), ctx.c('#E3C08F')
-    legs = [['M12,-22 L30,-12', 'M8,-20 L21,-5', 'M-12,-22 L-31,-15', 'M-8,-20 L-20,-6'],
-            ['M12,-22 L16,-5', 'M8,-20 L4,-6', 'M-12,-22 L-24,-10', 'M-8,-20 L-12,-4'],
-            ['M15,-22 L17,0', 'M8,-20 L7,0', 'M-12,-22 L-15,0', 'M-6,-20 L-6,0']][pose]
-    for d in legs:
-        o.iline(d, fur, 5, w=0.7)
-    o.iline('M-24,-60 Q-29,-72 -23,-81 M-27,-70 L-35,-74 M-18,-61 Q-13,-71 -6,-74', antler, 2.6, w=0.6)
-    o.blob([('e', 0, -26, 24, 12), ('e', -15, -41, 6, 15, 35), ('e', -26, -56, 11, 7, -15), ('e', -35, -52, 6, 5)], fur)
-    o.ellipse(-2, -20, 14, 4, cream, w=0)
-    o.circle(24, -32, 4.5, cream, w=0.6)
-    o.ellipse(-17, -63, 5, 2.6, fur, w=0.6, rot=-35)
-    o.circle(-27, -58, 1.8, INK, w=0)
+    fur = ctx.c('#C68E5E')
+    far = ctx.c(mix('#C68E5E', INK, 0.16))
+    cream, antler = ctx.c('#F8EDDD', mix('#F8EDDD', fur, 0.5)), ctx.c('#EBCB98', t=0.4)
+    hoof = ctx.c('#6E4A35')
+    legs = DEER_LEGS[pose]
+    # Ferne Beine, Schwänzchen und Geweih hinter Körper und Kopf.
+    for i in (1, 3, 0, 2):
+        o.iline(legs[i], far if i % 2 else fur, 6.4, w=0.6)
+        ex, ey = legs[i].replace('Q', ' ').replace('L', ' ').split()[-1].split(',')
+        o.circle(float(ex), float(ey), 3.3, hoof, w=0.45)
+    o.blob([('e', 24, -36, 5, 4, -30)], cream, w=0.6)
+    o.iline('M-24,-60 Q-27,-67 -31,-72 M-26.5,-66 Q-31,-65.5 -34,-62 M-13,-61 Q-10,-68 -5,-72 M-11,-66.5 Q-6,-66.5 -3,-62',
+            antler, 3.6, w=0.55)
+    o.ellipse(-34, -55, 6.4, 3.4, fur, w=0.6, rot=-25)
+    o.ellipse(-2.5, -57, 6.4, 3.4, fur, w=0.6, rot=25)
+    # Körper mit hellem Bauch.
+    body = ('e', 3, -28, 20, 13.5, -6)
+    o.blob([body], fur, w=0.8)
+    o.clip([body])
+    o.ellipse(2, -16, 15, 6.5, cream, w=0)
+    o.unclip()
+    o.hi(10, -37, 4.5, 2.2, rot=-10)
     if harness:
-        o.stroke('M-10,-38 Q-4,-30 6,-36', ctx.c('#D93A3A'), 3)
-    if nose:
-        o.glow(-41, -52, 9, '#E5484D', 0.35)
-        o.circle(-41, -52, 4, '#E5484D', w=0.5)
-    else:
-        o.circle(-40, -52, 2.6, INK, w=0)
+        o.clip([body])
+        o.path('M2,-44 Q-2,-28 3,-12 L10,-12 Q5,-28 9,-44 Z', ctx.c('#D93A3A'), w=0.45)
+        o.unclip()
+    # Kopf mit Schnauze in einer Kontur, Schnauze heller.
+    o.blob([('c', -18, -48, 15), ('e', -29, -42, 10.5, 7.8)], fur, w=0.8)
+    o.ellipse(-30, -41, 8.2, 5.6, cream, w=0)
+    o.hi(-24, -58, 3.6, 1.8, rot=-25)
+    o.eye(-23.5, -51, 3.1, 3.9)
+    o.eye(-11.5, -51, 3.1, 3.9)
+    o.blush(-7, -43, 3.4)
+    o.stroke('M-33,-37.5 Q-30.5,-35.5 -28,-37.5', INK, 1.2)
+    if nose == 'glow':
+        o.glow(-38, -44, 10, '#E5484D', 0.4)
+    r = 4.4 if nose == 'glow' else 3.8
+    col = {'glow': '#E5484D', 'red': ctx.c('#E5484D', t=0.3), 'dark': ctx.c('#6E4A35')}[nose]
+    o.circle(-38, -44, r, col, w=0.5)
+    o.circle(-38 - r * 0.32, -44 - r * 0.36, r * 0.3, '#FFFFFF', w=0, extra=f' opacity="{0.6 if ctx.dark else 0.9}"')
 
 
 def sleigh(ctx, x, y, s=1.0, pose=0):
     """Weihnachtsmann im Schlitten, zwei Rentiere davor; fliegt nach links."""
     o = Ob(ctx, x, y, s)
-    red, white, skin, gold = ctx.c('#D93A3A'), ctx.c('#FFFFFF', '#C9CEDC'), ctx.c('#F6D3B3'), ctx.c('#F7C548')
-    o.stroke('M-16,-50 Q-62,-40 -92,-46 M-92,-46 Q-128,-44 -154,-52', INK, 1.8)
-    for i, (dx, dy, nose) in enumerate([(-98, -14, False), (-162, -22, True)]):
+    red, white, skin, gold = ctx.c('#D93A3A'), ctx.c('#FFFFFF', '#C9CEDC'), ctx.c('#F6D3B3', t=0.32), ctx.c('#F7C548')
+    b0, b1 = (2 if pose % 2 else 0), (0 if pose % 2 else 2)
+    o.stroke(f'M-21,-49 Q-60,-38 -93,{-58 + b0} M-93,{-58 + b0} Q-128,{-56 + b0} -157,{-66 + b1}', INK, 1.8)
+    for i, (dx, dy, nose) in enumerate([(-98, -14, 'red'), (-162, -22, 'glow')]):
         r = o.sub(dx, dy + (2 if (pose + i) % 2 else 0))
         reindeer(r, nose, (pose + i) % 2)
         r.done()
-    o.blob([('c', 22, -50, 15), ('c', 33, -42, 11)], ctx.c('#A86F47'))
+    # Sack, Körper, Arm mit Fäustling an den Zügeln.
+    o.blob([('c', 22, -50, 15), ('c', 33, -42, 11)], ctx.c('#B9824F'))
     o.stroke('M14,-62 Q20,-58 28,-62', INK, 2)
+    o.hi(18, -58, 4, 2, rot=-30)
     o.circle(0, -46, 16, red)
-    o.circle(-3, -70, 11.5, skin)
-    o.path('M-15,-68 Q-16,-52 -3,-49 Q10,-52 9,-68 Q4,-62 -3,-64 Q-10,-62 -15,-68 Z', white, w=0.8)
-    o.path('M-13,-78 Q-6,-98 12,-95 Q21,-92 23,-83 L15,-81 Q3,-87 -13,-78 Z', red)
-    o.rect(-16, -83, 27, 8, white, w=0.6, rx=4)
-    o.circle(23, -82, 4.6, white, w=0.7)
-    o.circle(-8, -70, 1.7, INK, w=0)
-    o.circle(-12, -65.5, 2.4, ctx.c('#F4A6AE'), w=0, extra=' opacity="0.8"')
-    o.iline('M-8,-48 L-18,-50', red, 6, w=0.7)
+    o.iline('M-6,-50 L-17,-50', red, 7, w=0.7)
+    o.circle(-20, -49.5, 4.6, ctx.c('#3FA34D'), w=0.6)
+    # Kopf: freundliches Gesicht, Bart als weiche Wolke, Mütze mit Bommel.
+    hx, hy = -3, -71
+    o.circle(hx, hy, 13, skin)
+    o.eye(hx - 6, hy - 2.5, 2.3, 2.9)
+    o.eye(hx + 4.5, hy - 2.5, 2.3, 2.9)
+    o.blush(hx - 10.5, hy + 3, 2.8)
+    o.blush(hx + 8.5, hy + 3, 2.8)
+    o.blob([('c', hx, hy + 13, 9.5), ('c', hx - 8.5, hy + 9, 6), ('c', hx + 8, hy + 9, 6), ('c', hx - 6, hy + 18, 6),
+            ('c', hx + 5.5, hy + 18, 6), ('c', hx - 11, hy + 4, 3.6), ('c', hx + 10.5, hy + 4, 3.6)], white, w=0.75)
+    o.ellipse(hx - 4, hy + 6, 4.6, 2.8, white, w=0.45, rot=12)
+    o.ellipse(hx + 3.5, hy + 6, 4.6, 2.8, white, w=0.45, rot=-12)
+    o.circle(hx - 0.3, hy + 3.4, 2.7, ctx.c('#F2A28A'), w=0.45)
+    o.circle(hx - 1.1, hy + 2.5, 0.8, '#FFFFFF', w=0, extra=' opacity="0.8"')
+    o.path(f'M{hx - 12},{hy - 9} Q{hx - 6},{hy - 27} {hx + 12},{hy - 25} Q{hx + 23},{hy - 22} {hx + 26},{hy - 12} '
+           f'L{hx + 18},{hy - 9.5} Q{hx + 6},{hy - 16} {hx - 12},{hy - 9} Z', red)
+    o.rect(hx - 15, hy - 14.5, 29, 8.5, white, w=0.6, rx=4.25)
+    o.circle(hx + 26, hy - 11, 4.6, white, w=0.7)
+    o.hi(hx - 4, hy - 20, 3, 1.5, rot=-20)
     o.path('M-34,-36 Q-38,-30 -34,-10 L32,-10 Q40,-10 40,-20 L40,-42 Q40,-48 33,-46 Q20,-34 -34,-36 Z', red)
     o.stroke('M-32,-28 Q0,-24 34,-36', gold, 3)
     o.iline('M-24,-10 V0 M24,-10 V0', gold, 3, w=0.6)
@@ -908,13 +1015,12 @@ def egg_tree(ctx, x, y, s=1.0):
 def chick(ctx, x, y, s=1.0, flip=False, shell=False, peck=False):
     """Küken nach rechts; peck neigt es nach vorn, der Schnabel zum Boden."""
     o = Ob(ctx, x, y, s, flip=flip, rot=(-32 if flip else 32) if peck else 0)
-    yel = ctx.c('#FFD95E')
+    yel = ctx.c('#FFD95E', t=0.28)
     o.iline('M-5,-2 L-7,4 M5,-2 L7,4', ctx.c('#F29E4C'), 2.4, w=0.5)
     o.blob([('c', 0, -19, 19), ('c', 6, -41, 13)], yel)
     o.stroke('M5,-53 Q2,-62 -3,-60 M8,-53 Q10,-62 15,-60', INK, 2.2)
     o.path('M18,-44 L28,-40 L18,-35 Z', ctx.c('#F29E4C'), w=0.6)
-    o.circle(11, -44, 2.5, INK, w=0)
-    o.circle(11.8, -44.8, 0.8, '#FFFFFF', w=0)
+    o.eye(10.5, -44.5, 2.8, 3.4)
     o.circle(8, -36, 3, ctx.c('#F4A6AE'), w=0, extra=' opacity="0.8"')
     o.path('M-13,-24 Q-4,-12 7,-21 Q-2,-26 -13,-24 Z', ctx.c('#F7C548'), w=0.6)
     if shell:
@@ -944,8 +1050,7 @@ def hare(ctx, x, y, s=1.0):
     o.ellipse(22, -78, 6.5, 22, fur, rot=-16)
     o.ellipse(22, -78, 2.8, 15, inner, w=0, rot=-16)
     o.blob([('c', 30, -50, 14), ('e', 40, -45, 8, 7)], fur)
-    o.circle(34, -53, 2.8, INK, w=0)
-    o.circle(33.2, -54, 0.9, '#FFFFFF', w=0)
+    o.eye(34, -53.5, 3, 3.7)
     o.ellipse(47.5, -47, 2.4, 2, inner, w=0.4)
     o.stroke('M47,-44 Q45,-40 41,-41', INK, 1.4)
     o.circle(36, -44, 3.6, inner, w=0, extra=' opacity="0.7"')
@@ -1012,17 +1117,43 @@ def jetty(ctx, x0, x1, y, s=1.0):
 # ---------------------------------------------------------------- Herbst
 
 def hedgehog(ctx, x, y, s=1.0, flip=False):
+    """Igel nach rechts: runder Stachelrücken mit weichen Spitzen, helles rundes Gesicht, großes Auge, Knubbelnase."""
     o = Ob(ctx, x, y, s, flip=flip)
-    pts = []
-    for i in range(15):
-        a = math.pi + i * (math.pi * 0.86) / 14
-        r = 30 if i % 2 == 0 else 22
-        pts.append(f'{n(r * math.cos(a) * 1.05)},{n(r * math.sin(a) * 0.9)}')
-    o.path('M' + ' L'.join(pts) + ' L18,0 Z', ctx.c('#8B5A3C'))
-    o.path('M8,-2 Q10,-22 24,-18 Q32,-14 40,-6 Q30,2 8,-2 Z', ctx.c('#E8C9A0'))
-    o.circle(40, -6, 3.2, INK, w=0)
-    o.circle(25, -13, 2.2, INK, w=0)
-    o.circle(20, -7, 3, ctx.c('#F4A6AE'), w=0, extra=' opacity="0.7"')
+    spines, light = ctx.c('#8B5E3F'), ctx.c('#B78560')
+    face, foot = ctx.c('#F1D7B0', t=0.38), ctx.c('#D9B88E', t=0.38)
+    o.ellipse(-12, -1.5, 6, 3.6, foot, w=0.6)
+    o.ellipse(14, -1.5, 6, 3.6, foot, w=0.6)
+    # Rücken: weiche, abgerundete Stacheln auf einem Halbrund.
+    cx, cy, rv, rt, n_ = -3, -2, 24, 33, 9
+    a0, a1 = math.pi * 1.0, math.pi * 1.84
+    pt = lambda a, r: (cx + r * math.cos(a) * 1.05, cy + r * math.sin(a))
+    x0, y0 = pt(a0, rv)
+    d = f'M{n(x0)},{n(y0)}'
+    for i in range(n_):
+        am = a0 + (a1 - a0) * (i + 0.5) / n_
+        ae = a0 + (a1 - a0) * (i + 1) / n_
+        qx, qy = pt(am, rt)
+        ex, ey = pt(ae, rv)
+        d += f' Q{n(qx)},{n(qy)} {n(ex)},{n(ey)}'
+    d += f' L18,0 L{n(x0)},0 Z'
+    o.path(d, spines)
+    marks = []
+    for i in range(n_ - 1):
+        am = a0 + (a1 - a0) * (i + 0.5) / n_
+        (sx, sy), (tx, ty) = pt(am, 13), pt(am, 21)
+        marks.append(f'M{n(sx)},{n(sy)} L{n(tx)},{n(ty)}')
+    o.stroke(' '.join(marks), light, 2.6)
+    o.hi(-15, -21, 4.5, 2.2, rot=-35)
+    leaf(ctx, -9, -28, 0.85, '#F29E4C', rot=-30, parent=o)
+    # Rundes Gesicht mit kurzem Schnäuzchen, Öhrchen oben.
+    o.circle(8, -28, 4, face, w=0.6)
+    o.circle(8, -28, 1.8, ctx.c('#F4A6AE', t=0.3), w=0)
+    o.blob([('c', 16, -14.5, 12.5), ('e', 27, -11.5, 8, 6, -12)], face, w=0.8)
+    o.eye(18.5, -18, 3, 3.6)
+    o.blush(15.5, -9, 3.2)
+    o.stroke('M25.5,-6.5 Q28,-4.5 30.5,-6.5', INK, 1.2)
+    o.circle(34.5, -13.5, 3.2, INK, w=0)
+    o.circle(33.5, -14.6, 0.9, '#FFFFFF', w=0, extra=' opacity="0.8"')
     o.done()
 
 
@@ -1145,10 +1276,8 @@ def ghost(ctx, x, y, s=1.0):
     o.glow(0, -24, 40, '#E8E4FF', 0.12)
     o.path('M-26,10 Q-30,-40 0,-46 Q30,-40 26,10 Q20,3 14,12 Q8,3 0,12 Q-8,3 -14,12 Q-20,3 -26,10 Z', body)
     o.path('M-24,-12 Q-38,-18 -40,-6 Q-34,-4 -26,-4 Z', body, w=0.8)
-    o.ellipse(-8, -22, 3.2, 4.4, INK, w=0)
-    o.ellipse(8, -22, 3.2, 4.4, INK, w=0)
-    o.circle(-7, -23.5, 1, '#FFFFFF', w=0)
-    o.circle(9, -23.5, 1, '#FFFFFF', w=0)
+    o.eye(-8, -22, 3.6, 4.6)
+    o.eye(8, -22, 3.6, 4.6)
     o.ellipse(0, -11, 4, 3, INK, w=0)
     o.circle(-15, -14, 3.6, ctx.c('#F4A6AE'), w=0, extra=' opacity="0.8"')
     o.circle(15, -14, 3.6, ctx.c('#F4A6AE'), w=0, extra=' opacity="0.8"')
@@ -1156,18 +1285,27 @@ def ghost(ctx, x, y, s=1.0):
     o.done()
 
 
+BAT_WINGS = ['M-6,-4 Q-14,-14 -27,-9 Q-22,-5 -24,1 Q-19,-2 -16,5 Q-13,0 -9,5 Q-8,1 -5,3 Z',
+             'M-6,-4 Q-13,-1 -21,9 Q-16,6 -13,12 Q-11,7 -7,10 Q-6,5 -4,5 Z']
+
+
 def bat(ctx, x, y, s=1.0, flip=False, rot=0, pose=0, parent=None):
+    """Freundliche Fledermaus: runder Körper, große helle Augen, Bäckchen; pose 0 Flügel oben, 1 unten."""
     o = parent.sub(x, y, s, flip=flip, rot=rot) if parent else Ob(ctx, x, y, s, flip=flip, rot=rot)
-    col = ctx.c('#5A4870', '#3E3152')
-    wing = 'M0,-4 Q-8,-14 -24,-10 Q-19,-4 -18,3 Q-14,-1 -10,4 Q-6,0 -2,5 Z'
-    if pose == 1:
-        wing = 'M0,-6 Q-8,0 -20,10 Q-14,8 -11,12 Q-9,6 -6,8 Q-4,2 -2,3 Z'
+    col = ctx.c('#6E5A92', '#3E3152')
+    wing = BAT_WINGS[pose]
     o.path(wing, col, w=0.7)
     o.p.append(f'<g transform="scale(-1 1)"><path d="{wing}" fill="{col}"{o._st(0.7)}/></g>')
-    o.blob([('e', 0, 0, 6, 8), ('c', 0, -9, 5.5)], col, w=0.7)
-    o.path('M-4,-12 L-5,-19 L-1,-14 Z M4,-12 L5,-19 L1,-14 Z', col, w=0.5)
-    o.circle(-2, -9, 1.2, LIT if ctx.dark else '#FFFFFF', w=0)
-    o.circle(2, -9, 1.2, LIT if ctx.dark else '#FFFFFF', w=0)
+    o.blob([('e', 0, 0.5, 8.5, 9.5), ('p', 'M-7.5,-4 L-7.5,-14 L-2,-8.5 Z M7.5,-4 L7.5,-14 L2,-8.5 Z')], col, w=0.7)
+    white = LIT if ctx.dark else '#FFFFFF'
+    for ex in (-3.3, 3.3):
+        o.ellipse(ex, -1.5, 2.7, 3.1, white, w=0)
+        o.ellipse(ex + 0.2, -1, 1.6, 2.1, INK, w=0)
+        o.circle(ex + 0.8, -2, 0.65, '#FFFFFF', w=0)
+    o.ellipse(-5.6, 3.2, 1.8, 1.1, ctx.c('#F4A6AE', t=0.2), w=0, extra=' opacity="0.9"')
+    o.ellipse(5.6, 3.2, 1.8, 1.1, ctx.c('#F4A6AE', t=0.2), w=0, extra=' opacity="0.9"')
+    o.path('M0.4,4.2 L2.2,4.2 L1.3,6.2 Z', '#FFFFFF', w=0)
+    o.stroke('M-2,3.8 Q0,5.2 2.4,3.8', mix(col, '#FFFFFF', 0.55), 0.9)
     o.done()
 
 
@@ -1215,8 +1353,9 @@ def cat_eyes(ctx, x, y, s):
     o = Ob(ctx, x, y, s)
     eye = '#C8E04A' if not ctx.dark else '#D9F25A'
     for ex, ey in CAT_EYES:
-        o.ellipse(ex, ey, 3.8, 3.1, eye, w=0.35)
-        o.ellipse(ex, ey, 1.1, 2.7, INK, w=0)
+        o.ellipse(ex, ey, 3.8, 3.4, eye, w=0.35)
+        o.ellipse(ex, ey + 0.2, 1.9, 2.6, INK, w=0)
+        o.circle(ex + 0.9, ey - 1, 0.8, '#FFFFFF', w=0)
     o.done()
 
 
@@ -1372,8 +1511,8 @@ def christmas(ctx, winter=False):
     if winter and ctx.wide:
         fir(ctx, 680, back(680) + 4, 0.75, snow=True)
         birdhouse(ctx, 960, back(960) + 10, 1.25)
-        deer = Ob(ctx, 640, back(640) + 6, 1.15, flip=True)
-        reindeer(deer, pose=2, harness=False)
+        deer = Ob(ctx, 640, back(640) + 6, 1.3, flip=True)
+        reindeer(deer, nose='dark', pose=2, harness=False)
         deer.done()
     cx = P(186 if not winter else 236, 400 if not winter else 450)
     cs = P(1.0, 1.1 * F)
@@ -1385,7 +1524,7 @@ def christmas(ctx, winter=False):
         if ctx.wide:
             pond(ctx, 620, front(620) + 90, 1.4)
         sx = P(108, 860)
-        snowman(ctx, sx, front(sx) + 6, P(0.95, 1.05 * F))
+        snowman(ctx, sx, front(sx) + 6, P(0.95, 1.05 * F), wool='#5BB8E8')
         sled(ctx, P(300, 1060), front(P(300, 1060)) + 4, 0.9 * F)
         for bx, bs in P([(360, 0.8)], [(1220, 0.9 * F), (250, 0.75 * F)]):
             bush(ctx, bx, front(bx) + 4, bs, fill='#3FA34D', snow=True)

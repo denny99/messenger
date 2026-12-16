@@ -208,11 +208,11 @@
           "id": "santa",
           "frames": {"light": ["santa_light_0.webp", "santa_light_1.webp"], "dark": ["santa_dark_0.webp", "santa_dark_1.webp"]},
           "frameSeconds": 0.2,
-          "rect": [394, 176, 266, 94],
+          "rect": [394, 182, 264, 88],
           "anchor": [0.5, 0.5],
           "modes": ["light", "dark"],
           "motion": [
-            {"type": "cross", "period": 60, "active": 24, "delay": 4, "from": [394, 176], "to": [-270, 110]},
+            {"type": "cross", "period": 60, "active": 24, "delay": 4, "from": [394, 182], "to": [-268, 116]},
             {"type": "bob", "amp": 3, "seconds": 1.2, "phase": 0}
           ]
         }
@@ -533,11 +533,11 @@
             "dark": ["santa_wide_dark_0.webp", "santa_wide_dark_1.webp"]
           },
           "frameSeconds": 0.2,
-          "rect": [1284, 98, 472, 162],
+          "rect": [1284, 110, 468, 150],
           "anchor": [0.5, 0.5],
           "modes": ["light", "dark"],
           "motion": [
-            {"type": "cross", "period": 60, "active": 24, "delay": 4, "from": [1284, 98], "to": [-476, 18]},
+            {"type": "cross", "period": 60, "active": 24, "delay": 4, "from": [1284, 110], "to": [-472, 30]},
             {"type": "bob", "amp": 3, "seconds": 1.2, "phase": 0}
           ]
         }

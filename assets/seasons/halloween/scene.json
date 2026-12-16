@@ -155,11 +155,11 @@
           "id": "bats",
           "frames": {"light": ["bats_light_0.webp", "bats_light_1.webp"], "dark": ["bats_dark_0.webp", "bats_dark_1.webp"]},
           "frameSeconds": 0.2,
-          "rect": [-124, 454, 120, 68],
+          "rect": [-128, 454, 124, 68],
           "anchor": [0.5, 0.5],
           "modes": ["light", "dark"],
           "motion": [
-            {"type": "cross", "period": 45, "active": 18, "delay": 6, "from": [-124, 454], "to": [394, 324]},
+            {"type": "cross", "period": 45, "active": 18, "delay": 6, "from": [-128, 454], "to": [394, 324]},
             {"type": "bob", "amp": 4, "seconds": 1.6, "phase": 0}
           ]
         }
@@ -396,7 +396,7 @@
         {
           "id": "cateyes",
           "frames": {"light": ["cateyes_wide_light.webp"], "dark": ["cateyes_wide_dark.webp"]},
-          "rect": [850, 464, 40, 18],
+          "rect": [850, 462, 40, 20],
           "anchor": [0.5, 0.5],
           "modes": ["light", "dark"],
           "motion": [{"type": "blink", "seconds": 4.5, "on": 0.93, "phase": 1}]
@@ -432,11 +432,11 @@
             "dark": ["bats_wide_dark_0.webp", "bats_wide_dark_1.webp"]
           },
           "frameSeconds": 0.2,
-          "rect": [-142, 378, 138, 78],
+          "rect": [-150, 380, 146, 76],
           "anchor": [0.5, 0.5],
           "modes": ["light", "dark"],
           "motion": [
-            {"type": "cross", "period": 45, "active": 18, "delay": 6, "from": [-142, 378], "to": [1284, 218]},
+            {"type": "cross", "period": 45, "active": 18, "delay": 6, "from": [-150, 380], "to": [1284, 220]},
             {"type": "bob", "amp": 4, "seconds": 1.6, "phase": 0}
           ]
         }
