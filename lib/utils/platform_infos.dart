@@ -35,8 +35,14 @@ abstract class PlatformInfos {
 
   static bool get usesTouchscreen => !isMobile;
 
+  // Messenger: unter Linux spielt video_player_media_kit Videos ab, sobald
+  // main.dart media_kit starten konnte (dann steht linuxVideoPlayerReady).
   static bool get supportsVideoPlayer =>
-      !PlatformInfos.isWindows && !PlatformInfos.isLinux;
+      !PlatformInfos.isWindows &&
+      (!PlatformInfos.isLinux || linuxVideoPlayerReady);
+
+  /// Setzt main.dart, wenn media_kit unter Linux bereit ist.
+  static bool linuxVideoPlayerReady = false;
 
   static bool get supportsCustomImageResizer =>
       PlatformInfos.isWeb || PlatformInfos.isMobile;
