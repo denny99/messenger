@@ -1,0 +1,577 @@
+{
+  "season": "spring",
+  "particles": {
+    "kind": "petals",
+    "count": 18,
+    "sprites": {"light": ["petal_light_0.webp", "petal_light_1.webp"], "dark": ["petal_dark_0.webp", "petal_dark_1.webp"]},
+    "size": [8, 12],
+    "fallSeconds": [16, 26]
+  },
+  "orientations": {
+    "portrait": {
+      "size": [390, 844],
+      "background": {"light": "bg_light_portrait.webp", "dark": "bg_dark_portrait.webp"},
+      "layers": [
+        {
+          "id": "star0",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [230.42, 216.52, 16.46, 16.46],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 4.8, "phase": 4.32}]
+        },
+        {
+          "id": "star1",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [291.03, 44.46, 8.01, 8.01],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4.8, "phase": 0.21}]
+        },
+        {
+          "id": "star2",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [351.21, 149.27, 6.61, 6.61],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 3.15}]
+        },
+        {
+          "id": "star3",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [320.07, 208.83, 11.42, 11.42],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4, "phase": 2.51}]
+        },
+        {
+          "id": "star4",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [191.96, 32.13, 18.98, 18.98],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 3.2, "phase": 1.42}]
+        },
+        {
+          "id": "star5",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [356.63, 361.97, 11.55, 11.55],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4, "phase": 2.19}]
+        },
+        {
+          "id": "star6",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [296.62, 72.64, 6.55, 6.55],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4.8, "phase": 0.08}]
+        },
+        {
+          "id": "star7",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [124.86, 384.65, 9.85, 9.85],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 0.05}]
+        },
+        {
+          "id": "star8",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [307.51, 230.68, 17.28, 17.28],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 4, "phase": 3.93}]
+        },
+        {
+          "id": "star9",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [373.76, 210.1, 6.87, 6.87],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 3.08}]
+        },
+        {
+          "id": "cloud0",
+          "frames": {"light": ["cloud0_light.webp"]},
+          "rect": [36, 128, 88, 58],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [{"type": "drift", "dx": 26, "seconds": 80, "phase": 0}]
+        },
+        {
+          "id": "cloud1",
+          "frames": {"light": ["cloud1_light.webp"]},
+          "rect": [218, 228, 64, 44],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [{"type": "drift", "dx": 22, "seconds": 64, "phase": 20}]
+        },
+        {
+          "id": "cherry0",
+          "frames": {"light": ["cherry0_light.webp"], "dark": ["cherry0_dark.webp"]},
+          "rect": [4, 443.65, 168, 206],
+          "anchor": [0.5, 0.961],
+          "modes": ["light", "dark"],
+          "motion": [{"type": "sway", "deg": 1.4, "seconds": 8, "phase": 0}]
+        },
+        {
+          "id": "butterfly0",
+          "frames": {"light": ["butterfly0_light_0.webp", "butterfly0_light_1.webp"]},
+          "frameSeconds": 0.2,
+          "rect": [276, 492, 48, 40],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [
+            {"type": "drift", "dx": 30, "seconds": 40, "phase": 0},
+            {"type": "bob", "amp": 18, "seconds": 20, "phase": 0},
+            {"type": "bob", "amp": 2.5, "seconds": 1.2, "phase": 0}
+          ]
+        },
+        {
+          "id": "butterfly1",
+          "frames": {"light": ["butterfly1_light_0.webp", "butterfly1_light_1.webp"]},
+          "frameSeconds": 0.2,
+          "rect": [310, 426, 40, 34],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [
+            {"type": "drift", "dx": 26, "seconds": 52, "phase": 7},
+            {"type": "bob", "amp": 16, "seconds": 26, "phase": 5},
+            {"type": "bob", "amp": 2.5, "seconds": 1.2, "phase": 0}
+          ]
+        },
+        {
+          "id": "firefly0",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [133.82, 594.22, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 0},
+            {"type": "bob", "amp": 4, "seconds": 4, "phase": 0}
+          ]
+        },
+        {
+          "id": "firefly1",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [152.4, 568.07, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 2},
+            {"type": "bob", "amp": 4, "seconds": 5, "phase": 2}
+          ]
+        },
+        {
+          "id": "firefly2",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [109.57, 573.46, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 4},
+            {"type": "bob", "amp": 4, "seconds": 6, "phase": 4}
+          ]
+        },
+        {
+          "id": "firefly3",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [103.27, 563.11, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 0.7},
+            {"type": "bob", "amp": 4, "seconds": 4, "phase": 0.7}
+          ]
+        },
+        {
+          "id": "firefly4",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [116.56, 614.21, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 2.7},
+            {"type": "bob", "amp": 4, "seconds": 5, "phase": 2.7}
+          ]
+        },
+        {
+          "id": "firefly5",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [40.21, 614.89, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 4.7},
+            {"type": "bob", "amp": 4, "seconds": 6, "phase": 4.7}
+          ]
+        }
+      ]
+    },
+    "landscape": {
+      "size": [1280, 800],
+      "background": {"light": "bg_light_landscape.webp", "dark": "bg_dark_landscape.webp"},
+      "layers": [
+        {
+          "id": "star0",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [403.47, 127.04, 22.72, 22.72],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 3.2, "phase": 2.22}]
+        },
+        {
+          "id": "star1",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [1017.36, 176.79, 9.29, 9.29],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 2.63}]
+        },
+        {
+          "id": "star2",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [985.97, 391.94, 7, 7],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4, "phase": 3.04}]
+        },
+        {
+          "id": "star3",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [1097.69, 203.45, 8.35, 8.35],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 0.99}]
+        },
+        {
+          "id": "star4",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [553.66, 377.51, 19.27, 19.27],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 3.2, "phase": 0.76}]
+        },
+        {
+          "id": "star5",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [708.17, 171.76, 11.29, 11.29],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 2.88}]
+        },
+        {
+          "id": "star6",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [596.11, 297.24, 6.85, 6.85],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4.8, "phase": 3.88}]
+        },
+        {
+          "id": "star7",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [690.63, 183.7, 7.78, 7.78],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4, "phase": 0.67}]
+        },
+        {
+          "id": "star8",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [21.61, 338.77, 18.59, 18.59],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 4.8, "phase": 1.72}]
+        },
+        {
+          "id": "star9",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [1176.07, 188.69, 8.72, 8.72],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 0.51}]
+        },
+        {
+          "id": "star10",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [1149.64, 305.14, 10.15, 10.15],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 1.07}]
+        },
+        {
+          "id": "star11",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [64.1, 322.14, 8.41, 8.41],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4.8, "phase": 4.09}]
+        },
+        {
+          "id": "star12",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [1068.64, 151.04, 16.68, 16.68],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 4, "phase": 2.14}]
+        },
+        {
+          "id": "star13",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [1158.7, 199.34, 11.82, 11.82],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4, "phase": 2.13}]
+        },
+        {
+          "id": "star14",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [356.98, 43.36, 7.79, 7.79],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4, "phase": 3.85}]
+        },
+        {
+          "id": "star15",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [483.49, 263.3, 9.18, 9.18],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4.8, "phase": 1.1}]
+        },
+        {
+          "id": "star16",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [139.96, 209.88, 18.08, 18.08],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 4, "phase": 1}]
+        },
+        {
+          "id": "star17",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [512.74, 171.43, 11.48, 11.48],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4, "phase": 3.36}]
+        },
+        {
+          "id": "star18",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [915.49, 51.09, 10.71, 10.71],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4.8, "phase": 4.33}]
+        },
+        {
+          "id": "star19",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [1093.94, 249.02, 7.41, 7.41],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 4, "phase": 1.77}]
+        },
+        {
+          "id": "star20",
+          "frames": {"dark": ["star_spark_dark.webp"]},
+          "rect": [889.4, 312.07, 20.14, 20.14],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.35, "max": 1, "seconds": 3.2, "phase": 1.53}]
+        },
+        {
+          "id": "star21",
+          "frames": {"dark": ["star_dot_dark.webp"]},
+          "rect": [1049.93, 223.38, 7.9, 7.9],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [{"type": "glow", "min": 0.2, "max": 0.8, "seconds": 3.2, "phase": 2.05}]
+        },
+        {
+          "id": "cloud0",
+          "frames": {"light": ["cloud0_wide_light.webp"]},
+          "rect": [230, 84, 140, 88],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [{"type": "drift", "dx": 60, "seconds": 80, "phase": 0}]
+        },
+        {
+          "id": "cloud1",
+          "frames": {"light": ["cloud1_wide_light.webp"]},
+          "rect": [748, 174, 104, 66],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [{"type": "drift", "dx": 50, "seconds": 64, "phase": 20}]
+        },
+        {
+          "id": "cherry0",
+          "frames": {"light": ["cherry0_wide_light.webp"], "dark": ["cherry0_wide_dark.webp"]},
+          "rect": [84, 294.93, 232, 280],
+          "anchor": [0.5, 0.971],
+          "modes": ["light", "dark"],
+          "motion": [{"type": "sway", "deg": 1.4, "seconds": 8, "phase": 0}]
+        },
+        {
+          "id": "cherry1",
+          "frames": {"light": ["cherry1_light.webp"], "dark": ["cherry1_dark.webp"]},
+          "rect": [960, 349.23, 180, 216],
+          "anchor": [0.5, 0.963],
+          "modes": ["light", "dark"],
+          "motion": [{"type": "sway", "deg": 1.4, "seconds": 8, "phase": 2.5}]
+        },
+        {
+          "id": "butterfly0",
+          "frames": {"light": ["butterfly0_wide_light_0.webp", "butterfly0_wide_light_1.webp"]},
+          "frameSeconds": 0.2,
+          "rect": [724, 392, 70, 58],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [
+            {"type": "drift", "dx": 60, "seconds": 40, "phase": 0},
+            {"type": "bob", "amp": 26, "seconds": 20, "phase": 0},
+            {"type": "bob", "amp": 2.5, "seconds": 1.2, "phase": 0}
+          ]
+        },
+        {
+          "id": "butterfly1",
+          "frames": {"light": ["butterfly1_wide_light_0.webp", "butterfly1_wide_light_1.webp"]},
+          "frameSeconds": 0.2,
+          "rect": [832, 328, 58, 48],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [
+            {"type": "drift", "dx": 50, "seconds": 52, "phase": 7},
+            {"type": "bob", "amp": 22, "seconds": 26, "phase": 5},
+            {"type": "bob", "amp": 2.5, "seconds": 1.2, "phase": 0}
+          ]
+        },
+        {
+          "id": "butterfly2",
+          "frames": {"light": ["butterfly2_light_0.webp", "butterfly2_light_1.webp"]},
+          "frameSeconds": 0.2,
+          "rect": [268, 316, 62, 50],
+          "anchor": [0.5, 0.5],
+          "modes": ["light"],
+          "motion": [
+            {"type": "drift", "dx": 44, "seconds": 46, "phase": 14},
+            {"type": "bob", "amp": 20, "seconds": 23, "phase": 10},
+            {"type": "bob", "amp": 2.5, "seconds": 1.2, "phase": 0}
+          ]
+        },
+        {
+          "id": "firefly0",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [1120.79, 532.32, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 0},
+            {"type": "bob", "amp": 4, "seconds": 4, "phase": 0}
+          ]
+        },
+        {
+          "id": "firefly1",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [1147.14, 556.41, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 2},
+            {"type": "bob", "amp": 4, "seconds": 5, "phase": 2}
+          ]
+        },
+        {
+          "id": "firefly2",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [1234.15, 530.01, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 4},
+            {"type": "bob", "amp": 4, "seconds": 6, "phase": 4}
+          ]
+        },
+        {
+          "id": "firefly3",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [1149.23, 565.03, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 0.7},
+            {"type": "bob", "amp": 4, "seconds": 4, "phase": 0.7}
+          ]
+        },
+        {
+          "id": "firefly4",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [277.96, 521.21, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 2.7},
+            {"type": "bob", "amp": 4, "seconds": 5, "phase": 2.7}
+          ]
+        },
+        {
+          "id": "firefly5",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [528.31, 590.25, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 4.7},
+            {"type": "bob", "amp": 4, "seconds": 6, "phase": 4.7}
+          ]
+        },
+        {
+          "id": "firefly6",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [754.07, 528.84, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 1.4},
+            {"type": "bob", "amp": 4, "seconds": 4, "phase": 1.4}
+          ]
+        },
+        {
+          "id": "firefly7",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [649.08, 565.58, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 3.4},
+            {"type": "bob", "amp": 4, "seconds": 5, "phase": 3.4}
+          ]
+        },
+        {
+          "id": "firefly8",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [193.29, 547.08, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 5.4},
+            {"type": "bob", "amp": 4, "seconds": 6, "phase": 5.4}
+          ]
+        },
+        {
+          "id": "firefly9",
+          "frames": {"dark": ["firefly_dark.webp"]},
+          "rect": [1092.21, 575.11, 24, 24],
+          "anchor": [0.5, 0.5],
+          "modes": ["dark"],
+          "motion": [
+            {"type": "glow", "min": 0, "max": 1, "seconds": 6, "phase": 2.1},
+            {"type": "bob", "amp": 4, "seconds": 4, "phase": 2.1}
+          ]
+        }
+      ]
+    }
+  }
+}

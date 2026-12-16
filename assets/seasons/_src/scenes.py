@@ -1,24 +1,41 @@
 #!/usr/bin/env python3
-"""Saison-Hintergründe für den Chat, im Stil der Sticker unter assets/stickers/_src.
+"""Saison-Szenen für den Chat-Hintergrund, im Stil der Sticker unter assets/stickers/_src.
 
-Dicke dunkle Kontur, flache Pastellflächen, runde Formen, kleine weiße Glanzlichter. Das Motiv sitzt im unteren
-Drittel bis zur Hälfte, oben bleibt ruhiger Himmel für die Chat-Blasen. Fallende Teilchen (Schnee, Blätter, Blüten,
-Funken) zeichnet die App selbst; hier liegen nur wenige ruhende. Hell ist Tag, dunkel ist Nacht mit gedämpften Flächen.
+Vorbild sind die Szenen der Mod ds-seasons (hooks/scenes/*.ts): gleiche Motive, gleiche Bewegungen, gleiche Zeiten,
+nur gezeichnet wie unsere Sticker. Dicke dunkle Kontur, flache Pastellflächen, runde Formen, kleine weiße Glanzlichter.
+Hell ist Tag, dunkel ist Nacht mit gedämpften Flächen und hellen Lichtern.
+
+Jede Szene wird in Ebenen zerlegt:
+  - ein Hintergrund ohne bewegte Teile (bg_<light|dark>_<portrait|landscape>.webp),
+  - jedes bewegte Teil als eigenes Bild mit Transparenz (<teil>_<light|dark>[_<frame>].webp),
+  - scene.json: wo die Teile sitzen und wie sie sich bewegen. Die App zeichnet und bewegt sie.
+Was vor einem bewegten Teil steht und selbst still ist, wird ebenfalls eine Ebene (ohne motion), damit die Tiefe stimmt.
 
 Aufruf:
-  python3 scenes.py <out_dir> [season ...]         schreibt <season>_<light|dark>_<portrait|landscape>.svg
-  python3 scenes.py --mock <out_dir> [season ...]  schreibt chat_<season>_<light|dark>.svg (Hochformat mit Chat-Attrappe)
+  python3 scenes.py [season ...]   schreibt assets/seasons/<season>/ neu (Hintergründe, Teile, scene.json)
 
-render.sh macht WebP daraus.
+Braucht rsvg-convert und ImageMagick 7 (magick). check.py prüft das Ergebnis und baut die Vorschau.
 """
+import concurrent.futures as cf
+import json
 import math
 import os
 import random
+import shutil
+import subprocess
 import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.dirname(HERE)
 
 INK = '#2A211D'
 SW = 4.5  # Konturbreite in logischen Pixeln
 FORMATS = {'portrait': (390, 844), 'landscape': (1280, 800)}
+BG_ZOOM = {'portrait': 2, 'landscape': 1.5}
+PX = 3  # Teile: Pixel je Szeneneinheit
+PX_WIDE = 2  # Teile nur fürs Querformat: das zeigt eine Einheit auf etwa 2 Pixeln (Hintergrund 1,5)
+MODES = ('light', 'dark')
 SEASONS = ['newyear', 'winter', 'spring', 'easter', 'summer', 'autumn', 'halloween', 'christmas']
 
 # Leuchtende Farben: bleiben auch nachts unverändert.
@@ -47,15 +64,60 @@ def mix(a, b, t):
     return '#' + ''.join(f'{round(x + (y - x) * t):02X}' for x, y in zip(rgb(a), rgb(b)))
 
 
+# ---------------------------------------------------------------- Bewegungen (Format von scene.json)
+
+def bob(amp, seconds, phase=0):
+    return {'type': 'bob', 'amp': amp, 'seconds': seconds, 'phase': phase}
+
+
+def hop(height, seconds, phase=0):
+    return {'type': 'hop', 'height': height, 'seconds': seconds, 'phase': phase}
+
+
+def sway(deg, seconds, phase=0):
+    return {'type': 'sway', 'deg': deg, 'seconds': seconds, 'phase': phase}
+
+
+def drift(dx, seconds, phase=0):
+    return {'type': 'drift', 'dx': dx, 'seconds': seconds, 'phase': phase}
+
+
+def glow(lo, hi, seconds, phase=0):
+    return {'type': 'glow', 'min': lo, 'max': hi, 'seconds': seconds, 'phase': phase}
+
+
+def blink(seconds, on, phase=0):
+    return {'type': 'blink', 'seconds': seconds, 'on': on, 'phase': phase}
+
+
+def rise(dy, seconds, phase=0):
+    return {'type': 'rise', 'dy': dy, 'seconds': seconds, 'phase': phase}
+
+
+def burst(period, delay, rocket, bloom, frm):
+    return {'type': 'burst', 'period': period, 'delay': delay, 'rocket': rocket, 'bloom': bloom,
+            'from': [round(frm[0], 1), round(frm[1], 1)]}
+
+
+def cross(period, active, delay, y0, y1, ltr=True):
+    """Querflug: y0/y1 sind die y-Werte des Ursprungs des Teils am Anfang und am Ende; x ergibt sich aus der Breite."""
+    return {'period': period, 'active': active, 'delay': delay, 'y0': y0, 'y1': y1, 'ltr': ltr}
+
+
 class Ctx:
-    """Eine Szene in einem Format und Modus: sammelt die SVG-Teile."""
+    """Eine Szene in einem Format und Modus: sammelt den Hintergrund und die Ebenen."""
 
     def __init__(self, season, fmt, dark):
         self.season, self.fmt, self.dark = season, fmt, dark
+        self.mode = 'dark' if dark else 'light'
         self.w, self.h = FORMATS[fmt]
         self.wide = fmt == 'landscape'
+        self.F = 1.4 if self.wide else 1.0  # Figuren im Querformat größer
         self.night = '#1C2442'
         self.parts = []
+        self.layers = []
+        self.sprites = {}
+        self.particles = None
         self.uid = 0
         # Bezugslinie für das Motiv: etwas unter dem Bildrand, damit es tief sitzt und oben Himmel bleibt.
         self.gy = self.h + (24 if self.wide else 30)
@@ -83,6 +145,45 @@ class Ctx:
 
     def add(self, s):
         self.parts.append(s)
+
+    def capture(self, draw, *args):
+        saved, self.parts = self.parts, []
+        draw(*args)
+        body, self.parts = ''.join(self.parts), saved
+        return body
+
+    def layer(self, lid, draw=None, at=(0, 0), frames=1, motion=(), pivot=None, modes=MODES, fsec=None,
+              sprite=None, order=None, cross=None, k=1.0, clip=None):
+        """Eine Ebene. draw(frame) zeichnet das Teil in eigenen Koordinaten; at verschiebt sie in die Szene.
+
+        sprite: Name des Bildes (Vorgabe: lid); mehrere Ebenen können ein Bild teilen (Sterne, Rauch).
+        order: Reihenfolge der Frames, Einträge dürfen sich wiederholen (Küken: fünfmal stehen, einmal picken).
+        clip: SVG-Pfad in eigenen Koordinaten, auf den das Teil beschnitten wird.
+        """
+        name = sprite or lid
+        if self.mode in modes and draw is not None and name not in self.sprites:
+            clips = [clip] if clip else []
+            if not cross and not sprite:
+                # Auf die Szene beschneiden (in eigenen Koordinaten), mit Rand fürs Wiegen und die Weite des drift.
+                m = 6 + max([abs(mo['dx']) for mo in motion if mo['type'] == 'drift'] or [0])
+                ax, ay = at
+                clips.append(f'M{n((-m - ax) / k)},{n((-6 - ay) / k)} H{n((self.w + m - ax) / k)} '
+                             f'V{n((self.h + 6 - ay) / k)} H{n((-m - ax) / k)} Z')
+            out = []
+            for f in range(frames):
+                body = self.capture(draw, f)
+                for c in clips:
+                    cid = self.nid('clip')
+                    body = f'<clipPath id="{cid}"><path d="{c}"/></clipPath><g clip-path="url(#{cid})">{body}</g>'
+                out.append(body)
+            self.sprites[name] = dict(frames=out, fixed=None)
+        self.layers.append(dict(id=lid, sprite=name, at=at, k=k, motion=list(motion), pivot=pivot,
+                                modes=list(modes), fsec=fsec, order=order, cross=cross, nframes=frames))
+
+    def set_particles(self, kind, count, size, fall, variants, box):
+        name = {'snow': 'flake', 'leaves': 'leaf', 'petals': 'petal'}[kind]
+        self.sprites[name] = dict(frames=[self.capture(v) for v in variants], fixed=(-box, -box, 2 * box, 2 * box))
+        self.particles = dict(kind=kind, count=count, size=size, fallSeconds=fall, sprite=name)
 
     def svg(self):
         return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" '
@@ -195,6 +296,13 @@ def ground(ctx, fn, fill, step=5):
             f'stroke-width="{SW}" stroke-linejoin="round"/>')
 
 
+def above(ctx, fn, step=5):
+    """Fläche über einer Bodenlinie, als Beschnitt für stille Ebenen, die hinter dem Boden stehen."""
+    W = ctx.w
+    pts = ' L'.join(f'{x},{n(fn(x))}' for x in range(W + 40, -41, -step))
+    return f'M-40,-200 L{W + 40},-200 L{pts} Z'
+
+
 def ground_marks(ctx, fn, kind, light, count, avoid=None):
     """Kleine Grasbüschel oder Schneewehen auf der vorderen Fläche, damit sie unten nicht leer wirkt."""
     r = ctx.r('marks')
@@ -274,14 +382,21 @@ def sparkle(ctx, x, y, r, color, w=0.5, parent=None):
     o.done()
 
 
-def stars(ctx, count, y0, y1, color='#F3E6B0'):
+def star_layers(ctx, count, y0, y1, color='#F3E6B0', modes=('dark',)):
+    """Funkelnde Sterne (ds-seasons: Sterne blinken 4 s weich zwischen voll und halb)."""
     r = ctx.r('stars')
     for i in range(count):
         x, y = r.uniform(12, ctx.w - 12), r.uniform(y0, y1)
+        sec = r.choice((3.2, 4.0, 4.8))
+        ph = round(r.uniform(0, sec), 2)
         if i % 4 == 0:
-            sparkle(ctx, x, y, r.uniform(5, 7.5), color)
+            size = r.uniform(5, 7.5)
+            ctx.layer(f'star{i}', lambda f: sparkle(ctx, 0, 0, 7.5, color), at=(x, y), k=size / 7.5,
+                      sprite='star_spark', motion=[glow(0.35, 1, sec, ph)], modes=modes)
         else:
-            ctx.add(f'<circle cx="{n(x)}" cy="{n(y)}" r="{n(r.uniform(1.3, 2.4))}" fill="{color}" opacity="0.75"/>')
+            size = r.uniform(1.3, 2.4)
+            ctx.layer(f'star{i}', lambda f: ctx.add(f'<circle r="2.4" fill="{color}"/>'), at=(x, y), k=size / 2.4,
+                      sprite='star_dot', motion=[glow(0.2, 0.8, sec, ph)], modes=modes)
 
 
 def cloud(ctx, x, y, s=1.0, flip=False):
@@ -291,26 +406,55 @@ def cloud(ctx, x, y, s=1.0, flip=False):
     o.done()
 
 
-def flakes(ctx, dots, crystals, y0, y1, avoid=()):
-    """Wenige ruhende Schneeflocken; den fallenden Schnee zeichnet die App. avoid: freizuhaltende Rechtecke."""
-    r = ctx.r('flakes')
-    col = ctx.snow('flake')
-    free = lambda x, y: not any(a <= x <= c and b <= y <= d for a, b, c, d in avoid)
-    for _ in range(dots):
-        x, y, rr = r.uniform(8, ctx.w - 8), r.uniform(y0, y1), r.uniform(2, 3.6)
-        if free(x, y):
-            ctx.add(f'<circle cx="{n(x)}" cy="{n(y)}" r="{n(rr)}" fill="{col}"/>')
-    for _ in range(crystals):
-        x, y, s = r.uniform(16, ctx.w - 16), r.uniform(y0, y1), r.uniform(6, 9)
-        if not free(x, y):
-            continue
-        arms = ''.join(f'M{n(x)},{n(y)} l{n(s * c)},{n(s * d)} '
+def cloud_layer(ctx, lid, x, y, s, flip=False, dx=30, sec=70, ph=0, modes=('light',)):
+    """Wolke, die langsam hin und her zieht."""
+    ctx.layer(lid, lambda f: cloud(ctx, 0, 0, s, flip), at=(x, y), motion=[drift(dx, sec, ph)], modes=modes)
+
+
+def firefly(ctx, x, y):
+    ctx.add(f'<circle cx="{n(x)}" cy="{n(y)}" r="9" fill="{LIT}" opacity="0.22"/>'
+            f'<circle cx="{n(x)}" cy="{n(y)}" r="2.8" fill="#FFF1A8"/>')
+
+
+def firefly_layers(ctx, pts, seconds=6):
+    """Glühwürmchen: glimmen versetzt auf und ab und schweben dabei ein wenig."""
+    for i, (x, y) in enumerate(pts):
+        ph = round(i * seconds / 3 % seconds + (i // 3) * 0.7, 2)
+        ctx.layer(f'firefly{i}', lambda f: firefly(ctx, 0, 0), at=(x, y), sprite='firefly',
+                  motion=[glow(0, 1, seconds, ph), bob(4, 4 + i % 3, ph)], modes=('dark',))
+
+
+# ---------------------------------------------------------------- Teilchen (zeichnet die App)
+
+def snow_particles(ctx):
+    def dot():
+        ctx.add(f'<circle r="7.6" fill="{ctx.snow("flake")}"/>')
+
+    def crystal():
+        col = ctx.snow('flake')
+        arms = ''.join(f'M0,0 l{n(6.4 * c)},{n(6.4 * d)} '
                        for c, d in [(1, 0), (-1, 0), (0.5, 0.87), (-0.5, -0.87), (0.5, -0.87), (-0.5, 0.87)])
-        ctx.add(f'<path d="{arms}" stroke="{INK}" stroke-width="5" stroke-linecap="round"/>'
-                f'<path d="{arms}" stroke="{col}" stroke-width="2.4" stroke-linecap="round"/>')
+        ctx.add(f'<path d="{arms}" stroke="{INK}" stroke-width="4.4" stroke-linecap="round"/>'
+                f'<path d="{arms}" stroke="{col}" stroke-width="2" stroke-linecap="round"/>')
+
+    ctx.set_particles('snow', 40, [6, 12], [14, 24], [dot, crystal], 8.6)
+
+
+def leaf_particles(ctx, count=16):
+    cols = ['#F29E4C', '#D93A3A', '#F7C548']
+    ctx.set_particles('leaves', count, [12, 18], [16, 26],
+                      [lambda c=c: leaf(ctx, 0, 0, 0.95, c, rot=0) for c in cols], 10)
+
+
+def petal_particles(ctx):
+    ctx.set_particles('petals', 18, [8, 12], [16, 26],
+                      [lambda c=c: petal(ctx, 0, 0, 1.4, 0, c) for c in ('#F4A6AE', '#FFFFFF')], 8)
 
 
 # ---------------------------------------------------------------- Pflanzen
+
+TREE_LIGHTS = [(-28, -23), (4, -24), (-12, -38), (9, -42), (-22, -54), (24, -54), (-4, -68), (-12, -80), (12, -80)]
+
 
 def fir(ctx, x, y, s=1.0, snow=False, deco=False, green='#3FA34D'):
     o = Ob(ctx, x, y, s)
@@ -328,9 +472,34 @@ def fir(ctx, x, y, s=1.0, snow=False, deco=False, green='#3FA34D'):
             o.glow(bx, by, 8, c, 0.3)
             o.circle(bx, by, 4.6, c, w=0.5)
             o.circle(bx - 1.4, by - 1.4, 1.3, '#FFFFFF', w=0, extra=' opacity="0.8"')
-        o.glow(0, -104, 18, LIT, 0.3)
+        # Lämpchen der Lichterkette, aus: die Ebenen treelights0/1 schalten sie an.
+        off = mix(LIT, ctx.night, 0.6) if ctx.dark else '#E9E2C8'
+        for lx, ly in TREE_LIGHTS:
+            o.circle(lx, ly, 2.6, off, w=0.4)
         star5(o, 0, -104, 12, '#F7C548')
     o.done()
+
+
+def tree_light_layers(ctx, x, y, s):
+    """Lämpchen am Weihnachtsbaum blinken in zwei Gruppen im Wechsel, der Stern glimmt."""
+    for g in range(2):
+        def draw(f, g=g):
+            o = Ob(ctx, x, y, s)
+            for i, (lx, ly) in enumerate(TREE_LIGHTS):
+                if i % 2 == g:
+                    o.glow(lx, ly, 7, LIT, 0.45)
+                    o.circle(lx, ly, 2.6, LIT if ctx.dark else '#FFF3B0', w=0.4)
+            o.done()
+
+        ctx.layer(f'treelights{g}', draw, motion=[blink(1.6, 0.5, g * 0.8)])
+
+    def star(f):
+        o = Ob(ctx, x, y, s)
+        o.glow(0, -104, 24, LIT, 0.4)
+        star5(o, 0, -104, 12, '#F7C548')
+        o.done()
+
+    ctx.layer('treestar', star, modes=('dark',), motion=[glow(0.25, 1, 3)])
 
 
 def star5(o, cx, cy, r, fill, w=0.7):
@@ -346,7 +515,7 @@ def star5(o, cx, cy, r, fill, w=0.7):
 CROWN = [('c', 0, -96, 40), ('c', -32, -74, 30), ('c', 32, -76, 30), ('c', -14, -124, 28), ('c', 18, -118, 28)]
 
 
-def round_tree(ctx, x, y, s=1.0, crown='#3FA34D', shade=None, flowers=None, trunk='#8B5A3C', flip=False):
+def round_tree(ctx, x, y, s=1.0, crown='#3FA34D', shade=None, flowers=None, trunk='#8B5A3C', flip=False, seed=None):
     """Laubbaum mit runder Krone; flowers=(Blütenfarbe, Mittenfarbe) für die Kirschblüte."""
     o = Ob(ctx, x, y, s, flip=flip)
     o.path('M-8,2 Q-5,-30 -9,-62 L9,-62 Q5,-30 8,2 Z', ctx.c(trunk))
@@ -356,7 +525,7 @@ def round_tree(ctx, x, y, s=1.0, crown='#3FA34D', shade=None, flowers=None, trun
     for cx, cy, r in [(-22, -68, 9), (26, -84, 8), (4, -104, 7), (-30, -96, 6), (14, -132, 6)]:
         o.circle(cx, cy, r, sh, w=0)
     if flowers:
-        rnd = random.Random(f'flowers{x}')
+        rnd = random.Random(f'flowers{x if seed is None else seed}')
         fc, mc = flowers
         for _, cx, cy, r in CROWN:
             for _ in range(4):
@@ -384,7 +553,7 @@ def bare_tree(ctx, x, y, s=1.0, flip=False):
     o.done()
 
 
-def bush(ctx, x, y, s=1.0, fill='#4DB35A', snow=False, eggs=False):
+def bush(ctx, x, y, s=1.0, fill='#4DB35A', snow=False):
     o = Ob(ctx, x, y, s)
     o.blob([('c', -24, -16, 18), ('c', 0, -26, 24), ('c', 24, -16, 18), ('r', -42, -16, 84, 18, 4)], ctx.c(fill))
     o.circle(-12, -20, 5, ctx.c(mix(fill, INK, 0.12)), w=0)
@@ -445,12 +614,12 @@ def sunflower(ctx, x, y, s=1.0, lean=0):
     o.done()
 
 
-def reeds(ctx, x0, x1, fn, seed='reeds'):
+def reeds(ctx, x0, x1, fn, seed='reeds', s=1.0):
     r = ctx.r(seed)
     x = x0
     while x < x1:
         h = r.uniform(50, 80)
-        o = Ob(ctx, x, fn(x) + 4, 1, rot=r.uniform(-6, 6))
+        o = Ob(ctx, x, fn(x) + 4, s, rot=r.uniform(-6, 6))
         o.iline(f'M0,0 Q{n(r.uniform(-3, 3))},{n(-h / 2)} 0,{n(-h)}', ctx.c('#5E9A3E'), 2.6, w=0.5)
         if r.random() < 0.7:
             o.rect(-3.5, -h + 6, 7, 20, ctx.c('#8B5A3C'), w=0.6, rx=3.5)
@@ -458,7 +627,7 @@ def reeds(ctx, x0, x1, fn, seed='reeds'):
             o.path(f'M0,{n(-h * 0.4)} Q10,{n(-h * 0.6)} 12,{n(-h * 0.8)} Q4,{n(-h * 0.62)} 0,{n(-h * 0.5)} Z',
                    ctx.c('#6FB24E'), w=0.5)
         o.done()
-        x += r.uniform(9, 16)
+        x += r.uniform(9, 16) * s
 
 
 def mushroom(ctx, x, y, s=1.0, lean=0):
@@ -483,34 +652,76 @@ def petal(ctx, x, y, s=1.0, rot=0, color='#F4A6AE'):
     o.done()
 
 
-# ---------------------------------------------------------------- Häuser und Dinge
+# ---------------------------------------------------------------- Hütte, Schneemann, Weihnachtsmann
 
-def cabin(ctx, x, y, s=1.0, lights=True, smoke=False):
-    """Holzhütte mit verschneitem Dach; Ursprung unten in der Mitte."""
+CAB_X, CAB_Y = -60, -108
+BULBS = ['#E5484D', '#F7C548', '#3FA34D', '#5BB8E8'] * 3
+
+
+def win_dim(ctx):
+    """Fenster, deren Licht eine Ebene flackern lässt: nachts gedämpft, tags wie immer."""
+    return mix(LIT, '#5A4A3A', 0.5) if ctx.dark else '#F7C548'
+
+
+def cabin(ctx, x, y, s=1.0, lights=True):
+    """Holzhütte mit verschneitem Dach; Ursprung unten in der Mitte. Rauch, Fensterlicht und Lichterkette sind Ebenen."""
     o = Ob(ctx, x, y, s)
-    X, Y = -60, -108
-    win = LIT if ctx.dark else '#F7C548'
-    o.glow(X + 34, Y + 62, 36, LIT, 0.28)
-    if smoke:
-        for cx, cy, r in [(X + 100, Y - 26, 6), (X + 110, Y - 44, 8.5), (X + 124, Y - 66, 11)]:
-            o.circle(cx, cy, r, ctx.c('#FFFFFF', '#7E88A2'), w=0.6)
+    X, Y = CAB_X, CAB_Y
+    win = win_dim(ctx)
     o.rect(X + 88, Y - 10, 18, 34, ctx.c('#9A9AA6'), rx=3)
     o.rect(X, Y + 30, 120, 78, ctx.c('#C98B5E'), rx=6)
     o.stroke(f'M{X + 3},{Y + 52} H{X + 117} M{X + 3},{Y + 74} H{X + 117} M{X + 3},{Y + 92} H{X + 70}', ctx.c('#A86F47'), 3)
     o.rect(X + 18, Y + 48, 32, 28, win, rx=4)
     o.stroke(f'M{X + 34},{Y + 50} V{Y + 74} M{X + 20},{Y + 62} H{X + 48}', INK, 3)
     o.rect(X + 72, Y + 58, 30, 50, ctx.c('#8B5A3C'), rx=4)
-    o.circle(X + 95, Y + 84, 3, win, w=0)
+    o.circle(X + 95, Y + 84, 3, LIT if ctx.dark else '#F7C548', w=0)
     o.path(f'M{X - 14},{Y + 34} L{X + 60},{Y - 14} L{X + 134},{Y + 34} Z', ctx.c('#D93A3A'))
     o.path(f'M{X - 16},{Y + 34} Q{X - 10},{Y + 22} {X + 4},{Y + 24} L{X + 60},{Y - 12} L{X + 116},{Y + 24} '
            f'Q{X + 130},{Y + 22} {X + 136},{Y + 34} Q{X + 120},{Y + 40} {X + 100},{Y + 33} Q{X + 80},{Y + 42} {X + 60},{Y + 33} '
            f'Q{X + 40},{Y + 42} {X + 20},{Y + 33} Q{X},{Y + 42} {X - 16},{Y + 34} Z', ctx.snow('cap'))
     if lights:
-        for i, c in enumerate(['#E5484D', '#F7C548', '#3FA34D', '#5BB8E8'] * 3):
+        for i, c in enumerate(BULBS):
             cx, cy = X - 8 + i * 13, Y + 37 + (3 if i % 2 else 0)
-            o.glow(cx, cy, 8, c, 0.35)
-            o.circle(cx, cy, 4.2, c, w=0.45)
+            o.circle(cx, cy, 4.2, mix(c, ctx.night, 0.62) if ctx.dark else mix(c, '#FFFFFF', 0.55), w=0.45)
     o.done()
+
+
+def smoke_layers(ctx, x, y, s, prefix='smoke'):
+    """Drei Rauchwölkchen steigen versetzt aus dem Schornstein (ds-seasons: 4 s)."""
+    def puff(f):
+        o = Ob(ctx, 0, 0, s)
+        o.circle(0, 0, 8, ctx.c('#FFFFFF', '#7E88A2'), w=0.6)
+        o.circle(-2.5, -2.5, 2.2, '#FFFFFF', w=0, extra=f' opacity="{0.3 if ctx.dark else 0.9}"')
+        o.done()
+
+    for i, ph in enumerate((0, 1.33, 2.67)):
+        ctx.layer(f'{prefix}{i}', puff, at=(x, y - 4 * s), sprite='puff', motion=[rise(round(-50 * s, 1), 4, ph)])
+
+
+def cabin_layers(ctx, x, y, s, lights=True):
+    X, Y = CAB_X, CAB_Y
+    smoke_layers(ctx, x + s * (X + 97), y + s * (Y - 10), s)
+
+    def window(f):
+        o = Ob(ctx, x, y, s)
+        o.glow(X + 34, Y + 62, 38, LIT, 0.3)
+        o.rect(X + 18, Y + 48, 32, 28, LIT, rx=4)
+        o.stroke(f'M{X + 34},{Y + 50} V{Y + 74} M{X + 20},{Y + 62} H{X + 48}', INK, 3)
+        o.done()
+
+    ctx.layer('window', window, modes=('dark',), motion=[glow(0.5, 1, 2)])
+    if lights:
+        for g in range(3):
+            def bulbs(f, g=g):
+                o = Ob(ctx, x, y, s)
+                for i, c in enumerate(BULBS):
+                    if i % 3 == g:
+                        cx, cy = X - 8 + i * 13, Y + 37 + (3 if i % 2 else 0)
+                        o.glow(cx, cy, 9, c, 0.4)
+                        o.circle(cx, cy, 4.2, c, w=0.45)
+                o.done()
+
+            ctx.layer(f'lights{g}', bulbs, motion=[blink(3.6, 0.67, round(g * 1.2, 1))])
 
 
 def snowman(ctx, x, y, s=1.0):
@@ -569,10 +780,36 @@ def gift(ctx, x, y, s=1.0, box='#5BB8E8', ribbon='#F7C548'):
     o.done()
 
 
-def reindeer(o, nose=False):
+def birdhouse(ctx, x, y, s=1.0):
+    """Vogelhaus auf einem Pfahl mit Schneehaube und einem Rotkehlchen."""
+    o = Ob(ctx, x, y, s)
+    wood = ctx.c('#B07A4E')
+    o.rect(-4, -70, 8, 72, ctx.c('#8B5A3C'), rx=2)
+    o.rect(-22, -104, 44, 36, wood, rx=4)
+    o.circle(0, -88, 7, INK, w=0)
+    o.iline('M-12,-74 H12', ctx.c('#8B5A3C'), 3, w=0.6)
+    o.path('M-30,-102 L0,-126 L30,-102 Z', ctx.c('#D93A3A'))
+    o.path('M-32,-102 Q-26,-112 -16,-110 L0,-124 L16,-110 Q26,-112 32,-102 Q16,-98 0,-103 Q-16,-98 -32,-102 Z',
+           ctx.snow('cap'), w=0.8)
+    # Rotkehlchen auf der Sitzstange
+    b = o.sub(14, -76)
+    b.blob([('e', 0, -9, 9, 8), ('c', 6, -17, 6)], ctx.c('#8B6A50'))
+    b.ellipse(3, -7, 5, 5, ctx.c('#E8763A'), w=0)
+    b.path('M11,-18 L16,-16 L11,-14 Z', ctx.c('#F7C548'), w=0.5)
+    b.circle(8, -18, 1.3, INK, w=0)
+    b.path('M-8,-8 L-15,-4 L-8,-4 Z', ctx.c('#8B6A50'), w=0.6)
+    b.done()
+    o.done()
+
+
+def reindeer(o, nose=False, pose=0, harness=True):
+    """Rentier nach links; pose 0 gestreckt im Galopp, pose 1 Beine angezogen."""
     ctx = o.ctx
     fur, cream, antler = ctx.c('#B07A4E'), ctx.c('#F6EFE6'), ctx.c('#E3C08F')
-    for d in ['M12,-22 L30,-12', 'M8,-20 L21,-5', 'M-12,-22 L-31,-15', 'M-8,-20 L-20,-6']:
+    legs = [['M12,-22 L30,-12', 'M8,-20 L21,-5', 'M-12,-22 L-31,-15', 'M-8,-20 L-20,-6'],
+            ['M12,-22 L16,-5', 'M8,-20 L4,-6', 'M-12,-22 L-24,-10', 'M-8,-20 L-12,-4'],
+            ['M15,-22 L17,0', 'M8,-20 L7,0', 'M-12,-22 L-15,0', 'M-6,-20 L-6,0']][pose]
+    for d in legs:
         o.iline(d, fur, 5, w=0.7)
     o.iline('M-24,-60 Q-29,-72 -23,-81 M-27,-70 L-35,-74 M-18,-61 Q-13,-71 -6,-74', antler, 2.6, w=0.6)
     o.blob([('e', 0, -26, 24, 12), ('e', -15, -41, 6, 15, 35), ('e', -26, -56, 11, 7, -15), ('e', -35, -52, 6, 5)], fur)
@@ -580,6 +817,8 @@ def reindeer(o, nose=False):
     o.circle(24, -32, 4.5, cream, w=0.6)
     o.ellipse(-17, -63, 5, 2.6, fur, w=0.6, rot=-35)
     o.circle(-27, -58, 1.8, INK, w=0)
+    if harness:
+        o.stroke('M-10,-38 Q-4,-30 6,-36', ctx.c('#D93A3A'), 3)
     if nose:
         o.glow(-41, -52, 9, '#E5484D', 0.35)
         o.circle(-41, -52, 4, '#E5484D', w=0.5)
@@ -587,14 +826,14 @@ def reindeer(o, nose=False):
         o.circle(-40, -52, 2.6, INK, w=0)
 
 
-def sleigh(ctx, x, y, s=1.0):
+def sleigh(ctx, x, y, s=1.0, pose=0):
     """Weihnachtsmann im Schlitten, zwei Rentiere davor; fliegt nach links."""
     o = Ob(ctx, x, y, s)
     red, white, skin, gold = ctx.c('#D93A3A'), ctx.c('#FFFFFF', '#C9CEDC'), ctx.c('#F6D3B3'), ctx.c('#F7C548')
     o.stroke('M-16,-50 Q-62,-40 -92,-46 M-92,-46 Q-128,-44 -154,-52', INK, 1.8)
-    for dx, dy, nose in [(-98, -14, False), (-162, -22, True)]:
-        r = o.sub(dx, dy)
-        reindeer(r, nose)
+    for i, (dx, dy, nose) in enumerate([(-98, -14, False), (-162, -22, True)]):
+        r = o.sub(dx, dy + (2 if (pose + i) % 2 else 0))
+        reindeer(r, nose, (pose + i) % 2)
         r.done()
     o.blob([('c', 22, -50, 15), ('c', 33, -42, 11)], ctx.c('#A86F47'))
     o.stroke('M14,-62 Q20,-58 28,-62', INK, 2)
@@ -614,8 +853,11 @@ def sleigh(ctx, x, y, s=1.0):
     o.hi(-26, -30, 4, 2, rot=-10)
     o.done()
     sp = Ob(ctx, x, y, s)
-    for dx, dy, r in [(58, -30, 5), (78, -22, 3.6), (96, -12, 4.4), (116, -4, 3)]:
-        sparkle(ctx, dx, dy, r * 1.3, '#F7C548', w=0.5, parent=sp)
+    for i, (dx, dy, r) in enumerate([(58, -30, 5), (78, -22, 3.6), (96, -12, 4.4), (116, -4, 3)]):
+        if (i + pose) % 2 == 0 or i == 0:
+            sparkle(ctx, dx, dy, r * 1.3, '#F7C548', w=0.5, parent=sp)
+        else:
+            sp.circle(dx, dy, r * 0.55, '#F7C548', w=0.4)
     sp.done()
 
 
@@ -663,8 +905,9 @@ def egg_tree(ctx, x, y, s=1.0):
     o.done()
 
 
-def chick(ctx, x, y, s=1.0, flip=False, shell=False):
-    o = Ob(ctx, x, y, s, flip=flip)
+def chick(ctx, x, y, s=1.0, flip=False, shell=False, peck=False):
+    """Küken nach rechts; peck neigt es nach vorn, der Schnabel zum Boden."""
+    o = Ob(ctx, x, y, s, flip=flip, rot=(-32 if flip else 32) if peck else 0)
     yel = ctx.c('#FFD95E')
     o.iline('M-5,-2 L-7,4 M5,-2 L7,4', ctx.c('#F29E4C'), 2.4, w=0.5)
     o.blob([('c', 0, -19, 19), ('c', 6, -41, 13)], yel)
@@ -681,37 +924,60 @@ def chick(ctx, x, y, s=1.0, flip=False, shell=False):
     o.done()
 
 
-def bunny(ctx, x, y, s=1.0):
-    """Sitzender Osterhase von vorn."""
+def hare(ctx, x, y, s=1.0):
+    """Osterhase von der Seite, nach rechts hoppelnd, mit einem Körbchen voll Eier auf dem Rücken."""
     o = Ob(ctx, x, y, s)
     fur, inner, cream = ctx.c('#D9C7B3'), ctx.c('#F4A6AE'), ctx.c('#F6EFE6')
-    o.ellipse(-12, -116, 9, 28, fur, rot=-12)
-    o.ellipse(12, -116, 9, 28, fur, rot=12)
-    o.ellipse(-12, -114, 4, 19, inner, w=0, rot=-12)
-    o.ellipse(12, -114, 4, 19, inner, w=0, rot=12)
-    o.ellipse(0, -36, 32, 36, fur)
-    o.ellipse(0, -30, 18, 22, cream, w=0)
-    o.ellipse(-18, -5, 13, 7, fur)
-    o.ellipse(18, -5, 13, 7, fur)
-    o.circle(0, -82, 25, fur)
-    o.ellipse(-10, -46, 7, 9, fur, w=0.8)
-    o.ellipse(10, -46, 7, 9, fur, w=0.8)
-    for ex in (-9, 9):
-        o.circle(ex, -86, 3.3, INK, w=0)
-        o.circle(ex - 1, -87.2, 1.1, '#FFFFFF', w=0)
-    o.path('M-3.5,-77 L3.5,-77 L0,-73 Z', inner, w=0.4)
-    o.stroke('M0,-73 Q-2,-69 -6,-70 M0,-73 Q2,-69 6,-70', INK, 1.5)
-    o.circle(-15, -76, 4, inner, w=0, extra=' opacity="0.7"')
-    o.circle(15, -76, 4, inner, w=0, extra=' opacity="0.7"')
-    o.hi(-12, -96, 6, 3.5)
-    o.hi(-16, -56, 5, 8, rot=-20)
+    o.ellipse(12, -76, 6, 21, fur, rot=-34)
+    o.ellipse(-14, -5, 17, 5.5, fur, w=0.9)
+    o.blob([('e', -16, -24, 19, 17), ('e', 4, -27, 26, 14, -14), ('e', 22, -31, 12, 12), ('e', 26, -9, 6.5, 4.5)], fur)
+    o.ellipse(10, -17, 13, 5.5, cream, w=0)
+    o.circle(-35, -31, 7.5, ctx.c('#FFFFFF'))
+    # Körbchen auf dem Rücken
+    for i, (ex, ey, sc, rot) in enumerate([(-15, -43, 0.27, -14), (-6, -45, 0.3, 4), (3, -42, 0.26, 16)]):
+        b, a, p = EGG_LOOKS[(i * 2 + 1) % len(EGG_LOOKS)]
+        egg(ctx, ex, ey, sc, b, a, p, rot=rot, parent=o)
+    o.path('M-20,-46 L8,-46 L5,-34 Q-6,-31 -17,-34 Z', ctx.c('#C98B5E'), w=0.8)
+    o.stroke('M-19,-40 L6,-40', ctx.c('#A86F47'), 2)
+    o.stroke('M-17,-34 Q-2,-22 16,-28', ctx.c('#A86F47'), 2.2)
+    # Kopf mit zweitem Ohr
+    o.ellipse(22, -78, 6.5, 22, fur, rot=-16)
+    o.ellipse(22, -78, 2.8, 15, inner, w=0, rot=-16)
+    o.blob([('c', 30, -50, 14), ('e', 40, -45, 8, 7)], fur)
+    o.circle(34, -53, 2.8, INK, w=0)
+    o.circle(33.2, -54, 0.9, '#FFFFFF', w=0)
+    o.ellipse(47.5, -47, 2.4, 2, inner, w=0.4)
+    o.stroke('M47,-44 Q45,-40 41,-41', INK, 1.4)
+    o.circle(36, -44, 3.6, inner, w=0, extra=' opacity="0.7"')
+    o.hi(24, -60, 5, 3)
+    o.done()
+
+
+def basket(ctx, x, y, s=1.0):
+    """Osterkorb mit Gras und bunten Eiern."""
+    o = Ob(ctx, x, y, s)
+    o.iline('M-34,-38 Q0,-96 34,-38', ctx.c('#A86F47'), 5, w=0.8)
+    for i, (ex, ey, sc, rot) in enumerate([(-22, -30, 0.5, -16), (0, -36, 0.58, 4), (22, -30, 0.5, 18), (-10, -28, 0.44, -6),
+                                           (11, -28, 0.46, 10)]):
+        b, a, p = EGG_LOOKS[(i + 1) % len(EGG_LOOKS)]
+        egg(ctx, ex, ey, sc, b, a, p, rot=rot, parent=o)
+    o.path('M-40,-40 L-34,-50 L-28,-40 L-22,-48 L-16,-40 L-8,-50 L0,-40 L8,-48 L16,-40 L24,-50 L30,-40 L36,-48 L40,-40 Z',
+           ctx.c('#7BC67B'), w=0.7)
+    o.path('M-44,-42 L44,-42 L36,0 Q0,6 -36,0 Z', ctx.c('#C98B5E'))
+    o.stroke('M-41,-28 L41,-28 M-38,-14 L38,-14', ctx.c('#A86F47'), 3)
+    o.stroke('M-24,-40 L-22,-2 M0,-40 L0,2 M24,-40 L22,-2', ctx.c('#A86F47'), 2.4)
+    o.rect(-46, -48, 92, 10, ctx.c('#B07A4E'), rx=5)
+    o.hi(-30, -45, 6, 2, rot=0)
     o.done()
 
 
 # ---------------------------------------------------------------- Sommer
 
-def sailboat(ctx, x, y, s=1.0, flip=False):
+def sailboat(ctx, x, y, s=1.0, flip=False, wake=False):
     o = Ob(ctx, x, y, s, flip=flip)
+    if wake:
+        shim = '#FFFFFF' if not ctx.dark else '#7FA2CC'
+        o.stroke('M-62,4 q10,-5 20,0 t20,0 M28,6 q10,-5 20,0 t20,0', shim, 2.6, extra=' opacity="0.85"')
     o.iline('M0,-14 V-100', ctx.c('#8B5A3C'), 3.4, w=0.6)
     o.path('M0,-98 L-10,-94 L0,-90 Z', ctx.c('#D93A3A'), w=0.5)
     o.path('M5,-94 L5,-22 Q30,-26 50,-22 Q36,-58 5,-94 Z', ctx.c('#FFFFFF', '#B9C0D2'))
@@ -723,28 +989,24 @@ def sailboat(ctx, x, y, s=1.0, flip=False):
     o.done()
 
 
-def gull(ctx, x, y, s=1.0, flip=False):
+def gull(ctx, x, y, s=1.0, flip=False, pose=0):
     o = Ob(ctx, x, y, s, flip=flip)
-    o.iline('M-13,0 Q-7,-8 0,-1 Q7,-9 14,-2', ctx.c('#FFFFFF'), 3.2, w=0.6)
+    d = 'M-13,0 Q-7,-8 0,-1 Q7,-9 14,-2' if pose == 0 else 'M-13,4 Q-7,-2 0,-1 Q7,-2 14,5'
+    o.iline(d, ctx.c('#FFFFFF'), 3.2, w=0.6)
     o.done()
 
 
-def jetty(ctx, x0, x1, y):
+def jetty(ctx, x0, x1, y, s=1.0):
     o = Ob(ctx, 0, y)
     post = ctx.c('#8B5A3C')
-    for px in range(int(x0) + 14, int(x1), 40):
-        o.rect(px - 4, -2, 8, 30, post, rx=2)
-    o.rect(x0, -10, x1 - x0, 12, ctx.c('#C98B5E'), rx=3)
-    o.stroke(' '.join(f'M{px},-8 V0' for px in range(int(x0) + 20, int(x1) - 4, 16)), ctx.c('#A86F47'), 2)
-    o.rect(x1 - 10, -36, 7, 30, post, rx=2)
-    o.glow(x1 - 6.5, -40, 12, LIT, 0.3)
-    o.circle(x1 - 6.5, -40, 5, LIT if ctx.dark else '#F7C548', w=0.6)
+    for px in range(int(x0) + 14, int(x1), int(40 * s)):
+        o.rect(px - 4 * s, -2, 8 * s, 30 * s, post, rx=2)
+    o.rect(x0, -10 * s, x1 - x0, 12 * s, ctx.c('#C98B5E'), rx=3)
+    o.stroke(' '.join(f'M{px},{n(-8 * s)} V0' for px in range(int(x0) + 20, int(x1) - 4, int(16 * s))), ctx.c('#A86F47'), 2)
+    o.rect(x1 - 10 * s, -36 * s, 7 * s, 30 * s, post, rx=2)
+    o.glow(x1 - 6.5 * s, -40 * s, 12 * s, LIT, 0.3)
+    o.circle(x1 - 6.5 * s, -40 * s, 5 * s, LIT if ctx.dark else '#F7C548', w=0.6)
     o.done()
-
-
-def firefly(ctx, x, y):
-    ctx.add(f'<circle cx="{n(x)}" cy="{n(y)}" r="9" fill="{LIT}" opacity="0.22"/>'
-            f'<circle cx="{n(x)}" cy="{n(y)}" r="2.8" fill="#FFF1A8"/>')
 
 
 # ---------------------------------------------------------------- Herbst
@@ -775,63 +1037,105 @@ def leaf_pile(ctx, x, y, s=1.0):
     o.done()
 
 
-def fence(ctx, x0, x1, fn, step=36):
+def fence(ctx, x0, x1, fn, step=36, s=1.0):
     wood = ctx.c('#B07A4E')
-    xs = list(range(int(x0), int(x1) + 1, step))
+    xs = list(range(int(x0), int(x1) + 1, int(step * s)))
     o = Ob(ctx, 0, 0)
-    for h in (30, 14):
+    for h in (30 * s, 14 * s):
         d = 'M' + ' L'.join(f'{x},{n(fn(x) + 4 - h)}' for x in xs)
-        o.iline(d, wood, 6, w=0.8)
+        o.iline(d, wood, 6 * s, w=0.8)
     for x in xs:
         y = fn(x) + 4
-        o.path(f'M{x - 5},{n(y + 2)} L{x - 5},{n(y - 40)} L{x},{n(y - 46)} L{x + 5},{n(y - 40)} L{x + 5},{n(y + 2)} Z', wood)
+        a, b, c = 5 * s, 40 * s, 46 * s
+        o.path(f'M{n(x - a)},{n(y + 2)} L{n(x - a)},{n(y - b)} L{x},{n(y - c)} L{n(x + a)},{n(y - b)} L{n(x + a)},{n(y + 2)} Z', wood)
     o.done()
 
 
-def birds(ctx, x, y, count, s=1.0, color=INK):
+def birds(ctx, x, y, count, s=1.0, color=INK, pose=0):
     o = Ob(ctx, x, y, s)
     for i in range(count):
         side = 1 if i % 2 else -1
         dx, dy = side * ((i + 1) // 2) * 16, ((i + 1) // 2) * 10
-        o.stroke(f'M{dx - 7},{dy - 3} Q{dx - 3},{dy - 5} {dx},{dy} Q{dx + 3},{dy - 5} {dx + 7},{dy - 3}', color, 2.2)
+        if pose == 0:
+            d = f'M{dx - 7},{dy - 3} Q{dx - 3},{dy - 5} {dx},{dy} Q{dx + 3},{dy - 5} {dx + 7},{dy - 3}'
+        else:
+            d = f'M{dx - 7},{dy + 3} Q{dx - 3},{dy + 1} {dx},{dy} Q{dx + 3},{dy + 1} {dx + 7},{dy + 3}'
+        o.stroke(d, color, 2.4)
     o.done()
+
+
+def fog(ctx, y, depth, dx, light='#FFF4DC', dark='#9AA4C0', op=(0.42, 0.2), seed='fog'):
+    """Nebelband ohne Kontur, breiter als die Szene, damit beim Ziehen kein Rand sichtbar wird."""
+    r = ctx.r(seed)
+    col = dark if ctx.dark else light
+    x, shapes = -dx - 40, []
+    while x < ctx.w + dx + 40:
+        rx = r.uniform(50, 90)
+        shapes.append(f'<ellipse cx="{n(x)}" cy="{n(y + r.uniform(-4, 6))}" rx="{n(rx)}" ry="{n(depth * r.uniform(0.45, 0.7))}"/>')
+        x += rx * 1.1
+    body = ''.join(shapes) + f'<rect x="{-dx - 40}" y="{n(y)}" width="{ctx.w + 2 * dx + 80}" height="{n(depth * 0.5)}" rx="{n(depth * 0.25)}"/>'
+    ctx.add(f'<g fill="{col}" opacity="{op[1] if ctx.dark else op[0]}">{body}</g>')
 
 
 # ---------------------------------------------------------------- Halloween
 
+HOUSE_WINDOWS = ['M-38,-86 L-12,-88 L-11,-60 L-37,-58 Z', 'M14,-84 L38,-82 L37,-58 L14,-59 Z']
+
+
+def house_windows(o, color):
+    o.circle(-6, -130, 11, color)
+    o.stroke('M-6,-140 V-120 M-16,-130 H4', INK, 2.6)
+    o.path(HOUSE_WINDOWS[0], color)
+    o.stroke('M-24.5,-87 V-59 M-37.5,-72 H-11.5', INK, 2.6)
+    o.path(HOUSE_WINDOWS[1], color)
+    o.stroke('M26,-83 V-58', INK, 2.6)
+
+
 def spooky_house(ctx, x, y, s=1.0):
     o = Ob(ctx, x, y, s)
-    win = LIT if ctx.dark else '#F7C548'
-    o.glow(-24, -72, 30, LIT, 0.25)
-    o.glow(27, -72, 28, LIT, 0.25)
+    win = win_dim(ctx)
     o.path('M20,-138 L23,-178 L38,-176 L35,-132 Z', ctx.c('#8E7FA8'))
     o.path('M-48,2 L-52,-104 L50,-98 L46,2 Z', ctx.c('#A898C2'))
     o.path('M-66,-100 L-8,-176 L64,-96 Q0,-110 -66,-100 Z', ctx.c('#5E4B7A'))
-    o.circle(-6, -130, 11, win)
-    o.stroke('M-6,-140 V-120 M-16,-130 H4', INK, 2.6)
-    o.path('M-38,-86 L-12,-88 L-11,-60 L-37,-58 Z', win)
-    o.stroke('M-24.5,-87 V-59 M-37.5,-72 H-11.5', INK, 2.6)
-    o.path('M14,-84 L38,-82 L37,-58 L14,-59 Z', win)
-    o.stroke('M26,-83 V-58', INK, 2.6)
+    house_windows(o, win)
     o.path('M-8,2 L-8,-30 Q2,-44 12,-30 L12,2 Z', ctx.c('#6B4A3A'))
-    o.circle(7, -14, 2, win, w=0)
+    o.circle(7, -14, 2, LIT if ctx.dark else '#F7C548', w=0)
     o.stroke('M-50,-30 L-44,-26 M-48,-48 L-42,-46 M40,-20 L46,-24', ctx.c('#7F6F9C'), 2.6)
     o.done()
+
+
+def house_glow(ctx, x, y, s):
+    o = Ob(ctx, x, y, s)
+    o.glow(-24, -72, 30, LIT, 0.28)
+    o.glow(27, -72, 28, LIT, 0.28)
+    o.glow(-6, -130, 20, LIT, 0.28)
+    house_windows(o, LIT)
+    o.done()
+
+
+PUMPKIN_FACE = ['M-17,-24 Q-11,-36 -5,-24 Q-11,-21 -17,-24 Z', 'M5,-24 Q11,-36 17,-24 Q11,-21 5,-24 Z',
+                'M-15,-16 Q0,-2 15,-16 Q8,-12 3,-14 L3,-10 L-3,-10 L-3,-14 Q-8,-12 -15,-16 Z']
 
 
 def pumpkin(ctx, x, y, s=1.0, face=True):
     o = Ob(ctx, x, y, s)
     org = ctx.c('#F29E4C', t=0.3)
-    o.glow(0, -24, 40, '#FFB347', 0.2)
     o.iline('M0,-42 Q1,-52 8,-56', ctx.c('#5E8A3A'), 5, w=0.7)
     o.blob([('e', -15, -22, 17, 22), ('e', 15, -22, 17, 22), ('e', 0, -23, 19, 24)], org)
     o.stroke('M-7,-44 Q-15,-22 -7,-1 M7,-44 Q15,-22 7,-1', INK, o.k(0.45))
     if face:
-        fc = LIT if ctx.dark else '#6B3A1E'
-        o.path('M-17,-24 Q-11,-36 -5,-24 Q-11,-21 -17,-24 Z', fc, w=0.4)
-        o.path('M5,-24 Q11,-36 17,-24 Q11,-21 5,-24 Z', fc, w=0.4)
-        o.path('M-15,-16 Q0,-2 15,-16 Q8,-12 3,-14 L3,-10 L-3,-10 L-3,-14 Q-8,-12 -15,-16 Z', fc, w=0.4)
+        fc = mix(LIT, '#6B3A1E', 0.55) if ctx.dark else '#6B3A1E'
+        for d in PUMPKIN_FACE:
+            o.path(d, fc, w=0.4)
     o.hi(-22, -32, 3, 6, rot=15)
+    o.done()
+
+
+def pumpkin_glow(ctx, x, y, s):
+    o = Ob(ctx, x, y, s)
+    o.glow(0, -24, 40, '#FFB347', 0.22)
+    for d in PUMPKIN_FACE:
+        o.path(d, LIT, w=0.4)
     o.done()
 
 
@@ -852,10 +1156,12 @@ def ghost(ctx, x, y, s=1.0):
     o.done()
 
 
-def bat(ctx, x, y, s=1.0, flip=False, rot=0):
-    o = Ob(ctx, x, y, s, flip=flip, rot=rot)
+def bat(ctx, x, y, s=1.0, flip=False, rot=0, pose=0, parent=None):
+    o = parent.sub(x, y, s, flip=flip, rot=rot) if parent else Ob(ctx, x, y, s, flip=flip, rot=rot)
     col = ctx.c('#5A4870', '#3E3152')
     wing = 'M0,-4 Q-8,-14 -24,-10 Q-19,-4 -18,3 Q-14,-1 -10,4 Q-6,0 -2,5 Z'
+    if pose == 1:
+        wing = 'M0,-6 Q-8,0 -20,10 Q-14,8 -11,12 Q-9,6 -6,8 Q-4,2 -2,3 Z'
     o.path(wing, col, w=0.7)
     o.p.append(f'<g transform="scale(-1 1)"><path d="{wing}" fill="{col}"{o._st(0.7)}/></g>')
     o.blob([('e', 0, 0, 6, 8), ('c', 0, -9, 5.5)], col, w=0.7)
@@ -865,31 +1171,68 @@ def bat(ctx, x, y, s=1.0, flip=False, rot=0):
     o.done()
 
 
-def pickets(ctx, x0, x1, fn):
+def pickets(ctx, x0, x1, fn, s=1.0):
     col = ctx.c('#F6EFE6', t=0.55)
     o = Ob(ctx, 0, 0)
-    xs = list(range(int(x0), int(x1) + 1, 18))
-    for h in (28, 12):
-        o.iline('M' + ' L'.join(f'{x},{n(fn(x) + 4 - h)}' for x in xs), col, 5, w=0.7)
+    xs = list(range(int(x0), int(x1) + 1, int(18 * s)))
+    for h in (28 * s, 12 * s):
+        o.iline('M' + ' L'.join(f'{x},{n(fn(x) + 4 - h)}' for x in xs), col, 5 * s, w=0.7)
     for i, x in enumerate(xs):
         y = fn(x) + 4
-        tilt = (-4, 2, -1, 3, 0)[i % 5]
-        o.path(f'M{x - 5},{n(y + 2)} L{x - 5 + tilt * 0.3},{n(y - 36)} L{x + tilt},{n(y - 44)} L{x + 5 + tilt * 0.3},{n(y - 36)} '
-               f'L{x + 5},{n(y + 2)} Z', col, w=0.8)
+        tilt = (-4, 2, -1, 3, 0)[i % 5] * s
+        a, b, c = 5 * s, 36 * s, 44 * s
+        o.path(f'M{n(x - a)},{n(y + 2)} L{n(x - a + tilt * 0.3)},{n(y - b)} L{n(x + tilt)},{n(y - c)} '
+               f'L{n(x + a + tilt * 0.3)},{n(y - b)} L{n(x + a)},{n(y + 2)} Z', col, w=0.8)
+    o.done()
+
+
+CAT_EYES = [(-5.5, -96), (5.5, -96)]
+
+
+def cat_on_post(ctx, x, y, s=1.0):
+    """Pfosten mit flacher Kappe, darauf eine schwarze Katze von vorn; die offenen Augen sind eine Ebene."""
+    o = Ob(ctx, x, y, s)
+    o.rect(-9, -48, 18, 50, ctx.c('#F6EFE6', t=0.55), rx=2)
+    o.rect(-13, -55, 26, 9, ctx.c('#E4DACB', t=0.55), rx=3)
+    cat = ctx.c('#3B3346', '#120D1A')
+    pink = ctx.c('#F4A6AE', t=0.6)
+    o.iline('M10,-58 Q28,-58 27,-74 Q26,-86 18,-88', cat, 5, w=0.8)
+    o.blob([('e', 0, -73, 12.5, 18), ('e', 0, -61, 16, 7.5)], cat)
+    o.path('M-12,-99 L-11,-114 L-2,-107 Z M12,-99 L11,-114 L2,-107 Z', cat, w=0.8)
+    o.circle(0, -95, 13, cat, w=0.9)
+    o.path('M-9.5,-104 L-9,-110 L-5,-106 Z M9.5,-104 L9,-110 L5,-106 Z', pink, w=0)
+    o.stroke('M-5,-55 V-60 M5,-55 V-60', mix(cat, '#FFFFFF', 0.3), 1.2)
+    # geschlossene Augen: zu sehen, wenn die Augen-Ebene kurz aus ist
+    lid = mix(cat, '#FFFFFF', 0.4)
+    for ex, ey in CAT_EYES:
+        o.stroke(f'M{ex - 3.4},{ey} Q{ex},{ey + 2} {ex + 3.4},{ey}', lid, 1.5)
+    o.path('M-1.6,-90.5 L1.6,-90.5 L0,-88.5 Z', pink, w=0)
+    o.stroke('M-4,-89 L-13,-91 M-4,-87 L-13,-85 M4,-89 L13,-91 M4,-87 L13,-85', mix(cat, '#FFFFFF', 0.45), 0.9)
+    o.done()
+
+
+def cat_eyes(ctx, x, y, s):
+    o = Ob(ctx, x, y, s)
+    eye = '#C8E04A' if not ctx.dark else '#D9F25A'
+    for ex, ey in CAT_EYES:
+        o.ellipse(ex, ey, 3.8, 3.1, eye, w=0.35)
+        o.ellipse(ex, ey, 1.1, 2.7, INK, w=0)
     o.done()
 
 
 # ---------------------------------------------------------------- Silvester
 
-def building(ctx, x, base, w, h, color, roof, windows, rnd):
-    o = Ob(ctx, x, base)
+def building(ctx, x, base, w, h, color, roof, door, rnd, s=1.0, row=0):
+    """Haus der Skyline, w und h in Szeneneinheiten. Fenster werden für die blinkenden Ebenen gemerkt."""
+    o = Ob(ctx, x, base, s)
+    w, h = w / s, h / s
     col = ctx.c(color, t=0.5)
     if roof == 'gable':
-        o.path(f'M{-w / 2 - 4},{n(-h + 2)} L0,{n(-h - w * 0.45)} L{w / 2 + 4},{n(-h + 2)} Z', ctx.c('#D98B6B', t=0.5))
+        o.path(f'M{n(-w / 2 - 4)},{n(-h + 2)} L0,{n(-h - w * 0.45)} L{n(w / 2 + 4)},{n(-h + 2)} Z', ctx.c('#D98B6B', t=0.5))
     elif roof == 'step':
         q = w / 6
-        o.path(f'M{-w / 2},{n(-h)} V{n(-h - 10)} H{n(-w / 2 + q)} V{n(-h - 20)} H{n(-q)} V{n(-h - 30)} H{n(q)} '
-               f'V{n(-h - 20)} H{n(w / 2 - q)} V{n(-h - 10)} H{w / 2} V{n(-h)} Z', col)
+        o.path(f'M{n(-w / 2)},{n(-h)} V{n(-h - 10)} H{n(-w / 2 + q)} V{n(-h - 20)} H{n(-q)} V{n(-h - 30)} H{n(q)} '
+               f'V{n(-h - 20)} H{n(w / 2 - q)} V{n(-h - 10)} H{n(w / 2)} V{n(-h)} Z', col)
     o.rect(-w / 2, -h, w, h + 4, col, rx=2)
     lit, dim = (LIT if ctx.dark else '#F7C548'), (mix(col, INK, 0.3) if ctx.dark else mix(color, '#FFFFFF', 0.55))
     cols = max(1, int((w - 10) // 14))
@@ -899,14 +1242,18 @@ def building(ctx, x, base, w, h, color, roof, windows, rnd):
         for i in range(cols):
             on = rnd.random() < (0.5 if ctx.dark else 0.25)
             o.rect(x0 + i * 14 - 3.5, yy, 7, 9, lit if on else dim, w=0, rx=1.5)
+            ctx.wins.append(dict(x=x + s * (x0 + i * 14 - 3.5), y=base + s * yy, w=7 * s, h=9 * s, on=on, row=row))
         yy += 17
-    if windows == 'door':
+    if door:
         o.rect(-6, -16, 12, 18, ctx.c('#8B5A3C', t=0.5), w=0.6, rx=2)
     o.done()
+    top = h + (w * 0.45 if roof == 'gable' else 30 if roof == 'step' else 0)
+    ctx.boxes.append((row, x - s * (w / 2 + 4), base - s * top, x + s * (w / 2 + 4), base + 4))
 
 
-def tv_tower(ctx, x, base, h):
-    o = Ob(ctx, x, base)
+def tv_tower(ctx, x, base, h, s=1.0):
+    o = Ob(ctx, x, base, s)
+    h = h / s
     grey = ctx.c('#C9CED8', t=0.5)
     o.path(f'M-10,4 L-5,{n(-h * 0.72)} L5,{n(-h * 0.72)} L10,4 Z', grey)
     o.rect(-3, -h, 6, h * 0.2, ctx.c('#FFFFFF', t=0.5), rx=2)
@@ -917,10 +1264,11 @@ def tv_tower(ctx, x, base, h):
     lit = LIT if ctx.dark else '#F7C548'
     for i in range(-2, 3):
         o.rect(i * 7 - 2, -h * 0.75 - 1.5, 4, 4, lit, w=0)
-    o.circle(0, -h + 2, 4, '#E5484D', w=0.5)
-    o.glow(0, -h + 2, 10, '#E5484D', 0.35)
+    o.circle(0, -h + 2, 4, ctx.c('#B05A5E', '#6E3A4A'), w=0.5)
     o.hi(-8, -h * 0.75 - 10, 5, 3)
     o.done()
+    ctx.boxes.append((0.5, x - 24 * s, base - s * h, x + 24 * s, base))
+    return x, base - s * (h - 2)
 
 
 def church(ctx, x, base, s=1.0):
@@ -935,34 +1283,34 @@ def church(ctx, x, base, s=1.0):
     o.path('M-6,-56 Q0,-68 6,-56 V-40 H-6 Z', lit, w=0.6)
     o.path('M-8,4 V-14 Q0,-24 8,-14 V4 Z', ctx.c('#8B5A3C', t=0.5), w=0.7)
     o.done()
+    ctx.boxes.append((0.5, x - 24 * s, base - 206 * s, x + 24 * s, base))
 
 
-def skyline(ctx, base, tower_x, church_x, tower_h):
+def skyline(ctx, base, tower_x, church_x, tower_h, s=1.0):
     rnd = ctx.r('skyline')
     pal = ['#B9C4E4', '#D7C5EA', '#F3D3B8', '#C9E0D8', '#F0C7CF', '#E8DDB5']
     W = ctx.w
     x = -16 + rnd.uniform(0, 20)
     while x < W + 30:
-        w = rnd.choice([42, 48, 56, 64])
-        if abs(x + w / 2 - church_x) > 40:
-            building(ctx, x + w / 2, base - 6, w, rnd.uniform(118, 178), mix(rnd.choice(pal), '#8A90B8', 0.25),
-                     rnd.choice(['flat', 'flat', 'step']), '', rnd)
-        x += w + rnd.choice([2, 8, 14])
-    tv_tower(ctx, tower_x, base, tower_h)
-    church(ctx, church_x, base, 0.95)
+        w = rnd.choice([42, 48, 56, 64]) * s
+        if abs(x + w / 2 - church_x) > 40 * s:
+            building(ctx, x + w / 2, base - 6, w, rnd.uniform(118, 178) * s, mix(rnd.choice(pal), '#8A90B8', 0.25),
+                     rnd.choice(['flat', 'flat', 'step']), False, rnd, s, row=0)
+        x += w + rnd.choice([2, 8, 14]) * s
+    tip = tv_tower(ctx, tower_x, base, tower_h, s)
+    church(ctx, church_x, base, 0.95 * s)
     x = -10 + rnd.uniform(0, 30)
     while x < W + 30:
-        w = rnd.choice([40, 46, 52, 60])
-        if abs(x + w / 2 - church_x) > 34:
-            building(ctx, x + w / 2, base, w, rnd.uniform(60, 104), rnd.choice(pal),
-                     rnd.choice(['gable', 'gable', 'flat', 'step']), 'door', rnd)
-        x += w + rnd.uniform(18, 46)
+        w = rnd.choice([40, 46, 52, 60]) * s
+        if abs(x + w / 2 - church_x) > 34 * s:
+            building(ctx, x + w / 2, base, w, rnd.uniform(60, 104) * s, rnd.choice(pal),
+                     rnd.choice(['gable', 'gable', 'flat', 'step']), True, rnd, s, row=1)
+        x += w + rnd.uniform(18, 46) * s
+    return tip
 
 
-def burst(ctx, x, y, r, c1, c2, rays=12, rot=0):
+def firework(ctx, x, y, r, c1, c2, rays=12, rot=0):
     o = Ob(ctx, x, y, rot=rot)
-    o.stroke(f'M0,{n(r + 14)} Q-6,{n(r + 40)} 2,{n(r + 70)} Q8,{n(r + 96)} 0,{n(r + 120)}', c1, 2.4,
-             extra=' stroke-dasharray="2 9" opacity="0.8"')
     for i in range(rays):
         a = 2 * math.pi * i / rays
         lng = i % 2 == 0
@@ -971,6 +1319,9 @@ def burst(ctx, x, y, r, c1, c2, rays=12, rot=0):
         o.iline(f'M{n(c * r0)},{n(s * r0)} L{n(c * r1)},{n(s * r1)}', c1 if lng else c2, 3.8, w=0.6)
         if lng:
             o.circle(c * (r1 + 8), s * (r1 + 8), 3.6, c2, w=0.5)
+    for i in range(rays):
+        a = 2 * math.pi * (i + 0.5) / rays
+        o.circle(math.cos(a) * r * 0.86, math.sin(a) * r * 0.86, 1.6, '#FFFFFF' if not ctx.dark else LIT, w=0)
     o.circle(0, 0, r * 0.15, '#FFFFFF' if not ctx.dark else LIT, w=0.6)
     o.done()
 
@@ -996,58 +1347,68 @@ def rocket(ctx, x, y, s=1.0):
 # ---------------------------------------------------------------- Szenen
 
 def christmas(ctx, winter=False):
-    W, H, P = ctx.w, ctx.gy, ctx.pick
+    """ds-seasons cabin.ts: Hütte im Schnee. Weihnachten mit Lichterkette, Baum und Weihnachtsmann, Winter ohne."""
+    W, H, P, F = ctx.w, ctx.gy, ctx.pick, ctx.F
     if winter:
         ctx.night = '#1B2542'
         sky(ctx, ('#BFDDF3', '#EEF6FC'), ('#16213B', '#2E3D66'))
     else:
         sky(ctx, ('#CFE3F5', '#F1F7FC'), ('#18203A', '#34406A'))
     if ctx.dark:
-        stars(ctx, P(12, 26), 40, H * 0.5)
         moon(ctx, P(305, 1090), P(124, 118), P(26, 30), crescent=winter)
     else:
         if winter:
             sun(ctx, P(310, 1090), P(122, 116), P(22, 26), color='#F9D96E')
         cloud(ctx, P(78, 250), P(170, 150), P(0.95, 1.15))
-        if ctx.wide:
-            cloud(ctx, 760, 230, 0.8, flip=True)
-    sx, sy, ss = P(272, 930), P(H - 418, H - 440), P(0.78, 1.0)
-    avoid = [] if winter else [(sx - 200 * ss, sy - 110 * ss, sx + 130 * ss, sy + 16)]
-    flakes(ctx, P(10, 22), P(4, 8), H * 0.3, H * 0.62, avoid)
-    back = wave(H - 262, (18, 520, 0.5), (7, 210, 1.3))
+        cloud(ctx, P(250, 760), P(250, 230), P(0.7, 0.8), flip=True)
+    star_layers(ctx, P(14, 28), 40, H * 0.5)
+    back = wave(H - P(262, 290), (18, 520, 0.5), (7, 210, 1.3))
     ground(ctx, back, ctx.snow('back'))
     firs = P([(44, 0.9), (318, 0.75), (354, 1.05)] if not winter else [(40, 1.0), (98, 0.72), (356, 0.9)],
-             [(60, 0.95), (132, 0.72), (560, 0.8), (884, 0.92), (946, 0.7), (1180, 1.05), (1240, 0.8)] if not winter else
-             [(70, 1.0), (140, 0.74), (690, 0.86), (752, 0.66), (1080, 0.95), (1150, 0.75), (1230, 1.0)])
+             [(50, 1.25), (140, 0.95), (620, 1.0), (930, 1.2), (1010, 0.9), (1190, 1.35)] if not winter else
+             [(50, 1.3), (140, 0.95), (760, 1.15), (838, 0.85), (1100, 1.25), (1200, 0.95)])
     for fx, fs in firs:
         fir(ctx, fx, back(fx) + 4, fs, snow=True)
-    cx = P(186 if not winter else 236, 380 if not winter else 420)
-    cabin(ctx, cx, back(cx) + 10, P(1.0, 1.1), lights=not winter, smoke=winter)
-    if not winter:
-        sleigh(ctx, sx, sy, ss)
-    front = wave(H - 190, (20, 600, 2.0), (6, 180, 0.2))
+    if winter and ctx.wide:
+        fir(ctx, 680, back(680) + 4, 0.75, snow=True)
+        birdhouse(ctx, 960, back(960) + 10, 1.25)
+        deer = Ob(ctx, 640, back(640) + 6, 1.15, flip=True)
+        reindeer(deer, pose=2, harness=False)
+        deer.done()
+    cx = P(186 if not winter else 236, 400 if not winter else 450)
+    cs = P(1.0, 1.1 * F)
+    cabin(ctx, cx, back(cx) + 10, cs, lights=not winter)
+    front = wave(H - P(190, 200), (20, 600, 2.0), (6, 180, 0.2))
     ground(ctx, front, ctx.snow('front'))
     ground_marks(ctx, front, 'snow', '', P(9, 22))
     if winter:
         if ctx.wide:
-            pond(ctx, 560, front(560) + 50)
-        sx = P(108, 830)
-        snowman(ctx, sx, front(sx) + 6, P(0.95, 1.05))
-        sled(ctx, P(300, 960), front(P(300, 960)) + 4, 0.9)
-        for bx, bs in P([(360, 0.8)], [(1200, 0.9), (620, 0.75)]):
+            pond(ctx, 620, front(620) + 90, 1.4)
+        sx = P(108, 860)
+        snowman(ctx, sx, front(sx) + 6, P(0.95, 1.05 * F))
+        sled(ctx, P(300, 1060), front(P(300, 1060)) + 4, 0.9 * F)
+        for bx, bs in P([(360, 0.8)], [(1220, 0.9 * F), (250, 0.75 * F)]):
             bush(ctx, bx, front(bx) + 4, bs, fill='#3FA34D', snow=True)
         if ctx.wide:
-            fir(ctx, 30, front(30) + 6, 1.15, snow=True)
+            fir(ctx, 36, front(36) + 6, 1.15 * F, snow=True)
+        cabin_layers(ctx, cx, back(cx) + 10, cs, lights=False)
     else:
-        tx = P(312, 720)
-        fir(ctx, tx, front(tx) + 4, P(0.95, 1.1), deco=True)
+        tx = P(312, 760)
+        ts = P(0.95, 1.1 * F)
+        fir(ctx, tx, front(tx) + 4, ts, deco=True)
         for gx, gs, b, rb in [(-42, 0.8, '#5BB8E8', '#F7C548'), (40, 0.9, '#E5484D', '#FFFFFF'), (66, 0.65, '#B48BE0', '#F7C548')]:
-            gift(ctx, tx + gx, front(tx + gx) + 6, gs, b, rb)
-        fir(ctx, P(32, 44), front(P(32, 44)) + 6, 1.15, snow=True)
+            gift(ctx, tx + gx * F, front(tx + gx * F) + 6, gs * F, b, rb)
+        fir(ctx, P(32, 44), front(P(32, 44)) + 6, 1.15 * F, snow=True)
         if ctx.wide:
-            fir(ctx, 1150, front(1150) + 6, 1.0, snow=True)
-            snowman(ctx, 1010, front(1010) + 6, 0.85)
-            bush(ctx, 230, front(230) + 4, 0.8, fill='#3FA34D', snow=True)
+            fir(ctx, 1230, front(1230) + 6, 1.0 * F, snow=True)
+            snowman(ctx, 1070, front(1070) + 6, 0.85 * F)
+            bush(ctx, 230, front(230) + 4, 0.8 * F, fill='#3FA34D', snow=True)
+        cabin_layers(ctx, cx, back(cx) + 10, cs, lights=True)
+        tree_light_layers(ctx, tx, front(tx) + 4, ts)
+        ss = P(0.78, 1.0 * F)
+        ctx.layer('santa', lambda f: sleigh(ctx, 0, 0, ss, f), frames=2, fsec=0.2,
+                  cross=cross(60, 24, 4, P(262, 250), P(196, 170), ltr=False), motion=[bob(3, 1.2)])
+    snow_particles(ctx)
 
 
 def winter(ctx):
@@ -1055,158 +1416,221 @@ def winter(ctx):
 
 
 def newyear(ctx):
-    W, H, P = ctx.w, ctx.gy, ctx.pick
+    """ds-seasons newyear.ts: Stadt bei Nacht, Feuerwerk links und rechts oben im 12-s-Zyklus, Fenster blinken."""
+    W, H, P, F = ctx.w, ctx.gy, ctx.pick, ctx.F
     ctx.night = '#171C36'
+    ctx.wins, ctx.boxes = [], []
     sky(ctx, ('#C9C3EC', '#F7DDE0'), ('#141A33', '#2E3262'))
-    if ctx.dark:
-        stars(ctx, P(14, 30), 30, H * 0.45)
-    bursts = P([(84, 372, 46, '#F7C548', '#F4A6AE'), (318, 404, 38, '#5BB8E8', '#F7C548'),
-                (190, 486, 22, '#F4A6AE', '#B48BE0')],
-               [(150, 360, 54, '#F7C548', '#F4A6AE'), (420, 430, 38, '#7BC67B', '#F7C548'),
-                (600, 340, 30, '#F4A6AE', '#B48BE0'), (960, 350, 58, '#5BB8E8', '#F7C548'),
-                (1170, 440, 40, '#F4A6AE', '#5BB8E8')])
-    for i, (bx, by, br, c1, c2) in enumerate(bursts):
-        burst(ctx, bx, by, br, c1, c2, rays=12 if br > 30 else 10, rot=i * 9)
+    star_layers(ctx, P(14, 30), 30, H * 0.45)
+    # Funkelnde bunte Sternchen über der Stadt, auch tags.
     r = ctx.r('spark')
     cols = ['#F7C548', '#F4A6AE', '#5BB8E8', '#B48BE0']
-    for i in range(P(6, 14)):
-        sparkle(ctx, r.uniform(20, W - 20), r.uniform(H * 0.36, H * 0.6), r.uniform(4, 6.5), cols[i % 4])
+    for i in range(P(6, 12)):
+        c = cols[i % 4]
+        sz = r.uniform(4, 6.5)
+        sec = r.choice((2.4, 3.2, 4.0))
+        ctx.layer(f'glitter{i}', lambda f, c=c: sparkle(ctx, 0, 0, 6.5, c), at=(r.uniform(20, W - 20), r.uniform(H * 0.36, H * 0.56)),
+                  k=sz / 6.5, sprite=f'glitter{i % 4}', motion=[glow(0.15, 1, sec, round(r.uniform(0, sec), 2))])
+    # Feuerwerk: je Rakete 0,8 s Aufstieg und 2,5 s Blüte, versetzt im 12-s-Zyklus.
     base = H - 196
-    skyline(ctx, base, P(250, 780), P(96, 300), P(250, 270))
+    launch = base - P(150, 170)
+    shows = P([(84, 196, 46, '#F7C548', '#F4A6AE', 0), (306, 232, 40, '#5BB8E8', '#F7C548', 3),
+               (122, 312, 32, '#F4A6AE', '#B48BE0', 6), (286, 140, 50, '#E5484D', '#F7C548', 9)],
+              [(170, 190, 54, '#F7C548', '#F4A6AE', 0), (1090, 230, 58, '#5BB8E8', '#F7C548', 2),
+               (420, 300, 40, '#7BC67B', '#F7C548', 4), (900, 160, 48, '#F4A6AE', '#B48BE0', 6),
+               (260, 340, 36, '#E5484D', '#F7C548', 8), (1180, 360, 42, '#B48BE0', '#5BB8E8', 10)])
+    for i, (bx, by, br, c1, c2, at) in enumerate(shows):
+        br *= P(1, 1.15)
+        ctx.layer(f'firework{i}', lambda f, br=br, c1=c1, c2=c2, i=i: firework(ctx, 0, 0, br, c1, c2, 12 if br > 30 else 10, i * 9),
+                  at=(bx, by), motion=[burst(12, at, 0.8, 2.5, (bx + (-14 if i % 2 else 14), launch))])
+    tip = skyline(ctx, base, P(250, 780), P(96, 300), P(250, 300), P(1, 1.2))
     front = wave(H - 168, (12, 640, 1.0), (5, 230, 0.4))
     ground(ctx, front, ctx.c('#A9CFA0'))
     ground_marks(ctx, front, 'grass', '#A9CFA0', P(12, 28))
-    for tx, ts in P([(30, 0.7), (360, 0.62)], [(60, 0.75), (520, 0.6), (1050, 0.7), (1230, 0.62)]):
+    for tx, ts in P([(30, 0.7), (360, 0.62)], [(60, 0.75 * F), (520, 0.6 * F), (1050, 0.7 * F), (1230, 0.62 * F)]):
         round_tree(ctx, tx, front(tx) + 6, ts, crown='#5FA67A')
-    for bx, bs in P([(150, 0.6), (270, 0.5)], [(240, 0.6), (330, 0.5), (860, 0.6), (930, 0.5)]):
+        ctx.boxes.append((2, tx - 72 * ts, front(tx) + 6 - 160 * ts, tx + 72 * ts, H))
+    for bx, bs in P([(150, 0.6), (270, 0.5)], [(240, 0.6 * F), (330, 0.5 * F), (860, 0.6 * F), (930, 0.5 * F)]):
         bush(ctx, bx, front(bx) + 4, bs, fill='#5FA67A')
+        ctx.boxes.append((2, bx - 46 * bs, front(bx) + 4 - 54 * bs, bx + 46 * bs, H))
     for rx in P([200], [700, 712]):
-        rocket(ctx, rx, front(rx) + 4, 0.9)
+        rocket(ctx, rx, front(rx) + 4, 0.9 * F)
+        ctx.boxes.append((2, rx - 16 * F, front(rx) - 70 * F, rx + 16 * F, H))
     confetti(ctx, P(10, 22), H * 0.78, H * 0.95)
+    # Fenster, die an- und ausgehen: nur dunkle Fenster, die nichts verdeckt.
+    def hidden(wd):
+        return any(row > wd['row'] and wd['x'] < x1 and wd['x'] + wd['w'] > x0 and wd['y'] < y1 and wd['y'] + wd['h'] > y0
+                   for row, x0, y0, x1, y1 in ctx.boxes)
+
+    cand = [wd for wd in ctx.wins if not wd['on'] and not hidden(wd)]
+    r = ctx.r('blink')
+    groups = [[], [], []]
+    for wd in cand:
+        if r.random() < 0.5:
+            groups[r.randrange(3)].append(wd)
+    lit = LIT if ctx.dark else '#F7C548'
+    for g, (sec, on, ph) in enumerate([(6, 0.55, 0), (8, 0.5, 3), (10, 0.6, 6.5)]):
+        def draw(f, g=g):
+            ctx.add(''.join(f'<rect x="{n(wd["x"], 2)}" y="{n(wd["y"], 2)}" width="{n(wd["w"], 2)}" height="{n(wd["h"], 2)}" '
+                            f'rx="{n(1.5 * wd["w"] / 7, 2)}" fill="{lit}"/>' for wd in groups[g]))
+
+        ctx.layer(f'windows{g}', draw, motion=[blink(sec, on, ph)])
+
+    def beacon(f):
+        o = Ob(ctx, tip[0], tip[1], P(1, 1.2))
+        o.glow(0, 0, 12, '#E5484D', 0.45)
+        o.circle(0, 0, 4, '#E5484D', w=0.5)
+        o.done()
+
+    ctx.layer('beacon', beacon, motion=[blink(2, 0.5)])
 
 
 def spring(ctx):
-    W, H, P = ctx.w, ctx.gy, ctx.pick
+    """ds-seasons spring.ts: Wiese mit Tulpen, Kirschbaum in Blüte, Wolken, Blütenblätter, zwei Schmetterlinge."""
+    W, H, P, F = ctx.w, ctx.gy, ctx.pick, ctx.F
     ctx.night = '#15263A'
     sky(ctx, ('#CDEBF7', '#FBF1F4'), ('#142638', '#2A4A5E'))
     if ctx.dark:
-        stars(ctx, P(10, 22), 40, H * 0.48)
         moon(ctx, P(305, 1090), P(124, 118), P(24, 28), crescent=True)
     else:
         sun(ctx, P(310, 1100), P(122, 118), P(24, 28))
-        cloud(ctx, P(80, 300), P(176, 160), P(0.9, 1.1))
-        if ctx.wide:
-            cloud(ctx, 780, 220, 0.75, flip=True)
-    back = wave(H - 250, (18, 560, 0.8), (6, 200, 2.1))
+    star_layers(ctx, P(10, 22), 40, H * 0.48)
+    cloud_layer(ctx, 'cloud0', P(80, 300), P(176, 160), P(0.9, 1.1 * F), dx=P(26, 60), sec=80)
+    cloud_layer(ctx, 'cloud1', P(250, 800), P(262, 230), P(0.62, 0.8 * F), flip=True, dx=P(22, 50), sec=64, ph=20)
+    back = wave(H - P(250, 270), (18, 560, 0.8), (6, 200, 2.1))
     ground(ctx, back, ctx.c('#B5DE95'))
-    for tx, ts in P([(338, 0.72)], [(560, 0.8), (668, 0.6), (1230, 0.9)]):
+    for tx, ts in P([(338, 0.72)], [(600, 0.8 * F), (720, 0.6 * F), (1236, 0.82 * F)]):
         round_tree(ctx, tx, back(tx) + 6, ts, crown='#6FBF5E')
-    for cx, cs in P([(88, 1.25)], [(200, 1.45), (1040, 1.1)]):
-        round_tree(ctx, cx, back(cx) + 6, cs, crown='#F4A6AE', shade='#E98A96', flowers=('#FFFFFF', '#E5484D'))
-    front = wave(H - 184, (14, 620, 2.4), (5, 170, 0.3))
+    front = wave(H - P(184, 196), (14, 620, 2.4), (5, 170, 0.3))
     ground(ctx, front, ctx.c('#86C96E'))
     ground_marks(ctx, front, 'grass', '#86C96E', P(12, 28))
     r = ctx.r('tulips')
     cols = ['#D93A3A', '#F4A6AE', '#F7C548', '#B48BE0', '#F29E4C']
-    rows = P([(176, 384)], [(330, 640), (850, 1160)])
+    rows = P([(176, 384)], [(380, 660), (860, 1150)])
     i = 0
     for x0, x1 in rows:
         x = x0
         while x < x1:
             if i % 4 == 3:
-                daffodil(ctx, x, front(x) + 8, r.uniform(0.85, 1.05), lean=r.uniform(-8, 8))
+                daffodil(ctx, x, front(x) + 8, r.uniform(0.85, 1.05) * F, lean=r.uniform(-8, 8))
             else:
-                tulip(ctx, x, front(x) + 8, r.uniform(0.8, 1.05), cols[i % len(cols)], lean=r.uniform(-8, 8))
-            x += r.uniform(20, 28)
+                tulip(ctx, x, front(x) + 8, r.uniform(0.8, 1.05) * F, cols[i % len(cols)], lean=r.uniform(-8, 8))
+            x += r.uniform(20, 28) * F
             i += 1
-    for bx in P([30], [60, 760, 1240]):
-        bush(ctx, bx, front(bx) + 4, 0.8, fill='#5BB050')
-    for dx in P([80, 140], [120, 260, 720, 1200]):
-        daisy(ctx, dx, front(dx) + 14, 1.0)
-    if ctx.dark:
-        r = ctx.r('ff')
-        for _ in range(P(5, 10)):
-            fx = r.uniform(20, W - 20)
-            firefly(ctx, fx, front(fx) - r.uniform(40, 110))
-    else:
-        for bx, by, bs, c1, c2, rot in P([(276, H - 346, 0.9, '#B48BE0', '#F4A6AE', -12), (338, H - 398, 0.72, '#F7C548', '#F29E4C', 14)],
-                                         [(720, H - 360, 1.0, '#B48BE0', '#F4A6AE', -12), (790, H - 412, 0.8, '#F7C548', '#F29E4C', 14),
-                                          (1180, H - 330, 0.85, '#5BB8E8', '#B48BE0', -6)]):
-            butterfly(ctx, bx, by, bs, c1, c2, rot)
-    r = ctx.r('petals')
-    for _ in range(P(7, 14)):
-        px = r.uniform(10, W - 10)
-        petal(ctx, px, r.uniform(H * 0.42, H * 0.72), 1.0, rot=r.uniform(0, 180))
+    for bx in P([30], [60, 780, 1240]):
+        bush(ctx, bx, front(bx) + 4, 0.8 * F, fill='#5BB050')
+    for dx in P([80, 140], [120, 300, 700, 1200]):
+        daisy(ctx, dx, front(dx) + 14, 1.0 * F)
+    # Kirschbäume wiegen sich (8 s).
+    for j, (cx, cs) in enumerate(P([(88, 1.25)], [(200, 1.45 * 1.2), (1050, 1.1 * 1.2)])):
+        ctx.layer(f'cherry{j}', lambda f, cs=cs, j=j: round_tree(ctx, 0, 0, cs, crown='#F4A6AE', shade='#E98A96',
+                                                                   flowers=('#FFFFFF', '#E5484D'), seed=j),
+                  at=(cx, back(cx) + 6), pivot=(0, 0), motion=[sway(1.4, 8, j * 2.5)])
+    # Zwei Schmetterlinge auf eigenen Bahnen (40 s und 52 s), Flügel in zwei Posen.
+    flies = P([(300, H - 360, 0.9, '#B48BE0', '#F4A6AE', -12, 40, 30, 18), (330, H - 430, 0.72, '#F7C548', '#F29E4C', 14, 52, 26, 16)],
+              [(760, H - 400, 1.0 * F, '#B48BE0', '#F4A6AE', -12, 40, 60, 26), (860, H - 470, 0.8 * F, '#F7C548', '#F29E4C', 14, 52, 50, 22),
+               (300, H - 480, 0.85 * F, '#5BB8E8', '#B48BE0', -6, 46, 44, 20)])
+    for j, (bx, by, bs, c1, c2, rot, sec, dx, amp) in enumerate(flies):
+        ctx.layer(f'butterfly{j}', lambda f, bs=bs, c1=c1, c2=c2, rot=rot: butterfly(ctx, 0, 0, bs, c1, c2, rot, f),
+                  at=(bx, by), frames=2, fsec=0.2, modes=('light',),
+                  motion=[drift(dx, sec, j * 7), bob(amp, sec / 2, j * 5), bob(2.5, 1.2)])
+    r = ctx.r('ff')
+    pts = []
+    for _ in range(P(6, 10)):
+        fx = r.uniform(20, W - 20)
+        pts.append((fx, front(fx) - r.uniform(40, 110)))
+    firefly_layers(ctx, pts)
+    petal_particles(ctx)
 
 
-def butterfly(ctx, x, y, s, c1, c2, rot):
+def butterfly(ctx, x, y, s, c1, c2, rot, pose=0):
     o = Ob(ctx, x, y, s, rot=rot)
-    o.ellipse(-8, 8, 7, 6, ctx.c(c2), w=0.7, rot=20)
-    o.ellipse(8, 8, 7, 6, ctx.c(c2), w=0.7, rot=-20)
-    o.ellipse(-11, -6, 11, 9, ctx.c(c1), w=0.8, rot=-25)
-    o.ellipse(11, -6, 11, 9, ctx.c(c1), w=0.8, rot=25)
-    o.circle(-12, -7, 3, '#FFFFFF', w=0, extra=' opacity="0.85"')
-    o.circle(12, -7, 3, '#FFFFFF', w=0, extra=' opacity="0.85"')
+    q = 1 if pose == 0 else 0.4
+    o.ellipse(-8 * q, 8, 7 * q, 6, ctx.c(c2), w=0.7, rot=20)
+    o.ellipse(8 * q, 8, 7 * q, 6, ctx.c(c2), w=0.7, rot=-20)
+    o.ellipse(-11 * q, -6, 11 * q, 9, ctx.c(c1), w=0.8, rot=-25)
+    o.ellipse(11 * q, -6, 11 * q, 9, ctx.c(c1), w=0.8, rot=25)
+    o.circle(-12 * q, -7, 3 * q, '#FFFFFF', w=0, extra=' opacity="0.85"')
+    o.circle(12 * q, -7, 3 * q, '#FFFFFF', w=0, extra=' opacity="0.85"')
     o.ellipse(0, 1, 3, 11, INK, w=0)
     o.stroke('M-1,-9 Q-4,-17 -8,-19 M1,-9 Q4,-17 8,-19', INK, 1.6)
     o.done()
 
 
 def easter(ctx):
-    W, H, P = ctx.w, ctx.gy, ctx.pick
+    """ds-seasons easter.ts: Osterwiese mit Eiern, Küken, Osterstrauch; der Osterhase hoppelt alle 40 s vorbei."""
+    W, H, P, F = ctx.w, ctx.gy, ctx.pick, ctx.F
     ctx.night = '#2A2850'
     sky(ctx, ('#D5EEF6', '#FBF6E6'), ('#262A4E', '#55497A'))
     if ctx.dark:
-        stars(ctx, P(9, 20), 40, H * 0.42)
         moon(ctx, P(305, 1090), P(124, 118), P(26, 30))
     else:
         sun(ctx, P(310, 1100), P(122, 118), P(24, 28))
-        cloud(ctx, P(84, 300), P(172, 158), P(0.9, 1.1))
-    back = wave(H - 246, (16, 540, 1.6), (6, 190, 0.2))
+    star_layers(ctx, P(9, 20), 40, H * 0.42)
+    cloud_layer(ctx, 'cloud0', P(84, 300), P(172, 158), P(0.9, 1.1 * F), dx=P(16, 30), sec=60)
+    cloud_layer(ctx, 'cloud1', P(260, 780), P(250, 226), P(0.6, 0.8 * F), flip=True, dx=P(14, 26), sec=60, ph=30)
+    back = wave(H - P(246, 268), (16, 540, 1.6), (6, 190, 0.2))
     ground(ctx, back, ctx.c('#C3E6A3'))
-    for tx, ts in P([(330, 0.82)], [(190, 1.15), (1110, 0.9)]):
+    for tx, ts in P([(330, 0.82)], [(170, 1.15 * 1.2), (1110, 0.9 * 1.2)]):
         egg_tree(ctx, tx, back(tx) + 6, ts)
-    for bx, bs in P([(60, 0.9)], [(560, 0.9), (640, 0.7), (880, 0.85)]):
+    for bx, bs in P([(60, 0.9)], [(560, 0.9 * F), (660, 0.7 * F), (880, 0.85 * F)]):
         bush(ctx, bx, back(bx) + 4, bs, fill='#7BC67B')
-    front = wave(H - 180, (12, 640, 0.6), (5, 210, 2.2))
+    front = wave(H - P(180, 196), (12, 640, 0.6), (5, 210, 2.2))
     ground(ctx, front, ctx.c('#9BD47F'))
     ground_marks(ctx, front, 'grass', '#9BD47F', P(12, 28))
     bx = P(254, 720)
-    bunny(ctx, bx, front(bx) + 8, P(0.95, 1.1))
-    for cx, cs, flip, shell in P([(92, 0.85, False, False), (150, 0.7, True, True)],
-                                 [(400, 0.9, False, False), (460, 0.72, True, True), (1010, 0.85, True, False)]):
-        chick(ctx, cx, front(cx) + 8, cs, flip=flip, shell=shell)
-    eggs = P([(36, 0.72, -10), (196, 0.62, 12), (350, 0.78, -6)],
-             [(110, 0.75, -10), (280, 0.62, 12), (560, 0.7, -6), (850, 0.66, 8), (900, 0.56, -14), (1210, 0.76, 6)])
+    basket(ctx, bx, front(bx) + 10, P(0.9, 0.95 * F))
+    chicks = P([(92, 0.85, False, False), (150, 0.7, True, True), (196, 0.62, True, False)],
+               [(400, 0.9 * F, False, False), (470, 0.72 * F, True, True), (1000, 0.85 * F, True, False), (560, 0.62 * F, True, False)])
+    for cx, cs, flip, shell in chicks:
+        if shell:
+            chick(ctx, cx, front(cx) + 8, cs, flip=flip, shell=True)
+    eggs = P([(36, 0.72, -10), (330, 0.78, -6)],
+             [(110, 0.75 * F, -10), (280, 0.62 * F, 12), (850, 0.66 * F, 8), (1210, 0.76 * F, 6)])
     for i, (ex, es, rot) in enumerate(eggs):
         b, a, p = EGG_LOOKS[i % len(EGG_LOOKS)]
         egg(ctx, ex, front(ex) + 12, es, b, a, p, rot=rot)
-        tuft(ctx, ex - 12, front(ex) + 14, 0.9, '#6FBF5E')
-        tuft(ctx, ex + 10, front(ex) + 16, 0.8, '#6FBF5E')
+        tuft(ctx, ex - 12 * F, front(ex) + 14, 0.9 * F, '#6FBF5E')
+        tuft(ctx, ex + 10 * F, front(ex) + 16, 0.8 * F, '#6FBF5E')
     r = ctx.r('daisy')
     for _ in range(P(6, 16)):
         dx = r.uniform(10, W - 10)
-        daisy(ctx, dx, front(dx) + r.uniform(30, 110), 0.9, petal='#FFFFFF' if r.random() < 0.7 else '#F4A6AE')
-    if ctx.dark:
-        r = ctx.r('ff')
-        for _ in range(P(4, 8)):
-            fx = r.uniform(20, W - 20)
-            firefly(ctx, fx, front(fx) - r.uniform(40, 100))
+        daisy(ctx, dx, front(dx) + r.uniform(30, 110), 0.9 * F, petal='#FFFFFF' if r.random() < 0.7 else '#F4A6AE')
+    # Küken picken (3 s): fünf Sechstel stehen, ein Sechstel picken, jedes zu seiner Zeit.
+    j = 0
+    for cx, cs, flip, shell in chicks:
+        if shell:
+            continue
+        order = [0] * 6
+        order[(2 * j + 5) % 6] = 1
+        ctx.layer(f'chick{j}', lambda f, cs=cs, flip=flip: chick(ctx, 0, 0, cs, flip=flip, peck=f == 1),
+                  at=(cx, front(cx) + 8), frames=2, fsec=0.5, order=order)
+        j += 1
+    r = ctx.r('ff')
+    pts = []
+    for _ in range(P(4, 8)):
+        fx = r.uniform(20, W - 20)
+        pts.append((fx, front(fx) - r.uniform(40, 100)))
+    firefly_layers(ctx, pts)
+    # Der Osterhase hoppelt in 14 s quer über die Wiese, einmal alle 40 s; ein Sprung dauert 1 s.
+    hy = P(H - 104, H - 100)
+    ctx.layer('hare', lambda f: hare(ctx, 0, 0, P(1.0, 1.0 * F)), cross=cross(40, 14, 3, hy, hy, ltr=True),
+              motion=[hop(P(16, 22), 1)])
 
 
 def summer(ctx):
-    W, H, P = ctx.w, ctx.gy, ctx.pick
+    """ds-seasons summer.ts: See mit Steg, Schilf und Sonnenblumen; Boot treibt vorbei, Möwen gleiten, Wasser glitzert."""
+    W, H, P, F = ctx.w, ctx.gy, ctx.pick, ctx.F
     ctx.night = '#13213F'
     sky(ctx, ('#95D0F0', '#E3F4FB'), ('#12203D', '#2C4472'))
     mx = P(280, 840)
     if ctx.dark:
-        stars(ctx, P(12, 26), 40, H * 0.5)
         moon(ctx, mx, P(150, 140), P(30, 34))
     else:
         sun(ctx, P(310, 1110), P(126, 120), P(26, 30))
-        cloud(ctx, P(80, 320), P(176, 156), P(0.9, 1.15))
-        if ctx.wide:
-            cloud(ctx, 740, 110, 0.8, flip=True)
+    star_layers(ctx, P(12, 26), 40, H * 0.5)
+    cloud_layer(ctx, 'cloud0', P(80, 320), P(176, 156), P(0.9, 1.15 * F), dx=P(30, 70), sec=100)
+    cloud_layer(ctx, 'cloud1', P(240, 700), P(250, 110), P(0.6, 0.8 * F), flip=True, dx=P(24, 60), sec=80, ph=30)
     hills = wave(H - 350, (16, 360, 0.9), (8, 150, 2.5))
     ground(ctx, hills, ctx.c('#9CCFAE'))
     for tx, ts in P([(54, 0.42), (82, 0.34)], [(140, 0.45), (176, 0.36), (420, 0.4), (900, 0.42), (1160, 0.44), (1196, 0.34)]):
@@ -1214,184 +1638,367 @@ def summer(ctx):
     lake_y = H - 322
     water = ctx.c('#6FC2E0', '#2B4A73')
     ctx.add(f'<path d="M-20,{lake_y} H{W + 20} V{H + 20} H-20 Z" fill="{water}" stroke="{INK}" stroke-width="{SW}"/>')
+    front = wave(H - 192, (10, 520, 0.4), (5, 170, 1.7))
+    ground(ctx, front, ctx.c('#8FCB6B'))
+    ground_marks(ctx, front, 'grass', '#8FCB6B', P(12, 28))
+    for tx in P([150, 220], [320, 420, 760, 880]):
+        tuft(ctx, tx, front(tx) + 12, 1.0 * F, '#6FB24E')
+    r = ctx.r('daisy')
+    for _ in range(P(5, 12)):
+        dx = r.uniform(10, W - 10)
+        daisy(ctx, dx, front(dx) + r.uniform(40, 120), 0.9 * F)
+    # Wasser glitzert: zwei Gruppen von Glanzstrichen im Wechsel (4 s).
     r = ctx.r('shimmer')
     shim = '#FFFFFF' if not ctx.dark else '#7FA2CC'
-    for _ in range(P(14, 34)):
-        x, y, l = r.uniform(10, W - 10), r.uniform(lake_y + 14, H - 200), r.uniform(10, 26)
-        ctx.add(f'<path d="M{n(x)},{n(y)} h{n(l)}" stroke="{shim}" stroke-width="2.6" stroke-linecap="round" opacity="0.75"/>')
-    if ctx.dark:
+    lines = [[], []]
+    for i in range(P(16, 38)):
+        x, l = r.uniform(10, W - 40), r.uniform(10, 26)
+        y = r.uniform(lake_y + 14, min(front(x), front(x + l)) - 12)
+        lines[i % 2].append(f'M{n(x)},{n(y)} h{n(l)}')
+    for g in range(2):
+        ctx.layer(f'shimmer{g}', lambda f, g=g: ctx.add(f'<path d="{" ".join(lines[g])}" stroke="{shim}" stroke-width="2.6" '
+                                                         f'stroke-linecap="round"/>'),
+                  motion=[glow(0.15, 0.9, 4, g * 2)])
+
+    def moonpath(f):
         for i in range(7):
             y = lake_y + 12 + i * 16
             l = 46 - i * 4
             ctx.add(f'<path d="M{n(mx - l / 2)},{n(y)} h{n(l)}" stroke="#F7E7A8" stroke-width="4" stroke-linecap="round" '
-                    f'opacity="{n(0.7 - i * 0.06, 2)}"/>')
+                    f'opacity="{n(0.75 - i * 0.07, 2)}"/>')
+
+    ctx.layer('moonpath', moonpath, modes=('dark',), motion=[glow(0.45, 1, 6)])
     if ctx.wide:
-        sailboat(ctx, 980, lake_y + 34, 0.45, flip=True)
-    bx = P(168, 600)
-    sailboat(ctx, bx, H - 244, P(0.95, 1.1))
-    ctx.add(f'<path d="M{bx - 54},{H - 240} q10,-5 20,0 t20,0 M{bx + 20},{H - 238} q10,-5 20,0 t20,0" fill="none" '
-            f'stroke="{shim}" stroke-width="2.6" stroke-linecap="round" opacity="0.8"/>')
-    jetty(ctx, -20, P(96, 250), H - 226)
-    front = wave(H - 192, (10, 520, 0.4), (5, 170, 1.7))
-    ground(ctx, front, ctx.c('#8FCB6B'))
-    ground_marks(ctx, front, 'grass', '#8FCB6B', P(12, 28))
-    for x0, x1 in P([(306, 400)], [(60, 130), (990, 1290)]):
-        reeds(ctx, x0, x1, front, seed=f'reeds{x0}')
-    for sx, ss, lean in P([(326, 0.9, -4), (364, 1.04, 5)], [(1080, 0.95, -5), (1140, 1.1, 3), (1200, 0.9, 6), (1250, 1.05, -2)]):
-        sunflower(ctx, sx, front(sx) + 8, ss, lean)
-    for tx in P([150, 220], [320, 420, 760, 880]):
-        tuft(ctx, tx, front(tx) + 12, 1.0, '#6FB24E')
-    r = ctx.r('daisy')
-    for _ in range(P(5, 12)):
-        dx = r.uniform(10, W - 10)
-        daisy(ctx, dx, front(dx) + r.uniform(40, 120), 0.9)
-    if ctx.dark:
-        r = ctx.r('ff')
-        for _ in range(P(8, 16)):
-            fx = r.uniform(20, W - 20)
-            if abs(fx - bx) > 70:
-                firefly(ctx, fx, front(fx) - r.uniform(14, 80))
-    else:
-        for gx, gy, gs in P([(96, H - 430, 1.0), (146, H - 458, 0.8)], [(330, H - 440, 1.1), (384, H - 470, 0.85), (860, H - 420, 0.95)]):
-            gull(ctx, gx, gy, gs)
+        ctx.layer('farboat', lambda f: sailboat(ctx, 0, 0, 0.5, flip=True), at=(1000, lake_y + 34), motion=[drift(40, 60), bob(1, 3)])
+    # Segelboot treibt in 90 s quer über den See und wippt dabei.
+    ctx.layer('boat', lambda f: sailboat(ctx, 0, 0, P(0.95, 1.1 * F), wake=True),
+              cross=cross(90, 90, 72, H - P(244, 246), H - P(244, 246)), motion=[bob(2, 3)])
+    # Vor dem Boot: Steg (bis zur Uferlinie beschnitten), Schilf, Sonnenblumen.
+    ctx.layer('jetty', lambda f: jetty(ctx, -20, P(96, 250), H - 226, P(1, 1.2)), clip=above(ctx, front))
+    reed_rows = P([(306, 400)], [(40, 130), (990, 1290)])
+    ctx.layer('reeds', lambda f: [reeds(ctx, x0, x1, front, seed=f'reeds{x0}', s=P(1, 1.2)) for x0, x1 in reed_rows],
+              clip=f'M0,-200 H{W} V{H + 40} H0 Z')
+    for j, (sx, ss, lean) in enumerate(P([(326, 0.9, -4), (364, 1.04, 5)],
+                                         [(1050, 0.95 * F, -5), (1120, 1.1 * F, 3), (1190, 0.9 * F, 6), (1250, 1.05 * F, -2)])):
+        ctx.layer(f'sunflower{j}', lambda f, ss=ss, lean=lean: sunflower(ctx, 0, 0, ss, lean), at=(sx, front(sx) + 8),
+                  pivot=(0, 0), motion=[sway(2.5, 8, j * 2.2)])
+    r = ctx.r('ff')
+    pts = []
+    for _ in range(P(8, 16)):
+        fx = r.uniform(20, W - 20)
+        pts.append((fx, front(fx) - r.uniform(14, 80)))
+    firefly_layers(ctx, pts, seconds=3)
+    # Möwen gleiten in 60 s vorbei, dann bleibt der Himmel 60 s leer; Flügelschlag 1,2 s.
+    def gulls(f):
+        for gx, gy, gs in [(0, 0, 1.0), (40, -26, 0.8), (78, 8, 0.9)]:
+            gull(ctx, gx, gy, gs * P(1, F), pose=(f + (1 if gx == 40 else 0)) % 2)
+
+    ctx.layer('gulls', gulls, frames=2, fsec=0.6, modes=('light',), cross=cross(120, 60, 8, P(250, 220), P(200, 160)),
+              motion=[bob(3, 4)])
 
 
 def autumn(ctx):
-    W, H, P = ctx.w, ctx.gy, ctx.pick
+    """ds-seasons autumn.ts: Waldrand mit bunten Bäumen, Pfad, Zaun, Pilzen, Igel; Nebel, Vogelzug, fallende Blätter."""
+    W, H, P, F = ctx.w, ctx.gy, ctx.pick, ctx.F
     ctx.night = '#1E2036'
     sky(ctx, ('#F6D7A8', '#FCF0DC'), ('#1B1E34', '#3C3654'))
     mx, my = P(300, 1090), P(132, 124)
     if ctx.dark:
-        stars(ctx, P(10, 22), 40, H * 0.48)
         moon(ctx, mx, my, P(30, 34), color='#F2B05E')
     else:
         sun(ctx, mx, my, P(28, 32), color='#F9CF6E', rays=False, halo=True)
-        birds(ctx, P(150, 520), P(H - 446, H - 470), 5)
-    back = wave(H - 254, (16, 500, 2.2), (6, 180, 0.7))
+    star_layers(ctx, P(10, 22), 40, H * 0.48)
+    back = wave(H - P(254, 270), (16, 500, 2.2), (6, 180, 0.7))
     ground(ctx, back, ctx.c('#C8C77A'))
-    trees = P([(28, 0.95, '#D93A3A'), (104, 0.72, '#F7C548'), ('fir', 268, 0.72), (326, 0.95, '#F29E4C'), (384, 0.74, '#D93A3A')],
-              [(36, 1.1, '#D93A3A'), (128, 0.8, '#F7C548'), (212, 0.92, '#F29E4C'), ('fir', 470, 0.76), (560, 0.82, '#D93A3A'),
-               (664, 0.96, '#F7C548'), (964, 1.0, '#F29E4C'), ('fir', 1060, 0.82), (1146, 1.05, '#D93A3A'), (1246, 0.9, '#F7C548')])
-    for t in trees:
-        if t[0] == 'fir':
-            fir(ctx, t[1], back(t[1]) + 4, t[2], green='#3F8F4D')
-        else:
-            tx, ts, col = t
-            round_tree(ctx, tx, back(tx) + 6, ts, crown=col, flip=tx % 2 == 0)
-    front = wave(H - 180, (12, 600, 1.1), (5, 200, 2.6))
+    front = wave(H - P(180, 190), (12, 600, 1.1), (5, 200, 2.6))
     ground(ctx, front, ctx.c('#A7BE6A'))
-    ground_marks(ctx, front, 'grass', '#A7BE6A', P(12, 28), avoid=(P(206, 700) - 110, P(206, 700) + 110))
     px = P(206, 700)
+    ground_marks(ctx, front, 'grass', '#A7BE6A', P(12, 28), avoid=(px - 110, px + 110))
     path_d = (f'M{px - 70},{H + 20} C{px - 40},{H - 90} {px + 60},{H - 110} {px + 6},{n(front(px + 6) + 4)} '
               f'L{px + 26},{n(front(px + 26) + 4)} C{px + 90},{H - 100} {px + 40},{H - 70} {px + 70},{H + 20} Z')
     ctx.add(f'<path d="{path_d}" fill="{ctx.c("#E8D3A8")}" stroke="{INK}" stroke-width="{SW}" stroke-linejoin="round"/>')
-    fence(ctx, P(-14, -14), P(112, 250), front)
-    for mx_, ms, lean in P([(140, 0.8, -6), (162, 0.58, 8)], [(380, 0.85, -6), (402, 0.6, 8), (860, 0.7, 4)]):
-        mushroom(ctx, mx_, front(mx_) + 6, ms, lean)
-    hx = P(300, 1010)
-    leaf_pile(ctx, hx + 36, front(hx + 36) + 8, P(1.0, 1.1))
-    hedgehog(ctx, hx - 20, front(hx - 20) + 6, P(0.9, 1.0))
     r = ctx.r('leaves')
     cols = ['#F29E4C', '#D93A3A', '#F7C548']
     for i in range(P(10, 22)):
         lx = r.uniform(10, W - 10)
-        leaf(ctx, lx, front(lx) + r.uniform(20, 150), 1.0, cols[i % 3], rot=r.uniform(-80, 80))
-    for i in range(P(4, 8)):
-        leaf(ctx, r.uniform(10, W - 10), r.uniform(H * 0.42, H * 0.62), 0.9, cols[i % 3], rot=r.uniform(-80, 80))
+        leaf(ctx, lx, front(lx) + r.uniform(20, 150), 1.0 * F, cols[i % 3], rot=r.uniform(-80, 80))
+    # Nebel hinter den Bäumen, die Bäume wiegen sich (5 bis 8 s), Nebel davor.
+    fd = P(40, 90)
+    ctx.layer('fog0', lambda f: fog(ctx, back(W / 2) - P(40, 50), P(46, 56), fd, seed='fog0'), motion=[drift(fd, 180)])
+    trees = P([(28, 0.95, '#D93A3A'), (104, 0.72, '#F7C548'), ('fir', 268, 0.72), (326, 0.95, '#F29E4C'), (384, 0.74, '#D93A3A')],
+              [(40, 1.1, '#D93A3A'), (150, 0.8, '#F7C548'), (250, 0.92, '#F29E4C'), ('fir', 500, 0.76), (590, 0.82, '#D93A3A'),
+               (700, 0.96, '#F7C548'), (980, 1.0, '#F29E4C'), ('fir', 1076, 0.82), (1160, 1.05, '#D93A3A'), (1252, 0.9, '#F7C548')])
+    speeds = [(8, 1.2), (6, 1.6), (5, 2.2)]
+    for j, t in enumerate(trees):
+        sec, deg = speeds[j % 3]
+        if t[0] == 'fir':
+            fx, fs = t[1], t[2] * P(1, 1.25)
+            ctx.layer(f'tree{j}', lambda f, fs=fs: fir(ctx, 0, 0, fs, green='#3F8F4D'), at=(fx, back(fx) + 4), pivot=(0, 0),
+                      motion=[sway(deg * 0.6, sec, j * 1.3)])
+        else:
+            tx, ts, col = t
+            ts *= P(1, 1.25)
+            ctx.layer(f'tree{j}', lambda f, ts=ts, col=col, tx=tx: round_tree(ctx, 0, 0, ts, crown=col, flip=tx % 2 == 0),
+                      at=(tx, back(tx) + 6), pivot=(0, 0), motion=[sway(deg, sec, j * 1.3)])
+    fd2 = P(30, 70)
+    ctx.layer('fog1', lambda f: fog(ctx, back(W / 2) + P(4, 0), P(34, 42), fd2, op=(0.34, 0.16), seed='fog1'),
+              motion=[drift(fd2, 180, 90)])
+    # Vorn, still: Zaun und Pilze, Igel am Laubhaufen.
+    def left(f):
+        fence(ctx, -14, P(112, 290), front, s=P(1, 1.2))
+        for mx_, ms, lean in P([(140, 0.8, -6), (162, 0.58, 8)], [(400, 0.85 * F, -6), (430, 0.6 * F, 8), (880, 0.7 * F, 4)]):
+            mushroom(ctx, mx_, front(mx_) + 6, ms, lean)
+
+    ctx.layer('fence', left, clip=f'M0,-200 H{W} V{H + 40} H0 Z')
+    hx = P(300, 1040)
+
+    def hog(f):
+        leaf_pile(ctx, hx + 36 * F, front(hx + 36 * F) + 8, P(1.0, 1.1 * F))
+        hedgehog(ctx, hx - 20 * F, front(hx - 20 * F) + 6, P(0.9, 1.0 * F))
+
+    ctx.layer('hedgehog', hog)
+    # Vogelzug: in 30 s von rechts nach links, einmal pro Minute; Flügel 0,8 s.
+    bc = INK if not ctx.dark else '#9A98B0'
+    ctx.layer('birds', lambda f: birds(ctx, 0, 0, 5, P(1, F), bc, f), frames=2, fsec=0.4,
+              cross=cross(60, 30, 5, P(220, 200), P(170, 150), ltr=False))
+    leaf_particles(ctx)
 
 
 def halloween(ctx):
-    W, H, P = ctx.w, ctx.gy, ctx.pick
+    """ds-seasons halloween.ts: schiefes Haus, kahle Bäume, Zaun mit Katze, Kürbisse, Geist; Fledermäuse am Mond."""
+    W, H, P, F = ctx.w, ctx.gy, ctx.pick, ctx.F
     ctx.night = '#22183A'
     sky(ctx, ('#F3B98A', '#FBE3C9'), ('#1E1530', '#432D5C'))
-    mx, my, mr = P(286, 920), P(H - 440, H - 452), P(42, 52)
+    mx, my, mr = P(286, 960), P(H - 440, H - 470), P(42, 52)
     if ctx.dark:
-        stars(ctx, P(12, 26), 40, H * 0.5)
         moon(ctx, mx, my, mr, color='#F7E3A0')
     else:
         sun(ctx, mx, my, mr, color='#F9C46B', rays=False, halo=True)
-    for bx, by, bs, rot in P([(mx - 52, my - 34, 0.9, -10), (mx + 40, my - 58, 0.7, 12), (mx + 10, my + 30, 0.8, 4)],
-                             [(mx - 70, my - 30, 1.0, -10), (mx + 56, my - 66, 0.8, 12), (mx + 20, my + 40, 0.9, 4),
-                              (300, H - 470, 0.75, -6)]):
-        bat(ctx, bx, by, bs, rot=rot)
-    back = wave(H - 250, (16, 520, 1.9), (6, 200, 0.6))
+    star_layers(ctx, P(12, 26), 40, H * 0.5)
+    back = wave(H - P(250, 266), (16, 520, 1.9), (6, 200, 0.6))
     ground(ctx, back, ctx.c('#CDB98E'))
-    for tx, ts, flip in P([(34, 1.0, False), (360, 0.82, True)], [(110, 1.1, False), (760, 0.9, True), (1210, 1.0, False)]):
+    for tx, ts, flip in P([(34, 1.0, False), (360, 0.82, True)], [(90, 1.1 * F, False), (720, 0.9 * F, True), (1210, 1.0 * F, False)]):
         bare_tree(ctx, tx, back(tx) + 6, ts, flip=flip)
-    hx = P(150, 420)
-    spooky_house(ctx, hx, back(hx) + 10, P(1.0, 1.15))
-    gx, gy = P(332, 620), P(H - 300, H - 330)
-    front = wave(H - 180, (12, 580, 0.3), (5, 190, 2.0))
+    hx, hs = P(150, 400), P(1.0, 1.15 * F)
+    spooky_house(ctx, hx, back(hx) + 10, hs)
+    front = wave(H - P(180, 190), (12, 580, 0.3), (5, 190, 2.0))
     ground(ctx, front, ctx.c('#9BB07A'))
     ground_marks(ctx, front, 'grass', '#9BB07A', P(12, 28))
-    pickets(ctx, P(200, 880), P(400, 1290), front)
-    ghost(ctx, gx, gy, P(0.9, 1.05))
-    for px, ps, face in P([(70, 1.0, True), (126, 0.7, False), (262, 0.85, True)],
-                          [(230, 1.0, True), (292, 0.7, False), (560, 0.9, True), (1000, 1.05, True), (1078, 0.72, False)]):
-        pumpkin(ctx, px, front(px) + 10, ps, face)
     r = ctx.r('leaves')
     cols = ['#F29E4C', '#D93A3A', '#F7C548']
     for i in range(P(8, 18)):
         lx = r.uniform(10, W - 10)
-        leaf(ctx, lx, front(lx) + r.uniform(30, 150), 0.9, cols[i % 3], rot=r.uniform(-80, 80))
+        leaf(ctx, lx, front(lx) + r.uniform(30, 150), 0.9 * F, cols[i % 3], rot=r.uniform(-80, 80))
+    fx0, fx1 = P(212, 870), P(400, 1290)
+    pickets(ctx, fx0 + P(18, 24), fx1, front, P(1, 1.2))
+    cs = P(1.0, 1.2 * F)
+    cat_on_post(ctx, fx0, front(fx0) + 6, cs)
+    pumpkins = P([(70, 1.0, True), (126, 0.7, False), (262, 0.85, True)],
+                 [(200, 1.0 * F, True), (280, 0.7 * F, False), (560, 0.9 * F, True), (1010, 1.05 * F, True), (1100, 0.72 * F, False)])
+    for px, ps, face in pumpkins:
+        pumpkin(ctx, px, front(px) + 10, ps, face)
+    # Fenster und Kürbisse flackern nachts, der Geist schwebt, die Katze blinzelt.
+    ctx.layer('windows', lambda f: house_glow(ctx, hx, back(hx) + 10, hs), modes=('dark',), motion=[glow(0.55, 1, 3.2, 0.6)])
+    gx, gy = P(332, 620), P(H - 300, H - 340)
+    ctx.layer('ghost', lambda f: ghost(ctx, 0, 0, P(0.9, 1.05 * F)), at=(gx, gy), motion=[bob(6, 4)])
+    ctx.layer('cateyes', lambda f: cat_eyes(ctx, fx0, front(fx0) + 6, cs), motion=[blink(4.5, 0.93, 1)])
+    for j, (px, ps, face) in enumerate([p for p in pumpkins if p[2]]):
+        sec = (2, 2.6)[j % 2]
+        ctx.layer(f'pumpkin{j}', lambda f, px=px, ps=ps: pumpkin_glow(ctx, px, front(px) + 10, ps), modes=('dark',),
+                  motion=[glow(0.5, 1, sec, j * 1.3)])
+    # Fledermäuse flattern alle 45 s am Mond vorbei; Flügel 0,4 s.
+    def bats(f):
+        for bx, by, bs, rot in [(0, 0, 1.0, -8), (38, -22, 0.75, 10), (64, 12, 0.85, 4)]:
+            bat(ctx, bx, by, bs * P(1, F), rot=rot, pose=(f + (1 if bx == 38 else 0)) % 2)
+
+    ctx.layer('bats', bats, frames=2, fsec=0.2, cross=cross(45, 18, 6, my + P(60, 70), my - P(70, 90)), motion=[bob(4, 1.6)])
+    leaf_particles(ctx, count=10)
 
 
 SCENES = {'newyear': newyear, 'winter': winter, 'spring': spring, 'easter': easter, 'summer': summer,
           'autumn': autumn, 'halloween': halloween, 'christmas': christmas}
 
 
-def build(season, fmt, dark):
-    ctx = Ctx(season, fmt, dark)
-    SCENES[season](ctx)
-    return ctx
+# ---------------------------------------------------------------- Ausgabe
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, check=True, capture_output=True, **kw)
 
 
-def chat_mock(ctx):
-    """Attrappe des Chats: Kopfzeile, Blasen, Eingabe; der Hintergrund scheint dazwischen durch."""
-    W, H, night = ctx.w, ctx.h, ctx.dark
-    surf = '#1E1F25' if night else '#FFFFFF'
-    bar = '#22232A' if night else '#F6F7FB'
-    text = '#ECECF1' if night else '#1B1B1F'
-    mine = '#3B4F8F' if night else '#D7E2FF'
-    theirs = '#2A2B33' if night else '#FFFFFF'
+def render(body, box, zoom, png):
+    x, y, w, h = box
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{n(x, 3)} {n(y, 3)} {n(w, 3)} {n(h, 3)}" '
+           f'width="{n(w * zoom, 3)}" height="{n(h * zoom, 3)}">{body}</svg>')
+    run(['rsvg-convert', '-o', png], input=svg.encode())
 
-    def bubble(y, w, lines, me):
-        x = W - 14 - w if me else 14
-        h = 20 + 19 * len(lines)
-        t = ''.join(f'<text x="{x + 14}" y="{y + 26 + i * 19}" font-family="Helvetica" font-size="15" fill="{text}">{s}</text>'
-                    for i, s in enumerate(lines))
-        return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18" fill="{mine if me else theirs}" opacity="0.97"/>' + t
 
-    return (
-        f'<rect width="{W}" height="96" fill="{bar}" opacity="0.94"/>'
-        f'<circle cx="40" cy="64" r="18" fill="#A5AEBA"/>'
-        f'<text x="68" y="70" font-family="Helvetica" font-size="17" font-weight="bold" fill="{text}">Elena</text>'
-        + bubble(150, 230, ['Hast du die Plätzchen schon?'], False)
-        + bubble(212, 200, ['Ja, zwei Bleche'], True)
-        + bubble(268, 262, ['Super, ich bring den Glühwein', 'mit heute Abend'], False)
-        + bubble(350, 120, ['Perfekt!'], True)
-        + bubble(410, 250, ['Und denk an die Lichterkette'], False)
-        + bubble(470, 150, ['Mach ich :)'], True)
-        + f'<rect x="10" y="{H - 74}" width="{W - 20}" height="52" rx="26" fill="{surf}" opacity="0.96"/>'
-        f'<text x="58" y="{H - 42}" font-family="Helvetica" font-size="15" fill="#8A8B93">Nachricht</text>'
-        f'<circle cx="{W - 38}" cy="{H - 48}" r="18" fill="{mine}"/>'
-    )
+def trim(png):
+    """Begrenzungsrahmen der sichtbaren Pixel: (x, y, w, h) oder None."""
+    out = run(['magick', png, '-alpha', 'extract', '-format', '%@', 'info:'], text=True).stdout.strip()
+    wh, x, y = out.split('+')
+    w, h = map(int, wh.split('x'))
+    if w <= 1 and h <= 1:
+        return None
+    return int(x), int(y), w, h
+
+
+def measure(body, tmp, tag):
+    """Grober Rahmen in Szeneneinheiten (eine halbe Einheit genau)."""
+    B, z = 1500, 0.5
+    png = os.path.join(tmp, f'{tag}_m.png')
+    render(body, (-B, -B, 2 * B, 2 * B), z, png)
+    t = trim(png)
+    if not t:
+        raise SystemExit(f'leeres Teil: {tag}')
+    x, y, w, h = t
+    if x <= 0 or y <= 0 or x + w >= 2 * B * z or y + h >= 2 * B * z:
+        raise SystemExit(f'Teil zu groß: {tag}')
+    return -B + x / z, -B + y / z, -B + (x + w) / z, -B + (y + h) / z
+
+
+def render_sprite(stem, spr, tmp, outdir):
+    """Alle Frames und Modi eines Teils auf einem gemeinsamen Rahmen, bei PX Pixeln je Einheit."""
+    content, fixed = spr['content'], spr['fixed']
+    px = PX_WIDE if spr['fmts'] == {'landscape'} else PX
+    if fixed:
+        box = fixed
+    else:
+        boxes = [measure(body, tmp, f'{stem}_{m}_{i}') for m, frames in content.items() for i, body in enumerate(frames)]
+        x0 = math.floor(min(b[0] for b in boxes) - 1.5)
+        y0 = math.floor(min(b[1] for b in boxes) - 1.5)
+        x1 = math.ceil(max(b[2] for b in boxes) + 1.5)
+        y1 = math.ceil(max(b[3] for b in boxes) + 1.5)
+        box = (x0, y0, x1 - x0, y1 - y0)
+    files = {}
+    for m, frames in content.items():
+        names = []
+        for i, body in enumerate(frames):
+            name = f'{stem}_{m}' + (f'_{i}' if len(frames) > 1 else '') + '.webp'
+            png = os.path.join(tmp, f'{stem}_{m}_{i}.png')
+            render(body, box, px, png)
+            run(['magick', png, '-strip', '-quality', '85', '-define', 'webp:method=6', '-define', 'webp:alpha-quality=90',
+                 os.path.join(outdir, name)])
+            names.append(name)
+        files[m] = names
+    return stem, box, files
+
+
+def pretty(v, ind=0):
+    """JSON mit Einrückung, kurze Objekte und Listen auf einer Zeile."""
+    flat = json.dumps(v, ensure_ascii=False, separators=(', ', ': '))
+    if len(flat) + ind <= 118 or not isinstance(v, (dict, list)) or not v:
+        return flat
+    pad = ' ' * (ind + 2)
+    if isinstance(v, dict):
+        items = [f'{pad}{json.dumps(k)}: {pretty(x, ind + 2)}' for k, x in v.items()]
+        return '{\n' + ',\n'.join(items) + '\n' + ' ' * ind + '}'
+    return '[\n' + ',\n'.join(pad + pretty(x, ind + 2) for x in v) + '\n' + ' ' * ind + ']'
+
+
+def r2(v):
+    v = round(v, 2)
+    return int(v) if v == int(v) else v
+
+
+def build_season(season, pool):
+    outdir = os.path.join(OUT, season)
+    if os.path.isdir(outdir):
+        shutil.rmtree(outdir)
+    os.makedirs(outdir)
+    tmp = tempfile.mkdtemp(prefix=f'season-{season}-')
+    reg, plans = {}, {}
+    particles = None
+    for fmt in FORMATS:
+        cs = {m: Ctx(season, fmt, m == 'dark') for m in MODES}
+        for c in cs.values():
+            SCENES[season](c)
+        ids = [l['id'] for l in cs['light'].layers]
+        if ids != [l['id'] for l in cs['dark'].layers] or len(set(ids)) != len(ids):
+            raise SystemExit(f'{season}/{fmt}: Ebenen in hell und dunkel ungleich oder doppelt')
+        names = {l['sprite'] for l in cs['light'].layers}
+        if cs['light'].particles:
+            names.add(cs['light'].particles['sprite'])
+        rename = {}
+        for name in sorted(names):
+            content = {m: cs[m].sprites[name]['frames'] for m in MODES if name in cs[m].sprites}
+            fixed = next(cs[m].sprites[name]['fixed'] for m in MODES if name in cs[m].sprites)
+            stem = name
+            if stem in reg and reg[stem]['content'] != content:
+                stem = name + '_wide'
+            if stem in reg and reg[stem]['content'] != content:
+                raise SystemExit(f'{season}: Teil {stem} doppelt vergeben')
+            reg.setdefault(stem, dict(content=content, fixed=fixed, fmts=set()))['fmts'].add(fmt)
+            rename[name] = stem
+        plans[fmt] = dict(layers=cs['light'].layers, rename=rename, bg={m: cs[m].svg() for m in MODES})
+        if fmt == 'portrait' and cs['light'].particles:
+            particles = dict(cs['light'].particles, sprite=rename[cs['light'].particles['sprite']])
+    jobs = [pool.submit(render_sprite, stem, spr, tmp, outdir) for stem, spr in reg.items()]
+    bgjobs = []
+    for fmt, plan in plans.items():
+        for m in MODES:
+            def bg(fmt=fmt, m=m, svg=plan['bg'][m]):
+                svgp, png = os.path.join(tmp, f'bg_{m}_{fmt}.svg'), os.path.join(tmp, f'bg_{m}_{fmt}.png')
+                open(svgp, 'w').write(svg)
+                run(['rsvg-convert', '-z', str(BG_ZOOM[fmt]), svgp, '-o', png])
+                run(['magick', png, '-strip', '-define', 'webp:method=6', '-quality', '82',
+                     os.path.join(outdir, f'bg_{m}_{fmt}.webp')])
+            bgjobs.append(pool.submit(bg))
+    info = {}
+    for j in jobs:
+        stem, box, files = j.result()
+        info[stem] = dict(box=box, files=files)
+    for j in bgjobs:
+        j.result()
+    shutil.rmtree(tmp)
+
+    scene = {'season': season}
+    if particles:
+        files = info[particles['sprite']]['files']
+        scene['particles'] = {'kind': particles['kind'], 'count': particles['count'],
+                              'sprites': {m: files[m] for m in MODES if m in files},
+                              'size': particles['size'], 'fallSeconds': particles['fallSeconds']}
+    else:
+        scene['particles'] = {'kind': 'none'}
+    scene['orientations'] = {}
+    for fmt, plan in plans.items():
+        W, H = FORMATS[fmt]
+        layers = []
+        for l in plan['layers']:
+            spr = info[plan['rename'][l['sprite']]]
+            bx, by, bw, bh = spr['box']
+            k, (ax, ay) = l['k'], l['at']
+            rect = [ax + k * bx, ay + k * by, k * bw, k * bh]
+            motion = list(l['motion'])
+            if l['cross']:
+                c = l['cross']
+                fx, tx = (-rect[2] - 4, W + 4) if c['ltr'] else (W + 4, -rect[2] - 4)
+                frm, to = [fx, c['y0'] + k * by], [tx, c['y1'] + k * by]
+                rect[0], rect[1] = frm
+                motion.insert(0, {'type': 'cross', 'period': c['period'], 'active': c['active'], 'delay': c['delay'],
+                                  'from': [r2(v) for v in frm], 'to': [r2(v) for v in to]})
+            px_, py_ = l['pivot'] if l['pivot'] else (bx + bw / 2, by + bh / 2)
+            order = l['order'] or list(range(l['nframes']))
+            frames = {m: [spr['files'][m][i] for i in order] for m in l['modes']}
+            entry = {'id': l['id'], 'frames': frames}
+            if len(order) > 1:
+                entry['frameSeconds'] = l['fsec']
+            entry['rect'] = [r2(v) for v in rect]
+            entry['anchor'] = [round((px_ - bx) / bw, 3), round((py_ - by) / bh, 3)]
+            entry['modes'] = l['modes']
+            entry['motion'] = [{k_: (r2(v) if isinstance(v, float) else v) for k_, v in mo.items()} for mo in motion]
+            layers.append(entry)
+        scene['orientations'][fmt] = {'size': [W, H],
+                                      'background': {m: f'bg_{m}_{fmt}.webp' for m in MODES},
+                                      'layers': layers}
+    with open(os.path.join(outdir, 'scene.json'), 'w') as fh:
+        fh.write(pretty(scene) + '\n')
+    size = sum(os.path.getsize(os.path.join(outdir, f)) for f in os.listdir(outdir))
+    print(f'{season}: {len(os.listdir(outdir)) - 1} Bilder, {size // 1024} KB')
+    return size
 
 
 if __name__ == '__main__':
-    args = sys.argv[1:]
-    mock = args and args[0] == '--mock'
-    if mock:
-        args = args[1:]
-    out, seasons = args[0], args[1:] or SEASONS
-    os.makedirs(out, exist_ok=True)
-    for season in seasons:
-        for dark in (False, True):
-            mode = 'dark' if dark else 'light'
-            if mock:
-                ctx = build(season, 'portrait', dark)
-                ctx.add(chat_mock(ctx))
-                open(os.path.join(out, f'chat_{season}_{mode}.svg'), 'w').write(ctx.svg())
-                continue
-            for fmt in FORMATS:
-                open(os.path.join(out, f'{season}_{mode}_{fmt}.svg'), 'w').write(build(season, fmt, dark).svg())
+    seasons = sys.argv[1:] or SEASONS
+    with cf.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        total = sum(build_season(s, pool) for s in seasons)
+    print(f'zusammen {total // 1024} KB')
