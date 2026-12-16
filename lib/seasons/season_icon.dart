@@ -6,6 +6,8 @@
 ///   wenn die App aktiv ist.
 /// - Mac: setzt das Dock-Symbol zur Laufzeit (macos/Runner/MainFlutterWindow.swift, registerSeasonIconChannel).
 ///   Ist die App beendet, zeigen Dock und Finder das normale Symbol.
+/// - Linux: setzt das Tray-Symbol und (nur unter X11) das Fenstersymbol (linux/runner/desktop_channels.cc). Unter
+///   Wayland nimmt der Compositor das Fenstersymbol aus der Desktop-Datei, GTK 3 kann es dort nicht setzen.
 /// - Andere Plattformen: nichts.
 ///
 /// Die Bilder erzeugt assets/logo/seasons/gen.py.
@@ -28,7 +30,8 @@ abstract final class SeasonIcon {
   static bool get supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.macOS);
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.linux);
 
   static bool get enabled => AppSettings.seasonIcon.value;
 

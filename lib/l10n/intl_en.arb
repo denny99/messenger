@@ -292,6 +292,10 @@
     "@showInFinder": {
         "description": "Action on the toast after saving a file on the Mac: opens the folder with the file in Finder."
     },
+    "showInFolder": "Show in folder",
+    "@showInFolder": {
+        "description": "Action on the toast after saving a file on Linux: opens the folder with the file in the file manager."
+    },
     "cantOpenUri": "Can't open the URI {uri}",
     "@cantOpenUri": {
         "type": "String",
@@ -4981,13 +4985,17 @@
     "@networkLoginFieldFormatInvalid": {
         "description": "Bridge login: input does not match the bridge's pattern"
     },
-    "networkLoginWindowUnsupported": "The sign-in window isn't available on this device yet (Mac and iPhone only).",
+    "networkLoginWindowUnsupported": "The sign-in window isn't available on this device yet.",
     "@networkLoginWindowUnsupported": {
         "description": "Discord/Google Chat login: web view not available"
     },
     "networkLoginWindowUseBrowser": "The sign-in window isn't available on this device. Please use “Open in browser”.",
     "@networkLoginWindowUseBrowser": {
         "description": "OAuth login: web view not available"
+    },
+    "networkLoginWindowSeparate": "The sign-in continues in its own window. Closing it cancels the sign-in.",
+    "@networkLoginWindowSeparate": {
+        "description": "Sign-in on Linux: the web page opens in a separate window"
     },
     "networkLoginDiscordTitle": "Sign in to Discord",
     "@networkLoginDiscordTitle": {
@@ -6293,6 +6301,14 @@
     "@chatEmailLoadFailed": {
         "description": "Email view: error"
     },
+    "chatEmailOpenInWindow": "The email is open in its own window.",
+    "@chatEmailOpenInWindow": {
+        "description": "Email view on Linux: the email is shown in a separate window"
+    },
+    "chatEmailShowAgain": "Show again",
+    "@chatEmailShowAgain": {
+        "description": "Email view on Linux: open the separate email window again"
+    },
     "chatMessageReadSemantic": "Read",
     "@chatMessageReadSemantic": {
         "description": "Message status for screen readers: read by others"
@@ -6382,6 +6398,14 @@
                 "type": "int"
             }
         }
+    },
+    "appMenuOpenWindow": "Open window",
+    "@appMenuOpenWindow": {
+        "description": "Tray menu entry on Linux: show the app window again after it was closed to the tray"
+    },
+    "appMenuQuit": "Quit",
+    "@appMenuQuit": {
+        "description": "Tray menu entry on Linux: quit the app (closing the window only hides it)"
     },
     "chatMenuDisappearingWithTimer": "Disappearing messages ({timer})",
     "@chatMenuDisappearingWithTimer": {

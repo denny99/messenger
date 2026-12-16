@@ -43,7 +43,10 @@ endif()
 # of modifying this function.
 function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_features(${TARGET} PUBLIC cxx_std_14)
-  target_compile_options(${TARGET} PRIVATE -Wall -Werror)
+  # Messenger: -Werror nur für den eigenen Runner (unten), nicht für Plugins.
+  # Neuere clang-Versionen melden in flutter_webrtc ungenutzte globale
+  # Variablen (-Wunused-but-set-global), der Build brach daran ab.
+  target_compile_options(${TARGET} PRIVATE -Wall)
   target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
   target_compile_definitions(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
 endfunction()
@@ -55,6 +58,9 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # System-level dependencies.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
+# Messenger: Tray-Symbol (linux/runner/tray_icon.cc). Fehlt die Bibliothek,
+# baut der Runner ohne Symbol, und Schließen beendet die App wie gewohnt.
+pkg_check_modules(AYATANA_APPINDICATOR IMPORTED_TARGET ayatana-appindicator3-0.1)
 
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
@@ -65,16 +71,25 @@ add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "runner/desktop_channels.cc"
+  "runner/tray_icon.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
+target_compile_options(${BINARY_NAME} PRIVATE -Werror)
 
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
+if(AYATANA_APPINDICATOR_FOUND)
+  target_compile_definitions(${BINARY_NAME} PRIVATE HAVE_AYATANA_APPINDICATOR)
+  target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::AYATANA_APPINDICATOR)
+else()
+  message(WARNING "ayatana-appindicator3-0.1 fehlt: Runner ohne Tray-Symbol")
+endif()
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
@@ -139,6 +154,19 @@ install(CODE "
   " COMPONENT Runtime)
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
+
+# Messenger: Symbole für Tray und Fenster (linux/runner/desktop_channels.cc):
+# das App-Symbol und die Saison-Varianten in der Mac-Form (mit Rand und
+# Transparenz, erzeugt von assets/logo/seasons/gen.py).
+set(MESSENGER_ICON_DIR "${INSTALL_BUNDLE_DATA_DIR}/icons")
+set(MESSENGER_MAC_ICONS "${CMAKE_CURRENT_SOURCE_DIR}/../macos/Runner/Assets.xcassets")
+install(FILES "${MESSENGER_MAC_ICONS}/AppIcon.appiconset/app_icon_256.png"
+  DESTINATION "${MESSENGER_ICON_DIR}" RENAME "app_icon.png" COMPONENT Runtime)
+foreach(season newyear winter spring easter summer autumn halloween christmas)
+  install(FILES "${MESSENGER_MAC_ICONS}/SeasonIcon-${season}.imageset/SeasonIcon-${season}-512.png"
+    DESTINATION "${MESSENGER_ICON_DIR}" RENAME "season-${season}.png"
+    COMPONENT Runtime)
+endforeach()
 
 # Install the AOT library on non-Debug builds only.
 if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")

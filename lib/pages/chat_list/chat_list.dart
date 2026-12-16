@@ -409,8 +409,9 @@ class ChatListController extends State<ChatList>
 
   void _initReceiveSharingIntent() {
     // Messenger: Auf dem Mac kommt das Geteilte über die eigene Share
-    // Extension (lib/utils/mac_share_inbox.dart), nicht über das Plugin.
-    if (PlatformInfos.isMacOS) {
+    // Extension (lib/utils/mac_share_inbox.dart), nicht über das Plugin;
+    // unter Linux über denselben Kanal (Dateien als Argument der App).
+    if (PlatformInfos.isMacOS || PlatformInfos.isLinux) {
       MacShareInbox.listen((files) {
         if (mounted) _processIncomingSharedMedia(files);
       });
