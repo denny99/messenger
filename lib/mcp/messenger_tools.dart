@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
 
+import 'chat_media.dart';
 import 'mcp_protocol.dart';
 
 /// Die Werkzeuge für Claude, auf dem laufenden Matrix-Client der App. So
@@ -89,9 +90,12 @@ class MessengerTools implements McpToolBackend {
           'Each message has event_id, sender (display name), own (true if '
           'the user sent it), time (local ISO), text (decrypted plain text; '
           'media as "[Bild] filename", "[Video] …", "[Datei] …", '
-          '"[Sprachnachricht] …") and reply_to (event_id) for replies. Older '
-          'history is loaded from the server if needed. Does not mark the chat '
-          'as read.',
+          '"[Sprachnachricht] …") and reply_to (event_id) for replies. '
+          'Messages with an image, sticker, file, video or audio also have '
+          'media (filename, mimetype, size in bytes, has_thumbnail): call '
+          'get_media with the room_id and event_id to look at the image or '
+          'get the file. Older history is loaded from the server if needed. '
+          'Does not mark the chat as read.',
       inputSchema: {
         'type': 'object',
         'properties': {
@@ -107,6 +111,45 @@ class MessengerTools implements McpToolBackend {
           },
         },
         'required': ['room_id'],
+      },
+      annotations: _readOnly,
+    ),
+    McpTool(
+      name: 'get_media',
+      description:
+          'Get the image or file of one message so you can look at it: '
+          'images, stickers, files (e.g. PDFs), videos and audio, i.e. '
+          'messages that have a media object in read_messages. Images and '
+          'stickers come back as an image you can see; if the original is '
+          'larger than 3.5 MB, its smaller preview thumbnail is shown instead '
+          '(if the message has one). PDFs up to 8 MB come back as an embedded '
+          'PDF. PDFs, other files, videos and audio are saved to '
+          '~/Downloads/Omnigram on the user\'s computer and the path is '
+          'returned (saved_path), so you can open them with your own tools; '
+          'for images, save: true saves the original there too. The text '
+          'part has filename, caption, mimetype, size (bytes), shown '
+          '(original, thumbnail or none for images), saved_path and a note '
+          'when something could not be shown. Does not mark anything as '
+          'read.',
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          'room_id': {
+            'type': 'string',
+            'description': 'Room ID of the chat (!…).',
+          },
+          'event_id': {
+            'type': 'string',
+            'description': 'event_id of the message from read_messages.',
+          },
+          'save': {
+            'type': 'boolean',
+            'description':
+                'Images only: also save the original to ~/Downloads/Omnigram '
+                '(default false). Other files are always saved.',
+          },
+        },
+        'required': ['room_id', 'event_id'],
       },
       annotations: _readOnly,
     ),
@@ -242,6 +285,7 @@ class MessengerTools implements McpToolBackend {
     return switch (name) {
       'list_chats' => _listChats(client, i18n, arguments),
       'read_messages' => await _readMessages(client, i18n, arguments),
+      'get_media' => await _getMedia(client, arguments),
       'find_contact' => await _findContact(client, i18n, arguments),
       'send_message' => await _sendMessage(client, arguments),
       'mark_read' => await _markRead(client, arguments),
@@ -372,7 +416,7 @@ class MessengerTools implements McpToolBackend {
       final events = timeline.events.where(visible).take(limit).toList();
       final messages = [
         for (final event in events.reversed)
-          _message(client, i18n, event, event.getDisplayEvent(timeline)),
+          messageJson(client, i18n, event, event.getDisplayEvent(timeline)),
       ];
       return McpToolResult.json({
         'room_id': room.id,
@@ -384,24 +428,17 @@ class MessengerTools implements McpToolBackend {
     }
   }
 
-  Map<String, Object?> _message(
+  Future<McpToolResult> _getMedia(
     Client client,
-    MatrixLocalizations i18n,
-    Event event,
-    Event display,
-  ) {
-    final relates = event.content['m.relates_to'];
-    final inReplyTo = relates is Map ? relates['m.in_reply_to'] : null;
-    final replyTo = inReplyTo is Map ? inReplyTo['event_id'] : null;
-    return {
-      'event_id': event.eventId,
-      'sender': event.senderFromMemoryOrFallback.calcDisplayname(i18n: i18n),
-      'own': event.senderId == client.userID,
-      'time': isoLocal(event.originServerTs),
-      'text': messageText(display, i18n),
-      if (replyTo is String) 'reply_to': replyTo,
-      if (display.eventId != event.eventId) 'edited': true,
-    };
+    Map<String, Object?> args,
+  ) async {
+    final room = _room(client, args);
+    final eventId = _string(args, 'event_id');
+    final save = args['save'];
+    if (save != null && save is! bool) {
+      throw const McpToolException('Argument "save" must be a boolean.');
+    }
+    return getChatMedia(room, eventId, save: save == true);
   }
 
   Future<McpToolResult> _findContact(
@@ -630,6 +667,29 @@ class MessengerTools implements McpToolBackend {
     if (oneLine.length <= maxLength) return oneLine;
     return '${oneLine.substring(0, maxLength - 1)}…';
   }
+}
+
+/// Eine Nachricht für read_messages. [display] ist die zuletzt bearbeitete
+/// Fassung; Anhänge beschreibt `media`, damit Claude get_media aufruft.
+Map<String, Object?> messageJson(
+  Client client,
+  MatrixLocalizations i18n,
+  Event event,
+  Event display,
+) {
+  final relates = event.content['m.relates_to'];
+  final inReplyTo = relates is Map ? relates['m.in_reply_to'] : null;
+  final replyTo = inReplyTo is Map ? inReplyTo['event_id'] : null;
+  return {
+    'event_id': event.eventId,
+    'sender': event.senderFromMemoryOrFallback.calcDisplayname(i18n: i18n),
+    'own': event.senderId == client.userID,
+    'time': isoLocal(event.originServerTs),
+    'text': messageText(display, i18n),
+    'media': ?mediaInfo(event),
+    if (replyTo is String) 'reply_to': replyTo,
+    if (display.eventId != event.eventId) 'edited': true,
+  };
 }
 
 /// Lokale Zeit als ISO 8601 mit Zeitzone („2026-12-14T09:30:00+01:00“),

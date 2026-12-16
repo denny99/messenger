@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 /// Ein Werkzeug, das der MCP-Server anbietet: Name, Beschreibung für die KI
 /// und JSON-Schema der Argumente. Die Beschreibung ist das Einzige, was
@@ -27,16 +28,68 @@ class McpTool {
   };
 }
 
-/// Ergebnis eines Werkzeugs: immer Text, bei Fehlern mit isError, damit
-/// Claude den Fehler liest statt die Verbindung für kaputt zu halten.
+/// Ein weiterer Inhalt eines Werkzeug-Ergebnisses neben dem Text: ein Bild
+/// oder eine eingebettete Datei. Die Bytes werden erst beim Senden zu
+/// base64.
+sealed class McpContent {
+  const McpContent();
+
+  Map<String, Object?> toJson();
+}
+
+/// Ein Bild, das Claude direkt sieht (JPEG, PNG, GIF oder WebP).
+class McpImageContent extends McpContent {
+  final Uint8List bytes;
+  final String mimeType;
+
+  const McpImageContent(this.bytes, this.mimeType);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'image',
+    'data': base64Encode(bytes),
+    'mimeType': mimeType,
+  };
+}
+
+/// Eine eingebettete Datei (etwa ein PDF) als Ressource mit blob.
+class McpResourceContent extends McpContent {
+  final String uri;
+  final String mimeType;
+  final Uint8List bytes;
+
+  const McpResourceContent({
+    required this.uri,
+    required this.mimeType,
+    required this.bytes,
+  });
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'resource',
+    'resource': {'uri': uri, 'mimeType': mimeType, 'blob': base64Encode(bytes)},
+  };
+}
+
+/// Ergebnis eines Werkzeugs: immer ein Text, bei Fehlern mit isError, damit
+/// Claude den Fehler liest statt die Verbindung für kaputt zu halten. Nach
+/// dem Text können Bilder und Dateien folgen ([attachments]).
 class McpToolResult {
   final String text;
   final bool isError;
+  final List<McpContent> attachments;
 
-  const McpToolResult(this.text, {this.isError = false});
+  const McpToolResult(
+    this.text, {
+    this.isError = false,
+    this.attachments = const [],
+  });
 
   /// Strukturierte Daten als JSON-Text, so kann die KI sie sicher lesen.
-  factory McpToolResult.json(Object? data) => McpToolResult(jsonEncode(data));
+  factory McpToolResult.json(
+    Object? data, {
+    List<McpContent> attachments = const [],
+  }) => McpToolResult(jsonEncode(data), attachments: attachments);
 
   factory McpToolResult.error(String message) =>
       McpToolResult(message, isError: true);
@@ -44,6 +97,7 @@ class McpToolResult {
   Map<String, Object?> toJson() => {
     'content': [
       {'type': 'text', 'text': text},
+      for (final attachment in attachments) attachment.toJson(),
     ],
     'isError': isError,
   };
@@ -211,7 +265,8 @@ class McpEndpoint {
                 'WhatsApp, Signal, Telegram, Discord, Google Chat, Steam, '
                 'TeamSpeak and e-mail). Use '
                 'list_chats or find_contact to get a room_id, read_messages to '
-                'read, and always ask the user before send_message.',
+                'read, get_media to see images and files of a message, and '
+                'always ask the user before send_message.',
           });
         case 'ping':
           return _result(id, <String, Object?>{});
