@@ -525,6 +525,7 @@ class PersonChats {
     _ready = true;
     rebuild();
     ContactBook.loaded.addListener(rebuild);
+    ContactBook.watchChanges();
     SteamFriends.changed.addListener(rebuild);
     unawaited(SteamFriends.refresh(client));
     try {

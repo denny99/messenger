@@ -277,6 +277,14 @@ func registerContactsChannel(messenger: FlutterBinaryMessenger) {
   let channel = FlutterMethodChannel(
     name: "com.deltastone.chat/contacts", binaryMessenger: messenger)
   let store = CNContactStore()
+  // Ändert sich das Adressbuch (Kontakte-App, iCloud, diese App selbst),
+  // liest Dart es neu; vorher sah man einen neuen Namen erst nach einem
+  // Neustart. iOS stellt die Meldung beim Zurückkehren in die App zu.
+  NotificationCenter.default.addObserver(
+    forName: .CNContactStoreDidChange, object: nil, queue: .main
+  ) { _ in
+    channel.invokeMethod("changed", arguments: nil)
+  }
   channel.setMethodCallHandler { call, result in
     switch call.method {
     case "status":

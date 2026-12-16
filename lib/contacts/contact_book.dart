@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -194,6 +196,32 @@ abstract final class ContactBook {
   /// Kontakte): Der Personen-Index baut sich dann neu.
   static final loaded = ValueNotifier<int>(0);
 
+  static bool _watching = false;
+  static Timer? _reloadTimer;
+
+  /// Liest das Adressbuch neu, sobald es sich ändert: Die native Seite meldet
+  /// `changed` bei `CNContactStoreDidChange` (Kontakte-App, iCloud-Abgleich,
+  /// eigene Änderungen). Ohne das sah die Chatliste einen neuen Namen erst
+  /// nach einem Neustart. Mehrfacher Aufruf schadet nicht.
+  static void watchChanges() {
+    if (_watching) return;
+    _watching = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'changed') scheduleReload();
+    });
+  }
+
+  /// Liest nach kurzer Pause neu, damit eine Reihe von Änderungen (etwa ein
+  /// iCloud-Abgleich) nur einmal liest. Nur, wenn schon einmal gelesen wurde:
+  /// Ohne Zugriff fragt das nicht nach.
+  static void scheduleReload({
+    Duration delay = const Duration(milliseconds: 800),
+  }) {
+    if (_cache == null) return;
+    _reloadTimer?.cancel();
+    _reloadTimer = Timer(delay, () => load(force: true));
+  }
+
   static Future<ContactBookStatus> status() async {
     final status = await _channel.invokeMethod<String>('status');
     return ContactBookStatus.values.firstWhere(
@@ -276,22 +304,30 @@ abstract final class ContactBook {
 
   /// Ergänzt einen Kontakt um alles aus [addition], was er noch nicht hat.
   /// Liefert die Zahl der hinzugefügten Felder.
-  static Future<int> addToContact(String id, ContactAddition addition) async =>
-      await _channel.invokeMethod<int>('addToContact', {
-        'id': id,
-        'payload': addition.toMap(),
-      }) ??
-      0;
+  static Future<int> addToContact(String id, ContactAddition addition) async {
+    final added =
+        await _channel.invokeMethod<int>('addToContact', {
+          'id': id,
+          'payload': addition.toMap(),
+        }) ??
+        0;
+    scheduleReload();
+    return added;
+  }
 
   /// Legt einen neuen Kontakt an, im Konto [containerId] oder sonst im
   /// Standardkonto, und liefert seine Kennung.
   static Future<String?> createContact(
     ContactAddition addition, {
     String? containerId,
-  }) => _channel.invokeMethod<String>(
-    'createContact',
-    addition.toMap(containerId: containerId),
-  );
+  }) async {
+    final id = await _channel.invokeMethod<String>(
+      'createContact',
+      addition.toMap(containerId: containerId),
+    );
+    scheduleReload();
+    return id;
+  }
 
   /// Zeigt den Kontakt in der Kontakte-App, zum Bearbeiten von Name, Foto
   /// und allem anderen (nur macOS).
