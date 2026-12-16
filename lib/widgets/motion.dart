@@ -659,3 +659,30 @@ class MotionSize extends StatelessWidget {
     );
   }
 }
+
+/// Wechselt Farbe, Gewicht oder Größe eines Textes weich (etwa fett und
+/// farbig bei Ungelesenem). [style] ergänzt den umgebenden Textstil, wie es
+/// `Text.style` täte; `null`-Felder behalten ihn.
+class MotionTextStyle extends StatelessWidget {
+  final TextStyle style;
+  final Widget child;
+
+  const MotionTextStyle({required this.style, required this.child, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final parent = DefaultTextStyle.of(context);
+    return AnimatedDefaultTextStyle(
+      style: parent.style.merge(style),
+      textAlign: parent.textAlign,
+      softWrap: parent.softWrap,
+      overflow: parent.overflow,
+      maxLines: parent.maxLines,
+      textWidthBasis: parent.textWidthBasis,
+      textHeightBehavior: parent.textHeightBehavior,
+      duration: Motion.of(context, Motion.fast),
+      curve: Motion.curve,
+      child: child,
+    );
+  }
+}

@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/room_status_extension.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/typing_animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -78,10 +79,18 @@ class ChatListItem extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Material(
-        borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-        clipBehavior: Clip.hardEdge,
-        color: backgroundColor,
+      // Messenger: die Auswahl blendet über, statt umzuspringen; ohne
+      // Auswahl die Farbe, die Material ohne eigene Farbe hätte.
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(end: backgroundColor ?? theme.canvasColor),
+        duration: Motion.of(context, Motion.fast),
+        curve: Motion.curve,
+        builder: (context, color, child) => Material(
+          borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+          clipBehavior: Clip.hardEdge,
+          color: color,
+          child: child,
+        ),
         child: FutureBuilder(
           future: room.name.isEmpty ? room.loadHeroUsers() : null,
           builder: (context, _) => HoverBuilder(
@@ -197,43 +206,61 @@ class ChatListItem extends StatelessWidget {
                         softWrap: false,
                       ),
                     ),
-                    if (isMuted)
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4.0),
-                        child: Icon(Icons.notifications_off_outlined, size: 16),
-                      ),
-                    if (room.isLowPriority)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          right: hasNotifications ? 4.0 : 0.0,
-                        ),
-                        child: Icon(
-                          Icons.low_priority,
-                          size: 16,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    if (room.isFavourite)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          right: hasNotifications ? 4.0 : 0.0,
-                        ),
-                        child: Icon(
-                          Icons.push_pin,
-                          size: 16,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
+                    // Messenger: Stumm, Unwichtig und Angeheftet klappen
+                    // weich auf und zu.
+                    MotionReveal(
+                      axis: Axis.horizontal,
+                      alignment: Alignment.centerLeft,
+                      child: isMuted
+                          ? const Padding(
+                              padding: EdgeInsets.only(left: 4.0),
+                              child: Icon(
+                                Icons.notifications_off_outlined,
+                                size: 16,
+                              ),
+                            )
+                          : null,
+                    ),
+                    MotionReveal(
+                      axis: Axis.horizontal,
+                      alignment: Alignment.centerLeft,
+                      child: room.isLowPriority
+                          ? Padding(
+                              padding: EdgeInsets.only(
+                                right: hasNotifications ? 4.0 : 0.0,
+                              ),
+                              child: Icon(
+                                Icons.low_priority,
+                                size: 16,
+                                color: theme.colorScheme.primary,
+                              ),
+                            )
+                          : null,
+                    ),
+                    MotionReveal(
+                      axis: Axis.horizontal,
+                      alignment: Alignment.centerLeft,
+                      child: room.isFavourite
+                          ? Padding(
+                              padding: EdgeInsets.only(
+                                right: hasNotifications ? 4.0 : 0.0,
+                              ),
+                              child: Icon(
+                                Icons.push_pin,
+                                size: 16,
+                                color: theme.colorScheme.primary,
+                              ),
+                            )
+                          : null,
+                    ),
                     // Messenger: ohne Nachricht kein Datum (sonst „1. Jan. 0“).
                     if (!room.isSpace &&
                         room.membership != Membership.invite &&
                         room.latestEventReceivedTime.year > 1970)
                       Padding(
                         padding: const EdgeInsets.only(left: 4.0),
-                        child: Text(
-                          room.latestEventReceivedTime.localizedTimeShort(
-                            context,
-                          ),
+                        // Messenger: fett und farbig bei Neuem blendet über.
+                        child: MotionTextStyle(
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: room.hasNewMessages
@@ -245,29 +272,47 @@ class ChatListItem extends StatelessWidget {
                                 ? theme.colorScheme.primary
                                 : null,
                           ),
+                          child: Text(
+                            room.latestEventReceivedTime.localizedTimeShort(
+                              context,
+                            ),
+                          ),
                         ),
                       ),
                   ],
                 ),
                 subtitle: Row(
                   children: [
-                    if (room.hasActiveMatrixRtcCall)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4.0),
-                        child: ActiveCallIndicator(room: room),
-                      ),
-                    if (typingText.isEmpty &&
-                        ownMessage &&
-                        room.lastEvent?.status.isSending == true) ...[
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
+                    // Messenger: Anruf und Senden klappen weich auf und zu.
+                    MotionReveal(
+                      axis: Axis.horizontal,
+                      alignment: Alignment.centerLeft,
+                      child: room.hasActiveMatrixRtcCall
+                          ? Padding(
+                              padding: const EdgeInsets.only(right: 4.0),
+                              child: ActiveCallIndicator(room: room),
+                            )
+                          : null,
+                    ),
+                    MotionReveal(
+                      axis: Axis.horizontal,
+                      alignment: Alignment.centerLeft,
+                      child:
+                          typingText.isEmpty &&
+                              ownMessage &&
+                              room.lastEvent?.status.isSending == true
+                          ? const Padding(
+                              padding: EdgeInsets.only(right: 4.0),
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator.adaptive(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : null,
+                    ),
                     AnimatedSize(
                       clipBehavior: Clip.hardEdge,
                       duration: FluffyThemes.animationDuration,
@@ -310,117 +355,137 @@ class ChatListItem extends StatelessWidget {
                             )
                           : const SizedBox.shrink(),
                     ),
+                    // Messenger: neue Vorschau, Tippen und Nachricht
+                    // blenden übereinander.
                     Expanded(
-                      child: room.isSpace && room.membership == Membership.join
-                          ? Text(
-                              L10n.of(
-                                context,
-                              ).countChats(room.spaceChildren.length),
-                            )
-                          : typingText.isNotEmpty
-                          ? Text(
-                              typingText,
-                              style: TextStyle(
-                                color: theme.colorScheme.primary,
-                              ),
-                              maxLines: 1,
-                              softWrap: false,
-                            )
-                          : FutureBuilder(
-                              key: ValueKey(
-                                '${lastEvent?.eventId}_${lastEvent?.type}_${lastEvent?.redacted}',
-                              ),
-                              future: needLastEventSender
-                                  ? lastEvent.fetchSenderUser()
-                                  : null,
-                              builder: (context, snapshot) {
-                                var body = lastEvent?.calcLocalizedPlainText(
-                                  MatrixLocals(L10n.of(context)),
-                                  hideReply: true,
-                                  hideEdit: true,
-                                  removeMarkdown: true,
-                                );
-                                // Messenger: veraltete oder verdeckte Vorschauen.
-                                if (StaleLastEvents.isHiddenPreview(
-                                  lastEvent,
-                                )) {
-                                  body = null;
-                                } else if (StaleLastEvents.isPlaceholder(
-                                      lastEvent,
-                                    ) ||
-                                    StaleLastEvents.isUndecryptable(
-                                      lastEvent,
-                                    )) {
-                                  // Messenger: nicht Entschlüsseltes wartet
-                                  // auf den Schlüssel (StaleLastEvents).
-                                  body = '…';
-                                } else if (lastEvent != null &&
-                                    body != null &&
-                                    (!isDirectChat ||
-                                        directChatMatrixId !=
-                                            room.lastEvent?.senderId)) {
-                                  body = L10n.of(context).senderMessage(
-                                    lastEvent.senderId == room.client.userID
-                                        ? L10n.of(context).you
-                                        : snapshot.data
-                                                  ?.calcCleanDisplayname() ??
-                                              lastEvent
-                                                  .senderFromMemoryOrFallback
-                                                  .calcCleanDisplayname(),
-                                    body,
+                      child: MotionSwitcher(
+                        scale: 1,
+                        alignment: Alignment.centerLeft,
+                        child:
+                            room.isSpace && room.membership == Membership.join
+                            ? Text(
+                                key: const ValueKey('space'),
+                                L10n.of(
+                                  context,
+                                ).countChats(room.spaceChildren.length),
+                              )
+                            : typingText.isNotEmpty
+                            ? Text(
+                                key: const ValueKey('typing'),
+                                typingText,
+                                style: TextStyle(
+                                  color: theme.colorScheme.primary,
+                                ),
+                                maxLines: 1,
+                                softWrap: false,
+                              )
+                            : FutureBuilder(
+                                key: ValueKey(
+                                  '${lastEvent?.eventId}_${lastEvent?.type}_${lastEvent?.redacted}',
+                                ),
+                                future: needLastEventSender
+                                    ? lastEvent.fetchSenderUser()
+                                    : null,
+                                builder: (context, snapshot) {
+                                  var body = lastEvent?.calcLocalizedPlainText(
+                                    MatrixLocals(L10n.of(context)),
+                                    hideReply: true,
+                                    hideEdit: true,
+                                    removeMarkdown: true,
                                   );
-                                }
-                                // Messenger: Namen ohne Netz-Endungen.
-                                if (body != null) {
-                                  body = withoutNetworkSuffix(body);
-                                }
-                                return Text(
-                                  room.membership == Membership.invite
-                                      ? room
-                                                .getState(
-                                                  EventTypes.RoomMember,
-                                                  room.client.userID!,
-                                                )
-                                                ?.content
-                                                .tryGet<String>('reason') ??
-                                            (isDirectChat
-                                                ? L10n.of(
-                                                    context,
-                                                  ).newChatRequest
-                                                : L10n.of(
-                                                    context,
-                                                  ).inviteGroupChat)
-                                      : body ?? L10n.of(context).noMessagesYet,
-                                  softWrap: false,
-                                  maxLines: room.notificationCount >= 1 ? 2 : 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    decoration: room.lastEvent?.redacted == true
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  ),
-                                );
-                              },
-                            ),
+                                  // Messenger: veraltete oder verdeckte Vorschauen.
+                                  if (StaleLastEvents.isHiddenPreview(
+                                    lastEvent,
+                                  )) {
+                                    body = null;
+                                  } else if (StaleLastEvents.isPlaceholder(
+                                        lastEvent,
+                                      ) ||
+                                      StaleLastEvents.isUndecryptable(
+                                        lastEvent,
+                                      )) {
+                                    // Messenger: nicht Entschlüsseltes wartet
+                                    // auf den Schlüssel (StaleLastEvents).
+                                    body = '…';
+                                  } else if (lastEvent != null &&
+                                      body != null &&
+                                      (!isDirectChat ||
+                                          directChatMatrixId !=
+                                              room.lastEvent?.senderId)) {
+                                    body = L10n.of(context).senderMessage(
+                                      lastEvent.senderId == room.client.userID
+                                          ? L10n.of(context).you
+                                          : snapshot.data
+                                                    ?.calcCleanDisplayname() ??
+                                                lastEvent
+                                                    .senderFromMemoryOrFallback
+                                                    .calcCleanDisplayname(),
+                                      body,
+                                    );
+                                  }
+                                  // Messenger: Namen ohne Netz-Endungen.
+                                  if (body != null) {
+                                    body = withoutNetworkSuffix(body);
+                                  }
+                                  return Text(
+                                    room.membership == Membership.invite
+                                        ? room
+                                                  .getState(
+                                                    EventTypes.RoomMember,
+                                                    room.client.userID!,
+                                                  )
+                                                  ?.content
+                                                  .tryGet<String>('reason') ??
+                                              (isDirectChat
+                                                  ? L10n.of(
+                                                      context,
+                                                    ).newChatRequest
+                                                  : L10n.of(
+                                                      context,
+                                                    ).inviteGroupChat)
+                                        : body ??
+                                              L10n.of(context).noMessagesYet,
+                                    softWrap: false,
+                                    maxLines: room.notificationCount >= 1
+                                        ? 2
+                                        : 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      decoration:
+                                          room.lastEvent?.redacted == true
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     UnreadBubble(room: room),
-                    if (hovered && onLongPress != null)
-                      Builder(
-                        builder: (context) => IconButton(
-                          iconSize: 20,
-                          padding: EdgeInsets.zero,
-                          hoverColor: Colors.transparent,
-                          splashColor: Colors.transparent,
-                          mouseCursor: MouseCursor.defer,
-                          constraints: const BoxConstraints(),
-                          style: IconButton.styleFrom(
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          icon: Icon(Icons.adaptive.more_outlined),
-                          onPressed: () => onLongPress(context),
-                        ),
-                      ),
+                    // Messenger: „…“ beim Darüberfahren klappt weich auf.
+                    MotionReveal(
+                      axis: Axis.horizontal,
+                      alignment: Alignment.centerLeft,
+                      child: hovered && onLongPress != null
+                          ? Builder(
+                              builder: (context) => IconButton(
+                                iconSize: 20,
+                                padding: EdgeInsets.zero,
+                                hoverColor: Colors.transparent,
+                                splashColor: Colors.transparent,
+                                mouseCursor: MouseCursor.defer,
+                                constraints: const BoxConstraints(),
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: Icon(Icons.adaptive.more_outlined),
+                                onPressed: () => onLongPress(context),
+                              ),
+                            )
+                          : null,
+                    ),
                   ],
                 ),
                 onTap: onTap,

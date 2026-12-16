@@ -8,6 +8,7 @@ import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/messenger_bottom_bar.dart';
 import 'package:fluffychat/pages/chat_list/navigation_rail.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_list_body.dart';
@@ -57,23 +58,39 @@ class ChatListView extends StatelessWidget {
               child: Scaffold(
                 body: Material(child: ChatListViewBody(controller)),
                 // Messenger: untere Leiste auf dem Handy, nicht während der
-                // Suche (dort ist ohnehin die Tastatur offen).
-                bottomNavigationBar: !isColumnMode && !controller.isSearchMode
-                    ? MessengerBottomBar(
-                        selected: MessengerTab.chats,
-                        onReselectChats: controller.clearActiveSpace,
-                      )
-                    : null,
-                floatingActionButton:
-                    !controller.isSearchMode &&
-                        controller.activeSpaceId == null &&
-                        !isColumnMode
-                    ? ValueListenableBuilder(
-                        valueListenable: controller.scrolledToTop,
-                        builder: (context, scrolledToTop, _) =>
-                            StartChatFab(extended: scrolledToTop),
-                      )
-                    : const SizedBox.shrink(),
+                // Suche (dort ist ohnehin die Tastatur offen); sie gleitet
+                // weich hinaus und wieder herein. Ohne Leiste bleibt der
+                // sichere Rand unten frei, wie zuvor ohne Leiste.
+                bottomNavigationBar: isColumnMode
+                    ? null
+                    : ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: MediaQuery.paddingOf(context).bottom,
+                        ),
+                        child: MotionReveal(
+                          child: controller.isSearchMode
+                              ? null
+                              : MessengerBottomBar(
+                                  selected: MessengerTab.chats,
+                                  onReselectChats: controller.clearActiveSpace,
+                                ),
+                        ),
+                      ),
+                // Messenger: der Knopf geht während Suche und Space klein
+                // und blass, statt zu verschwinden.
+                floatingActionButton: isColumnMode
+                    ? null
+                    : MotionPop(
+                        visible:
+                            !controller.isSearchMode &&
+                            controller.activeSpaceId == null,
+                        alignment: Alignment.bottomRight,
+                        child: ValueListenableBuilder(
+                          valueListenable: controller.scrolledToTop,
+                          builder: (context, scrolledToTop, _) =>
+                              StartChatFab(extended: scrolledToTop),
+                        ),
+                      ),
               ),
             ),
           ),

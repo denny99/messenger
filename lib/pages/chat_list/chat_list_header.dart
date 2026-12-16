@@ -8,6 +8,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/client_chooser_button.dart';
 import 'package:fluffychat/utils/sync_status_localization.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -72,64 +73,76 @@ class ChatListHeader extends StatelessWidget implements PreferredSizeWidget {
                 fontWeight: FontWeight.normal,
               ),
 
-              prefixIcon: hide
-                  ? controller.isSearchMode
-                        ? IconButton(
-                            tooltip: L10n.of(context).cancel,
-                            icon: const Icon(Icons.close_outlined),
-                            onPressed: controller.cancelSearch,
-                            color: theme.colorScheme.onPrimaryContainer,
-                          )
-                        // Messenger: das Menü-Symbol öffnete die
-                        // Seitenleiste; die gibt es auf dem Handy nicht mehr
-                        // (untere Leiste), daher immer die Suche.
-                        : IconButton(
-                            tooltip: L10n.of(context).search,
-                            onPressed: controller.startSearch,
-                            icon: Icon(
-                              Icons.search_outlined,
+              // Messenger: Laden, Suche und Schließen wechseln weich.
+              prefixIcon: MotionSwitcher(
+                child: hide
+                    ? controller.isSearchMode
+                          ? IconButton(
+                              key: const ValueKey('close'),
+                              tooltip: L10n.of(context).cancel,
+                              icon: const Icon(Icons.close_outlined),
+                              onPressed: controller.cancelSearch,
                               color: theme.colorScheme.onPrimaryContainer,
-                            ),
-                          )
-                  : SizedBox(
-                      width: 8,
-                      height: 8,
-                      child: Center(
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                          value: status.progress,
+                            )
+                          // Messenger: das Menü-Symbol öffnete die
+                          // Seitenleiste; die gibt es auf dem Handy nicht mehr
+                          // (untere Leiste), daher immer die Suche.
+                          : IconButton(
+                              key: const ValueKey('search'),
+                              tooltip: L10n.of(context).search,
+                              onPressed: controller.startSearch,
+                              icon: Icon(
+                                Icons.search_outlined,
+                                color: theme.colorScheme.onPrimaryContainer,
+                              ),
+                            )
+                    : SizedBox(
+                        key: const ValueKey('sync'),
+                        width: 8,
+                        height: 8,
+                        child: Center(
+                          child: CircularProgressIndicator.adaptive(
+                            strokeWidth: 2,
+                            value: status.progress,
+                          ),
                         ),
                       ),
-                    ),
+              ),
+              // Messenger: Kreisel und Server-Knopf blenden über.
               suffixIcon: controller.isSearchMode && globalSearch
-                  ? controller.isSearching
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: 10.0,
-                              horizontal: 12,
-                            ),
-                            child: SizedBox.square(
-                              dimension: 24,
-                              child: CircularProgressIndicator.adaptive(
-                                strokeWidth: 2,
+                  ? MotionSwitcher(
+                      scale: 0.9,
+                      child: controller.isSearching
+                          ? const Padding(
+                              key: ValueKey('searching'),
+                              padding: EdgeInsets.symmetric(
+                                vertical: 10.0,
+                                horizontal: 12,
+                              ),
+                              child: SizedBox.square(
+                                dimension: 24,
+                                child: CircularProgressIndicator.adaptive(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : TextButton.icon(
+                              key: const ValueKey('server'),
+                              onPressed: controller.setServer,
+                              style: TextButton.styleFrom(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                textStyle: const TextStyle(fontSize: 12),
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 16),
+                              label: Text(
+                                controller.searchServer ??
+                                    Matrix.of(context).client.homeserver!.host,
+                                maxLines: 2,
                               ),
                             ),
-                          )
-                        : TextButton.icon(
-                            onPressed: controller.setServer,
-                            style: TextButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              textStyle: const TextStyle(fontSize: 12),
-                            ),
-                            icon: const Icon(Icons.edit_outlined, size: 16),
-                            label: Text(
-                              controller.searchServer ??
-                                  Matrix.of(context).client.homeserver!.host,
-                              maxLines: 2,
-                            ),
-                          )
+                    )
                   : SizedBox(width: 0, child: ClientChooserButton(controller)),
             ),
           );

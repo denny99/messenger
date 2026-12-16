@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart
 import 'package:fluffychat/utils/string_color.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -57,14 +58,23 @@ class SpaceListItem extends StatelessWidget {
       padding: isSpace
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(horizontal: 8),
-      child: Material(
-        borderRadius: isSpace
-            ? null
-            : BorderRadius.circular(AppConfig.borderRadius / 2),
-        clipBehavior: Clip.hardEdge,
-        color: joinedRoom != null && activeChat == joinedRoom.id
-            ? theme.colorScheme.secondaryContainer
-            : Colors.transparent,
+      // Messenger: die Auswahl blendet über, statt umzuspringen.
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(
+          end: joinedRoom != null && activeChat == joinedRoom.id
+              ? theme.colorScheme.secondaryContainer
+              : theme.colorScheme.secondaryContainer.withAlpha(0),
+        ),
+        duration: Motion.of(context, Motion.fast),
+        curve: Motion.curve,
+        builder: (context, color, child) => Material(
+          borderRadius: isSpace
+              ? null
+              : BorderRadius.circular(AppConfig.borderRadius / 2),
+          clipBehavior: Clip.hardEdge,
+          color: color,
+          child: child,
+        ),
         child: HoverBuilder(
           builder: (context, hovered) => GestureDetector(
             onLongPressStart: onLongPress == null

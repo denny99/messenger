@@ -8,6 +8,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -78,12 +79,22 @@ class PersonChatListItem extends StatelessWidget {
     }
     if (body != null) body = withoutNetworkSuffix(body);
 
+    final showUnread = unread || chat.hasNewMessages;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Material(
-        borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-        clipBehavior: Clip.hardEdge,
-        color: backgroundColor,
+      // Die Auswahl blendet über, statt umzuspringen. Ohne Auswahl die
+      // Farbe, die Material ohne eigene Farbe hätte.
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(end: backgroundColor ?? theme.canvasColor),
+        duration: Motion.of(context, Motion.fast),
+        curve: Motion.curve,
+        builder: (context, color, child) => Material(
+          borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+          clipBehavior: Clip.hardEdge,
+          color: color,
+          child: child,
+        ),
         child: GestureDetector(
           onLongPressStart: onLongPress == null
               ? null
@@ -122,31 +133,31 @@ class PersonChatListItem extends StatelessWidget {
                   ),
                 ),
                 // Messenger (Geburtstag): Hinweis neben dem Namen.
-                if (chat.person?.hasBirthdayToday() ?? false)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 4.0),
-                    child: BirthdayHint(),
-                  ),
-                if (chat.isMuted)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 4.0),
-                    child: Icon(Icons.notifications_off_outlined, size: 16),
-                  ),
-                if (chat.isFavourite)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4.0),
-                    child: Icon(
-                      Icons.push_pin,
-                      size: 16,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
+                _RowReveal(
+                  child: (chat.person?.hasBirthdayToday() ?? false)
+                      ? const BirthdayHint()
+                      : null,
+                ),
+                // Stumm und Angeheftet klappen weich auf und zu.
+                _RowReveal(
+                  child: chat.isMuted
+                      ? const Icon(Icons.notifications_off_outlined, size: 16)
+                      : null,
+                ),
+                _RowReveal(
+                  child: chat.isFavourite
+                      ? Icon(
+                          Icons.push_pin,
+                          size: 16,
+                          color: theme.colorScheme.primary,
+                        )
+                      : null,
+                ),
                 // Ohne Nachricht kein Datum (sonst „1. Jan. 0“).
                 if (room.latestEventReceivedTime.year > 1970)
                   Padding(
                     padding: const EdgeInsets.only(left: 4.0),
-                    child: Text(
-                      room.latestEventReceivedTime.localizedTimeShort(context),
+                    child: MotionTextStyle(
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: chat.hasNewMessages
@@ -158,22 +169,35 @@ class PersonChatListItem extends StatelessWidget {
                             ? theme.colorScheme.primary
                             : null,
                       ),
+                      child: Text(
+                        room.latestEventReceivedTime.localizedTimeShort(
+                          context,
+                        ),
+                      ),
                     ),
                   ),
               ],
             ),
             subtitle: Row(
               children: [
+                // Eine neue Vorschau blendet über die alte.
                 Expanded(
-                  child: Text(
-                    body ?? l10n.noMessagesYet,
-                    softWrap: false,
-                    maxLines: notifications > 0 ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      decoration: lastEvent?.redacted == true
-                          ? TextDecoration.lineThrough
-                          : null,
+                  child: MotionSwitcher(
+                    scale: 1,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      body ?? l10n.noMessagesYet,
+                      key: ValueKey(
+                        '${lastEvent?.eventId}_${lastEvent?.redacted}',
+                      ),
+                      softWrap: false,
+                      maxLines: notifications > 0 ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        decoration: lastEvent?.redacted == true
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
                     ),
                   ),
                 ),
@@ -185,18 +209,46 @@ class PersonChatListItem extends StatelessWidget {
                   faded: chat.pendingNetworks,
                   ringColor: backgroundColor ?? theme.colorScheme.surface,
                 ),
-                if (unread || chat.hasNewMessages) const SizedBox(width: 6),
-                if (unread || chat.hasNewMessages)
-                  _UnreadCount(
-                    count: notifications,
-                    highlight: chat.highlightCount > 0,
-                    strong: unread,
-                  ),
+                // Die Plakette für Ungelesenes klappt auf und zu.
+                MotionReveal(
+                  axis: Axis.horizontal,
+                  alignment: Alignment.centerLeft,
+                  child: showUnread
+                      ? Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: _UnreadCount(
+                            count: notifications,
+                            highlight: chat.highlightCount > 0,
+                            strong: unread,
+                          ),
+                        )
+                      : null,
+                ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Ein kleines Ding neben dem Namen (Symbol, Hinweis), das mit Abstand
+/// davor weich auf- und zuklappt.
+class _RowReveal extends StatelessWidget {
+  final Widget? child;
+
+  const _RowReveal({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final child = this.child;
+    return MotionReveal(
+      axis: Axis.horizontal,
+      alignment: Alignment.centerLeft,
+      child: child == null
+          ? null
+          : Padding(padding: const EdgeInsets.only(left: 4.0), child: child),
     );
   }
 }
@@ -222,7 +274,10 @@ class _UnreadCount extends StatelessWidget {
         : strong
         ? theme.colorScheme.primary
         : theme.colorScheme.primaryContainer;
-    return Container(
+    // Farbe, Größe und Zahl wechseln weich.
+    return AnimatedContainer(
+      duration: Motion.of(context, Motion.fast),
+      curve: Motion.curve,
       alignment: Alignment.center,
       height: size,
       constraints: BoxConstraints(minWidth: size),
@@ -231,18 +286,21 @@ class _UnreadCount extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(size),
       ),
-      child: count > 0
-          ? Text(
-              '$count',
-              style: TextStyle(
-                color: highlight
-                    ? theme.colorScheme.onError
-                    : theme.colorScheme.onPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            )
-          : null,
+      child: MotionSwitcher(
+        child: count > 0
+            ? Text(
+                '$count',
+                key: ValueKey(count),
+                style: TextStyle(
+                  color: highlight
+                      ? theme.colorScheme.onError
+                      : theme.colorScheme.onPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              )
+            : const SizedBox.shrink(key: ValueKey(0)),
+      ),
     );
   }
 }
