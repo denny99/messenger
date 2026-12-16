@@ -2016,11 +2016,18 @@ class _PersonChatPageState extends State<PersonChatPage>
                               height: _controlHeight,
                               child: Center(
                                 child: IconButton(
-                                  tooltip: L10n.of(context).emojis,
+                                  // Messenger: auf Handy und Tablet hat die
+                                  // Auswahl keine Emojis (die bringt die
+                                  // Tastatur), nur Sticker und GIFs.
+                                  tooltip: composerShowsEmojiTab
+                                      ? L10n.of(context).emojis
+                                      : 'Sticker und GIFs',
                                   icon: Icon(
                                     _emojiPicker
                                         ? Icons.keyboard
-                                        : Icons.emoji_emotions_outlined,
+                                        : composerShowsEmojiTab
+                                        ? Icons.emoji_emotions_outlined
+                                        : Icons.sticky_note_2_outlined,
                                   ),
                                   onPressed: blocked == null
                                       ? _toggleEmojiPicker

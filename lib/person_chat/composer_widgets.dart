@@ -33,27 +33,43 @@ class ComposerEmojiPicker extends StatelessWidget {
   /// Nach jeder Änderung am Text (das Feld meldet sie nicht selbst).
   final VoidCallback onChanged;
 
-  const ComposerEmojiPicker({
+  /// Tab „Emojis“ zeigen. Handy und Tablet haben Emojis in der Tastatur,
+  /// dort nur Sticker und GIFs (Wunsch von Denny, 16.12.2026).
+  final bool showEmojis;
+
+  ComposerEmojiPicker({
     required this.controller,
     required this.room,
     required this.onStickerSent,
     required this.onChanged,
+    bool? showEmojis,
     super.key,
-  });
+  }) : showEmojis = showEmojis ?? composerShowsEmojiTab;
 
   @override
   Widget build(BuildContext context) {
+    final tabs = [
+      if (showEmojis) ComposerTab.emojis,
+      ComposerTab.stickers,
+      ComposerTab.gifs,
+    ];
     return _RememberedTabs(
       store: Matrix.of(context).store,
+      tabs: tabs,
       builder: (tabController) => Column(
         children: [
           TabBar(
             controller: tabController,
             tabs: [
-              Tab(text: L10n.of(context).emojis),
-              Tab(text: L10n.of(context).stickers),
-              // Messenger (GIFs): Suche über Giphy.
-              const Tab(text: 'GIFs'),
+              for (final tab in tabs)
+                Tab(
+                  text: switch (tab) {
+                    ComposerTab.emojis => L10n.of(context).emojis,
+                    ComposerTab.stickers => L10n.of(context).stickers,
+                    // Messenger (GIFs): Suche über Giphy.
+                    ComposerTab.gifs => 'GIFs',
+                  },
+                ),
             ],
           ),
           Expanded(
@@ -62,19 +78,20 @@ class ComposerEmojiPicker extends StatelessWidget {
               children: [
                 // Messenger: upstream-PR #3450, Emoji-Auswahl mit
                 // Suche im Tab „Zuletzt“.
-                EmojiPickerDialog(
-                  onEmojiSelected: (_, emoji) {
-                    controller.value = insertAtCursor(
-                      controller.value,
-                      emoji.emoji,
-                    );
-                    onChanged();
-                  },
-                  onBackspacePressed: () {
-                    controller.value = deleteBeforeCursor(controller.value);
-                    onChanged();
-                  },
-                ),
+                if (showEmojis)
+                  EmojiPickerDialog(
+                    onEmojiSelected: (_, emoji) {
+                      controller.value = insertAtCursor(
+                        controller.value,
+                        emoji.emoji,
+                      );
+                      onChanged();
+                    },
+                    onBackspacePressed: () {
+                      controller.value = deleteBeforeCursor(controller.value);
+                      onChanged();
+                    },
+                  ),
                 // Messenger (Sticker): eigener Sticker-Tab wie bei
                 // WhatsApp (sticker_panel.dart).
                 StickerPanel(
@@ -129,16 +146,48 @@ class ComposerEmojiPicker extends StatelessWidget {
   }
 }
 
+/// Tabs der Auswahl unter dem Eingabefeld.
+enum ComposerTab { emojis, stickers, gifs }
+
+/// Ob die Auswahl einen Tab „Emojis“ hat: nur am Desktop (und im Web);
+/// auf Handy und Tablet bringt die Tastatur Emojis selbst mit.
+bool get composerShowsEmojiTab => !PlatformInfos.isMobile;
+
+/// Index in [tabs], mit dem die Auswahl öffnet: der gemerkte Tab
+/// ([savedName], sonst die alte Nummer [legacyIndex] in der Folge Emojis,
+/// Sticker, GIFs), sonst oder wenn es ihn hier nicht gibt der erste.
+int initialComposerTabIndex(
+  List<ComposerTab> tabs, {
+  String? savedName,
+  int? legacyIndex,
+}) {
+  final saved = savedName != null
+      ? ComposerTab.values.where((t) => t.name == savedName).firstOrNull
+      : legacyIndex == null
+      ? null
+      : ComposerTab.values.elementAtOrNull(legacyIndex);
+  final index = saved == null ? -1 : tabs.indexOf(saved);
+  return index < 0 ? 0 : index;
+}
+
 /// Messenger (Eingabe): Die Auswahl öffnet mit dem zuletzt benutzten Tab
-/// (Emojis, Sticker oder GIFs); gemerkt auf dem Gerät.
+/// (Emojis, Sticker oder GIFs); gemerkt auf dem Gerät, nach Namen, weil
+/// es je nach Gerät nicht dieselben Tabs gibt.
 class _RememberedTabs extends StatefulWidget {
   final SharedPreferences store;
+  final List<ComposerTab> tabs;
   final Widget Function(TabController controller) builder;
 
-  const _RememberedTabs({required this.store, required this.builder});
+  const _RememberedTabs({
+    required this.store,
+    required this.tabs,
+    required this.builder,
+  });
 
-  static const storeKey = 'com.deltastone.emoji_picker_tab';
-  static const length = 3;
+  static const storeKey = 'com.deltastone.emoji_picker_tab_name';
+
+  /// Früher die Nummer des Tabs in der Folge Emojis, Sticker, GIFs.
+  static const legacyStoreKey = 'com.deltastone.emoji_picker_tab';
 
   @override
   State<_RememberedTabs> createState() => _RememberedTabsState();
@@ -151,17 +200,23 @@ class _RememberedTabsState extends State<_RememberedTabs>
   @override
   void initState() {
     super.initState();
-    final saved = widget.store.getInt(_RememberedTabs.storeKey) ?? 0;
     _controller = TabController(
-      length: _RememberedTabs.length,
-      initialIndex: saved.clamp(0, _RememberedTabs.length - 1),
+      length: widget.tabs.length,
+      initialIndex: initialComposerTabIndex(
+        widget.tabs,
+        savedName: widget.store.getString(_RememberedTabs.storeKey),
+        legacyIndex: widget.store.getInt(_RememberedTabs.legacyStoreKey),
+      ),
       vsync: this,
     )..addListener(_save);
   }
 
   void _save() {
     if (_controller.indexIsChanging) return;
-    widget.store.setInt(_RememberedTabs.storeKey, _controller.index);
+    widget.store.setString(
+      _RememberedTabs.storeKey,
+      widget.tabs[_controller.index].name,
+    );
   }
 
   @override
