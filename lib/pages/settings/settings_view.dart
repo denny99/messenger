@@ -10,6 +10,7 @@ import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Result;
@@ -81,10 +82,13 @@ class SettingsView extends StatelessWidget {
                                 )
                               : null,
                         ),
-                        if (profile != null)
-                          Positioned(
-                            bottom: 0,
-                            right: 0,
+                        // Messenger: Der Knopf zum Ändern springt nach
+                        // dem Laden auf, statt zu erscheinen.
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: MotionPop(
+                            visible: profile != null,
                             child: avatarActions.length == 1
                                 ? IconButton(
                                     style: avatarButtonStyle,
@@ -132,6 +136,7 @@ class SettingsView extends StatelessWidget {
                                     ],
                                   ),
                           ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -142,11 +147,16 @@ class SettingsView extends StatelessWidget {
                         foregroundColor: theme.colorScheme.onSurface,
                         iconColor: theme.colorScheme.onSurface,
                       ),
-                      label: Text(
-                        displayname,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 18),
+                      // Messenger: Der Name aus dem Profil blendet über.
+                      label: MotionFade(
+                        alignment: Alignment.center,
+                        child: Text(
+                          displayname,
+                          key: ValueKey(displayname),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 18),
+                        ),
                       ),
                     ),
                     TextButton(
@@ -180,17 +190,19 @@ class SettingsView extends StatelessWidget {
               ).then((result) => result.asValue?.value),
               builder: (context, snapshot) {
                 final accountManageUrl = snapshot.data?.accountManagementUri;
-                if (accountManageUrl == null) {
-                  return const SizedBox.shrink();
-                }
-                return ListTile(
-                  leading: const Icon(Icons.account_circle_outlined),
-                  title: Text(L10n.of(context).manageAccount),
-                  trailing: const Icon(Icons.open_in_new_outlined),
-                  onTap: () => launchUrl(
-                    accountManageUrl,
-                    mode: LaunchMode.inAppBrowserView,
-                  ),
+                // Messenger: Die Zeile klappt auf, sobald sie feststeht.
+                return MotionReveal(
+                  child: accountManageUrl == null
+                      ? null
+                      : ListTile(
+                          leading: const Icon(Icons.account_circle_outlined),
+                          title: Text(L10n.of(context).manageAccount),
+                          trailing: const Icon(Icons.open_in_new_outlined),
+                          onTap: () => launchUrl(
+                            accountManageUrl,
+                            mode: LaunchMode.inAppBrowserView,
+                          ),
+                        ),
                 );
               },
             ),

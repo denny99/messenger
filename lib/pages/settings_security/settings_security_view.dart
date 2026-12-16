@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/settings_switch_list_tile.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
@@ -47,102 +48,172 @@ class SettingsSecurityView extends StatelessWidget {
             future: Matrix.of(
               context,
             ).client.getCapabilities().timeout(const Duration(seconds: 10)),
+            // Messenger: Kreisel und Inhalt blenden ineinander über.
             builder: (context, snapshot) {
               final capabilities = snapshot.data;
               final error = snapshot.error;
               if (error == null && capabilities == null) {
-                return const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                return const MotionFade(
+                  alignment: Alignment.topCenter,
+                  child: Center(
+                    key: ValueKey('loading'),
+                    child: Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                    ),
                   ),
                 );
               }
-              return Column(
-                children: [
-                  ListTile(
-                    title: Text(
-                      L10n.of(context).privacy,
-                      style: TextStyle(
-                        color: theme.colorScheme.secondary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  SettingsSwitchListTile.adaptive(
-                    title: L10n.of(context).sendTypingNotifications,
-                    subtitle: L10n.of(
-                      context,
-                    ).sendTypingNotificationsDescription,
-                    setting: AppSettings.sendTypingNotifications,
-                  ),
-                  SettingsSwitchListTile.adaptive(
-                    title: L10n.of(context).sendReadReceipts,
-                    subtitle: L10n.of(context).sendReadReceiptsDescription,
-                    setting: AppSettings.sendPublicReadReceipts,
-                  ),
-                  SettingsSwitchListTile.adaptive(
-                    title: L10n.of(context).shareCrashReports,
-                    subtitle: L10n.of(context).shareCrashReportsDescription,
-                    setting: AppSettings.autoSendErrorReports,
-                    defaultValue: false,
-                  ),
-                  ListTile(
-                    trailing: const Icon(Icons.chevron_right_outlined),
-                    title: Text(L10n.of(context).blockedUsers),
-                    subtitle: Text(
-                      L10n.of(context).thereAreCountUsersBlocked(
-                        Matrix.of(context).client.ignoredUsers.length,
-                      ),
-                    ),
-                    onTap: () =>
-                        context.go('/rooms/settings/security/ignorelist'),
-                  ),
-                  if (PlatformInfos.supportsAppLock) ...[
-                    Divider(color: theme.dividerColor),
+              return MotionFade(
+                alignment: Alignment.topCenter,
+                child: Column(
+                  key: const ValueKey('content'),
+                  children: [
                     ListTile(
                       title: Text(
-                        L10n.of(context).appLock,
+                        L10n.of(context).privacy,
                         style: TextStyle(
                           color: theme.colorScheme.secondary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      subtitle: Text(L10n.of(context).appLockDescription),
                     ),
-                    SwitchListTile.adaptive(
-                      value: AppLock.of(context).isActive,
-                      title: Text(L10n.of(context).useAppLock),
-                      onChanged: (active) => active
-                          ? controller.setAppLockAction()
-                          : controller.disableAppLockAction(),
+                    SettingsSwitchListTile.adaptive(
+                      title: L10n.of(context).sendTypingNotifications,
+                      subtitle: L10n.of(
+                        context,
+                      ).sendTypingNotificationsDescription,
+                      setting: AppSettings.sendTypingNotifications,
                     ),
-                    if (AppLock.of(context).isActive) ...[
-                      FutureBuilder(
-                        future: LocalAuthentication().canCheckBiometrics,
-                        builder: (context, snapshot) {
-                          if (snapshot.data != true) return SizedBox.shrink();
-                          return SwitchListTile.adaptive(
-                            value: AppLock.of(context).useBiometrics,
-                            onChanged: (_) => controller.toggleBiometrics(),
-                            title: Text(L10n.of(context).unlockWithBiometrics),
-                          );
-                        },
+                    SettingsSwitchListTile.adaptive(
+                      title: L10n.of(context).sendReadReceipts,
+                      subtitle: L10n.of(context).sendReadReceiptsDescription,
+                      setting: AppSettings.sendPublicReadReceipts,
+                    ),
+                    SettingsSwitchListTile.adaptive(
+                      title: L10n.of(context).shareCrashReports,
+                      subtitle: L10n.of(context).shareCrashReportsDescription,
+                      setting: AppSettings.autoSendErrorReports,
+                      defaultValue: false,
+                    ),
+                    ListTile(
+                      trailing: const Icon(Icons.chevron_right_outlined),
+                      title: Text(L10n.of(context).blockedUsers),
+                      subtitle: Text(
+                        L10n.of(context).thereAreCountUsersBlocked(
+                          Matrix.of(context).client.ignoredUsers.length,
+                        ),
                       ),
+                      onTap: () =>
+                          context.go('/rooms/settings/security/ignorelist'),
+                    ),
+                    if (PlatformInfos.supportsAppLock) ...[
+                      Divider(color: theme.dividerColor),
                       ListTile(
-                        trailing: const Icon(Icons.lock_reset_outlined),
-                        title: Text(L10n.of(context).resetPin),
-                        onTap: controller.setAppLockAction,
+                        title: Text(
+                          L10n.of(context).appLock,
+                          style: TextStyle(
+                            color: theme.colorScheme.secondary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: Text(L10n.of(context).appLockDescription),
+                      ),
+                      SwitchListTile.adaptive(
+                        value: AppLock.of(context).isActive,
+                        title: Text(L10n.of(context).useAppLock),
+                        onChanged: (active) => active
+                            ? controller.setAppLockAction()
+                            : controller.disableAppLockAction(),
+                      ),
+                      // Messenger: Die Optionen der App-Sperre klappen mit
+                      // dem Schalter auf und zu.
+                      MotionReveal(
+                        child: !AppLock.of(context).isActive
+                            ? null
+                            : Column(
+                                children: [
+                                  FutureBuilder(
+                                    future: LocalAuthentication()
+                                        .canCheckBiometrics,
+                                    builder: (context, snapshot) =>
+                                        MotionReveal(
+                                          child: snapshot.data != true
+                                              ? null
+                                              : SwitchListTile.adaptive(
+                                                  value: AppLock.of(
+                                                    context,
+                                                  ).useBiometrics,
+                                                  onChanged: (_) => controller
+                                                      .toggleBiometrics(),
+                                                  title: Text(
+                                                    L10n.of(
+                                                      context,
+                                                    ).unlockWithBiometrics,
+                                                  ),
+                                                ),
+                                        ),
+                                  ),
+                                  ListTile(
+                                    trailing: const Icon(
+                                      Icons.lock_reset_outlined,
+                                    ),
+                                    title: Text(L10n.of(context).resetPin),
+                                    onTap: controller.setAppLockAction,
+                                  ),
+                                ],
+                              ),
                       ),
                     ],
-                  ],
-                  // Upstream-PR #3063: Inhalt im App-Umschalter verbergen.
-                  if (PlatformInfos.isMobile) ...[
-                    ListTile(
-                      title: Text(L10n.of(context).appSwitcherPrivacy),
-                      subtitle: Text(
-                        L10n.of(context).appSwitcherPrivacyDescription,
+                    // Upstream-PR #3063: Inhalt im App-Umschalter verbergen.
+                    if (PlatformInfos.isMobile) ...[
+                      ListTile(
+                        title: Text(L10n.of(context).appSwitcherPrivacy),
+                        subtitle: Text(
+                          L10n.of(context).appSwitcherPrivacyDescription,
+                        ),
                       ),
+                      ListTile(
+                        title: Material(
+                          borderRadius: BorderRadius.circular(
+                            AppConfig.borderRadius / 2,
+                          ),
+                          color: theme.colorScheme.onInverseSurface,
+                          child: DropdownButton<AppSwitcherPrivacyMode>(
+                            isExpanded: true,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8.0,
+                            ),
+                            borderRadius: BorderRadius.circular(
+                              AppConfig.borderRadius / 2,
+                            ),
+                            underline: const SizedBox.shrink(),
+                            value: AppSettings
+                                .appSwitcherPrivacy
+                                .appSwitcherPrivacyMode,
+                            items: [
+                              for (final mode in AppSwitcherPrivacyMode.values)
+                                DropdownMenuItem<AppSwitcherPrivacyMode>(
+                                  value: mode,
+                                  child: Text(mode.localized(L10n.of(context))),
+                                ),
+                            ],
+                            onChanged: controller.setAppSwitcherPrivacyMode,
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    Divider(color: theme.dividerColor),
+                    ListTile(
+                      title: Text(
+                        L10n.of(context).shareKeysWith,
+                        style: TextStyle(
+                          color: theme.colorScheme.secondary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      subtitle: Text(L10n.of(context).shareKeysWithDescription),
                     ),
                     ListTile(
                       title: Material(
@@ -150,122 +221,85 @@ class SettingsSecurityView extends StatelessWidget {
                           AppConfig.borderRadius / 2,
                         ),
                         color: theme.colorScheme.onInverseSurface,
-                        child: DropdownButton<AppSwitcherPrivacyMode>(
+                        child: DropdownButton<ShareKeysWith>(
                           isExpanded: true,
                           padding: const EdgeInsets.symmetric(horizontal: 8.0),
                           borderRadius: BorderRadius.circular(
                             AppConfig.borderRadius / 2,
                           ),
                           underline: const SizedBox.shrink(),
-                          value: AppSettings
-                              .appSwitcherPrivacy
-                              .appSwitcherPrivacyMode,
-                          items: [
-                            for (final mode in AppSwitcherPrivacyMode.values)
-                              DropdownMenuItem<AppSwitcherPrivacyMode>(
-                                value: mode,
-                                child: Text(mode.localized(L10n.of(context))),
-                              ),
-                          ],
-                          onChanged: controller.setAppSwitcherPrivacyMode,
+                          value: Matrix.of(context).client.shareKeysWith,
+                          items: ShareKeysWith.values
+                              .map(
+                                (share) => DropdownMenuItem(
+                                  value: share,
+                                  child: Text(
+                                    share.localized(L10n.of(context)),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: controller.changeShareKeysWith,
                         ),
                       ),
                     ),
-                  ],
-
-                  Divider(color: theme.dividerColor),
-                  ListTile(
-                    title: Text(
-                      L10n.of(context).shareKeysWith,
-                      style: TextStyle(
-                        color: theme.colorScheme.secondary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(L10n.of(context).shareKeysWithDescription),
-                  ),
-                  ListTile(
-                    title: Material(
-                      borderRadius: BorderRadius.circular(
-                        AppConfig.borderRadius / 2,
-                      ),
-                      color: theme.colorScheme.onInverseSurface,
-                      child: DropdownButton<ShareKeysWith>(
-                        isExpanded: true,
-                        padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                        borderRadius: BorderRadius.circular(
-                          AppConfig.borderRadius / 2,
-                        ),
-                        underline: const SizedBox.shrink(),
-                        value: Matrix.of(context).client.shareKeysWith,
-                        items: ShareKeysWith.values
-                            .map(
-                              (share) => DropdownMenuItem(
-                                value: share,
-                                child: Text(share.localized(L10n.of(context))),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: controller.changeShareKeysWith,
-                      ),
-                    ),
-                  ),
-                  Divider(color: theme.dividerColor),
-                  ListTile(
-                    title: Text(
-                      L10n.of(context).account,
-                      style: TextStyle(
-                        color: theme.colorScheme.secondary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  if (publicMasterKey != null)
+                    Divider(color: theme.dividerColor),
                     ListTile(
-                      title: Text(L10n.of(context).yourPublicKey),
-                      leading: const Icon(Icons.verified_user_outlined),
+                      title: Text(
+                        L10n.of(context).account,
+                        style: TextStyle(
+                          color: theme.colorScheme.secondary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (publicMasterKey != null)
+                      ListTile(
+                        title: Text(L10n.of(context).yourPublicKey),
+                        leading: const Icon(Icons.verified_user_outlined),
+                        subtitle: SelectableText(
+                          publicMasterKey.beautified,
+                          style: const TextStyle(fontFamily: 'RobotoMono'),
+                        ),
+                      ),
+                    ListTile(
+                      title: Text(L10n.of(context).deviceIdentityKey),
+                      leading: const Icon(Icons.mobile_friendly_outlined),
                       subtitle: SelectableText(
-                        publicMasterKey.beautified,
+                        Matrix.of(context).client.fingerprintKey.beautified,
                         style: const TextStyle(fontFamily: 'RobotoMono'),
                       ),
                     ),
-                  ListTile(
-                    title: Text(L10n.of(context).deviceIdentityKey),
-                    leading: const Icon(Icons.mobile_friendly_outlined),
-                    subtitle: SelectableText(
-                      Matrix.of(context).client.fingerprintKey.beautified,
-                      style: const TextStyle(fontFamily: 'RobotoMono'),
-                    ),
-                  ),
-                  if (capabilities?.mChangePassword?.enabled != false ||
-                      error != null)
+                    if (capabilities?.mChangePassword?.enabled != false ||
+                        error != null)
+                      ListTile(
+                        leading: const Icon(Icons.password_outlined),
+                        trailing: const Icon(Icons.chevron_right_outlined),
+                        title: Text(L10n.of(context).changePassword),
+                        onTap: () =>
+                            context.go('/rooms/settings/security/password'),
+                      ),
+                    Divider(color: theme.dividerColor),
                     ListTile(
-                      leading: const Icon(Icons.password_outlined),
-                      trailing: const Icon(Icons.chevron_right_outlined),
-                      title: Text(L10n.of(context).changePassword),
-                      onTap: () =>
-                          context.go('/rooms/settings/security/password'),
+                      iconColor: theme.appColors.warning,
+                      leading: const Icon(Icons.delete_sweep_outlined),
+                      title: Text(
+                        L10n.of(context).dehydrate,
+                        style: TextStyle(color: theme.appColors.warning),
+                      ),
+                      onTap: controller.dehydrateAction,
                     ),
-                  Divider(color: theme.dividerColor),
-                  ListTile(
-                    iconColor: theme.appColors.warning,
-                    leading: const Icon(Icons.delete_sweep_outlined),
-                    title: Text(
-                      L10n.of(context).dehydrate,
-                      style: TextStyle(color: theme.appColors.warning),
+                    ListTile(
+                      iconColor: theme.colorScheme.error,
+                      leading: const Icon(Icons.delete_outlined),
+                      title: Text(
+                        L10n.of(context).deleteAccount,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                      onTap: controller.deleteAccountAction,
                     ),
-                    onTap: controller.dehydrateAction,
-                  ),
-                  ListTile(
-                    iconColor: theme.colorScheme.error,
-                    leading: const Icon(Icons.delete_outlined),
-                    title: Text(
-                      L10n.of(context).deleteAccount,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                    onTap: controller.deleteAccountAction,
-                  ),
-                ],
+                  ],
+                ),
               );
             },
           ),

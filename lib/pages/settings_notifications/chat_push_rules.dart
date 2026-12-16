@@ -2,6 +2,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -98,10 +99,14 @@ class ChatPushRuleTile extends StatelessWidget {
             )
           : Avatar(mxContent: room.avatar, name: name),
       title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        rule.state == PushRuleState.dontNotify
-            ? l10n.notificationChatMuted
-            : l10n.notificationChatMentionsOnly,
+      // Ändert sich der Zustand, blendet der Text über.
+      subtitle: MotionFade(
+        child: Text(
+          rule.state == PushRuleState.dontNotify
+              ? l10n.notificationChatMuted
+              : l10n.notificationChatMentionsOnly,
+          key: ValueKey(rule.state),
+        ),
       ),
       onTap: gone ? null : onOpen,
       trailing: IconButton(

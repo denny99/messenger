@@ -7,6 +7,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/mxc_image_viewer.dart';
 import 'package:flutter/services.dart';
@@ -55,44 +56,48 @@ class EmotesSettingsView extends StatelessWidget {
             : null,
         title: Text(L10n.of(context).customEmojisAndStickers),
         actions: [
-          if (controller.showSave)
-            Padding(
-              padding: const EdgeInsets.only(right: 16.0),
-              child: TextButton(
-                onPressed: () => controller.save(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: theme.colorScheme.primary,
-                  foregroundColor: theme.colorScheme.onPrimary,
-                ),
-                child: Text(L10n.of(context).saveChanges),
-              ),
-            )
-          else
-            PopupMenuButton<PopupMenuEmojiActions>(
-              useRootNavigator: true,
-              onSelected: (value) {
-                switch (value) {
-                  case PopupMenuEmojiActions.export:
-                    controller.exportAsZip();
-                    break;
-                  case PopupMenuEmojiActions.import:
-                    controller.importEmojiZip();
-                    break;
-                }
-              },
-              itemBuilder: (context) => [
-                if (!controller.readonly)
-                  PopupMenuItem(
-                    value: PopupMenuEmojiActions.import,
-                    child: Text(L10n.of(context).importFromZipFile),
+          // Messenger: „Speichern“ und das Menü wechseln mit Blenden.
+          MotionSwitcher(
+            child: controller.showSave
+                ? Padding(
+                    key: const ValueKey('save'),
+                    padding: const EdgeInsets.only(right: 16.0),
+                    child: TextButton(
+                      onPressed: () => controller.save(context),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: theme.colorScheme.primary,
+                        foregroundColor: theme.colorScheme.onPrimary,
+                      ),
+                      child: Text(L10n.of(context).saveChanges),
+                    ),
+                  )
+                : PopupMenuButton<PopupMenuEmojiActions>(
+                    key: const ValueKey('menu'),
+                    useRootNavigator: true,
+                    onSelected: (value) {
+                      switch (value) {
+                        case PopupMenuEmojiActions.export:
+                          controller.exportAsZip();
+                          break;
+                        case PopupMenuEmojiActions.import:
+                          controller.importEmojiZip();
+                          break;
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      if (!controller.readonly)
+                        PopupMenuItem(
+                          value: PopupMenuEmojiActions.import,
+                          child: Text(L10n.of(context).importFromZipFile),
+                        ),
+                      if (imageKeys.isNotEmpty)
+                        PopupMenuItem(
+                          value: PopupMenuEmojiActions.export,
+                          child: Text(L10n.of(context).exportEmotePack),
+                        ),
+                    ],
                   ),
-                if (imageKeys.isNotEmpty)
-                  PopupMenuItem(
-                    value: PopupMenuEmojiActions.export,
-                    child: Text(L10n.of(context).exportEmotePack),
-                  ),
-              ],
-            ),
+          ),
         ],
         bottom: packKeys == null
             ? null
