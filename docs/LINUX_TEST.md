@@ -95,10 +95,10 @@ sind die wichtigsten.
 | 8 | Antworten, bearbeiten, löschen, reagieren, weiterleiten (rechte Maustaste auf die Nachricht) | |
 | 9 | Bild und Datei senden: über ⊕, per Ziehen ins Fenster, Bild aus der Zwischenablage mit Strg+V | |
 | 10 | Empfangenes Bild groß öffnen, mit Esc schließen, speichern | |
-| 11 | Sticker senden: Er ist sofort zu sehen, ohne den Chat neu zu öffnen (**bekannter Fehler**, Behebung noch nicht auf `main`) | |
+| 11 | Sticker senden: Er ist sofort zu sehen, ohne den Chat neu zu öffnen | |
 | 12 | Emoji-, Sticker- und GIF-Fenster öffnen, suchen, mit Pfeiltasten wählen (GIFs brauchen einen Giphy-Schlüssel) | |
 | 13 | Sprachnachricht abspielen | |
-| 14 | Video abspielen | |
+| 14 | Video antippen: Die App spielt es unter Linux nicht ab, sie sollte es zum Speichern anbieten | |
 | 15 | Personen-Chat: Netz über die Kanalwahl wechseln, Nachricht kommt im richtigen Netz an | |
 | 16 | Später senden und „Nach dem Lesen löschen“ über den Pfeil am Senden-Knopf | |
 
