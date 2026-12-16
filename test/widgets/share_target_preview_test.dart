@@ -209,8 +209,8 @@ void main() {
     person('Greta Graf', ['@whatsapp_4950:x'], picture: 4);
     person('Hannes Hahn', ['@signal_hannes:x']);
     person('Ida Igel', ['@email_ida:x']);
-    // Ohne Chat: unten unter „Kontakte“.
-    person('Jana Jung', [], picture: 1, email: 'jana@example.org');
+    // Ohne Chat: nach Namen mitten in derselben Liste.
+    person('Dana Dorn', [], picture: 1, email: 'dana@example.org');
     person('Karl Kurz', []);
     final index = ValueNotifier(
       PersonChatIndex.of(ContactIndex(people, const []), rooms: rooms),

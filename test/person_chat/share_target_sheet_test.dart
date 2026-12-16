@@ -253,10 +253,13 @@ void main() {
     expect(find.text('über Signal'), findsOneWidget);
     expect(find.text('Wandergruppe'), findsOneWidget);
     expect(find.text('Bernd Berg'), findsOneWidget);
-    // Darunter, wer noch keinen Chat hat; ohne Adresse oder Matrix-ID.
-    expect(find.text('Personen und Gruppen'), findsOneWidget);
-    expect(find.text('Kontakte'), findsOneWidget);
+    // Wer noch keinen Chat hat, steht mit in derselben Liste, nach Namen
+    // einsortiert; ohne eigenen Abschnitt, Adresse oder Matrix-ID.
+    expect(find.text('Kontakte'), findsNothing);
     expect(find.text('Carla Christ'), findsOneWidget);
+    double top(String name) => tester.getTopLeft(find.text(name)).dy;
+    expect(top('Bernd Berg'), lessThan(top('Carla Christ')));
+    expect(top('Carla Christ'), lessThan(top('Wandergruppe')));
     expect(find.text('carla@example.org'), findsNothing);
     expect(find.textContaining('@'), findsNothing);
 

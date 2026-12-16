@@ -128,7 +128,7 @@ String contactNameKey(String name) {
 }
 
 /// Sortierschlüssel, der Umlaute wie im Telefonbuch einordnet.
-String _sortKey(String name) => name
+String contactSortKey(String name) => name
     .toLowerCase()
     .replaceAll('ä', 'a')
     .replaceAll('ö', 'o')
@@ -330,7 +330,7 @@ class ContactPerson {
   final String sortKey;
 
   ContactPerson._(this.name, this.entry, this.phones)
-    : sortKey = _sortKey(name);
+    : sortKey = contactSortKey(name);
 
   /// [unnamed] ist der Name für einen Eintrag ohne Namen, Nummer und
   /// Adresse (in der Sprache der App, vom Aufrufer mit Context).
@@ -405,7 +405,7 @@ class ContactPerson {
 
   bool matches(String query) {
     if (query.isEmpty) return true;
-    if (sortKey.contains(_sortKey(query))) return true;
+    if (sortKey.contains(contactSortKey(query))) return true;
     final digits = query.replaceAll(RegExp(r'\D'), '');
     if (digits.length >= 3) {
       return phones.any(

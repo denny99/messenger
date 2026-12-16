@@ -25,8 +25,8 @@ import 'start_choices.dart';
 
 /// Messenger (Teilen): Wohin Geteiltes (aus einer anderen App) oder
 /// Weitergeleitetes geht: Personen und Gruppen wie in der Chatliste, nicht
-/// die einzelnen Räume der Bridges, darunter die Kontakte ohne Chat. Ein
-/// Tipp öffnet den Chat mit dem Geteilten in der Eingabe (Dateien in der
+/// die einzelnen Räume der Bridges, dazwischen die Kontakte ohne Chat: eine
+/// Liste nach Namen, darüber „Zuletzt“. Ein Tipp öffnet den Chat mit dem Geteilten in der Eingabe (Dateien in der
 /// Anhangsleiste, Text im Feld); gesendet wird dort. Weitergeleitete
 /// Nachrichten gehen ohne Rückfrage gleich in den Kanal, den die Zeile nennt
 /// (PersonChatPage._applyShare): der Tipp auf „Weiterleiten an …“ ist die
@@ -320,6 +320,10 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
     final shownContacts = filter.isEmpty
         ? contacts
         : contacts.where((c) => shareContactMatches(c.person, filter)).toList();
+    // Eine Liste nach Namen: Chats und Leute ohne Chat gemischt; wer zuletzt
+    // geschrieben hat, steht oben unter „Zuletzt“.
+    final rows = <Object>[...shown, ...shownContacts]
+      ..sort((a, b) => _rowSortKey(a).compareTo(_rowSortKey(b)));
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
@@ -362,28 +366,23 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
                   ),
           )
         else ...[
-          if (shown.isNotEmpty &&
-              (recent.isNotEmpty || shownContacts.isNotEmpty))
+          if (recent.isNotEmpty)
             SliverToBoxAdapter(child: _SectionTitle(l10n.shareTargetAllChats)),
           SliverList.builder(
-            itemCount: shown.length,
-            itemBuilder: (context, i) => _ShareTargetTile(
-              shown[i],
-              picked: _picked == shown[i].chat.key,
-              onTap: () => _pick(shown[i]),
-            ),
-          ),
-          if (shownContacts.isNotEmpty) ...[
-            SliverToBoxAdapter(child: _SectionTitle(l10n.shareTargetContacts)),
-            SliverList.builder(
-              itemCount: shownContacts.length,
-              itemBuilder: (context, i) => _ShareContactTile(
-                shownContacts[i],
-                picked: _picked == shownContacts[i].key,
-                onTap: () => _pickContact(shownContacts[i]),
+            itemCount: rows.length,
+            itemBuilder: (context, i) => switch (rows[i]) {
+              final ShareTarget target => _ShareTargetTile(
+                target,
+                picked: _picked == target.chat.key,
+                onTap: () => _pick(target),
               ),
-            ),
-          ],
+              final contact as ShareContact => _ShareContactTile(
+                contact,
+                picked: _picked == contact.key,
+                onTap: () => _pickContact(contact),
+              ),
+            },
+          ),
         ],
         SliverPadding(
           padding: EdgeInsets.only(
@@ -394,6 +393,12 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
     );
   }
 }
+
+/// Sortiert Chats und Kontakte ohne Chat gemeinsam nach Namen.
+String _rowSortKey(Object row) => switch (row) {
+  final ShareTarget target => contactSortKey(target.chat.name),
+  final contact as ShareContact => contact.person.sortKey,
+};
 
 class _SectionTitle extends StatelessWidget {
   final String text;

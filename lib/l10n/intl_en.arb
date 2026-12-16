@@ -1645,10 +1645,6 @@
     "@shareTargetAllChats": {
         "description": "Heading above the list of all people and groups in the share picker"
     },
-    "shareTargetContacts": "Contacts",
-    "@shareTargetContacts": {
-        "description": "Heading above the people without a chat yet in the share picker; tapping one opens a new chat with them"
-    },
     "sharePhotoCount": "{count, plural, =1{One photo} other{{count} photos}}",
     "@sharePhotoCount": {
         "description": "Summary of shared photos in the share picker",
