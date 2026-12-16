@@ -25,7 +25,7 @@ INK = '#261386'  # Dunkelviolett aus dem Logo, für Augen und Mund
 OUTLINE = '#1C0D4A'  # Kontur der Teile im Sticker-Stil
 ORANGE = '#F2A93B'  # Ring des Logos
 PURPLE = '#3B25B5'
-EDGE = '#FFFFFF'  # weißer Sticker-Rand, damit die Teile auch auf dunklem Grund stehen
+EDGE = '#FFFFFF'  # weißer Sticker-Rand, nur noch am Partyhut (trennt ihn vom Foto darunter)
 PX = 4  # Pixel je Einheit
 
 
@@ -44,12 +44,12 @@ def silhouette(color, grow):
 
 
 def logo_with(face):
-    """Das Logo als Figur: ohne den Kasten des App-Symbols, dafür mit dunkler Kontur und weißem
-    Sticker-Rand wie die Saison-Figuren, damit es auf hellem und dunklem Grund steht."""
+    """Das Logo als Figur: ohne den Kasten des App-Symbols, mit dunkler Kontur. Kein weißer Sticker-Rand und
+    nichts im Ring: im dunklen Modus stünde sonst ein heller Rahmen um die Figur."""
     svg = open(LOGO).read().strip()
     assert svg.endswith('</svg>')
     outline = ('<g transform="translate(50 50) scale(0.97) translate(-50 -50)">'
-               + silhouette(EDGE, LINE * 2) + silhouette(OUTLINE, LINE) + '</g>')
+               + silhouette(OUTLINE, LINE) + '</g>')
     # Die Blase bekommt ihre eigene Kontur über dem hinteren Ring, sonst stößt Weiß ohne Linie an Orange.
     bubble_line = BUBBLE.format(c=OUTLINE, w=2 * LINE)
     # Statt der Lücke, die das Logo um den vorderen Ring in die Blase schneidet, läuft der Ring mit einer
@@ -104,8 +104,6 @@ def face(kind):
 def magnifier():
     # Glas links oben, Griff nach rechts unten; Kontur zuerst, darüber die Flächen.
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60">
-<path d="M40,40 L49,49" stroke="{EDGE}" stroke-width="18" stroke-linecap="round"/>
-<circle cx="22" cy="22" r="18" fill="none" stroke="{EDGE}" stroke-width="5"/>
 <path d="M33,33 L49,49" stroke="{OUTLINE}" stroke-width="13" stroke-linecap="round"/>
 <path d="M33,33 L49,49" stroke="{ORANGE}" stroke-width="7" stroke-linecap="round"/>
 <path d="M42,42 L48,48" stroke="#D88A1C" stroke-width="7" stroke-linecap="round"/>
@@ -119,7 +117,6 @@ def magnifier():
 def letter_z():
     d = 'M5,6 H19 L5,18 H19'
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-<path d="{d}" fill="none" stroke="{EDGE}" stroke-width="9.6" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="{d}" fill="none" stroke="{OUTLINE}" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="{d}" fill="none" stroke="#CFC6FF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M6.5,6 H11" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round"/>
