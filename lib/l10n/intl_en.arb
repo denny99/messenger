@@ -1625,6 +1625,66 @@
         "type": "String",
         "placeholders": {}
     },
+    "shareTargetTitle": "Share with …",
+    "@shareTargetTitle": {
+        "description": "Title of the picker that chooses the person or group to share something with"
+    },
+    "forwardTargetTitle": "Forward to …",
+    "@forwardTargetTitle": {
+        "description": "Title of the picker that chooses the person or group to forward messages to"
+    },
+    "shareTargetSearchHint": "Search people and groups",
+    "@shareTargetSearchHint": {
+        "description": "Hint in the search field of the share picker"
+    },
+    "shareTargetRecent": "Recent",
+    "@shareTargetRecent": {
+        "description": "Heading above the row of the most recent chats in the share picker"
+    },
+    "shareTargetAllChats": "People and groups",
+    "@shareTargetAllChats": {
+        "description": "Heading above the list of all people and groups in the share picker"
+    },
+    "sharePhotoCount": "{count, plural, =1{One photo} other{{count} photos}}",
+    "@sharePhotoCount": {
+        "description": "Summary of shared photos in the share picker",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "shareFileCount": "{count, plural, =1{One file} other{{count} files}}",
+    "@shareFileCount": {
+        "description": "Summary of shared files in the share picker",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "shareMessageCount": "{count, plural, =1{One message} other{{count} messages}}",
+    "@shareMessageCount": {
+        "description": "Summary of forwarded messages in the share picker",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "shareTargetText": "Text",
+    "@shareTargetText": {
+        "description": "Summary of shared text in the share picker"
+    },
+    "shareTargetVia": "via {network}",
+    "@shareTargetVia": {
+        "description": "Subtitle of a person in the share picker: the network the chat opens on",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
     "sharedTheLocation": "{username} shared their location",
     "@sharedTheLocation": {
         "type": "String",

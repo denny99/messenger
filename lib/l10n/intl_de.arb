@@ -1375,6 +1375,16 @@
         "type": "String",
         "placeholders": {}
     },
+    "shareTargetTitle": "Teilen mit …",
+    "forwardTargetTitle": "Weiterleiten an …",
+    "shareTargetSearchHint": "Personen und Gruppen suchen",
+    "shareTargetRecent": "Zuletzt",
+    "shareTargetAllChats": "Personen und Gruppen",
+    "sharePhotoCount": "{count, plural, =1{Ein Foto} other{{count} Fotos}}",
+    "shareFileCount": "{count, plural, =1{Eine Datei} other{{count} Dateien}}",
+    "shareMessageCount": "{count, plural, =1{Eine Nachricht} other{{count} Nachrichten}}",
+    "shareTargetText": "Text",
+    "shareTargetVia": "über {network}",
     "sharedTheLocation": "{username} hat den Standort geteilt",
     "@sharedTheLocation": {
         "type": "String",

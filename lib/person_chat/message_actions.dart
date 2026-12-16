@@ -3,9 +3,9 @@ import 'package:fluffychat/claude_inbox/claude_inbox.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/confirm_delete.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/person_chat/share_target_sheet.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
-import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -283,10 +283,8 @@ Future<void> forwardMessages(
       ContentShareItem(display(e).content.copy()..remove('m.relates_to')),
   ];
   if (items.isEmpty) return;
-  await showScaffoldDialog(
-    context: context,
-    builder: (context) => ShareScaffoldDialog(items: items),
-  );
+  // Messenger (Teilen): dieselbe Auswahl wie beim Teilen aus anderen Apps.
+  await showShareTargetSheet(context, items);
 }
 
 /// Heftet [event] in seinem Raum an oder löst es (vgl. pinEvent).

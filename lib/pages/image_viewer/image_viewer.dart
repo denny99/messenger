@@ -5,8 +5,8 @@
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
+import 'package:fluffychat/person_chat/share_target_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
-import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -147,14 +147,10 @@ class ImageViewerController extends State<ImageViewer> {
   bool get canGoBack => _index > 0;
 
   /// Forward this image to another room.
-  void forwardAction() => showScaffoldDialog(
-    context: context,
-    builder: (context) => ShareScaffoldDialog(
-      items: [
-        ContentShareItem(currentEvent.content.copy()..remove('m.relates_to')),
-      ],
-    ),
-  );
+  // Messenger (Teilen): Personen und Gruppen statt der einzelnen Räume.
+  void forwardAction() => showShareTargetSheet(context, [
+    ContentShareItem(currentEvent.content.copy()..remove('m.relates_to')),
+  ]);
 
   /// Save this file with a system call.
   void saveFileAction(BuildContext context) => currentEvent.saveFile(context);

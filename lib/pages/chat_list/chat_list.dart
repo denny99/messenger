@@ -19,6 +19,7 @@ import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
 import 'package:fluffychat/person_chat/chat_shortcuts.dart';
 import 'package:fluffychat/person_chat/chat_shortcuts_view.dart';
+import 'package:fluffychat/person_chat/share_target_sheet.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
@@ -30,7 +31,6 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/position_from_build_context.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/share_suggestions.dart';
-import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/utils/show_update_snackbar.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
@@ -402,10 +402,9 @@ class ChatListController extends State<ChatList>
       return;
     }
 
-    showScaffoldDialog(
-      context: context,
-      builder: (context) => ShareScaffoldDialog(items: items),
-    );
+    // Messenger (Teilen): Personen und Gruppen wie in der Chatliste statt
+    // der einzelnen Räume; der gewählte Chat öffnet mit dem Geteilten.
+    showShareTargetSheet(context, items);
   }
 
   void _initReceiveSharingIntent() {
