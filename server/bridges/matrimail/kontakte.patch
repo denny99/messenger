@@ -7455,8 +7455,51 @@ index 0000000..ae7dfaf
 +		}
 +	}
 +}
+diff --git a/pkg/email/plaintext_test.go b/pkg/email/plaintext_test.go
+new file mode 100644
+index 0000000..317dda0
+--- /dev/null
++++ b/pkg/email/plaintext_test.go
+@@ -0,0 +1,37 @@
++package email
++
++import (
++	"strings"
++	"testing"
++)
++
++func TestSimpleHTMLToTextDropsHeadStyleAndComments(t *testing.T) {
++	in := `<html><head><title>Mail</title><style>#outlook a { padding: 0; }</style>
++<!--[if mso]><style>.x { color: red; }</style><![endif]--></head>
++<body><!--[if !mso]><!--><p>Guten Tag</p><!--<![endif]--><p>Neues Dokument</p></body></html>`
++	got := simpleHTMLToText(in)
++	for _, bad := range []string{"padding", "color", "-->", "Mail", "<!"} {
++		if strings.Contains(got, bad) {
++			t.Errorf("simpleHTMLToText() = %q, contains %q", got, bad)
++		}
++	}
++	for _, want := range []string{"Guten Tag", "Neues Dokument"} {
++		if !strings.Contains(got, want) {
++			t.Errorf("simpleHTMLToText() = %q, misses %q", got, want)
++		}
++	}
++}
++
++func TestTextPartLooksBroken(t *testing.T) {
++	cases := map[string]bool{
++		"Hallo,\n\nbis morgen.": false,
++		"SI Newsletter --> 96 Mitteilung --> --> --> Newsletter": true,
++		"#outlook a { padding: 0; } body { margin: 0; } p { display: block; } Text": true,
++		"Pfeil --> rechts": false,
++	}
++	for in, want := range cases {
++		if got := textPartLooksBroken(in); got != want {
++			t.Errorf("textPartLooksBroken(%q) = %v, want %v", in, got, want)
++		}
++	}
++}
 diff --git a/pkg/email/processor.go b/pkg/email/processor.go
-index e549da1..04ebb36 100644
+index e549da1..73f7ffa 100644
 --- a/pkg/email/processor.go
 +++ b/pkg/email/processor.go
 @@ -7,6 +7,7 @@ import (
@@ -7663,7 +7706,29 @@ index e549da1..04ebb36 100644
  	// For CSS url(cid:...) rewriting later
  	cidToMXC := make(map[string]string, attachmentCount)
  	locToMXC := make(map[string]string, attachmentCount)
-@@ -1121,10 +1221,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1047,15 +1147,13 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+ 		}
+ 		// Externalize data: URLs to MXC and rewrite references. Also get metas for those images.
+ 		dataURIsReplaced, replacedCount, failedCount, dataMetas := e.externalizeDataURIs(ctx, intent, origHTML)
++		// Nur ins Log: Als eigene Nachricht im Raum lösten diese technischen Hinweise
++		// bei jeder HTML-Mail mit eingebetteten Bildern eine eigene Push aus.
+ 		if replacedCount > 0 || failedCount > 0 {
+-			if replacedCount > 0 {
+-				n := &event.MessageEventContent{MsgType: event.MsgNotice, Body: fmt.Sprintf("Optimized inline resources: moved %d embedded data URLs to media.", replacedCount)}
+-				appendPart("html-inline-optimized", n)
+-			}
+-			if failedCount > 0 {
+-				n := &event.MessageEventContent{MsgType: event.MsgNotice, Body: fmt.Sprintf("Some embedded data URLs were too large or invalid and were omitted (%d).", failedCount)}
+-				appendPart("html-inline-omitted", n)
+-			}
++			e.processor.log.Debug().
++				Int("data_urls_moved", replacedCount).
++				Int("data_urls_omitted", failedCount).
++				Msg("Externalized inline data URLs")
+ 		}
+ 		origHTML = dataURIsReplaced
+ 
+@@ -1121,10 +1219,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  					if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
  						return "[Image omitted: too large]"
  					}
@@ -7678,7 +7743,7 @@ index e549da1..04ebb36 100644
  						return add(mxc, att.ContentType, int(att.Size), bestFilename(att, cid))
  					}
  				}
-@@ -1139,10 +1243,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1139,10 +1241,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  					if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
  						return "[Image omitted: too large]"
  					}
@@ -7693,7 +7758,7 @@ index e549da1..04ebb36 100644
  						return add(mxc, att.ContentType, int(att.Size), bestFilename(att, key))
  					}
  				}
-@@ -1168,6 +1276,9 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1168,6 +1274,9 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  			if e.processor.MaxUploadBytes > 0 && att.Size > int64(e.processor.MaxUploadBytes) {
  				return "", ""
  			}
@@ -7703,7 +7768,21 @@ index e549da1..04ebb36 100644
  			mxc, _, err := intent.UploadMedia(ctx, "", att.Data, bestFilename(att, cid), att.ContentType)
  			if err != nil {
  				e.processor.log.Warn().Err(err).Str("cid", cid).Msg("Failed to upload cid background image")
-@@ -1255,6 +1366,10 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1201,6 +1310,13 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+ 	// chain is preserved in the email itself for downstream mail clients.
+ 	isReply := e.emailMessage.InReplyTo != "" || len(e.emailMessage.References) > 0
+ 	bodyText := e.emailMessage.TextContent
++	// Some senders ship a text/plain part generated badly from their HTML
++	// (comment leftovers like "-->", raw CSS). Prefer our own text then.
++	if e.emailMessage.HTMLContent != "" && textPartLooksBroken(bodyText) {
++		if derived := simpleHTMLToText(e.emailMessage.HTMLContent); derived != "" {
++			bodyText = derived
++		}
++	}
+ 	if isReply {
+ 		if stripped := StripQuotedReply(bodyText); stripped != "" {
+ 			bodyText = stripped
+@@ -1255,6 +1371,10 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  		content.Body = "[No text content]"
  	}
  
@@ -7714,7 +7793,7 @@ index e549da1..04ebb36 100644
  	// htmlAttachedAsFile tracks whether the original HTML ends up uploaded as
  	// a sidecar file (because it was either too large to ship as
  	// formatted_body or detected as marketing-heavy and intentionally
-@@ -1391,10 +1506,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
+@@ -1391,10 +1511,14 @@ func (e *EmailMatrixEvent) ConvertMessage(ctx context.Context, portal *bridgev2.
  		content.FormattedBody = ""
  	}
  
@@ -7732,7 +7811,7 @@ index e549da1..04ebb36 100644
  		// Clear the changes after processing
  		e.emailMessage.Thread.ClearParticipantChanges()
  	}
-@@ -1479,6 +1598,21 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
+@@ -1479,6 +1603,21 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
  // Process attachments and upload them to Matrix (skip those used inline)
  	for idx, attachment := range e.emailMessage.Attachments {
  		if usedInline[idx] {
@@ -7754,7 +7833,7 @@ index e549da1..04ebb36 100644
  			continue
  		}
  		if attachmentPart, err := e.convertAttachmentToMatrix(ctx, attachment, intent); err == nil {
-@@ -1493,6 +1627,7 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
+@@ -1493,6 +1632,7 @@ parts = append(parts, &bridgev2.ConvertedMessagePart{ID: networkid.PartID(pid),
  		}
  	}
  
@@ -7762,7 +7841,7 @@ index e549da1..04ebb36 100644
  	return &bridgev2.ConvertedMessage{Parts: parts}, nil
  }
  
-@@ -1651,6 +1786,10 @@ func truncateUTF8PreserveWords(s string, maxBytes int) (string, bool) {
+@@ -1651,6 +1791,10 @@ func truncateUTF8PreserveWords(s string, maxBytes int) (string, bool) {
  }
  
  
@@ -7773,7 +7852,7 @@ index e549da1..04ebb36 100644
  // convertAttachmentToMatrix uploads an email attachment to Matrix and returns a ConvertedMessagePart
  func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attachment *EmailAttachment, intent bridgev2.MatrixAPI) (*bridgev2.ConvertedMessagePart, error) {
  	e.processor.log.Debug().
-@@ -1663,6 +1802,12 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
+@@ -1663,6 +1807,12 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
  	if e.processor.MaxUploadBytes > 0 && attachment.Size > int64(e.processor.MaxUploadBytes) {
  		return nil, fmt.Errorf("attachment exceeds upload limit (%d bytes > %d bytes)", attachment.Size, e.processor.MaxUploadBytes)
  	}
@@ -7786,7 +7865,7 @@ index e549da1..04ebb36 100644
  
  	// Sanitize filename for upload
  	safeName := sanitizeFilename(attachment.Filename)
-@@ -1707,6 +1852,23 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
+@@ -1707,6 +1857,23 @@ func (e *EmailMatrixEvent) convertAttachmentToMatrix(ctx context.Context, attach
  	}, nil
  }
  
@@ -7810,6 +7889,43 @@ index e549da1..04ebb36 100644
  // getMessageTypeForAttachment determines the appropriate Matrix message type for an attachment
  func (e *EmailMatrixEvent) getMessageTypeForAttachment(contentType string) event.MessageType {
  	switch {
+@@ -1945,10 +2112,19 @@ func lightMinifyHTML(s string) string {
+ 
+ // simpleHTMLToText converts basic HTML into readable plaintext.
+ // It strips script/style, removes tags, collapses whitespace, and decodes common entities.
++// reHTMLComment matches HTML comments, including Outlook's conditional
++// comments (<!--[if mso]> … <![endif]-->), non-greedy across lines.
++var reHTMLComment = regexp.MustCompile(`(?s)<!--.*?-->`)
++
+ func simpleHTMLToText(s string) string {
+-	// Remove script and style blocks
++	// Remove comments first: conditional comments hide <style> blocks and
++	// their leftovers ("-->") would otherwise end up in the text.
++	s = reHTMLComment.ReplaceAllString(s, "")
++	// Remove head, script, style and title blocks
++	s = stripTagContent(s, "head")
+ 	s = stripTagContent(s, "script")
+ 	s = stripTagContent(s, "style")
++	s = stripTagContent(s, "title")
+ 	// Replace <br> and <p> with newlines to preserve structure
+ 	reBR := regexp.MustCompile(`(?is)<\s*br\s*/?>`)
+ 	s = reBR.ReplaceAllString(s, "\n")
+@@ -1966,6 +2142,15 @@ func simpleHTMLToText(s string) string {
+ 	return s
+ }
+ 
++// reCSSRule matches a CSS rule such as "body { margin: 0; }".
++var reCSSRule = regexp.MustCompile(`[#.a-zA-Z][^{}\n]{0,80}\{[^{}]*:[^{}]*;[^{}]*\}`)
++
++// textPartLooksBroken reports whether a text/plain part is an unusable
++// conversion of the HTML part: several "-->" comment leftovers or CSS rules.
++func textPartLooksBroken(s string) bool {
++	return strings.Count(s, "-->") >= 3 || len(reCSSRule.FindAllStringIndex(s, 3)) >= 3
++}
++
+ // filterInvisibleUnicode removes invisible Unicode characters in a single pass
+ func filterInvisibleUnicode(s string) string {
+ 	var result strings.Builder
 diff --git a/pkg/email/rejoin.go b/pkg/email/rejoin.go
 new file mode 100644
 index 0000000..43fd1d4
