@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/utils/string_color.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
@@ -68,9 +69,7 @@ class Avatar extends StatelessWidget {
           width: size,
           height: size,
           child: Material(
-            color: theme.brightness == Brightness.light
-                ? Colors.white
-                : Colors.black,
+            color: theme.colorScheme.surfaceContainerLowest,
             shape:
                 shapeBorder ??
                 RoundedSuperellipseBorder(
@@ -132,10 +131,10 @@ class Avatar extends StatelessWidget {
                 return const SizedBox.shrink();
               }
               final dotColor = presence.presence.isOnline
-                  ? Colors.green
+                  ? theme.appColors.success
                   : presence.presence.isUnavailable
-                  ? Colors.orange
-                  : Colors.grey;
+                  ? theme.appColors.warning
+                  : theme.colorScheme.outline;
               return Positioned(
                 bottom: -3,
                 right: -3,

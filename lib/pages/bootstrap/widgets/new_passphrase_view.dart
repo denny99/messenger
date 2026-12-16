@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/bootstrap/view_model/bootstrap_view_model.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,11 +116,7 @@ class _PassphraseCheckListTile extends StatelessWidget {
       children: [
         Icon(
           checked ? Icons.check_circle_outlined : Icons.circle_outlined,
-          color: checked
-              ? theme.brightness == Brightness.light
-                    ? Colors.green.shade800
-                    : Colors.green.shade300
-              : theme.colorScheme.error,
+          color: checked ? theme.appColors.success : theme.colorScheme.error,
           size: 20,
         ),
         Text(label, style: TextStyle(fontSize: 12)),

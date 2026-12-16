@@ -47,7 +47,9 @@ class CallOverlay extends StatelessWidget {
                     shape: callFullScreen
                         ? null
                         : RoundedRectangleBorder(
-                            side: BorderSide(color: Colors.grey),
+                            side: BorderSide(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
                             borderRadius: BorderRadius.circular(
                               AppConfig.borderRadius,
                             ),

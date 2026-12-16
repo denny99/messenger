@@ -334,10 +334,10 @@ class ComposerSendButton extends StatelessWidget {
       icon: Badge(
         isLabelVisible: flame,
         backgroundColor: theme.colorScheme.error,
-        label: const Icon(
+        label: Icon(
           Icons.local_fire_department,
           size: 10,
-          color: Colors.white,
+          color: theme.colorScheme.onError,
         ),
         child: const Icon(Icons.send_outlined),
       ),
@@ -372,10 +372,10 @@ class ComposerSendButton extends StatelessWidget {
                   child: Badge(
                     isLabelVisible: flame,
                     backgroundColor: theme.colorScheme.error,
-                    label: const Icon(
+                    label: Icon(
                       Icons.local_fire_department,
                       size: 10,
-                      color: Colors.white,
+                      color: theme.colorScheme.onError,
                     ),
                     child: Icon(Icons.send_outlined, color: fg, size: 22),
                   ),

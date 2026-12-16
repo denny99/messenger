@@ -355,9 +355,9 @@ class ChatDetailsView extends StatelessWidget {
                                 context,
                               ).scale(1),
                               options: const LinkifyOptions(humanize: false),
-                              linkStyle: const TextStyle(
-                                color: Colors.blueAccent,
-                                decorationColor: Colors.blueAccent,
+                              linkStyle: TextStyle(
+                                color: theme.colorScheme.primary,
+                                decorationColor: theme.colorScheme.primary,
                               ),
                               style: TextStyle(
                                 fontSize: 14,

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
@@ -52,6 +53,7 @@ class QrCodeViewer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final onMedia = theme.appColors.onMedia;
     final inviteLink = 'https://matrix.to/#/$content';
     return Scaffold(
       backgroundColor: Colors.black.withAlpha(128),
@@ -64,7 +66,7 @@ class QrCodeViewer extends StatelessWidget {
           ),
           icon: const Icon(Icons.close),
           onPressed: Navigator.of(context).pop,
-          color: Colors.white,
+          color: onMedia,
           tooltip: L10n.of(context).close,
         ),
         backgroundColor: Colors.transparent,
@@ -75,7 +77,7 @@ class QrCodeViewer extends StatelessWidget {
             ),
             icon: Icon(Icons.adaptive.share_outlined),
             onPressed: () => FluffyShare.share(inviteLink, context),
-            color: Colors.white,
+            color: onMedia,
             tooltip: L10n.of(context).share,
           ),
           const SizedBox(width: 8),
@@ -85,7 +87,7 @@ class QrCodeViewer extends StatelessWidget {
             ),
             icon: const Icon(Icons.download_outlined),
             onPressed: () => _save(context),
-            color: Colors.white,
+            color: onMedia,
             tooltip: L10n.of(context).downloadFile,
           ),
           const SizedBox(width: 8),

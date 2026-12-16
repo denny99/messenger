@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/settings_3pid/settings_3pid.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
@@ -61,8 +62,8 @@ class Settings3PidView extends StatelessWidget {
                       leading: CircleAvatar(
                         backgroundColor: theme.scaffoldBackgroundColor,
                         foregroundColor: identifier.isEmpty
-                            ? Colors.orange
-                            : Colors.grey,
+                            ? theme.appColors.warning
+                            : theme.colorScheme.onSurfaceVariant,
                         child: Icon(
                           identifier.isEmpty
                               ? Icons.warning_outlined
@@ -84,14 +85,14 @@ class Settings3PidView extends StatelessWidget {
                         itemBuilder: (BuildContext context, int i) => ListTile(
                           leading: CircleAvatar(
                             backgroundColor: theme.scaffoldBackgroundColor,
-                            foregroundColor: Colors.grey,
+                            foregroundColor: theme.colorScheme.onSurfaceVariant,
                             child: Icon(identifier[i].iconData),
                           ),
                           title: Text(identifier[i].address),
                           trailing: IconButton(
                             tooltip: L10n.of(context).delete,
                             icon: const Icon(Icons.delete_forever_outlined),
-                            color: Colors.red,
+                            color: theme.colorScheme.error,
                             onPressed: () =>
                                 controller.delete3Pid(identifier[i]),
                           ),

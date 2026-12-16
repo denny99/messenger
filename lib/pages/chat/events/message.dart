@@ -188,8 +188,12 @@ class Message extends StatelessWidget {
         !event.redacted);
 
     if (ownMessage) {
+      // Messenger: Fehler-Blase wie bubbleColor (hell kräftig, dunkel
+      // Container), damit onBubbleColor darauf lesbar bleibt.
       color = displayEvent.status.isError
-          ? Colors.redAccent
+          ? theme.brightness == Brightness.light
+                ? theme.colorScheme.error
+                : theme.colorScheme.errorContainer
           : theme.bubbleColor;
     }
 

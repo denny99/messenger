@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
@@ -68,7 +69,7 @@ class SettingsIgnoreListView extends StatelessWidget {
                       const SizedBox(height: 16),
                       Text(
                         L10n.of(context).blockListDescription,
-                        style: const TextStyle(color: Colors.orange),
+                        style: TextStyle(color: theme.appColors.warning),
                       ),
                     ],
                   ),

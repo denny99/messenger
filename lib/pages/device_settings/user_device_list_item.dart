@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
@@ -40,6 +41,19 @@ class UserDeviceListItem extends StatelessWidget {
         .userDeviceKeys[Matrix.of(context).client.userID]
         ?.deviceKeys[userDevice.deviceId];
     final isOwnDevice = userDevice.deviceId == client.deviceID;
+    final theme = Theme.of(context);
+    final appColors = theme.appColors;
+    // Messenger: Farben aus dem Theme, Hintergrund und Symbol als Paar.
+    final (avatarColor, onAvatarColor) = keys == null
+        ? (
+            theme.colorScheme.surfaceContainerHighest,
+            theme.colorScheme.onSurfaceVariant,
+          )
+        : keys.blocked
+        ? (theme.colorScheme.error, theme.colorScheme.onError)
+        : keys.verified
+        ? (appColors.success, appColors.onSuccess)
+        : (appColors.warning, appColors.onWarning);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8.0),
@@ -108,14 +122,8 @@ class UserDeviceListItem extends StatelessWidget {
             }
           },
           leading: CircleAvatar(
-            foregroundColor: Colors.white,
-            backgroundColor: keys == null
-                ? Colors.grey[700]
-                : keys.blocked
-                ? Colors.red
-                : keys.verified
-                ? Colors.green
-                : Colors.orange,
+            foregroundColor: onAvatarColor,
+            backgroundColor: avatarColor,
             child: Icon(userDevice.icon),
           ),
           title: Text(
@@ -141,10 +149,10 @@ class UserDeviceListItem extends StatelessWidget {
                       : L10n.of(context).unverified,
                   style: TextStyle(
                     color: keys.blocked
-                        ? Colors.red
+                        ? theme.colorScheme.error
                         : keys.verified
-                        ? Colors.green
-                        : Colors.orange,
+                        ? appColors.success
+                        : appColors.warning,
                   ),
                 ),
         ),

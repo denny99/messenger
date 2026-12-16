@@ -5,6 +5,7 @@
 
 import 'dart:math';
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/pages/chat/events/file_caption.dart';
@@ -38,6 +39,7 @@ class EventVideoPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appColors = AppColors.of(context);
     final supportsVideoPlayer = PlatformInfos.supportsVideoPlayer;
 
     final blurHash =
@@ -69,7 +71,7 @@ class EventVideoPlayer extends StatelessWidget {
       spacing: 8,
       children: [
         Material(
-          color: Colors.black,
+          color: appColors.mediaBackground,
           borderRadius: BorderRadius.circular(AppConfig.borderRadius),
           child: InkWell(
             onTap: () => supportsVideoPlayer
@@ -136,7 +138,7 @@ class EventVideoPlayer extends StatelessWidget {
                         child: Text(
                           '${duration.inMinutes.toString().padLeft(2, '0')}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: appColors.onMedia,
                             backgroundColor: Colors.black.withAlpha(32),
                           ),
                         ),

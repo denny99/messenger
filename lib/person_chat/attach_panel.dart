@@ -1,3 +1,4 @@
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
@@ -8,11 +9,12 @@ import 'package:material_ui/material_ui.dart';
 /// Sendeoptionen am Senden-Knopf.
 enum ComposerPanel { emojis, attach, channel, send }
 
-/// Ein Eintrag im Fenster „Anhängen“.
+/// Ein Eintrag im Fenster „Anhängen“. [color] wählt die Symbolfarbe aus
+/// [AppColors]; ohne sie ist das Symbol `onSurface`.
 typedef AttachPanelItem = ({
   AddPopupMenuActions action,
   IconData icon,
-  Color? color,
+  Color Function(AppColors colors)? color,
   String label,
 });
 
@@ -25,7 +27,7 @@ List<AttachPanelItem> attachPanelItems({bool? mobile}) {
     (
       action: AddPopupMenuActions.media,
       icon: Icons.photo_library,
-      color: const Color(0xFF5B9CF6),
+      color: (c) => c.attachMedia,
       label: phone ? 'Fotos' : 'Fotos & Videos',
     ),
     if (phone)
@@ -39,29 +41,29 @@ List<AttachPanelItem> attachPanelItems({bool? mobile}) {
       (
         action: AddPopupMenuActions.location,
         icon: Icons.location_on,
-        color: const Color(0xFF4CC38A),
+        color: (c) => c.attachLocation,
         label: 'Standort',
       ),
     (
       action: AddPopupMenuActions.file,
       icon: Icons.insert_drive_file,
-      color: const Color(0xFF3F8FDB),
+      color: (c) => c.attachDocument,
       label: 'Dokument',
     ),
     (
       action: AddPopupMenuActions.poll,
       icon: Icons.bar_chart_rounded,
-      color: const Color(0xFFF2B33D),
+      color: (c) => c.attachPoll,
       label: 'Abstimmung',
     ),
     if (phone) _videoItem,
   ];
 }
 
-const _videoItem = (
+final _videoItem = (
   action: AddPopupMenuActions.videoCamera,
   icon: Icons.videocam,
-  color: Color(0xFFE5484D),
+  color: (AppColors c) => c.attachVideo,
   label: 'Video',
 );
 
@@ -134,7 +136,9 @@ class _AttachButton extends StatelessWidget {
               child: Icon(
                 item.icon,
                 size: 30,
-                color: item.color ?? theme.colorScheme.onSurface,
+                color:
+                    item.color?.call(theme.appColors) ??
+                    theme.colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 8),

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +21,7 @@ class SpoilerWidget extends StatelessWidget {
       ),
       child: Text(
         L10n.of(context).spoiler,
-        style: const TextStyle(color: Colors.white, fontSize: 16),
+        style: TextStyle(color: AppColors.of(context).onMedia, fontSize: 16),
       ),
     );
   }

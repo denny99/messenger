@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -68,9 +69,9 @@ class MapBubble extends StatelessWidget {
                         // the tip of the location pin to be static when zooming.
                         // Might have to do with psychological perception of where the tip exactly is
                         offset: const Offset(0, -12.5),
-                        child: const Icon(
+                        child: Icon(
                           Icons.location_pin,
-                          color: Colors.red,
+                          color: theme.appColors.mapMarker,
                           size: 30,
                         ),
                       ),
@@ -84,9 +85,7 @@ class MapBubble extends StatelessWidget {
               child: Text(
                 ' © OpenStreetMap contributors ',
                 style: TextStyle(
-                  color: theme.brightness == Brightness.dark
-                      ? Colors.white
-                      : Colors.black,
+                  color: theme.colorScheme.onSurface,
                   backgroundColor: theme.appBarTheme.backgroundColor,
                 ),
               ),

@@ -33,10 +33,16 @@ Das Farbschema entsteht an einer Stelle: `lib/config/themes.dart` (`buildTheme`,
 Farbe aus den Einstellungen). Widgets nehmen Farben aus `Theme.of(context).colorScheme` und Radien aus `AppConfig`.
 
 - Keine Hex-Werte (`Color(0xFF…)`) und keine `Colors.red` & Co. in Widgets. Braucht etwas eine eigene Farbe, etwa
-  eine Netzfarbe oder die Farbe einer Kachel, kommt sie als Feld in eine `ThemeExtension` neben `buildTheme`, mit
-  Werten für hell und dunkel.
+  eine Netzfarbe oder die Farbe einer Kachel, kommt sie als Feld in `AppColors` (`lib/config/app_colors.dart`,
+  eine `ThemeExtension`, die `buildTheme` registriert), mit Werten für hell und dunkel. Dort gibt es schon
+  `success`/`warning` (mit `on…`), die Kacheln im Fenster „Anhängen“, `mediaBackground`/`onMedia` für Bild- und
+  Videoansichten und `mapMarker`. Aufruf: `AppColors.of(context)` oder `theme.appColors`.
+- Bedeutung vor Farbton: Fehler → `colorScheme.error`, OK/verifiziert → `success`, Warnung → `warning`, grau →
+  `onSurfaceVariant`/`outline`, Links → `primary`, Weiß/Schwarz auf farbiger Fläche → das passende `on…`.
 - Ausnahmen: Grafiken und ihre Quellen (Sticker, Saison-Szenen), QR-Codes (schwarz auf weiß), Schatten aus
-  `Colors.black.withAlpha(…)` und das Syntax-Thema in `lib/utils/code_highlight_theme.dart`.
+  `Colors.black.withAlpha(…)` und das Syntax-Thema in `lib/utils/code_highlight_theme.dart`. Eine solche Zeile
+  bekommt am Ende `// theme-ok: <Grund>` (Schwarz mit Transparenz braucht keinen).
+- Der Wächter-Test `test/config/no_hardcoded_colors_test.dart` schlägt bei jeder festen Farbe in `lib/` fehl.
 - Dialoge, Popups und Toasts laufen über die gemeinsamen Helfer (`lib/widgets/adaptive_dialogs/`, Toast-Helfer),
   nie über Cupertino-Dialoge.
 
