@@ -106,6 +106,8 @@ class ComposerEmojiPicker extends StatelessWidget {
                   // WhatsApp (sticker_panel.dart).
                   StickerPanel(
                     room: room,
+                    // Am Desktop gleich tippen und mit Pfeiltasten wählen.
+                    autofocus: !PlatformInfos.isMobile,
                     onSelected: (sticker) {
                       // Messenger: upstream-PR #3482, zuletzt benutzte
                       // Sticker.

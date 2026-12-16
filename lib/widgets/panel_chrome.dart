@@ -8,10 +8,12 @@ import 'package:material_ui/material_ui.dart';
 class PanelSearchField extends StatelessWidget {
   final TextEditingController controller;
   final String hintText;
+  final FocusNode? focusNode;
 
   const PanelSearchField({
     required this.controller,
     this.hintText = 'Suchen',
+    this.focusNode,
     super.key,
   });
 
@@ -22,6 +24,7 @@ class PanelSearchField extends StatelessWidget {
       valueListenable: controller,
       builder: (context, value, _) => TextField(
         controller: controller,
+        focusNode: focusNode,
         decoration: InputDecoration(
           filled: true,
           fillColor: theme.colorScheme.surfaceContainerHighest,
@@ -109,4 +112,45 @@ class PanelBarButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Messenger (Eingabe): ein Schritt mit den Pfeiltasten in einem Raster.
+/// [rows] sind die Reihen, je Feld, ob die Tastatur es ansteuert. [from]
+/// ist die markierte Stelle (Reihe, Spalte), null: noch keine; dann
+/// landen ↓ und → auf dem ersten Feld. ←/→ ([dx]) gehen in Lesefolge
+/// über Reihen hinweg, ↑/↓ ([dy]) in die nächste Reihe mit einem Feld, so
+/// nah an der Spalte wie möglich. null zurück: ↑ über die erste Reihe
+/// hinaus, die Markierung geht zurück ins Suchfeld.
+(int, int)? stepGridCursor(
+  List<List<bool>> rows,
+  (int, int)? from, {
+  int dx = 0,
+  int dy = 0,
+}) {
+  final cells = [
+    for (final (r, row) in rows.indexed)
+      for (final (c, selectable) in row.indexed)
+        if (selectable) (r, c),
+  ];
+  if (cells.isEmpty) return null;
+  if (from == null || !cells.contains(from)) {
+    return dx > 0 || dy > 0 ? cells.first : null;
+  }
+  if (dx != 0) {
+    final i = (cells.indexOf(from) + dx).clamp(0, cells.length - 1);
+    return cells[i];
+  }
+  if (dy == 0) return from;
+  final (row, column) = from;
+  for (var r = row + dy; r >= 0 && r < rows.length; r += dy) {
+    int? best;
+    for (final (c, selectable) in rows[r].indexed) {
+      if (selectable &&
+          (best == null || (c - column).abs() < (best - column).abs())) {
+        best = c;
+      }
+    }
+    if (best != null) return (r, best);
+  }
+  return dy < 0 ? null : from;
 }

@@ -3,6 +3,8 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/sticker_panel.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/panel_chrome.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -256,5 +258,122 @@ void main() {
     expect(inView(header), isTrue);
     // Nur das gewählte Paket ist aufgeklappt.
     expect(find.text('+3'), findsOneWidget);
+  });
+
+  group('Pfeiltasten im Raster', () {
+    // Reihe 0: „Sticker erstellen“ (übersprungen) und vier Sticker,
+    // Reihe 1: fünf Felder, Reihe 2: zwei.
+    final rows = [
+      [false, true, true, true, true],
+      [true, true, true, true, true],
+      [true, true],
+    ];
+
+    test('↓ ohne Markierung nimmt das erste Feld, ↑ lässt die Suche', () {
+      expect(stepGridCursor(rows, null, dy: 1), (0, 1));
+      expect(stepGridCursor(rows, null, dx: 1), (0, 1));
+      expect(stepGridCursor(rows, null, dy: -1), isNull);
+      expect(stepGridCursor(rows, (0, 3), dy: -1), isNull);
+    });
+
+    test('↑/↓ halten die Spalte so gut es geht', () {
+      expect(stepGridCursor(rows, (0, 3), dy: 1), (1, 3));
+      expect(stepGridCursor(rows, (1, 4), dy: 1), (2, 1));
+      expect(stepGridCursor(rows, (1, 0), dy: -1), (0, 1));
+      expect(stepGridCursor(rows, (2, 0), dy: 1), (2, 0));
+    });
+
+    test('←/→ laufen über Reihen hinweg und bleiben am Rand stehen', () {
+      expect(stepGridCursor(rows, (0, 4), dx: 1), (1, 0));
+      expect(stepGridCursor(rows, (1, 0), dx: -1), (0, 4));
+      expect(stepGridCursor(rows, (0, 1), dx: -1), (0, 1));
+      expect(stepGridCursor(rows, (2, 1), dx: 1), (2, 1));
+    });
+  });
+
+  testWidgets('Am Desktop: Pfeiltasten wählen, Enter schickt', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final client = await tester.runAsync(
+      () async => Client(
+        'sticker_panel_keys_test',
+        database: await MatrixSdkDatabase.init(
+          'sticker_panel_keys_test',
+          database: await databaseFactoryFfi.openDatabase(':memory:'),
+          sqfliteFactory: databaseFactoryFfi,
+        ),
+      ),
+    );
+    final chat = Room(
+      id: RoomId('!chat:x'),
+      client: client!,
+      membership: Membership.join,
+    );
+    client.rooms.add(chat);
+    client.accountData['im.ponies.user_emotes'] = BasicEvent(
+      type: 'im.ponies.user_emotes',
+      content: {
+        'images': {
+          for (var i = 0; i < 12; i++) 'meins$i': {'url': 'mxc://x/meins$i'},
+        },
+      },
+    );
+    final sent = <String>[];
+
+    await tester.pumpWidget(
+      Provider<MatrixState>.value(
+        value: _FakeMatrix(client, store),
+        child: MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: StickerPanel(
+              room: chat,
+              autofocus: true,
+              onSelected: (sticker) => sent.add(sticker.url.toString()),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    // Reihe 0: „Sticker erstellen“, meins0–3; Reihe 1: meins4–7, „+4“.
+    await press(LogicalKeyboardKey.arrowDown);
+    await press(LogicalKeyboardKey.arrowRight);
+    await press(LogicalKeyboardKey.arrowDown);
+    await press(LogicalKeyboardKey.enter);
+    expect(sent, ['mxc://x/meins6']);
+
+    // ↑ über die erste Reihe hinaus: nichts markiert, Enter tut nichts.
+    await press(LogicalKeyboardKey.arrowUp);
+    await press(LogicalKeyboardKey.arrowUp);
+    await press(LogicalKeyboardKey.enter);
+    expect(sent, ['mxc://x/meins6']);
+
+    // „+4“ mit Enter klappt auf, an seiner Stelle steht dann meins8.
+    await press(LogicalKeyboardKey.arrowDown);
+    for (var i = 0; i < 8; i++) {
+      await press(LogicalKeyboardKey.arrowRight);
+    }
+    await press(LogicalKeyboardKey.enter);
+    expect(find.text('+4'), findsNothing);
+    await press(LogicalKeyboardKey.enter);
+    expect(sent.last, 'mxc://x/meins8');
+
+    // Suchen und Enter schickt den ersten Treffer.
+    await tester.enterText(find.byType(TextField), 'meins1');
+    await tester.pump();
+    await press(LogicalKeyboardKey.enter);
+    expect(sent.last, 'mxc://x/meins1');
   });
 }

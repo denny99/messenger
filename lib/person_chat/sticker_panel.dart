@@ -2,6 +2,7 @@ import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/panel_chrome.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -12,9 +13,20 @@ import 'add_sticker_button.dart';
 /// bei WhatsApp. Oben Suche und „Verwalten“; darunter Abschnitte (Zuletzt,
 /// Meine Sticker mit „Sticker erstellen“ vorne, je ein Paket), lange
 /// Abschnitte auf zwei Reihen zugeklappt mit „+N“; unten eine Leiste mit
-/// einem Symbol je Abschnitt, die dorthin springt.
+/// einem Symbol je Abschnitt, die dorthin springt. Am Desktop steht der
+/// Cursor gleich in der Suche; ↑/↓/←/→ wählen einen Sticker, Enter schickt
+/// ihn (bei einer Suche ohne Wahl den ersten Treffer).
 class StickerPanel extends StatefulWidget {
-  const StickerPanel({required this.room, required this.onSelected, super.key});
+  const StickerPanel({
+    required this.room,
+    required this.onSelected,
+    this.autofocus = false,
+    super.key,
+  });
+
+  /// Suche beim Öffnen fokussieren (Desktop: Tippen sucht, Pfeiltasten
+  /// wählen).
+  final bool autofocus;
 
   /// Raum, dessen Pakete gelten (Raum-Pakete, persönliche, emote_rooms).
   final Room room;
@@ -114,9 +126,20 @@ class _Section {
 
 class _StickerPanelState extends State<StickerPanel> {
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   final _expanded = <String>{};
   String _query = '';
   String? _current;
+
+  /// Messenger (Sticker): das mit den Pfeiltasten markierte Feld als
+  /// „`abschnitt#stelle`“; null: keins, die Tasten gehören der Suche.
+  String? _cursor;
+
+  /// Raster des letzten Aufbaus, je Reihe die Felder; null für eins, das
+  /// die Tastatur überspringt („Sticker erstellen“).
+  final _grid = <List<String?>>[];
+  final _cellActions = <String, VoidCallback>{};
+  final _cellKeys = <String, GlobalKey>{};
 
   /// Am iPhone (rund 375 breit) fünf Sticker je Reihe, wie bei WhatsApp.
   static const _tileExtent = 68.0;
@@ -126,17 +149,119 @@ class _StickerPanelState extends State<StickerPanel> {
     super.initState();
     // Auch das X im Suchfeld (leert ohne onChanged) soll neu aufbauen.
     _searchController.addListener(_onSearch);
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocus.requestFocus();
+      });
+    }
   }
 
   void _onSearch() {
     if (_searchController.text == _query) return;
-    setState(() => _query = _searchController.text);
+    setState(() {
+      _query = _searchController.text;
+      _cursor = null;
+    });
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  (int, int)? _positionOf(String? id) {
+    if (id == null) return null;
+    for (final (r, row) in _grid.indexed) {
+      final c = row.indexOf(id);
+      if (c != -1) return (r, c);
+    }
+    return null;
+  }
+
+  /// Pfeiltasten und Enter, solange der Fokus im Fenster liegt (in der
+  /// Suche). ↑/↓ gehen nie an den Chat dahinter (dort wählen sie eine
+  /// Nachricht zum Antworten).
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (event is! KeyDownEvent) return KeyEventResult.handled;
+      final id =
+          _cursor ??
+          (_query.trim().isEmpty
+              ? null
+              : _grid.expand((row) => row).whereType<String>().firstOrNull);
+      final action = _cellActions[id];
+      if (action == null) return KeyEventResult.ignored;
+      action();
+      return KeyEventResult.handled;
+    }
+    final (dx, dy) = switch (key) {
+      LogicalKeyboardKey.arrowDown => (0, 1),
+      LogicalKeyboardKey.arrowUp => (0, -1),
+      // ←/→ bewegen den Textcursor, bis ein Sticker markiert ist.
+      LogicalKeyboardKey.arrowRight when _cursor != null => (1, 0),
+      LogicalKeyboardKey.arrowLeft when _cursor != null => (-1, 0),
+      _ => (0, 0),
+    };
+    if (dx == 0 && dy == 0) return KeyEventResult.ignored;
+    final to = stepGridCursor(
+      [
+        for (final row in _grid) [for (final id in row) id != null],
+      ],
+      _positionOf(_cursor),
+      dx: dx,
+      dy: dy,
+    );
+    final id = to == null ? null : _grid[to.$1][to.$2];
+    setState(() {
+      _cursor = id;
+      if (id != null && _query.trim().isEmpty) {
+        _current = id.substring(0, id.lastIndexOf('#'));
+      }
+    });
+    if (id != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = _cellKeys[id]?.currentContext;
+        if (context == null) return;
+        Scrollable.ensureVisible(
+          context,
+          duration: const Duration(milliseconds: 120),
+          alignmentPolicy: dx > 0 || dy > 0
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        );
+      });
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Ein Feld, das die Tastatur ansteuern kann: markiert mit heller Fläche.
+  Widget _cell(String id, VoidCallback activate, Widget child) {
+    _cellActions[id] = activate;
+    return KeyedSubtree(
+      key: _cellKeys.putIfAbsent(id, GlobalKey.new),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: _cursor == id
+              ? Theme.of(context).colorScheme.secondaryContainer
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  void _addRows(List<String?> ids, int columns) {
+    for (var i = 0; i < ids.length; i += columns) {
+      _grid.add(ids.skip(i).take(columns).toList());
+    }
   }
 
   void _select(MapEntry<String, ImagePackImageContent> entry) {
@@ -225,36 +350,47 @@ class _StickerPanelState extends State<StickerPanel> {
       color: theme.colorScheme.surfaceContainerHigh,
       // Kein SafeArea: das Panel schwebt über der Eingabe, der Rand zum
       // unteren Bildschirmende gehört der Eingabe.
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: PanelSearchField(controller: _searchController),
-                ),
-                TextButton(
-                  onPressed: () => context.push('/rooms/settings/chat/emotes'),
-                  child: const Text('Verwalten'),
-                ),
-              ],
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: PanelSearchField(
+                      controller: _searchController,
+                      focusNode: _searchFocus,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        context.push('/rooms/settings/chat/emotes'),
+                    child: const Text('Verwalten'),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final columns = (constraints.maxWidth / _tileExtent)
-                    .floor()
-                    .clamp(3, 10);
-                return searching
-                    ? _searchResults(packs, columns)
-                    : _sectionList(sections, columns);
-              },
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = (constraints.maxWidth / _tileExtent)
+                      .floor()
+                      .clamp(3, 10);
+                  _grid.clear();
+                  _cellActions.clear();
+                  return searching
+                      ? _searchResults(packs, columns)
+                      : _sectionList(sections, columns);
+                },
+              ),
             ),
-          ),
-          if (!searching) _navigationBar(theme, sections),
-        ],
+            if (!searching) _navigationBar(theme, sections),
+          ],
+        ),
       ),
     );
   }
@@ -264,10 +400,22 @@ class _StickerPanelState extends State<StickerPanel> {
     if (found.isEmpty) {
       return const Center(child: Text('Keine Sticker gefunden'));
     }
-    return GridView.count(
-      crossAxisCount: columns,
+    final ids = [for (var i = 0; i < found.length; i++) 'search#$i'];
+    _addRows(ids, columns);
+    // Alle Felder gebaut (nicht nur die sichtbaren), damit die Tastatur zu
+    // jedem scrollen kann.
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(8),
-      children: [for (final entry in found) _stickerTile(entry)],
+      child: GridView.count(
+        crossAxisCount: columns,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        children: [
+          for (final (i, entry) in found.indexed)
+            _cell(ids[i], () => _select(entry), _stickerTile(entry)),
+        ],
+      ),
     );
   }
 
@@ -288,12 +436,26 @@ class _StickerPanelState extends State<StickerPanel> {
     final collapsed = expanded
         ? (shown: section.entries, hidden: 0)
         : collapseStickers(section.entries, columns: columns, leading: leading);
-    final tiles = [
-      if (section.canCreate) _createTile(),
-      for (final entry in collapsed.shown) _stickerTile(entry),
+    var index = 0;
+    String nextId() => '${section.id}#${index++}';
+    final cells = <(String?, Widget)>[
+      if (section.canCreate) (null, _createTile()),
+      for (final entry in collapsed.shown)
+        if (nextId() case final id)
+          (id, _cell(id, () => _select(entry), _stickerTile(entry))),
       if (collapsed.hidden > 0 && section.collapsible)
-        _moreTile(section, collapsed.hidden),
+        if (nextId() case final id)
+          (
+            id,
+            _cell(
+              id,
+              () => setState(() => _expanded.add(section.id)),
+              _moreTile(section, collapsed.hidden),
+            ),
+          ),
     ];
+    _addRows([for (final cell in cells) cell.$1], columns);
+    final tiles = [for (final cell in cells) cell.$2];
     return Column(
       key: _keyOf(section),
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -185,6 +185,9 @@ class InputBar extends StatelessWidget {
           'type': 'emoji',
           'emoji': emoji.emoji,
           'label': emoji.name,
+          // Messenger (Eingabe): kurz statt der ganzen Stichwortliste.
+          'match': emojiSuggestionLabel(emoji.name, emoteSearch).match,
+          'hint': emojiSuggestionLabel(emoji.name, emoteSearch).hint,
           'current_word': ':$emoteSearch',
         });
         if (ret.length > maxResults) {
@@ -323,20 +326,42 @@ class InputBar extends StatelessWidget {
     }
     if (suggestion['type'] == 'emoji') {
       final label = suggestion['label']!;
+      final hint = suggestion['hint'] ?? '';
       return Tooltip(
         message: label,
         waitDuration: const Duration(days: 1), // don't show on hover
+        // Messenger (Eingabe): das passende Stichwort, dahinter grau zwei
+        // weitere; die ganze Liste steht im Tooltip.
         child: ListTile(
           tileColor: tileColor,
+          dense: true,
           onTap: () => onSelected(suggestion),
           leading: SizedBox.square(
             dimension: size,
-            child: Text(
-              suggestion['emoji']!,
-              style: const TextStyle(fontSize: 16),
+            child: Center(
+              child: Text(
+                suggestion['emoji']!,
+                style: const TextStyle(fontSize: 22),
+              ),
             ),
           ),
-          title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: suggestion['match'] ?? label,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (hint.isNotEmpty)
+                  TextSpan(
+                    text: '  $hint',
+                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       );
     }
@@ -669,4 +694,45 @@ class _ShownWhileMountedState extends State<_ShownWhileMounted> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// Stichwörter, die fast jedes Gesicht trägt und die nichts unterscheiden.
+const _plainEmojiWords = {
+  'gesicht',
+  'smiley',
+  'face',
+  'smile',
+  'smiling',
+  'mund',
+  'mouth',
+  'augen',
+  'eyes',
+  'offen',
+  'open',
+};
+
+/// Messenger (Eingabe): kurze Beschriftung eines Emoji-Vorschlags. Die
+/// Namen aus emoji_picker_flutter sind Stichwortlisten („Boden | Gesicht |
+/// haha | …“): [match] sind die Stichwörter, die [search] enthalten,
+/// [hint] bis zu zwei weitere, die das Emoji unterscheiden.
+({String match, String hint}) emojiSuggestionLabel(String name, String search) {
+  final words = [
+    for (final w in name.split('|'))
+      if (w.trim().isNotEmpty) w.trim(),
+  ];
+  if (words.isEmpty) return (match: name, hint: '');
+  final q = search.toLowerCase();
+  final matching = [
+    for (final w in words)
+      if (q.isNotEmpty && w.toLowerCase().contains(q)) w,
+  ];
+  final match = matching.isEmpty ? words.first : matching.take(2).join(', ');
+  final others = [
+    for (final w in words)
+      if (!matching.contains(w) &&
+          w != match &&
+          !_plainEmojiWords.contains(w.toLowerCase()))
+        w,
+  ];
+  return (match: match, hint: others.take(2).join(', '));
 }

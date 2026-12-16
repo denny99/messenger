@@ -297,6 +297,13 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Messenger (Eingabe): Knöpfe für die Fenster über der Eingabe, wie
   /// `emojiPickerAction` im Einzelchat: öffnen nimmt die Tastatur weg,
   /// schließen holt sie zurück (außer bei der Kanalwahl).
+  /// Fenster zu und, am Desktop, weiter in der Eingabe tippen (nach Esc
+  /// oder einem Sticker).
+  void _closePanelToInput() {
+    _setPanel(null);
+    if (!PlatformInfos.isMobile) _focus.requestFocus();
+  }
+
   void _togglePanel(ComposerPanel panel) {
     if (_panel == panel) {
       _setPanel(null);
@@ -2342,7 +2349,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                 controller: _input,
                 room: room,
                 showStickersAndGifs: channel.network != ChatNetwork.email,
-                onStickerSent: () => _setPanel(null),
+                onStickerSent: _closePanelToInput,
                 onChanged: () => setState(() {}),
               ),
       ComposerPanel.attach => AttachPanel(
@@ -2394,8 +2401,8 @@ class _PersonChatPageState extends State<PersonChatPage>
           onTapOutside: (_) => _setPanel(null),
           child: CallbackShortcuts(
             bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): () =>
-                  _setPanel(null),
+              const SingleActivator(LogicalKeyboardKey.escape):
+                  _closePanelToInput,
             },
             child: SizedBox(
               width: width,
