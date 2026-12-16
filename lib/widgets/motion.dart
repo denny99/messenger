@@ -415,7 +415,7 @@ Widget motionImageFrame(
   if (wasSynchronouslyLoaded) return child;
   return AnimatedOpacity(
     opacity: frame == null ? 0 : 1,
-    duration: Motion.of(context, Motion.medium),
+    duration: Motion.of(context, Motion.fast),
     curve: Motion.curve,
     child: child,
   );
