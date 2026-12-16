@@ -22,7 +22,22 @@ import webview_flutter_wkwebview
     // Szene, und Apple verlangt den Delegaten bis zum Ende des Starts.
     NotificationReply.registerCategories()
     setNotificationDelegate()
+    forgetOldConversationDonations()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Messenger: Bis Dezember 2026 spendete die Extension eingehende Nachrichten
+  /// mit der Raum-ID und ohne groupIdentifier. Seit es eine Unterhaltung je
+  /// Person gibt (`person:<Schlüssel>`), stünde eine Person sonst doppelt in
+  /// den Vorschlägen beim Teilen. Einmal alles vergessen; neue Nachrichten
+  /// spenden wieder.
+  private func forgetOldConversationDonations() {
+    let key = "conversation_donations_v2"
+    let defaults = UserDefaults.standard
+    guard !defaults.bool(forKey: key) else { return }
+    INInteraction.deleteAll { error in
+      if error == nil { defaults.set(true, forKey: key) }
+    }
   }
 
   /// Messenger: Siri schickt Nachrichten (Antwort auf eine vorgelesene
