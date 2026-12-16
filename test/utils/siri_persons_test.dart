@@ -115,6 +115,25 @@ void main() {
     expect(defaultChannelRoom([whatsapp], '@ich:x'), whatsapp);
   });
 
+  test('defaultChannelRoom: Meldungen der Bridge-Bots wählen keinen Kanal', () {
+    final signal = dm('!signal:x', '@signal_marvin:x', ts: 100);
+    final mail = dm(
+      '!mail:x',
+      '@email_marvin:x',
+      ts: 300,
+      sender: '@emailbot:x',
+    );
+    expect(defaultChannelRoom([signal, mail], '@ich:x'), signal);
+    // Eigene Nachricht über Signal, im Mail-Raum nur der Bot: Signal.
+    final ownSignal = dm(
+      '!signal2:x',
+      '@signal_marvin:x',
+      ts: 200,
+      sender: '@ich:x',
+    );
+    expect(defaultChannelRoom([ownSignal, mail], '@ich:x'), ownSignal);
+  });
+
   test('siriPersonMapping: Geister je Person, ohne Gruppen, begrenzt', () {
     final signal = dm('!signal:x', '@signal_marvin:x', ts: 100);
     final whatsapp = dm('!wa:x', '@whatsapp_4917:x', ts: 300);

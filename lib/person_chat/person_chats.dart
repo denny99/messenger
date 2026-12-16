@@ -183,24 +183,28 @@ bool isChannelMessage(Event e) =>
     e.type == EventTypes.Encrypted ||
     e.type == EventTypes.Sticker;
 
+/// Messenger: Ob [e] den Kanal eines Personen-Chats wählt: eine Nachricht
+/// von der Person, nicht von einem selbst ([me]) und nicht vom Bot der
+/// Bridge (Fehler und Hinweise etwa des Mail-Bots sind keine Nachricht der
+/// Person und zogen den Chat sonst ins falsche Netz).
+bool choosesChannel(Event e, String? me) =>
+    e.senderId != me && !isBridgeBot(e.senderId) && isChannelMessage(e);
+
 /// Standard-Kanal eines Personen-Chats ohne geladenen Verlauf: der Raum, dessen
-/// letzte Nachricht die neueste eingehende ist, sonst der mit der neuesten
-/// Aktivität. Gleiche Wahl im Personen-Chat (PersonChatPage, bevor der
-/// Verlauf da ist) und für Nachrichten von Siri (lib/utils/siri_persons.dart).
+/// letzte Nachricht die neueste eingehende ist ([choosesChannel]), sonst der
+/// mit der neuesten eigenen Nachricht, sonst der mit der neuesten Aktivität.
+/// Gleiche Wahl im Personen-Chat (PersonChatPage, bevor der Verlauf da ist)
+/// und für Nachrichten von Siri (lib/utils/siri_persons.dart).
 Room defaultChannelRoom(Iterable<Room> rooms, String? me) {
-  final incoming = rooms
-      .where(
-        (r) =>
-            r.lastEvent != null &&
-            r.lastEvent!.senderId != me &&
-            isChannelMessage(r.lastEvent!),
-      )
+  Room? newestWhere(bool Function(Event e) test) => rooms
+      .where((r) => r.lastEvent != null && test(r.lastEvent!))
       .sorted(
         (a, b) =>
             b.lastEvent!.originServerTs.compareTo(a.lastEvent!.originServerTs),
       )
       .firstOrNull;
-  return incoming ??
+  return newestWhere((e) => choosesChannel(e, me)) ??
+      newestWhere((e) => e.senderId == me && isChannelMessage(e)) ??
       rooms.reduce(
         (a, b) => b.latestEventReceivedTime.isAfter(a.latestEventReceivedTime)
             ? b

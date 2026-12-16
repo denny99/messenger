@@ -885,10 +885,9 @@ class _PersonChatPageState extends State<PersonChatPage>
     }
     final me = _client.userID;
     final roomId = _items
-        // Messenger (Verlauf): Statusereignisse der Bridge wählen keinen Kanal.
-        .firstWhereOrNull(
-          (i) => i.event.senderId != me && isChannelMessage(i.event),
-        )
+        // Messenger (Verlauf): Statusereignisse und Meldungen der Bridge-Bots
+        // wählen keinen Kanal.
+        .firstWhereOrNull((i) => choosesChannel(i.event, me))
         ?.timeline
         .room
         .id;
