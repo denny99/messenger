@@ -8,6 +8,7 @@ import 'package:fluffychat/pages/chat/events/file_send_status_indicator.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -54,18 +55,23 @@ class MessageDownloadContent extends StatelessWidget {
                 mainAxisSize: .min,
                 spacing: 16,
                 children: [
-                  if (fileSendingStatus != null)
-                    FileSendStatusIndicator(
-                      fileSendingStatus: fileSendingStatus,
-                    )
-                  else
-                    CircleAvatar(
-                      backgroundColor: textColor.withAlpha(32),
-                      child: Icon(
-                        Icons.file_download_outlined,
-                        color: textColor,
-                      ),
-                    ),
+                  // Messenger (Bewegung): nach dem Hochladen blendet der
+                  // Kreisel zum Herunterladen-Symbol über.
+                  MotionSwitcher(
+                    child: fileSendingStatus != null
+                        ? FileSendStatusIndicator(
+                            key: const ValueKey('sending'),
+                            fileSendingStatus: fileSendingStatus,
+                          )
+                        : CircleAvatar(
+                            key: const ValueKey('download'),
+                            backgroundColor: textColor.withAlpha(32),
+                            child: Icon(
+                              Icons.file_download_outlined,
+                              color: textColor,
+                            ),
+                          ),
+                  ),
                   Flexible(
                     child: Column(
                       crossAxisAlignment: .start,

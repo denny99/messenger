@@ -10,6 +10,7 @@ import 'package:fluffychat/pages/chat/events/map_bubble.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -120,9 +121,27 @@ class SendLocationDialogState extends State<SendLocationDialog> {
         ],
       );
     }
+    // Messenger (Bewegung): Warten, Karte oder Hinweis blenden über, die
+    // Größe des Fensters gleitet mit.
+    final contentKey = position != null
+        ? 'map'
+        : disabled
+        ? 'disabled'
+        : denied
+        ? 'denied'
+        : error != null
+        ? 'error'
+        : 'loading';
     return AppDialog(
       title: Text(L10n.of(context).shareLocation),
-      content: contentWidget,
+      content: AnimatedSize(
+        duration: Motion.of(context, Motion.medium),
+        curve: Motion.curve,
+        child: MotionSwitcher(
+          scale: 1,
+          child: KeyedSubtree(key: ValueKey(contentKey), child: contentWidget),
+        ),
+      ),
       actions: [
         AdaptiveDialogAction(
           onPressed: Navigator.of(context, rootNavigator: false).pop,

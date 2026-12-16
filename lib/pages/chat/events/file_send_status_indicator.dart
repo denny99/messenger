@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -16,17 +17,20 @@ class FileSendStatusIndicator extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          switch (fileSendingStatus) {
-            FileSendingStatus.generatingThumbnail => Icon(
-              Icons.compress_outlined,
+          // Messenger (Bewegung): die Schritte (verkleinern, verschlüsseln,
+          // hochladen) wechseln mit Blenden.
+          MotionSwitcher(
+            child: Icon(
+              switch (fileSendingStatus) {
+                FileSendingStatus.generatingThumbnail =>
+                  Icons.compress_outlined,
+                FileSendingStatus.encrypting => Icons.lock_outlined,
+                FileSendingStatus.uploading => Icons.upload_outlined,
+              },
+              key: ValueKey(fileSendingStatus),
               size: 18,
             ),
-            FileSendingStatus.encrypting => Icon(Icons.lock_outlined, size: 18),
-            FileSendingStatus.uploading => Icon(
-              Icons.upload_outlined,
-              size: 18,
-            ),
-          },
+          ),
           const CircularProgressIndicator(strokeWidth: 3),
         ],
       ),

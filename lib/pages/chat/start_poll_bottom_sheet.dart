@@ -6,6 +6,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -24,6 +25,9 @@ class _StartPollBottomSheetState extends State<StartPollBottomSheet> {
     TextEditingController(),
     TextEditingController(),
   ];
+
+  /// Antworten, die später dazukamen und hereinwachsen.
+  final Set<TextEditingController> _addedAnswers = {};
   PollKind _pollKind = PollKind.disclosed;
 
   bool _canCreate = false;
@@ -106,24 +110,30 @@ class _StartPollBottomSheetState extends State<StartPollBottomSheet> {
             ),
           ),
           const Divider(height: 32),
+          // Messenger (Bewegung): eine neue Antwort wächst herein.
           ..._answers.map(
-            (answerController) => Padding(
-              padding: const EdgeInsets.only(bottom: 16.0),
-              child: TextField(
-                controller: answerController,
-                onChanged: _updateCanCreate,
-                maxLength: 64,
-                decoration: InputDecoration(
-                  counter: const SizedBox.shrink(),
-                  hintText: L10n.of(context).answerOption,
-                  suffixIcon: _answers.length == 2
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.cancel_outlined),
-                          onPressed: () => setState(() {
-                            _answers.remove(answerController..dispose());
-                          }),
-                        ),
+            (answerController) => _GrowIn(
+              key: ObjectKey(answerController),
+              animate: _addedAnswers.contains(answerController),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16.0),
+                child: TextField(
+                  controller: answerController,
+                  onChanged: _updateCanCreate,
+                  maxLength: 64,
+                  decoration: InputDecoration(
+                    counter: const SizedBox.shrink(),
+                    hintText: L10n.of(context).answerOption,
+                    suffixIcon: _answers.length == 2
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.cancel_outlined),
+                            onPressed: () => setState(() {
+                              _addedAnswers.remove(answerController);
+                              _answers.remove(answerController..dispose());
+                            }),
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -134,7 +144,9 @@ class _StartPollBottomSheetState extends State<StartPollBottomSheet> {
               icon: const Icon(Icons.add_outlined),
               onPressed: _answers.length < maxAnswers
                   ? () => setState(() {
-                      _answers.add(TextEditingController());
+                      final controller = TextEditingController();
+                      _answers.add(controller);
+                      _addedAnswers.add(controller);
                     })
                   : null,
               label: Text(L10n.of(context).addAnswerOption),
@@ -163,11 +175,44 @@ class _StartPollBottomSheetState extends State<StartPollBottomSheet> {
           ),
           ElevatedButton(
             onPressed: !isLoading && _canCreate ? _createPoll : null,
-            child: isLoading
-                ? const LinearProgressIndicator()
-                : Text(L10n.of(context).startPoll),
+            child: MotionSwitcher(
+              scale: 1,
+              child: isLoading
+                  ? const LinearProgressIndicator(key: ValueKey('loading'))
+                  : Text(
+                      L10n.of(context).startPoll,
+                      key: const ValueKey('label'),
+                    ),
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Messenger (Bewegung): wächst beim ersten Bauen herein, wenn [animate]
+/// gesetzt ist; sonst steht das Kind sofort da.
+class _GrowIn extends StatelessWidget {
+  final bool animate;
+  final Widget child;
+
+  const _GrowIn({required this.animate, required this.child, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!animate) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Motion.of(context, Motion.medium),
+      curve: Motion.curve,
+      child: child,
+      builder: (context, t, child) => ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: t,
+          child: Opacity(opacity: t, child: child),
+        ),
       ),
     );
   }
