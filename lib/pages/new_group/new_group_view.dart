@@ -3,10 +3,15 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/provisioning.dart';
+import 'package:fluffychat/pages/new_group/group_home.dart';
+import 'package:fluffychat/pages/new_group/group_home_view.dart';
 import 'package:fluffychat/pages/new_group/new_group.dart';
+import 'package:fluffychat/person_chat/disappearing_timer.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
@@ -20,11 +25,6 @@ class NewGroupView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    final avatar = controller.avatar;
-    final space = controller.space;
-    final filter = controller.searchController.text.trim().toLowerCase();
     return Scaffold(
       appBar: AppBar(
         leading: Center(
@@ -53,264 +53,404 @@ class NewGroupView extends StatelessWidget {
         actionsPadding: EdgeInsets.symmetric(horizontal: 12),
       ),
       body: MaxWidthBody(
-        child: Column(
-          children: <Widget>[
-            if (space != null)
-              Material(
-                color: theme.colorScheme.tertiaryContainer,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Text(
-                      L10n.of(context).willBeCreatedInSpace(
-                        space.getLocalizedDisplayname(
-                          MatrixLocals(L10n.of(context)),
-                        ),
-                      ),
-                      style: TextStyle(
-                        color: theme.colorScheme.onTertiaryContainer,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                controller.createGroupType == CreateGroupType.space
-                    ? L10n.of(context).newSpace
-                    : L10n.of(context).newGroup,
-                style: theme.textTheme.titleLarge,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: controller.nameController,
-                      autocorrect: false,
-                      readOnly: controller.loading,
-                      decoration: InputDecoration(
-                        hintText:
-                            controller.createGroupType == CreateGroupType.space
-                            ? L10n.of(context).spaceName
-                            : L10n.of(context).groupName,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(Avatar.defaultSize / 2),
-                    onTap: controller.loading ? null : controller.selectPhoto,
-                    child: CircleAvatar(
-                      radius: Avatar.defaultSize / 2,
-                      child: avatar == null
-                          ? const Icon(Icons.add_a_photo_outlined)
-                          : ClipRRect(
-                              borderRadius: BorderRadius.circular(90),
-                              child: Image.memory(
-                                avatar,
-                                width: Avatar.defaultSize,
-                                height: Avatar.defaultSize,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            SwitchListTile.adaptive(
-              title: Text(
-                controller.createGroupType == CreateGroupType.space
-                    ? L10n.of(context).spaceIsPublic
-                    : L10n.of(context).groupIsPublic,
-              ),
-              value: controller.publicGroup,
-              onChanged: controller.loading ? null : controller.setPublicGroup,
-            ),
-            AnimatedSize(
-              duration: FluffyThemes.animationDuration,
-              curve: FluffyThemes.animationCurve,
-              child: controller.publicGroup
-                  ? SwitchListTile.adaptive(
-                      title: Text(L10n.of(context).groupCanBeFoundViaSearch),
-                      value: controller.groupCanBeFound,
-                      onChanged: controller.loading
-                          ? null
-                          : controller.setGroupCanBeFound,
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            AnimatedSize(
-              duration: FluffyThemes.animationDuration,
-              curve: FluffyThemes.animationCurve,
-              child: controller.createGroupType == CreateGroupType.space
-                  ? const SizedBox.shrink()
-                  : SwitchListTile.adaptive(
-                      title: Text(
-                        L10n.of(context).enableEncryption,
-                        style: TextStyle(color: theme.colorScheme.onSurface),
-                      ),
-                      value: !controller.publicGroup,
-                      onChanged: null,
-                    ),
-            ),
-            AnimatedSize(
-              duration: FluffyThemes.animationDuration,
-              curve: FluffyThemes.animationCurve,
-              child: controller.createGroupType == CreateGroupType.space
-                  ? ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 32,
-                      ),
-                      trailing: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16.0),
-                        child: Icon(Icons.info_outlined),
-                      ),
-                      subtitle: Text(L10n.of(context).newSpaceDescription),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    backgroundColor: controller.loading
-                        ? theme.colorScheme.primary.withAlpha(128)
-                        : theme.colorScheme.primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    disabledBackgroundColor: theme.colorScheme.primaryContainer,
-                  ),
-                  onPressed: controller.loading
-                      ? null
-                      : controller.submitAction,
-                  label: Text(L10n.of(context).create),
-                  icon: controller.loading
-                      ? SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator.adaptive(
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : null,
-                ),
-              ),
-            ),
-            Divider(height: 32),
-            Padding(
-              padding: EdgeInsets.all(16),
-              child: TextField(
-                controller: controller.searchController,
-                readOnly: controller.loading,
-                onChanged: controller.onSearchTextChanged,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: theme.colorScheme.secondaryContainer,
-                  border: OutlineInputBorder(
-                    borderSide: BorderSide.none,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  hintText: L10n.of(context).searchForUsers,
-                  prefixIcon: Icon(Icons.search_outlined),
-                  suffixIcon: controller.isSearching
-                      ? CircularProgressIndicator.adaptive()
-                      : controller.searchController.text.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: Icon(Icons.close),
-                          onPressed: controller.cancelSearch,
-                          tooltip: L10n.of(context).cancel,
-                        ),
-                ),
-              ),
-            ),
-            AnimatedContainer(
-              duration: FluffyThemes.animationDuration,
-              curve: FluffyThemes.animationCurve,
-              height: controller.selectedUsers.isEmpty ? 0 : 52,
-              child: ListView.separated(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: .horizontal,
-                itemCount: controller.selectedUsers.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, i) {
-                  final profile = controller.selectedUsers[i];
-                  final name = profile.displayName ?? profile.userId.localpart;
-                  return FilterChip(
-                    avatar: Avatar(
-                      name: name,
-                      mxContent: profile.avatarUrl,
-                      size: 20,
-                    ),
-                    label: Text(name),
-                    onDeleted: () => controller.toggleUser(profile),
-                    onSelected: (_) {},
-                  );
-                },
-              ),
-            ),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: NeverScrollableScrollPhysics(),
-              itemCount: controller.foundUsers.length,
-              itemBuilder: (context, i) {
-                final profile = controller.foundUsers[i];
-                final isSelected = controller.selectedUsers.contains(profile);
-                if (!'${profile.displayName ?? ''}${profile.userId}'
-                    .trim()
-                    .toLowerCase()
-                    .contains(filter)) {
-                  return const SizedBox.shrink();
-                }
-
-                return CheckboxListTile.adaptive(
-                  checkboxShape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(90),
-                  ),
-                  checkboxScaleFactor:
-                      {
-                        TargetPlatform.iOS,
-                        TargetPlatform.macOS,
-                      }.contains(defaultTargetPlatform)
-                      ? 1.5
-                      : 1.0,
-                  controlAffinity: ListTileControlAffinity.trailing,
-                  secondary: Avatar(
-                    name: profile.displayName ?? profile.userId.localpart,
-                    mxContent: profile.avatarUrl,
-                  ),
-                  title: Text(
-                    profile.displayName ?? profile.userId.localpart,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                  subtitle: Text(
-                    profile.userId,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                  value: isSelected,
-                  onChanged:
-                      controller.loading ||
-                          (!isSelected &&
-                              controller.selectedUsers.length >=
-                                  AppSettings.roomCreationMaxInvite.value)
-                      ? null
-                      : (_) => controller.toggleUser(profile),
-                );
-              },
-            ),
-          ],
-        ),
+        // Messenger: erst wählen, wo die Gruppe lebt (group_home_view.dart).
+        child: controller.choosingHome
+            ? GroupHomeList(
+                homes: controller.homes,
+                loading: controller.homesLoading,
+                onSelected: controller.selectHome,
+              )
+            : _form(context),
       ),
+    );
+  }
+
+  // Messenger: das Formular, angepasst an Matrix oder das gewählte Netz.
+  Widget _form(BuildContext context) {
+    final theme = Theme.of(context);
+
+    final avatar = controller.avatar;
+    final space = controller.space;
+    final filter = controller.searchController.text.trim().toLowerCase();
+    final home = controller.home;
+    final bridged = controller.bridged;
+    final type = controller.groupType;
+    final disappearingCap = controller.disappearingCapability;
+    final nameMax = bridged ? type!.name.maxLength : 0;
+    return Column(
+      children: <Widget>[
+        if (space != null)
+          Material(
+            color: theme.colorScheme.tertiaryContainer,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Text(
+                  L10n.of(context).willBeCreatedInSpace(
+                    space.getLocalizedDisplayname(
+                      MatrixLocals(L10n.of(context)),
+                    ),
+                  ),
+                  style: TextStyle(
+                    color: theme.colorScheme.onTertiaryContainer,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Padding(
+          padding: EdgeInsets.all(32),
+          child: Text(
+            controller.createGroupType == CreateGroupType.space
+                ? L10n.of(context).newSpace
+                : L10n.of(context).newGroup,
+            style: theme.textTheme.titleLarge,
+          ),
+        ),
+        // Messenger: gewähltes Netz, Konto und Gruppentyp.
+        if (controller.createGroupType == CreateGroupType.group && home != null)
+          GroupHomeHeader(
+            home: home,
+            onChange: controller.loading ? null : controller.clearHome,
+          ),
+        if (bridged && home!.accounts.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: DropdownButtonFormField<String>(
+              initialValue: controller.accountId,
+              decoration: InputDecoration(
+                labelText: home.isMail ? 'Senden von' : 'Konto',
+              ),
+              items: [
+                for (final account in home.accounts)
+                  DropdownMenuItem(
+                    value: account.id,
+                    child: Text(
+                      account.detail == null
+                          ? account.title
+                          : '${account.title} (${account.detail})',
+                    ),
+                  ),
+              ],
+              onChanged: controller.loading ? null : controller.setAccount,
+            ),
+          ),
+        if (bridged && home!.types.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: SegmentedButton<BridgeGroupType>(
+              selected: {type!},
+              onSelectionChanged: controller.loading
+                  ? null
+                  : (s) => controller.setGroupType(s.single),
+              segments: [
+                for (final t in home.types)
+                  ButtonSegment(value: t, label: Text(groupTypeLabel(t))),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: controller.nameController,
+                  autocorrect: false,
+                  readOnly: controller.loading,
+                  // Messenger: Länge laut Bridge (WhatsApp: 100).
+                  maxLength: nameMax > 0 ? nameMax : null,
+                  decoration: InputDecoration(
+                    hintText:
+                        controller.createGroupType == CreateGroupType.space
+                        ? L10n.of(context).spaceName
+                        : bridged && type!.name.required
+                        ? '${L10n.of(context).groupName} (Pflicht)'
+                        : L10n.of(context).groupName,
+                  ),
+                ),
+              ),
+              // Messenger: Bild nur, wo die Bridge es beim Anlegen nimmt.
+              if (controller.avatarAllowed) ...[
+                const SizedBox(width: 16),
+                InkWell(
+                  borderRadius: BorderRadius.circular(Avatar.defaultSize / 2),
+                  onTap: controller.loading ? null : controller.selectPhoto,
+                  child: CircleAvatar(
+                    radius: Avatar.defaultSize / 2,
+                    child: avatar == null
+                        ? const Icon(Icons.add_a_photo_outlined)
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(90),
+                            child: Image.memory(
+                              avatar,
+                              width: Avatar.defaultSize,
+                              height: Avatar.defaultSize,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 12),
+            ],
+          ),
+        ),
+        // Messenger: weitere Felder laut Bridge.
+        if (bridged && (type!.topic.allowed || type.topic.required))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TextField(
+              controller: controller.topicController,
+              readOnly: controller.loading,
+              minLines: 1,
+              maxLines: 4,
+              maxLength: type.topic.maxLength > 0 ? type.topic.maxLength : null,
+              decoration: InputDecoration(
+                hintText: type.topic.required
+                    ? 'Beschreibung (Pflicht)'
+                    : 'Beschreibung',
+              ),
+            ),
+          ),
+        if (bridged && (type!.username.allowed || type.username.required))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TextField(
+              controller: controller.usernameController,
+              readOnly: controller.loading,
+              autocorrect: false,
+              maxLength: type.username.maxLength > 0
+                  ? type.username.maxLength
+                  : null,
+              decoration: InputDecoration(
+                hintText: type.username.required
+                    ? 'Öffentlicher Name (Pflicht)'
+                    : 'Öffentlicher Name (leer = privat)',
+              ),
+            ),
+          ),
+        if (disappearingCap != null)
+          ListTile(
+            leading: const Icon(Icons.timer_outlined),
+            title: const Text('Selbstlöschende Nachrichten'),
+            trailing: DropdownButton<DisappearingPreset>(
+              value: controller.disappearing,
+              onChanged: controller.loading ? null : controller.setDisappearing,
+              items: [
+                for (final p in disappearingCap.presets)
+                  DropdownMenuItem(value: p, child: Text(p.label)),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
+        // Messenger: Öffentlich und Verschlüsselung gibt es nur bei
+        // Matrix; im Netz entscheidet die Bridge.
+        if (!bridged) ...[
+          SwitchListTile.adaptive(
+            title: Text(
+              controller.createGroupType == CreateGroupType.space
+                  ? L10n.of(context).spaceIsPublic
+                  : L10n.of(context).groupIsPublic,
+            ),
+            value: controller.publicGroup,
+            onChanged: controller.loading ? null : controller.setPublicGroup,
+          ),
+          AnimatedSize(
+            duration: FluffyThemes.animationDuration,
+            curve: FluffyThemes.animationCurve,
+            child: controller.publicGroup
+                ? SwitchListTile.adaptive(
+                    title: Text(L10n.of(context).groupCanBeFoundViaSearch),
+                    value: controller.groupCanBeFound,
+                    onChanged: controller.loading
+                        ? null
+                        : controller.setGroupCanBeFound,
+                  )
+                : const SizedBox.shrink(),
+          ),
+          AnimatedSize(
+            duration: FluffyThemes.animationDuration,
+            curve: FluffyThemes.animationCurve,
+            child: controller.createGroupType == CreateGroupType.space
+                ? const SizedBox.shrink()
+                : SwitchListTile.adaptive(
+                    title: Text(
+                      L10n.of(context).enableEncryption,
+                      style: TextStyle(color: theme.colorScheme.onSurface),
+                    ),
+                    value: !controller.publicGroup,
+                    onChanged: null,
+                  ),
+          ),
+        ],
+        AnimatedSize(
+          duration: FluffyThemes.animationDuration,
+          curve: FluffyThemes.animationCurve,
+          child: controller.createGroupType == CreateGroupType.space
+              ? ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 32),
+                  trailing: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Icon(Icons.info_outlined),
+                  ),
+                  subtitle: Text(L10n.of(context).newSpaceDescription),
+                )
+              : const SizedBox.shrink(),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                backgroundColor: controller.loading
+                    ? theme.colorScheme.primary.withAlpha(128)
+                    : theme.colorScheme.primary,
+                foregroundColor: theme.colorScheme.onPrimary,
+                disabledBackgroundColor: theme.colorScheme.primaryContainer,
+              ),
+              onPressed: controller.loading ? null : controller.submitAction,
+              label: Text(L10n.of(context).create),
+              icon: controller.loading
+                  ? SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        Divider(height: 32),
+        Padding(
+          padding: EdgeInsets.all(16),
+          child: TextField(
+            controller: controller.searchController,
+            readOnly: controller.loading,
+            onChanged: controller.onSearchTextChanged,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: theme.colorScheme.secondaryContainer,
+              border: OutlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              // Messenger: bei Mail auch Adressen von Hand.
+              hintText: controller.network == ChatNetwork.email
+                  ? 'Name oder Mail-Adresse'
+                  : L10n.of(context).searchForUsers,
+              prefixIcon: Icon(Icons.search_outlined),
+              suffixIcon: controller.isSearching
+                  ? CircularProgressIndicator.adaptive()
+                  : controller.searchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: Icon(Icons.close),
+                      onPressed: controller.cancelSearch,
+                      tooltip: L10n.of(context).cancel,
+                    ),
+            ),
+          ),
+        ),
+        AnimatedContainer(
+          duration: FluffyThemes.animationDuration,
+          curve: FluffyThemes.animationCurve,
+          height: controller.selectedUsers.isEmpty ? 0 : 52,
+          child: ListView.separated(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            scrollDirection: .horizontal,
+            itemCount: controller.selectedUsers.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final profile = controller.selectedUsers[i];
+              final name = profile.name;
+              return FilterChip(
+                avatar: _CandidateAvatar(profile, size: 20),
+                label: Text(name),
+                onDeleted: () => controller.toggleUser(profile),
+                onSelected: (_) {},
+              );
+            },
+          ),
+        ),
+        // Messenger: Hinweis, wenn im Netz noch niemand da ist.
+        if (controller.foundUsers.isEmpty &&
+            filter.isEmpty &&
+            controller.network != ChatNetwork.matrix)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              controller.network == ChatNetwork.email
+                  ? 'Noch niemand. Tippe eine Mail-Adresse ins Suchfeld oder '
+                        'such nach einem Namen aus den Kontakten.'
+                  : 'Noch niemand aus ${controller.network.label}. Gesucht '
+                        'wird unter deinen Chats und Kontakten dort.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ListView.builder(
+          shrinkWrap: true,
+          physics: NeverScrollableScrollPhysics(),
+          itemCount: controller.foundUsers.length,
+          itemBuilder: (context, i) {
+            final profile = controller.foundUsers[i];
+            final isSelected = controller.selectedUsers.contains(profile);
+            // Messenger: Suche über Name, ID, Nummer und Person.
+            if (!profile.matches(filter)) {
+              return const SizedBox.shrink();
+            }
+
+            return CheckboxListTile.adaptive(
+              checkboxShape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(90),
+              ),
+              checkboxScaleFactor:
+                  {
+                    TargetPlatform.iOS,
+                    TargetPlatform.macOS,
+                  }.contains(defaultTargetPlatform)
+                  ? 1.5
+                  : 1.0,
+              controlAffinity: ListTileControlAffinity.trailing,
+              secondary: _CandidateAvatar(profile),
+              title: Text(profile.name, maxLines: 1, overflow: .ellipsis),
+              subtitle: profile.detail == null
+                  ? null
+                  : Text(profile.detail!, maxLines: 1, overflow: .ellipsis),
+              value: isSelected,
+              onChanged:
+                  controller.loading ||
+                      (!isSelected &&
+                          controller.selectedUsers.length >=
+                              controller.maxParticipants)
+                  ? null
+                  : (_) => controller.toggleUser(profile),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+// Messenger: Bild aus dem Adressbuch, sonst das aus dem Chat.
+class _CandidateAvatar extends StatelessWidget {
+  final GroupCandidate candidate;
+  final double size;
+
+  const _CandidateAvatar(this.candidate, {this.size = Avatar.defaultSize});
+
+  @override
+  Widget build(BuildContext context) {
+    final person = candidate.person;
+    if (person != null && person.thumbnail != null) {
+      return PersonAvatar(person, size: size);
+    }
+    return Avatar(
+      name: candidate.name,
+      mxContent: candidate.avatarUrl,
+      size: size,
     );
   }
 }

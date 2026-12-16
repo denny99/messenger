@@ -37,6 +37,9 @@ enum ChatNetwork {
   const ChatNetwork(this.label, this._prefix, {String? logo})
     : _logo = logo ?? _prefix;
 
+  /// Anfang der Ghost-IDs ohne `@` und `_` („whatsapp“), für Matrix null.
+  String? get ghostPrefix => _prefix;
+
   /// Logo unter assets/networks/, für Matrix keins.
   String? get logoAsset => _logo == null ? null : 'assets/networks/$_logo.png';
 
