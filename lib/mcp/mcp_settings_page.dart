@@ -1,6 +1,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -91,11 +92,15 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
                   SwitchListTile.adaptive(
                     secondary: const Icon(Icons.smart_toy_outlined),
                     title: Text(l10n.mcpAccessTitle),
-                    subtitle: Text(
-                      _statusText(l10n),
-                      style: _controller.status == McpServerStatus.error
-                          ? TextStyle(color: theme.colorScheme.error)
-                          : null,
+                    // Messenger: Ein neuer Zustand blendet über den alten.
+                    subtitle: MotionFade(
+                      child: Text(
+                        _statusText(l10n),
+                        key: ValueKey(_statusText(l10n)),
+                        style: _controller.status == McpServerStatus.error
+                            ? TextStyle(color: theme.colorScheme.error)
+                            : null,
+                      ),
                     ),
                     value: _controller.enabled,
                     onChanged: _controller.setEnabled,

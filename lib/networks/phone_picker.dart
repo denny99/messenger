@@ -6,6 +6,7 @@ import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -184,28 +185,36 @@ class _PhonePickerState extends State<_PhonePicker> {
             ),
           ),
           Expanded(
-            child: numbers == null
-                ? const Center(child: CircularProgressIndicator.adaptive())
-                : ListView(
-                    children: [
-                      if (_hint != null)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(_hint!.message(l10n)),
-                        ),
-                      if (recent.isNotEmpty) ...[
-                        _header(theme, l10n.stickerRecent),
-                        for (final n in recent) _tile(n),
-                        _header(theme, l10n.all),
+            // Messenger: Kreisel blendet in die Liste über.
+            child: MotionFade(
+              animateSize: false,
+              child: numbers == null
+                  ? const Center(
+                      key: ValueKey('loading'),
+                      child: CircularProgressIndicator.adaptive(),
+                    )
+                  : ListView(
+                      key: const ValueKey('list'),
+                      children: [
+                        if (_hint != null)
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(_hint!.message(l10n)),
+                          ),
+                        if (recent.isNotEmpty) ...[
+                          _header(theme, l10n.stickerRecent),
+                          for (final n in recent) _tile(n),
+                          _header(theme, l10n.all),
+                        ],
+                        for (final n in all) _tile(n),
+                        if (all.isEmpty && _hint == null)
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(l10n.networkPhoneNoNumber),
+                          ),
                       ],
-                      for (final n in all) _tile(n),
-                      if (all.isEmpty && _hint == null)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(l10n.networkPhoneNoNumber),
-                        ),
-                    ],
-                  ),
+                    ),
+            ),
           ),
         ],
       ),

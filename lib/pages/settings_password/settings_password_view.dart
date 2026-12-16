@@ -6,6 +6,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/settings_password/settings_password.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -73,9 +74,17 @@ class SettingsPasswordView extends StatelessWidget {
                     onPressed: controller.loading
                         ? null
                         : controller.changePassword,
-                    child: controller.loading
-                        ? const LinearProgressIndicator()
-                        : Text(L10n.of(context).changePassword),
+                    // Messenger: Fortschritt und Text wechseln mit Blenden.
+                    child: MotionSwitcher(
+                      child: controller.loading
+                          ? const LinearProgressIndicator(
+                              key: ValueKey('loading'),
+                            )
+                          : Text(
+                              L10n.of(context).changePassword,
+                              key: const ValueKey('label'),
+                            ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

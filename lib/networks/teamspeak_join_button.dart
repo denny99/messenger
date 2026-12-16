@@ -1,4 +1,5 @@
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:matrix/matrix.dart';
@@ -53,15 +54,20 @@ class TeamSpeakJoinButton extends StatelessWidget {
     ),
     builder: (context, _) {
       final uri = teamspeakJoinUri(room);
-      if (uri == null) return const SizedBox.shrink();
       final l10n = L10n.of(context);
       final label = _isChannel(room)
           ? l10n.networkTeamspeakJoinChannel
           : l10n.networkTeamspeakOpen;
-      return IconButton(
-        icon: const Icon(Icons.headset_mic_outlined),
-        tooltip: label,
-        onPressed: () => _open(context, uri),
+      // Messenger: Der Knopf springt auf, sobald es einen Kanal gibt.
+      return MotionPop(
+        visible: uri != null,
+        child: uri == null
+            ? const SizedBox.shrink()
+            : IconButton(
+                icon: const Icon(Icons.headset_mic_outlined),
+                tooltip: label,
+                onPressed: () => _open(context, uri),
+              ),
       );
     },
   );
