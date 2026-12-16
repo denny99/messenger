@@ -14,6 +14,11 @@ const kArchiveTag = 'u.Archiv';
 
 bool isArchived(Room room) => room.tags.containsKey(kArchiveTag);
 
+/// Anzeigename eines eigenen Raum-Tags (`u.…`). Der Archiv-Tag heißt in den
+/// Raumdaten immer `u.Archiv`, angezeigt wird er in der Sprache der App.
+String roomTagLabel(L10n l10n, String tag) =>
+    tag == kArchiveTag ? l10n.archive : tag.replaceFirst('u.', '');
+
 /// Wischen auf einem Eintrag der Chatliste, für einen Raum oder alle Räume
 /// einer Person: nach rechts gelesen/ungelesen, nach links Archiv und
 /// Löschen.

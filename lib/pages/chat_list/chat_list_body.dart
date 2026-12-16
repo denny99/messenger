@@ -191,7 +191,10 @@ class ChatListViewBody extends StatelessWidget {
                                     ActiveFilter.tag,
                                     entry.key,
                                   ),
-                                  label: Text(entry.key.replaceFirst('u.', '')),
+                                  // Messenger: Archiv-Tag übersetzt.
+                                  label: Text(
+                                    roomTagLabel(L10n.of(context), entry.key),
+                                  ),
                                 ),
                               ),
                             ),

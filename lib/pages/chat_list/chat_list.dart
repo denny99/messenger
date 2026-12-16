@@ -925,7 +925,8 @@ class ChatListController extends State<ChatList>
               ...existingTags.map((tag) {
                 final displayTag = tag.replaceFirst('u.', '');
                 return AdaptiveModalAction(
-                  label: displayTag,
+                  // Messenger: Archiv-Tag übersetzt anzeigen.
+                  label: roomTagLabel(L10n.of(context), tag),
                   value: displayTag,
                 );
               }),
