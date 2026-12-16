@@ -50,6 +50,10 @@ itself, installation, translations, community, bug reports about the base app) p
 - Additional networks beyond the usual mautrix bridges: **Steam**, **TeamSpeak**, **e-mail / Gmail** (mail
   cards with "view e-mail", drafts into the mailbox, leaving a chat moves its mails to the trash) and **Zuhause**,
   a Home Assistant bridge.
+- **E-mail like a chat:** the first line of a new mail is its subject, a reply needs none. With several own
+  mailboxes a button next to the channel picker chooses the one to send from (a reply always goes from the
+  mailbox the mail came to). A signature per mailbox, and a setting that moves mails read in the app to the
+  mailbox's trash.
 - **Claude Code sessions as chats:** with the bridge [mautrix-claudecode](https://github.com/denny99/mautrix-claudecode)
   (its own repository) and its Claude Code mod, every local Claude Code session is a chat; a reply there becomes the
   next prompt. Each session stays a separate chat with a Claude Code badge.
@@ -63,6 +67,7 @@ itself, installation, translations, community, bug reports about the base app) p
 - **Schedule send** (MSC4140 delayed events), **delete after read**, and disappearing messages per person across all
   networks that support it.
 - Sent and read ticks on own messages; online status queried from the server.
+- Forwarded WhatsApp messages carry a translated "Forwarded" header instead of the bridge's English marker.
 - **"An Claude"**: hand a message to Claude; it lands in an inbox the MCP server below can read, and a Claude Code
   session opens with the message prefilled.
 - Default sticker packs (Claude, deltastone, Fluent Emoji 3D, Noto Animated Emoji), uploaded once per account into a
@@ -81,13 +86,17 @@ itself, installation, translations, community, bug reports about the base app) p
   arrived after the message itself and decrypts them with [vodozemac](https://github.com/matrix-org/vodozemac)
   in a small Rust library (`ios/NotificationCrypto`).
 - Reply and mark as read straight from the notification.
-- App badge counts unread chats only (spaces and old bridge invites do not count).
+- App badge counts unread chats only: spaces, archived chats and old bridge invites do not count, muted chats
+  only with a mention.
+- Muted chats send no push at all. iOS shows every push that reaches the phone (hiding one needs an entitlement
+  Apple grants on request), so the app sets no push rules that would wake the phone for them.
 
 ### macOS
 
 - Dock badge and an app icon menu (mark all read, unread chats).
 - **MCP server for Claude** (local, off by default, token protected): list and read chats, find contacts, send
-  messages, mark as read, and the "An Claude" inbox.
+  messages, mark as read, and the "An Claude" inbox. Claude also sees images from chats; PDFs and other files
+  are saved to `~/Downloads/Omnigram`.
 
 ### Server
 

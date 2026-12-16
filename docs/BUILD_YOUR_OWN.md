@@ -34,7 +34,8 @@ In your Apple developer account (Certificates, Identifiers & Profiles):
 | Where | Committed value | Replace with |
 |---|---|---|
 | `ios/Runner.xcodeproj` (Runner, `FluffyChat Share`, `Notification Service Extension` targets): Signing & Capabilities | team `E59CLLVNGE`, bundle IDs `com.deltastone.chat-dev`, `….Share`, `….NotificationService` | your team and the App IDs from step 1 |
-| `macos/Runner/Configs/AppInfo.xcconfig` and the macOS Runner target in Xcode | `com.deltastone.chat-dev`, team `E59CLLVNGE` | your app ID and team |
+| `macos/Runner/Configs/AppInfo.xcconfig` and the macOS Runner and `Omnigram Share` targets in Xcode | `com.deltastone.chat-dev`, team `E59CLLVNGE` | your app ID and team |
+| `macos/Runner/Release.entitlements`, `macos/Runner/DebugProfile.entitlements`, `macos/Omnigram Share/Omnigram Share.entitlements`, `macos/Omnigram Share/ShareInbox.swift` | `E59CLLVNGE.com.deltastone.chat-dev` | `<your team>.<your app ID>` (on the Mac the App Group starts with the team ID) |
 | `ios/Runner/Runner.entitlements`, `ios/Notification Service Extension/Notification Service Extension.entitlements`, `ios/FluffyChat Share/FluffyChat Share.entitlements` | `group.com.deltastone.chat-dev` | your App Group |
 | `ios/Notification Service Extension/NotificationService.swift` | `group.com.deltastone.chat-dev` | your App Group |
 | `ios/Runner/SiriConversations.swift` | `group.com.deltastone.chat-dev` | your App Group |
@@ -44,7 +45,7 @@ In your Apple developer account (Certificates, Identifiers & Profiles):
 | `lib/config/setting_keys.dart` → `pushNotificationsGatewayUrl` | `http://172.20.0.19:5000/…` (our Sygnal container) | the URL at which *your Synapse* reaches *your Sygnal* (step 4) |
 | `lib/config/setting_keys.dart` → `defaultHomeserver` | empty | your homeserver, if you want it prefilled |
 
-The App Group must be the same in all of these places. If it differs, the app still runs, but notifications only
+The App Group must be the same in all of these places (on the Mac: the same in all Mac places). If it differs, the app still runs, but notifications only
 show "New message" without sender and text, because the extension cannot open the app's database.
 
 Leave these as they are: method channel names (`com.deltastone.chat/…`), Matrix event and account data types
