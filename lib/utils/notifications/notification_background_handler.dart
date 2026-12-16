@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:ui';
@@ -11,6 +12,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/app_window.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/messenger_keepalive.dart';
@@ -141,6 +143,9 @@ Future<void> notificationTap(
 
   switch (notificationResponse.notificationResponseType) {
     case NotificationResponseType.selectedNotification:
+      // Messenger: Unter Linux holt der Klick das Fenster zurück, auch wenn es
+      // nur ausgeblendet war (lib/utils/app_window.dart).
+      if (router != null) unawaited(AppWindow.show());
       final roomId = payload.roomId;
       if (roomId == null) return;
 
