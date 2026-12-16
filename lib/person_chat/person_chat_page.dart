@@ -34,6 +34,7 @@ import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/seen_by_row.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
+import 'package:fluffychat/seasons/season_look.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -1895,8 +1896,13 @@ class _PersonChatPageState extends State<PersonChatPage>
                 Expanded(
                   child: banner == RoomStateBanner.invite
                       ? RoomInviteCard(stateRoom)
-                      // Messenger (Verlauf): Hintergrund, Leiste, Knopf „nach unten“.
-                      : _timelineOverlays(_timeline(context, chat)),
+                      // Messenger (Verlauf): Hintergrund, Leiste, Knopf „nach unten“;
+                      // neu bei jeder Änderung des Saison-Looks (Blasen im Hintergrund-Stil).
+                      : ListenableBuilder(
+                          listenable: SeasonLook.changes,
+                          builder: (context, _) =>
+                              _timelineOverlays(_timeline(context, chat)),
+                        ),
                 ),
                 if (banner != RoomStateBanner.none)
                   RoomStateBar(room: stateRoom, banner: banner),
@@ -2128,7 +2134,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     // Messenger (Verlauf): Linie „ungelesen“, „gesehen von“, Hintergrundbild.
     final readMarkerIndex = _readMarkerIndex();
     final latestOwn = _latestOwnEventIds();
-    final hasWallpaper = TimelineWallpaper.isSet(_client);
+    final hasWallpaper = TimelineBackdrop.isSet(_client);
     return SelectionArea(
       child: MediaQuery(
         data: MediaQuery.of(context).copyWith(

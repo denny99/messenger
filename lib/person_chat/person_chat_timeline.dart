@@ -167,7 +167,7 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
       if (mounted) {
         setState(() => _jumping = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Die Nachricht ist nicht zu finden.')),
+          SnackBar(content: Text(L10n.of(context).messageNotFound)),
         );
       }
       return false;
@@ -435,8 +435,7 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
   Widget _timelineOverlays(Widget list) => Stack(
     fit: StackFit.expand,
     children: [
-      if (TimelineWallpaper.isSet(_page._client))
-        Positioned.fill(child: TimelineWallpaper(_page._client)),
+      Positioned.fill(child: TimelineBackdrop(_page._client)),
       list,
       if (_showUnreadBanner)
         Positioned(

@@ -5,6 +5,7 @@
 
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/seasons/season_look.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -129,6 +130,18 @@ class SettingsStyleController extends State<SettingsStyle> {
         break;
     }
     setState(() {});
+  }
+
+  // Messenger: Saison-Look als Chat-Hintergrund (lib/seasons/).
+  Future<void> setSeasonLook(bool on) async {
+    await SeasonLook.setEnabled(on);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> setSeasonPreview(String? value) async {
+    if (value == null) return;
+    await SeasonLook.setPreview(value);
+    if (mounted) setState(() {});
   }
 
   Future<void> changeFontSizeFactor(double d) async {

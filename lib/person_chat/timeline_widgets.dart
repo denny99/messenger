@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/seasons/season_look.dart';
+import 'package:fluffychat/seasons/season_scene_view.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -129,6 +133,74 @@ class _TypingRow extends StatelessWidget {
   }
 }
 
+/// Hintergrund hinter dem Verlauf: die Saison-Szene, wenn der Saison-Look an ist, sonst das Hintergrundbild des
+/// Kontos. Zeichnet neu, sobald sich die Einstellung ändert, nach Mitternacht und beim Zurückkehren in die App (dann
+/// kann eine andere Saison gelten).
+class TimelineBackdrop extends StatefulWidget {
+  final Client client;
+
+  const TimelineBackdrop(this.client, {super.key});
+
+  /// Liegt etwas hinter dem Verlauf? Dann zeigen die Blasen sich wie über einem Hintergrundbild (`wallpaperMode`).
+  static bool isSet(Client client) =>
+      SeasonLook.enabled || TimelineWallpaper.isSet(client);
+
+  @override
+  State<TimelineBackdrop> createState() => _TimelineBackdropState();
+}
+
+class _TimelineBackdropState extends State<TimelineBackdrop>
+    with WidgetsBindingObserver {
+  Timer? _midnight;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    SeasonLook.changes.addListener(_refresh);
+    _scheduleMidnight();
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    SeasonLook.changes.removeListener(_refresh);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+      _scheduleMidnight();
+    }
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  void _scheduleMidnight() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(next.difference(now) + const Duration(seconds: 1), () {
+      _refresh();
+      _scheduleMidnight();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!SeasonLook.enabled) return TimelineWallpaper(widget.client);
+    return SeasonSceneView(
+      season: SeasonLook.seasonAt(DateTime.now()),
+      dark: Theme.of(context).brightness == Brightness.dark,
+    );
+  }
+}
+
 /// Hintergrundbild des Kontos hinter dem Verlauf, wie im Einzelchat.
 class TimelineWallpaper extends StatelessWidget {
   final Client client;
@@ -182,7 +254,7 @@ class ScrollDownButton extends StatelessWidget {
       child: FloatingActionButton.small(
         onPressed: onPressed,
         heroTag: null,
-        tooltip: 'Nach unten',
+        tooltip: L10n.of(context).scrollDown,
         backgroundColor: theme.colorScheme.surface,
         foregroundColor: theme.colorScheme.onSurface,
         child: const Icon(Icons.arrow_downward_outlined),
@@ -210,17 +282,17 @@ class UnreadBanner extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.close),
             color: theme.colorScheme.onSurfaceVariant,
-            tooltip: 'Schließen',
+            tooltip: L10n.of(context).close,
             onPressed: onClose,
           ),
-          const Expanded(
+          Expanded(
             child: Text(
-              'Weiter oben gibt es ungelesene Nachrichten',
+              L10n.of(context).unreadMessagesAbove,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          TextButton(onPressed: onJump, child: const Text('Springen')),
+          TextButton(onPressed: onJump, child: Text(L10n.of(context).jump)),
           const SizedBox(width: 8),
         ],
       ),
@@ -251,7 +323,7 @@ class LoadNewerButton extends StatelessWidget {
                 child: CircularProgressIndicator.adaptive(strokeWidth: 2),
               )
             : const Icon(Icons.arrow_downward_outlined),
-        label: const Text('Neuere Nachrichten laden'),
+        label: Text(L10n.of(context).loadNewerMessages),
       ),
     ),
   );

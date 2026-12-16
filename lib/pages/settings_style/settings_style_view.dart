@@ -11,6 +11,9 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/state_message.dart';
+import 'package:fluffychat/seasons/season_calendar.dart';
+import 'package:fluffychat/seasons/season_look.dart';
+import 'package:fluffychat/seasons/season_scene_view.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/color_value.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -334,6 +337,9 @@ class SettingsStyleView extends StatelessWidget {
                 );
               },
             ),
+            // Messenger: Saison-Look, die animierte Szene statt des Hintergrundbilds.
+            Divider(color: theme.dividerColor),
+            _SeasonLookSettings(controller),
             ListTile(
               title: Text(L10n.of(context).fontSize),
               trailing: Text('× ${AppSettings.fontSizeFactor.value}'),
@@ -349,6 +355,77 @@ class SettingsStyleView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Schalter „Saison-Look“, Auswahl der Szene und eine kleine Live-Vorschau.
+class _SeasonLookSettings extends StatelessWidget {
+  final SettingsStyleController controller;
+
+  const _SeasonLookSettings(this.controller);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final now = DateTime.now();
+    final enabled = SeasonLook.enabled;
+    return Column(
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
+      children: [
+        SwitchListTile.adaptive(
+          title: Text(l10n.seasonLook),
+          subtitle: Text(l10n.seasonLookNow(seasonLabel(l10n, seasonFor(now)))),
+          value: enabled,
+          onChanged: controller.setSeasonLook,
+        ),
+        if (enabled) ...[
+          ListTile(
+            title: Text(l10n.seasonLookScene),
+            trailing: Material(
+              borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
+              color: theme.colorScheme.onInverseSurface,
+              child: DropdownButton<String>(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
+                underline: const SizedBox.shrink(),
+                value: SeasonLook.previewSeason?.name ?? SeasonLook.auto,
+                items: [
+                  DropdownMenuItem(
+                    value: SeasonLook.auto,
+                    child: Text(l10n.seasonLookAuto),
+                  ),
+                  for (final season in Season.values)
+                    DropdownMenuItem(
+                      value: season.name,
+                      child: Text(seasonLabel(l10n, season)),
+                    ),
+                ],
+                onChanged: controller.setSeasonPreview,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Semantics(
+              label: l10n.seasonLookPreview,
+              image: true,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+                child: SizedBox(
+                  height: 160,
+                  child: SeasonSceneView(
+                    season: SeasonLook.seasonAt(now),
+                    dark: theme.brightness == Brightness.dark,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

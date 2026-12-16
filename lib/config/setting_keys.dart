@@ -99,7 +99,11 @@ enum AppSettings<T> {
   disappearingTimerDefaultDays<int>(
     'com.deltastone.disappearing_timer_default_days',
     90,
-  );
+  ),
+  // Messenger: animierte Saison-Szene als Chat-Hintergrund (lib/seasons/).
+  seasonLook<bool>('chat.omnigram.season_look', false),
+  // Messenger: `auto` (nach dem Kalender) oder der Name einer `Season`.
+  seasonPreview<String>('chat.omnigram.season_preview', 'auto');
 
   final String key;
   final T _defaultValue;
