@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
@@ -55,10 +56,10 @@ class GiphyClient {
       response = await httpClient.get(uri);
     } catch (_) {
       // Die Ausnahme enthält die URL mit dem Schlüssel: nicht weitergeben.
-      throw const GiphyException('Giphy nicht erreichbar');
+      throw const GiphyException();
     }
     if (response.statusCode != 200) {
-      throw GiphyException('Giphy antwortet mit ${response.statusCode}');
+      throw GiphyException(statusCode: response.statusCode);
     }
     return response.bodyBytes;
   }
@@ -72,12 +73,24 @@ class GiphyClient {
   }
 }
 
+/// Giphy nicht erreichbar ([statusCode] `null`) oder mit einem HTTP-Fehler.
+/// Ohne URL, damit der Schlüssel nicht in Meldungen landet.
 class GiphyException implements Exception {
-  final String message;
-  const GiphyException(this.message);
+  final int? statusCode;
+  const GiphyException({this.statusCode});
+
+  /// Der Text für die Oberfläche.
+  String message(L10n l10n) {
+    final statusCode = this.statusCode;
+    return statusCode == null
+        ? l10n.gifUnreachable
+        : l10n.gifStatusError(statusCode);
+  }
 
   @override
-  String toString() => message;
+  String toString() => statusCode == null
+      ? 'GiphyException: unreachable'
+      : 'GiphyException: HTTP $statusCode';
 }
 
 /// Ein GIF: kleine Vorschau fürs Raster, Original zum Senden.

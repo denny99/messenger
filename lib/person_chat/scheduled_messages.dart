@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:matrix/matrix.dart' show DelayedEventAction;
 
 /// Reine Logik für „Später senden“: geplante Nachrichten als verzögerte
@@ -47,24 +48,38 @@ String delayedEventActionPath(String delayId, DelayedEventAction action) =>
 /// Verzögerung von [now] bis [sendAt].
 Duration delayUntil(DateTime sendAt, DateTime now) => sendAt.difference(now);
 
-/// Warum [sendAt] als Sendezeit nicht geht (deutscher Hinweis), sonst `null`.
-String? validateScheduleTime(DateTime sendAt, DateTime now) {
+/// Warum [sendAt] als Sendezeit nicht geht (Hinweis für die Oberfläche),
+/// sonst `null`.
+String? validateScheduleTime(L10n l10n, DateTime sendAt, DateTime now) {
   final delay = delayUntil(sendAt, now);
   if (delay < minScheduleLead) {
-    return 'Die Zeit muss mindestens eine Minute in der Zukunft liegen.';
+    return l10n.scheduledTooSoon;
   }
   if (delay > maxScheduleDelay) {
-    return 'Höchstens ein Jahr im Voraus.';
+    return l10n.scheduledTooFar;
   }
   return null;
 }
 
+/// Die Art eines Vorschlags im Menü am Senden-Knopf.
+enum SchedulePresetKind { inOneHour, thisEvening, tomorrowMorning }
+
 /// Ein Vorschlag im Menü am Senden-Knopf.
 class SchedulePreset {
-  final String label;
+  final SchedulePresetKind kind;
   final DateTime sendAt;
 
-  const SchedulePreset(this.label, this.sendAt);
+  const SchedulePreset(this.kind, this.sendAt);
+
+  String label(L10n l10n) => switch (kind) {
+    SchedulePresetKind.inOneHour => l10n.scheduledInOneHour,
+    SchedulePresetKind.thisEvening => l10n.scheduledTodayAt18,
+    SchedulePresetKind.tomorrowMorning => l10n.scheduledTomorrowAt9,
+  };
+
+  /// Ob [label] die Uhrzeit schon nennt („Heute um 18:00“); „In einer
+  /// Stunde“ nennt sie nicht.
+  bool get labelNamesTime => kind != SchedulePresetKind.inOneHour;
 }
 
 /// Schnellwahl ab [now]: in einer Stunde, heute Abend um 18 Uhr (wenn das
@@ -80,10 +95,10 @@ List<SchedulePreset> schedulePresets(DateTime now) {
   final evening = DateTime(now.year, now.month, now.day, 18);
   final tomorrowMorning = DateTime(now.year, now.month, now.day + 1, 9);
   return [
-    SchedulePreset('In einer Stunde', inOneHour),
+    SchedulePreset(SchedulePresetKind.inOneHour, inOneHour),
     if (evening.difference(now) > const Duration(hours: 1))
-      SchedulePreset('Heute um 18:00', evening),
-    SchedulePreset('Morgen um 9:00', tomorrowMorning),
+      SchedulePreset(SchedulePresetKind.thisEvening, evening),
+    SchedulePreset(SchedulePresetKind.tomorrowMorning, tomorrowMorning),
   ];
 }
 
@@ -93,19 +108,28 @@ DateTime combineDateAndTime(DateTime date, int hour, int minute) =>
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
-/// Sendezeit kurz und deutsch relativ zu [now]: „heute 18:00“,
+/// Sendezeit kurz relativ zu [now], auf Deutsch „heute 18:00“,
 /// „morgen 09:00“, sonst „Fr. 19.12. 09:00“ (im nächsten Jahr mit Jahr).
-String formatScheduleTime(DateTime sendAt, DateTime now) {
+/// Mit [omitToday] heute nur die Uhrzeit („18:00“).
+String formatScheduleTime(
+  L10n l10n,
+  DateTime sendAt,
+  DateTime now, {
+  bool omitToday = false,
+}) {
   final time = '${_two(sendAt.hour)}:${_two(sendAt.minute)}';
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(sendAt.year, sendAt.month, sendAt.day);
   final days = day.difference(today).inHours ~/ 24;
-  if (days == 0) return 'heute $time';
-  if (days == 1) return 'morgen $time';
-  const weekdays = ['Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.', 'So.'];
-  final year = sendAt.year == now.year ? '' : '${sendAt.year}';
-  return '${weekdays[sendAt.weekday - 1]} '
-      '${_two(sendAt.day)}.${_two(sendAt.month)}.$year $time';
+  if (days == 0) return omitToday ? time : l10n.scheduledToday(time);
+  if (days == 1) return l10n.scheduledTomorrow(time);
+  const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  final weekday = l10n.scheduledWeekdayShort(weekdays[sendAt.weekday - 1]);
+  final dd = _two(sendAt.day);
+  final mm = _two(sendAt.month);
+  return sendAt.year == now.year
+      ? l10n.scheduledDate(weekday, dd, mm, time)
+      : l10n.scheduledDateWithYear(weekday, dd, mm, '${sendAt.year}', time);
 }
 
 /// Was die App lokal zu einer geplanten Nachricht weiß: der Server kennt
@@ -275,7 +299,8 @@ MergedScheduledMessages mergeScheduledMessages({
           null => ScheduledMessage(
             delayId: event.delayId,
             roomId: event.roomId,
-            text: 'Verschlüsselte Nachricht (auf einem anderen Gerät geplant)',
+            // Den Platzhalter zeigt die Oberfläche (textKnown: false).
+            text: '',
             sendAt: event.sendAt,
             textKnown: false,
           ),

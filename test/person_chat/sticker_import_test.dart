@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/person_chat/sticker_import.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -111,6 +112,7 @@ void main() {
     test('Ein Bild kommt mit Namen zurück', () async {
       final png = _png(10, 10);
       final image = await downloadStickerImage(
+        L10nDe(),
         Uri.parse('https://x.org/sticker/katze'),
         httpClient: MockClient((_) async => http.Response.bytes(png, 200)),
       );
@@ -121,6 +123,7 @@ void main() {
     test('Kein Bild oder Fehler: deutscher Text', () async {
       expect(
         () => downloadStickerImage(
+          L10nDe(),
           Uri.parse('https://x.org/seite'),
           httpClient: MockClient(
             (_) async => http.Response(
@@ -134,6 +137,7 @@ void main() {
       );
       expect(
         () => downloadStickerImage(
+          L10nDe(),
           Uri.parse('https://x.org/weg.png'),
           httpClient: MockClient((_) async => http.Response('', 404)),
         ),

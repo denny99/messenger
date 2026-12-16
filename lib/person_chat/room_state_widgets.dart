@@ -163,12 +163,10 @@ class RoomStateBar extends StatelessWidget {
           ),
         ],
       ),
-      RoomStateBanner.archived => const ListTile(
-        leading: Icon(Icons.archive_outlined),
-        title: Text('Archiviert'),
-        subtitle: Text(
-          'Du bist nicht mehr in diesem Chat; der Verlauf ist nur lesbar.',
-        ),
+      RoomStateBanner.archived => ListTile(
+        leading: const Icon(Icons.archive_outlined),
+        title: Text(l10n.personChatArchivedBanner),
+        subtitle: Text(l10n.personChatArchivedBannerHint),
       ),
       RoomStateBanner.upgraded => Padding(
         padding: const EdgeInsets.all(8),
@@ -348,7 +346,7 @@ class _RoomCallButtonState extends State<RoomCallButton> {
     }
     return IconButton(
       icon: const Icon(Icons.call_outlined),
-      tooltip: 'Anruf (Matrix)',
+      tooltip: L10n.of(context).personChatMatrixCall,
       onPressed: _start,
     );
   }
@@ -369,16 +367,16 @@ class PersonChatThreadBar extends StatelessWidget {
         dense: true,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          tooltip: 'Zurück zum Chat',
+          tooltip: L10n.of(context).personChatBackToChat,
           color: theme.colorScheme.onSecondaryContainer,
           onPressed: onClose,
         ),
         title: Text(
-          'Thread',
+          L10n.of(context).thread,
           style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
         ),
         subtitle: Text(
-          'Antworten gehen in diesen Thread.',
+          L10n.of(context).personChatThreadHint,
           style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
         ),
       ),

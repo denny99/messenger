@@ -1,8 +1,11 @@
+import 'package:fluffychat/l10n/l10n_de.dart';
+import 'package:fluffychat/l10n/l10n_en.dart';
 import 'package:fluffychat/person_chat/scheduled_messages.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' show DelayedEventAction;
 
 void main() {
+  final l10n = L10nDe();
   final now = DateTime(2026, 12, 15, 14, 30);
 
   group('Pfade und Query', () {
@@ -30,25 +33,25 @@ void main() {
 
   group('Zeitprüfung', () {
     test('zu früh, gerade richtig, zu spät', () {
-      expect(validateScheduleTime(now, now), isNotNull);
+      expect(validateScheduleTime(l10n, now, now), isNotNull);
       expect(
-        validateScheduleTime(now.add(const Duration(seconds: 30)), now),
+        validateScheduleTime(l10n, now.add(const Duration(seconds: 30)), now),
         isNotNull,
       );
       expect(
-        validateScheduleTime(now.add(const Duration(minutes: 1)), now),
+        validateScheduleTime(l10n, now.add(const Duration(minutes: 1)), now),
         isNull,
       );
       expect(
-        validateScheduleTime(now.add(const Duration(days: 365)), now),
+        validateScheduleTime(l10n, now.add(const Duration(days: 365)), now),
         isNull,
       );
       expect(
-        validateScheduleTime(now.add(const Duration(days: 366)), now),
+        validateScheduleTime(l10n, now.add(const Duration(days: 366)), now),
         isNotNull,
       );
       expect(
-        validateScheduleTime(now.subtract(const Duration(hours: 1)), now),
+        validateScheduleTime(l10n, now.subtract(const Duration(hours: 1)), now),
         isNotNull,
       );
     });
@@ -62,29 +65,46 @@ void main() {
       ]);
       // Kurz vor 18 Uhr kein „heute um 18:00“; Monatsende rollt über.
       final late = schedulePresets(DateTime(2026, 12, 31, 17, 30));
-      expect(late.map((p) => p.label), ['In einer Stunde', 'Morgen um 9:00']);
+      expect(late.map((p) => p.label(l10n)), [
+        'In einer Stunde',
+        'Morgen um 9:00',
+      ]);
       expect(late.last.sendAt, DateTime(2027, 1, 1, 9));
       for (final p in presets) {
-        expect(validateScheduleTime(p.sendAt, now), isNull);
+        expect(validateScheduleTime(l10n, p.sendAt, now), isNull);
       }
     });
 
     test('Anzeige', () {
       expect(
-        formatScheduleTime(DateTime(2026, 12, 15, 18), now),
+        formatScheduleTime(l10n, DateTime(2026, 12, 15, 18), now),
         'heute 18:00',
       );
       expect(
-        formatScheduleTime(DateTime(2026, 12, 16, 9, 5), now),
+        formatScheduleTime(l10n, DateTime(2026, 12, 16, 9, 5), now),
         'morgen 09:05',
       );
       expect(
-        formatScheduleTime(DateTime(2026, 12, 18, 9), now),
+        formatScheduleTime(l10n, DateTime(2026, 12, 18, 9), now),
         'Fr. 18.12. 09:00',
       );
       expect(
-        formatScheduleTime(DateTime(2027, 1, 4, 7, 30), now),
+        formatScheduleTime(l10n, DateTime(2027, 1, 4, 7, 30), now),
         'Mo. 04.01.2027 07:30',
+      );
+      // Heute ohne „heute“ (Sendeoptionen), auf Englisch mit englischen Tagen.
+      expect(
+        formatScheduleTime(
+          l10n,
+          DateTime(2026, 12, 15, 18),
+          now,
+          omitToday: true,
+        ),
+        '18:00',
+      );
+      expect(
+        formatScheduleTime(L10nEn(), DateTime(2026, 12, 18, 9), now),
+        'Fri 12/18 09:00',
       );
       expect(
         combineDateAndTime(DateTime(2026, 12, 24), 8, 15),

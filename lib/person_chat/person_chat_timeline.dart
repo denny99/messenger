@@ -167,7 +167,7 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
       if (mounted) {
         setState(() => _jumping = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Die Nachricht ist nicht zu finden.')),
+          SnackBar(content: Text(L10n.of(context).personChatMessageNotFound)),
         );
       }
       return false;

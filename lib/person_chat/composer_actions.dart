@@ -30,7 +30,7 @@ import 'keyboard_stickers.dart';
 /// Gerät, das empfangen kann.
 String? composerBlockedReason(BuildContext context, Room room) {
   if (room.membership != Membership.invite && !room.canSendDefaultMessages) {
-    return 'Du darfst in diesem Chat nicht schreiben.';
+    return L10n.of(context).personChatNoWritePermission;
   }
   if (!room.otherPartyCanReceiveMessages) {
     return L10n.of(context).otherPartyNotLoggedIn;

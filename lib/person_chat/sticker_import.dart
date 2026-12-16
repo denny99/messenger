@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
@@ -44,6 +45,7 @@ String stickerFileNameFromUrl(Uri url, String mimeType) {
 /// Lädt das Bild hinter [url]. Wirft einen deutschen Text, wenn dort kein
 /// Bild liegt oder es zu groß ist.
 Future<StickerImage> downloadStickerImage(
+  L10n l10n,
   Uri url, {
   http.Client? httpClient,
 }) async {
@@ -51,17 +53,17 @@ Future<StickerImage> downloadStickerImage(
   try {
     final response = await client.get(url);
     if (response.statusCode != 200) {
-      throw 'Der Link antwortet mit Fehler ${response.statusCode}.';
+      throw l10n.stickerLinkHttpError(response.statusCode);
     }
     final bytes = response.bodyBytes;
     if (bytes.length > maxStickerDownloadBytes) {
-      throw 'Das Bild ist größer als 10 MB.';
+      throw l10n.stickerTooLarge;
     }
     final mimeType =
         lookupMimeType('', headerBytes: bytes) ??
         response.headers['content-type']?.split(';').first.trim();
     if (bytes.isEmpty || mimeType == null || !mimeType.startsWith('image/')) {
-      throw 'Unter dem Link liegt kein Bild.';
+      throw l10n.stickerLinkNoImage;
     }
     return (name: stickerFileNameFromUrl(url, mimeType), bytes: bytes);
   } finally {

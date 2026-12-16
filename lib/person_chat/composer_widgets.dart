@@ -72,7 +72,7 @@ class ComposerEmojiPicker extends StatelessWidget {
                     ComposerTab.emojis => L10n.of(context).emojis,
                     ComposerTab.stickers => L10n.of(context).stickers,
                     // Messenger (GIFs): Suche über Giphy.
-                    ComposerTab.gifs => 'GIFs',
+                    ComposerTab.gifs => L10n.of(context).personChatGifs,
                   },
                 ),
             ],
@@ -342,7 +342,7 @@ class ComposerSendButton extends StatelessWidget {
         child: const Icon(Icons.send_outlined),
       ),
       tooltip: flame
-          ? '${L10n.of(context).send} (wird nach dem Lesen gelöscht)'
+          ? L10n.of(context).personChatSendDeletedAfterReading
           : L10n.of(context).send,
       onPressed: canSend ? onSend : null,
       style: canSend ? activeStyle : null,
@@ -362,7 +362,7 @@ class ComposerSendButton extends StatelessWidget {
           children: [
             Tooltip(
               message: flame
-                  ? '${L10n.of(context).send} (wird nach dem Lesen gelöscht)'
+                  ? L10n.of(context).personChatSendDeletedAfterReading
                   : L10n.of(context).send,
               child: InkWell(
                 key: const Key('person_chat_send_button'),
@@ -384,7 +384,7 @@ class ComposerSendButton extends StatelessWidget {
             ),
             Container(width: 1, height: 22, color: fg.withAlpha(70)),
             Tooltip(
-              message: 'Sendeoptionen',
+              message: L10n.of(context).personChatSendOptions,
               child: InkWell(
                 key: const Key('person_chat_send_options'),
                 onTap: onToggleOptions,
@@ -436,6 +436,7 @@ class SendOptionsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final time = now ?? DateTime.now();
     final onDeleteOnReadChanged = this.onDeleteOnReadChanged;
     final onSchedule = this.onSchedule;
@@ -445,7 +446,10 @@ class SendOptionsPanel extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Text('Sendeoptionen', style: theme.textTheme.titleSmall),
+          child: Text(
+            l10n.personChatSendOptions,
+            style: theme.textTheme.titleSmall,
+          ),
         ),
         if (onDeleteOnReadChanged != null)
           SwitchListTile(
@@ -457,7 +461,7 @@ class SendOptionsPanel extends StatelessWidget {
                   : Icons.local_fire_department_outlined,
               color: deleteOnRead ? theme.colorScheme.error : null,
             ),
-            title: const Text('Nach dem Lesen löschen'),
+            title: Text(l10n.deleteOnReadToggle),
           ),
         if (onDeleteOnReadChanged != null && onSchedule != null)
           const Divider(height: 8),
@@ -465,22 +469,24 @@ class SendOptionsPanel extends StatelessWidget {
           for (final preset in schedulePresets(time))
             ListTile(
               leading: const Icon(Icons.schedule_outlined),
-              title: Text(preset.label),
+              title: Text(preset.label(l10n)),
               // „In einer Stunde“ nennt die Uhrzeit nicht selbst.
-              trailing: preset.label.contains(':')
+              trailing: preset.labelNamesTime
                   ? null
                   : Text(
                       formatScheduleTime(
+                        l10n,
                         preset.sendAt,
                         time,
-                      ).replaceFirst('heute ', ''),
+                        omitToday: true,
+                      ),
                       style: theme.textTheme.bodySmall,
                     ),
               onTap: () => onSchedule(preset.sendAt),
             ),
           ListTile(
             leading: const Icon(Icons.edit_calendar_outlined),
-            title: const Text('Später senden …'),
+            title: Text(l10n.scheduledSendLaterEllipsis),
             onTap: onPickTime,
           ),
         ],

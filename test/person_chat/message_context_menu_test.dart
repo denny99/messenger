@@ -123,6 +123,7 @@ void main() {
       Provider<MatrixState>.value(
         value: _FakeMatrix(client),
         child: MaterialApp(
+          locale: const Locale('de'),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: _Harness(event, timeline),
@@ -216,6 +217,9 @@ void main() {
     const rect = Rect.fromLTWH(20, 300, 200, 60);
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
         home: Builder(
           builder: (context) => Scaffold(
             body: Center(
@@ -245,6 +249,10 @@ void main() {
         ),
       ),
     );
+    // Übersetzungen laden asynchron.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await tester.tap(find.text('öffnen'));
     await tester.pumpAndSettle();
     expect(tester.getBottomLeft(find.text('👍')).dy, lessThan(rect.top));

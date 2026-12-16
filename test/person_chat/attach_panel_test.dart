@@ -1,3 +1,5 @@
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/person_chat/attach_panel.dart';
 import 'package:flutter/gestures.dart';
@@ -6,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   test('am Handy mit Kamera, Standort und Video, am Desktop ohne', () {
-    expect(attachPanelItems(mobile: true).map((i) => i.label), [
+    expect(attachPanelItems(L10nDe(), mobile: true).map((i) => i.label), [
       'Fotos',
       'Kamera',
       'Standort',
@@ -14,7 +16,7 @@ void main() {
       'Abstimmung',
       'Video',
     ]);
-    expect(attachPanelItems(mobile: false).map((i) => i.action), [
+    expect(attachPanelItems(L10nDe(), mobile: false).map((i) => i.action), [
       AddPopupMenuActions.media,
       AddPopupMenuActions.file,
       AddPopupMenuActions.poll,
@@ -25,6 +27,9 @@ void main() {
     AddPopupMenuActions? picked;
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
         home: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
@@ -36,6 +41,10 @@ void main() {
         ),
       ),
     );
+    // Übersetzungen laden asynchron.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     final fotos = tester.getTopLeft(find.text('Fotos'));
     expect(tester.getTopLeft(find.text('Dokument')).dy, fotos.dy);

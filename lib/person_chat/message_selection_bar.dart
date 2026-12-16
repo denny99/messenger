@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -34,6 +35,7 @@ class MessageSelectionBar extends StatelessWidget
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final actions = SelectionActions.of(events, myUserId: myUserId);
     Future<void> forward() async {
       await forwardMessages(context, events, timelineOf);
@@ -66,25 +68,28 @@ class MessageSelectionBar extends StatelessWidget
           automaticallyImplyLeading: false,
           backgroundColor: theme.colorScheme.secondaryContainer,
           foregroundColor: theme.colorScheme.onSecondaryContainer,
-          title: Text('${events.length} ausgewählt'),
+          title: Text(l10n.messageSelectionCount(events.length)),
           actions: [
             IconButton(
               icon: const Icon(Icons.forward_outlined),
-              tooltip: 'Weiterleiten',
+              tooltip: l10n.forward,
               onPressed: actions.forward ? forward : null,
             ),
             IconButton(
               icon: const Icon(Icons.copy_outlined),
-              tooltip: 'Kopieren',
+              tooltip: l10n.copy,
               onPressed: actions.copy ? copy : null,
             ),
             IconButton(
               icon: const Icon(Icons.delete_outline),
-              tooltip: 'Löschen',
+              tooltip: l10n.delete,
               onPressed: actions.delete ? delete : null,
             ),
             const SizedBox(width: 4),
-            TextButton(onPressed: onDone, child: const Text('Fertig')),
+            TextButton(
+              onPressed: onDone,
+              child: Text(l10n.messageSelectionDone),
+            ),
             const SizedBox(width: 8),
           ],
         ),

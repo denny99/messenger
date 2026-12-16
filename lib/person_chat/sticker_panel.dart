@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -285,18 +286,19 @@ class _StickerPanelState extends State<StickerPanel> {
             .map((url) => byUrl[url])
             .whereType<MapEntry<String, ImagePackImageContent>>();
     final mine = packs['user'];
+    final l10n = L10n.of(context);
     return [
       if (recent.isNotEmpty)
         _Section(
           id: 'recent',
-          title: 'Zuletzt',
+          title: l10n.stickerRecent,
           entries: recent.toList(),
           iconData: Icons.schedule,
           collapsible: false,
         ),
       _Section(
         id: 'user',
-        title: 'Meine Sticker',
+        title: l10n.stickerMine,
         entries: mine?.images.entries.toList() ?? const [],
         iconData: Icons.face_outlined,
         canCreate: true,
@@ -369,7 +371,7 @@ class _StickerPanelState extends State<StickerPanel> {
                   TextButton(
                     onPressed: () =>
                         context.push('/rooms/settings/chat/emotes'),
-                    child: const Text('Verwalten'),
+                    child: Text(L10n.of(context).stickerManage),
                   ),
                 ],
               ),
@@ -398,7 +400,7 @@ class _StickerPanelState extends State<StickerPanel> {
   Widget _searchResults(Map<String, ImagePackContent> packs, int columns) {
     final found = searchStickers(packs.values, _query);
     if (found.isEmpty) {
-      return const Center(child: Text('Keine Sticker gefunden'));
+      return Center(child: Text(L10n.of(context).stickerNoneFound));
     }
     final ids = [for (var i = 0; i < found.length; i++) 'search#$i'];
     _addRows(ids, columns);
@@ -521,7 +523,7 @@ class _StickerPanelState extends State<StickerPanel> {
               Icon(Icons.add_box, color: theme.colorScheme.primary),
               const SizedBox(height: 4),
               Text(
-                'Sticker erstellen',
+                L10n.of(context).stickerCreate,
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 style: theme.textTheme.labelSmall,

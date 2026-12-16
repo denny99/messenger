@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,12 +43,13 @@ class ScheduledMessagesService {
   Future<String> schedule(
     Room room,
     Map<String, Object?> content, {
+    required L10n l10n,
     required String text,
     required DateTime sendAt,
     String? replyToEventId,
   }) async {
     if (room.encrypted && !client.encryptionEnabled) {
-      throw Exception('Verschlüsselung ist auf diesem Gerät nicht bereit.');
+      throw Exception(l10n.scheduledEncryptionNotReady);
     }
     final payload = room.encrypted
         ? await client.encryption!.encryptGroupMessagePayload(
@@ -68,7 +70,7 @@ class ScheduledMessagesService {
     );
     final delayId = response['delay_id'];
     if (delayId is! String) {
-      throw Exception('Der Server hat die Nachricht nicht geplant.');
+      throw Exception(l10n.scheduledNotAccepted);
     }
     final local = _local();
     local[delayId] = ScheduledMessage(
@@ -127,6 +129,7 @@ Future<DateTime?> showScheduleMenu(BuildContext context) async {
     ),
     Offset.zero & overlay.size,
   );
+  final l10n = L10n.of(context);
   final now = DateTime.now();
   const custom = 'custom';
   final presets = schedulePresets(now);
@@ -134,22 +137,25 @@ Future<DateTime?> showScheduleMenu(BuildContext context) async {
     context: context,
     position: position,
     items: [
-      const PopupMenuItem<Object>(enabled: false, child: Text('Später senden')),
+      PopupMenuItem<Object>(
+        enabled: false,
+        child: Text(l10n.scheduledSendLater),
+      ),
       for (final preset in presets)
         PopupMenuItem<Object>(
           value: preset,
           child: ListTile(
             leading: const Icon(Icons.schedule_outlined),
-            title: Text(preset.label),
-            subtitle: Text(formatScheduleTime(preset.sendAt, now)),
+            title: Text(preset.label(l10n)),
+            subtitle: Text(formatScheduleTime(l10n, preset.sendAt, now)),
             contentPadding: EdgeInsets.zero,
           ),
         ),
-      const PopupMenuItem<Object>(
+      PopupMenuItem<Object>(
         value: custom,
         child: ListTile(
-          leading: Icon(Icons.edit_calendar_outlined),
-          title: Text('Datum und Uhrzeit wählen …'),
+          leading: const Icon(Icons.edit_calendar_outlined),
+          title: Text(l10n.scheduledPickDateTime),
           contentPadding: EdgeInsets.zero,
         ),
       ),
@@ -164,24 +170,25 @@ Future<DateTime?> showScheduleMenu(BuildContext context) async {
 /// Datum, dann Uhrzeit wählen; prüft die Zeit und fragt bei einer
 /// ungültigen erneut.
 Future<DateTime?> pickScheduleDateTime(BuildContext context) async {
+  final l10n = L10n.of(context);
   final now = DateTime.now();
   final date = await showDatePicker(
     context: context,
     initialDate: now,
     firstDate: DateTime(now.year, now.month, now.day),
     lastDate: now.add(maxScheduleDelay),
-    helpText: 'Später senden: Tag',
-    cancelText: 'Abbrechen',
-    confirmText: 'Weiter',
+    helpText: l10n.scheduledPickDay,
+    cancelText: l10n.cancel,
+    confirmText: l10n.next,
   );
   if (date == null || !context.mounted) return null;
   final inOneHour = now.add(const Duration(hours: 1));
   final time = await showTimePicker(
     context: context,
     initialTime: TimeOfDay(hour: inOneHour.hour, minute: inOneHour.minute),
-    helpText: 'Später senden: Uhrzeit',
-    cancelText: 'Abbrechen',
-    confirmText: 'Planen',
+    helpText: l10n.scheduledPickTime,
+    cancelText: l10n.cancel,
+    confirmText: l10n.scheduledConfirm,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
       child: child!,
@@ -189,7 +196,7 @@ Future<DateTime?> pickScheduleDateTime(BuildContext context) async {
   );
   if (time == null || !context.mounted) return null;
   final sendAt = combineDateAndTime(date, time.hour, time.minute);
-  final problem = validateScheduleTime(sendAt, DateTime.now());
+  final problem = validateScheduleTime(l10n, sendAt, DateTime.now());
   if (problem != null) {
     ScaffoldMessenger.of(
       context,
@@ -210,7 +217,8 @@ Future<bool> scheduleTextMessage(
   String? threadRootEventId,
   String? threadLastEventId,
 }) async {
-  final problem = validateScheduleTime(sendAt, DateTime.now());
+  final l10n = L10n.of(context);
+  final problem = validateScheduleTime(l10n, sendAt, DateTime.now());
   final messenger = ScaffoldMessenger.of(context);
   if (problem != null) {
     messenger.showSnackBar(SnackBar(content: Text(problem)));
@@ -233,6 +241,7 @@ Future<bool> scheduleTextMessage(
     await service.schedule(
       room,
       content,
+      l10n: l10n,
       text: text,
       sendAt: sendAt,
       replyToEventId: replyTo?.eventId,
@@ -243,8 +252,8 @@ Future<bool> scheduleTextMessage(
       SnackBar(
         content: Text(
           e is MatrixException && e.errcode == 'M_FORBIDDEN'
-              ? 'Der Server erlaubt keine geplanten Nachrichten.'
-              : 'Nachricht nicht geplant: $e',
+              ? l10n.scheduledNotAllowed
+              : l10n.scheduledFailed('$e'),
         ),
       ),
     );
@@ -253,7 +262,7 @@ Future<bool> scheduleTextMessage(
   messenger.showSnackBar(
     SnackBar(
       content: Text(
-        'Geplant für ${formatScheduleTime(sendAt, DateTime.now())}',
+        l10n.scheduledFor(formatScheduleTime(l10n, sendAt, DateTime.now())),
       ),
     ),
   );
@@ -336,8 +345,13 @@ class _ScheduledMessagesBarState extends State<ScheduledMessagesBar> {
   Widget build(BuildContext context) {
     if (_messages.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final count = _messages.length;
-    final next = formatScheduleTime(_messages.first.$2.sendAt, DateTime.now());
+    final next = formatScheduleTime(
+      l10n,
+      _messages.first.$2.sendAt,
+      DateTime.now(),
+    );
     return Material(
       color: theme.colorScheme.surfaceContainer,
       child: InkWell(
@@ -359,14 +373,12 @@ class _ScheduledMessagesBarState extends State<ScheduledMessagesBar> {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  count == 1
-                      ? '1 geplante Nachricht'
-                      : '$count geplante Nachrichten',
+                  l10n.scheduledCount(count),
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
               Text(
-                'nächste $next',
+                l10n.scheduledNext(next),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -400,13 +412,14 @@ class _ScheduledMessagesSheetState extends State<_ScheduledMessagesSheet> {
     ScheduledMessage message,
     DelayedEventAction action,
   ) async {
+    final l10n = L10n.of(context);
     if (action == DelayedEventAction.cancel) {
       final ok = await showOkCancelAlertDialog(
         context: context,
-        title: 'Geplante Nachricht abbrechen?',
-        message: message.text,
-        okLabel: 'Abbrechen',
-        cancelLabel: 'Behalten',
+        title: l10n.scheduledCancelTitle,
+        message: _textOf(l10n, message),
+        okLabel: l10n.cancel,
+        cancelLabel: l10n.scheduledKeep,
         isDestructive: true,
       );
       if (ok != OkCancelResult.ok || !mounted) return;
@@ -424,8 +437,8 @@ class _ScheduledMessagesSheetState extends State<_ScheduledMessagesSheet> {
         SnackBar(
           content: Text(
             action == DelayedEventAction.send
-                ? 'Nicht gesendet: $e'
-                : 'Nicht abgebrochen: $e',
+                ? l10n.scheduledNotSent('$e')
+                : l10n.scheduledNotCancelled('$e'),
           ),
         ),
       );
@@ -434,8 +447,13 @@ class _ScheduledMessagesSheetState extends State<_ScheduledMessagesSheet> {
     }
   }
 
+  /// Der Text oder, wenn ihn nur ein anderes Gerät kennt, ein Platzhalter.
+  static String _textOf(L10n l10n, ScheduledMessage message) =>
+      message.textKnown ? message.text : l10n.scheduledEncryptedElsewhere;
+
   @override
   Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
     final now = DateTime.now();
     return SafeArea(
       child: ConstrainedBox(
@@ -448,7 +466,7 @@ class _ScheduledMessagesSheetState extends State<_ScheduledMessagesSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
-                'Geplante Nachrichten',
+                l10n.scheduledTitle,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
@@ -456,14 +474,14 @@ class _ScheduledMessagesSheetState extends State<_ScheduledMessagesSheet> {
               ListTile(
                 leading: const Icon(Icons.schedule_outlined),
                 title: Text(
-                  message.text,
+                  _textOf(l10n, message),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: message.textKnown
                       ? null
                       : const TextStyle(fontStyle: FontStyle.italic),
                 ),
-                subtitle: Text(formatScheduleTime(message.sendAt, now)),
+                subtitle: Text(formatScheduleTime(l10n, message.sendAt, now)),
                 trailing: _busy.contains(message.delayId)
                     ? const SizedBox.square(
                         dimension: 24,
@@ -475,13 +493,13 @@ class _ScheduledMessagesSheetState extends State<_ScheduledMessagesSheet> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            tooltip: 'Jetzt senden',
+                            tooltip: l10n.scheduledSendNow,
                             icon: const Icon(Icons.send_outlined),
                             onPressed: () =>
                                 _act(service, message, DelayedEventAction.send),
                           ),
                           IconButton(
-                            tooltip: 'Abbrechen',
+                            tooltip: l10n.cancel,
                             icon: const Icon(
                               Icons.cancel_schedule_send_outlined,
                             ),

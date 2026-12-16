@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +42,7 @@ class _GifPickerState extends State<GifPicker> {
   GiphyClient? _giphy;
   Timer? _debounce;
   List<GiphyGif>? _results;
-  String? _error;
+  Object? _error;
 
   @override
   void initState() {
@@ -93,7 +94,7 @@ class _GifPickerState extends State<GifPicker> {
         setState(() => _results = gifs);
       }
     } on Exception catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -128,22 +129,25 @@ class _GifPickerState extends State<GifPicker> {
                     borderRadius: BorderRadius.circular(99),
                   ),
                   contentPadding: EdgeInsets.zero,
-                  hintText: 'GIFs suchen',
+                  hintText: L10n.of(context).gifSearch,
                   prefixIcon: const Icon(Icons.search_outlined),
                 ),
               ),
             ),
           ),
           if (recent.isNotEmpty) ...[
-            _header(theme, 'Zuletzt benutzt'),
+            _header(theme, L10n.of(context).gifRecent),
             _grid(recent),
           ],
-          if (query.isEmpty) _header(theme, 'Trending'),
+          if (query.isEmpty) _header(theme, L10n.of(context).gifTrending),
           if (_error != null)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(_error!, textAlign: TextAlign.center),
+                child: Text(switch (_error) {
+                  final GiphyException e => e.message(L10n.of(context)),
+                  final e => '$e',
+                }, textAlign: TextAlign.center),
               ),
             )
           else if (_results == null)
@@ -201,11 +205,9 @@ class _GifPickerState extends State<GifPicker> {
           controller: _keyInput,
           autocorrect: false,
           onSubmitted: (_) => _saveKey(),
-          decoration: const InputDecoration(
-            labelText: 'Giphy-API-Key',
-            helperText:
-                'Einen Schlüssel gibt es unter developers.giphy.com → '
-                'Create an App → API.',
+          decoration: InputDecoration(
+            labelText: L10n.of(context).gifApiKeyLabel,
+            helperText: L10n.of(context).gifApiKeyHelp,
             helperMaxLines: 2,
           ),
         ),
@@ -214,7 +216,7 @@ class _GifPickerState extends State<GifPicker> {
           alignment: Alignment.centerRight,
           child: FilledButton(
             onPressed: _saveKey,
-            child: const Text('Speichern'),
+            child: Text(L10n.of(context).save),
           ),
         ),
       ],

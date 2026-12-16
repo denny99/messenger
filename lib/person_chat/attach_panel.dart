@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
@@ -19,51 +20,52 @@ typedef AttachPanelItem = ({
 /// Einträge im Fenster „Anhängen“, wie bei WhatsApp und Signal: am Handy
 /// mit Kamera, Videoaufnahme und Standort, am Desktop nur Dateien und
 /// Abstimmung.
-List<AttachPanelItem> attachPanelItems({bool? mobile}) {
+List<AttachPanelItem> attachPanelItems(L10n l10n, {bool? mobile}) {
   final phone = mobile ?? PlatformInfos.isMobile;
   return [
     (
       action: AddPopupMenuActions.media,
       icon: Icons.photo_library,
       color: const Color(0xFF5B9CF6),
-      label: phone ? 'Fotos' : 'Fotos & Videos',
+      label: phone
+          ? l10n.personChatAttachPhotos
+          : l10n.personChatAttachPhotosVideos,
     ),
     if (phone)
       (
         action: AddPopupMenuActions.photoCamera,
         icon: Icons.photo_camera,
         color: null,
-        label: 'Kamera',
+        label: l10n.personChatAttachCamera,
       ),
     if (phone)
       (
         action: AddPopupMenuActions.location,
         icon: Icons.location_on,
         color: const Color(0xFF4CC38A),
-        label: 'Standort',
+        label: l10n.personChatAttachLocation,
       ),
     (
       action: AddPopupMenuActions.file,
       icon: Icons.insert_drive_file,
       color: const Color(0xFF3F8FDB),
-      label: 'Dokument',
+      label: l10n.personChatAttachDocument,
     ),
     (
       action: AddPopupMenuActions.poll,
       icon: Icons.bar_chart_rounded,
       color: const Color(0xFFF2B33D),
-      label: 'Abstimmung',
+      label: l10n.personChatAttachPoll,
     ),
-    if (phone) _videoItem,
+    if (phone)
+      (
+        action: AddPopupMenuActions.videoCamera,
+        icon: Icons.videocam,
+        color: const Color(0xFFE5484D),
+        label: l10n.personChatAttachVideo,
+      ),
   ];
 }
-
-const _videoItem = (
-  action: AddPopupMenuActions.videoCamera,
-  icon: Icons.videocam,
-  color: Color(0xFFE5484D),
-  label: 'Video',
-);
 
 /// Das Fenster „Anhängen“: runde Knöpfe mit Beschriftung, vier je Reihe.
 class AttachPanel extends StatelessWidget {
@@ -78,7 +80,7 @@ class AttachPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = attachPanelItems(mobile: mobile);
+    final items = attachPanelItems(L10n.of(context), mobile: mobile);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 20, 8, 12),
       child: Column(

@@ -2,6 +2,7 @@
 
 import 'dart:convert';
 
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/person_chat/scheduled_messages.dart';
 import 'package:fluffychat/person_chat/scheduled_messages_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +74,7 @@ void main() {
     final delayId = await service.schedule(
       room,
       buildScheduledTextContent('Später'),
+      l10n: L10nDe(),
       text: 'Später',
       sendAt: sendAt,
     );

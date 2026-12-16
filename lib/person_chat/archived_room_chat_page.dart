@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,10 +56,10 @@ class _ArchivedRoomChatPageState extends State<ArchivedRoomChatPage> {
         ),
         body: Center(
           child: done
-              ? const Padding(
-                  padding: EdgeInsets.all(32),
+              ? Padding(
+                  padding: const EdgeInsets.all(32),
                   child: Text(
-                    'Diesen Chat gibt es im Archiv nicht mehr.',
+                    L10n.of(context).personChatArchivedGone,
                     textAlign: TextAlign.center,
                   ),
                 )

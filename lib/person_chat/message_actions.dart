@@ -197,7 +197,7 @@ Future<void> sendToClaude(
     await ClaudeInbox.add(client, item);
   } catch (e) {
     messenger.showSnackBar(
-      SnackBar(content: Text('Konnte nicht an Claude gehen: $e')),
+      SnackBar(content: Text(l10n.personChatClaudeFailed('$e'))),
     );
     return;
   }
@@ -211,11 +211,7 @@ Future<void> sendToClaude(
     );
   } catch (_) {}
   if (!opened) {
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Für Claude gemerkt (Claude-App nicht gefunden)'),
-      ),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(l10n.personChatClaudeSaved)));
   }
 }
 

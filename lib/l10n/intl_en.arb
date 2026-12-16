@@ -3442,5 +3442,470 @@
     "deleteOnReadMark": "Deleted once read",
     "@deleteOnReadMark": {
         "description": "Tooltip of the flame on an own delete-after-reading message"
+    },
+    "personChatGifs": "GIFs",
+    "@personChatGifs": {
+        "description": "Tab label for GIFs in the emoji/sticker panel"
+    },
+    "personChatSendDeletedAfterReading": "Send (deleted after reading)",
+    "@personChatSendDeletedAfterReading": {
+        "description": "Tooltip of the send button when delete-on-read is on"
+    },
+    "personChatSendOptions": "Send options",
+    "@personChatSendOptions": {
+        "description": "Tooltip and title of the send options panel"
+    },
+    "personChatNoWritePermission": "You are not allowed to write in this chat.",
+    "@personChatNoWritePermission": {
+        "description": "Composer hint when the user lacks permission to send"
+    },
+    "personChatClaudeFailed": "Could not send to Claude: {error}",
+    "@personChatClaudeFailed": {
+        "description": "Snackbar when a message could not be handed to Claude",
+        "type": "String",
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatClaudeSaved": "Saved for Claude (Claude app not found)",
+    "@personChatClaudeSaved": {
+        "description": "Snackbar when the message was stored for Claude but the app could not be opened"
+    },
+    "personChatMessageNotFound": "The message cannot be found.",
+    "@personChatMessageNotFound": {
+        "description": "Snackbar when jumping to a message fails"
+    },
+    "personChatArchivedGone": "This chat is no longer in the archive.",
+    "@personChatArchivedGone": {
+        "description": "Archived chat page when the room is gone"
+    },
+    "personChatAttachPhotos": "Photos",
+    "@personChatAttachPhotos": {
+        "description": "Attach panel entry on phones"
+    },
+    "personChatAttachPhotosVideos": "Photos & videos",
+    "@personChatAttachPhotosVideos": {
+        "description": "Attach panel entry on desktop"
+    },
+    "personChatAttachCamera": "Camera",
+    "@personChatAttachCamera": {
+        "description": "Attach panel entry: take a photo"
+    },
+    "personChatAttachLocation": "Location",
+    "@personChatAttachLocation": {
+        "description": "Attach panel entry: share location"
+    },
+    "personChatAttachDocument": "Document",
+    "@personChatAttachDocument": {
+        "description": "Attach panel entry: send a file"
+    },
+    "personChatAttachPoll": "Poll",
+    "@personChatAttachPoll": {
+        "description": "Attach panel entry: create a poll"
+    },
+    "personChatAttachVideo": "Video",
+    "@personChatAttachVideo": {
+        "description": "Attach panel entry: record a video"
+    },
+    "personChatArchivedBanner": "Archived",
+    "@personChatArchivedBanner": {
+        "description": "Banner title in a chat the user has left"
+    },
+    "personChatArchivedBannerHint": "You are no longer in this chat; the history is read-only.",
+    "@personChatArchivedBannerHint": {
+        "description": "Banner subtitle in a chat the user has left"
+    },
+    "personChatMatrixCall": "Call (Matrix)",
+    "@personChatMatrixCall": {
+        "description": "Tooltip of the Matrix call button"
+    },
+    "personChatBackToChat": "Back to chat",
+    "@personChatBackToChat": {
+        "description": "Tooltip: leave the open thread"
+    },
+    "personChatThreadHint": "Replies go to this thread.",
+    "@personChatThreadHint": {
+        "description": "Subtitle of the thread bar"
+    },
+    "personChatScrollDown": "Scroll down",
+    "@personChatScrollDown": {
+        "description": "Tooltip of the scroll-to-bottom button"
+    },
+    "personChatUnreadAbove": "There are unread messages further up",
+    "@personChatUnreadAbove": {
+        "description": "Bar in the timeline when unread messages are above"
+    },
+    "personChatLoadNewer": "Load newer messages",
+    "@personChatLoadNewer": {
+        "description": "Button at the bottom of the timeline after a jump"
+    },
+    "messageMenuSendAgain": "Send again",
+    "@messageMenuSendAgain": {
+        "description": "Message menu entry"
+    },
+    "messageMenuToClaude": "To Claude",
+    "@messageMenuToClaude": {
+        "description": "Message menu entry: hand the message to Claude"
+    },
+    "messageMenuUnpin": "Unpin",
+    "@messageMenuUnpin": {
+        "description": "Message menu entry: unpin a pinned message"
+    },
+    "messageMenuPin": "Pin",
+    "@messageMenuPin": {
+        "description": "Message menu entry: pin the message"
+    },
+    "messageMenuInfo": "Info",
+    "@messageMenuInfo": {
+        "description": "Message menu entry: message details"
+    },
+    "messageMenuReport": "Report",
+    "@messageMenuReport": {
+        "description": "Message menu entry: report the message"
+    },
+    "messageMenuReact": "React",
+    "@messageMenuReact": {
+        "description": "Title of the reaction picker and tooltip in the message menu"
+    },
+    "messageMenuClose": "Close menu",
+    "@messageMenuClose": {
+        "description": "Semantics label of the message menu barrier"
+    },
+    "messageMenuMoreReactions": "More reactions",
+    "@messageMenuMoreReactions": {
+        "description": "Tooltip: open the full emoji picker for a reaction"
+    },
+    "messageSelectionCount": "{count} selected",
+    "@messageSelectionCount": {
+        "description": "Title of the selection bar",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "messageSelectionDone": "Done",
+    "@messageSelectionDone": {
+        "description": "Button that ends the message selection"
+    },
+    "stickerAdd": "Add sticker",
+    "@stickerAdd": {
+        "description": "Tooltip of the add sticker button"
+    },
+    "stickerFromFiles": "From files",
+    "@stickerFromFiles": {
+        "description": "Add sticker menu entry"
+    },
+    "stickerFromLink": "From link",
+    "@stickerFromLink": {
+        "description": "Add sticker menu entry"
+    },
+    "stickerFromLinkTitle": "Sticker from link",
+    "@stickerFromLinkTitle": {
+        "description": "Title of the add-sticker-from-link dialog"
+    },
+    "stickerFromLinkMessage": "Link to an image (PNG, WebP, GIF or JPEG).",
+    "@stickerFromLinkMessage": {
+        "description": "Message of the add-sticker-from-link dialog"
+    },
+    "stickerAddButton": "Add",
+    "@stickerAddButton": {
+        "description": "OK button of the add-sticker-from-link dialog"
+    },
+    "stickerLinkInvalid": "Please enter a link starting with https://.",
+    "@stickerLinkInvalid": {
+        "description": "Validation error in the add-sticker-from-link dialog"
+    },
+    "stickersAdded": "{count, plural, =1{Sticker added} other{{count} stickers added}}",
+    "@stickersAdded": {
+        "description": "Snackbar after adding stickers",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "stickerLinkHttpError": "The link responded with error {status}.",
+    "@stickerLinkHttpError": {
+        "description": "Error when downloading a sticker image fails",
+        "type": "String",
+        "placeholders": {
+            "status": {
+                "type": "int"
+            }
+        }
+    },
+    "stickerTooLarge": "The image is larger than 10 MB.",
+    "@stickerTooLarge": {
+        "description": "Error when a sticker image is too large"
+    },
+    "stickerLinkNoImage": "There is no image at this link.",
+    "@stickerLinkNoImage": {
+        "description": "Error when the sticker link is not an image"
+    },
+    "stickerRecent": "Recent",
+    "@stickerRecent": {
+        "description": "Sticker panel section of recently used stickers"
+    },
+    "stickerMine": "My stickers",
+    "@stickerMine": {
+        "description": "Sticker panel section of the user's own stickers"
+    },
+    "stickerManage": "Manage",
+    "@stickerManage": {
+        "description": "Button in the sticker panel that opens the sticker settings"
+    },
+    "stickerNoneFound": "No stickers found",
+    "@stickerNoneFound": {
+        "description": "Empty search result in the sticker panel"
+    },
+    "stickerCreate": "Create sticker",
+    "@stickerCreate": {
+        "description": "Tile in the sticker panel that adds a sticker"
+    },
+    "gifSearch": "Search GIFs",
+    "@gifSearch": {
+        "description": "Hint of the GIF search field"
+    },
+    "gifRecent": "Recently used",
+    "@gifRecent": {
+        "description": "GIF picker section of recently used GIFs"
+    },
+    "gifTrending": "Trending",
+    "@gifTrending": {
+        "description": "GIF picker section of trending GIFs"
+    },
+    "gifApiKeyLabel": "Giphy API key",
+    "@gifApiKeyLabel": {
+        "description": "Label of the Giphy API key field"
+    },
+    "gifApiKeyHelp": "Get a key at developers.giphy.com → Create an App → API.",
+    "@gifApiKeyHelp": {
+        "description": "Helper text of the Giphy API key field"
+    },
+    "gifUnreachable": "Giphy is unreachable",
+    "@gifUnreachable": {
+        "description": "Error in the GIF picker when Giphy cannot be reached"
+    },
+    "gifStatusError": "Giphy responded with {status}",
+    "@gifStatusError": {
+        "description": "Error in the GIF picker for an HTTP error",
+        "type": "String",
+        "placeholders": {
+            "status": {
+                "type": "int"
+            }
+        }
+    },
+    "scheduledTooSoon": "The time must be at least one minute in the future.",
+    "@scheduledTooSoon": {
+        "description": "Validation error for a scheduled message time"
+    },
+    "scheduledTooFar": "At most one year ahead.",
+    "@scheduledTooFar": {
+        "description": "Validation error for a scheduled message time"
+    },
+    "scheduledInOneHour": "In an hour",
+    "@scheduledInOneHour": {
+        "description": "Schedule preset"
+    },
+    "scheduledTodayAt18": "Today at 18:00",
+    "@scheduledTodayAt18": {
+        "description": "Schedule preset"
+    },
+    "scheduledTomorrowAt9": "Tomorrow at 9:00",
+    "@scheduledTomorrowAt9": {
+        "description": "Schedule preset"
+    },
+    "scheduledToday": "today {time}",
+    "@scheduledToday": {
+        "description": "Short send time of a scheduled message today",
+        "type": "String",
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledTomorrow": "tomorrow {time}",
+    "@scheduledTomorrow": {
+        "description": "Short send time of a scheduled message tomorrow",
+        "type": "String",
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledWeekdayShort": "{weekday, select, mon{Mon} tue{Tue} wed{Wed} thu{Thu} fri{Fri} sat{Sat} other{Sun}}",
+    "@scheduledWeekdayShort": {
+        "description": "Abbreviated weekday in a scheduled send time (mon … sun)",
+        "type": "String",
+        "placeholders": {
+            "weekday": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledDate": "{weekday} {month}/{day} {time}",
+    "@scheduledDate": {
+        "description": "Send time of a scheduled message later this year; day and month are two digits",
+        "type": "String",
+        "placeholders": {
+            "weekday": {
+                "type": "String"
+            },
+            "day": {
+                "type": "String"
+            },
+            "month": {
+                "type": "String"
+            },
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledDateWithYear": "{weekday} {month}/{day}/{year} {time}",
+    "@scheduledDateWithYear": {
+        "description": "Send time of a scheduled message in another year",
+        "type": "String",
+        "placeholders": {
+            "weekday": {
+                "type": "String"
+            },
+            "day": {
+                "type": "String"
+            },
+            "month": {
+                "type": "String"
+            },
+            "year": {
+                "type": "String"
+            },
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledEncryptedElsewhere": "Encrypted message (scheduled on another device)",
+    "@scheduledEncryptedElsewhere": {
+        "description": "Placeholder for a scheduled message whose text this device does not know"
+    },
+    "scheduledEncryptionNotReady": "Encryption is not ready on this device.",
+    "@scheduledEncryptionNotReady": {
+        "description": "Error when scheduling in an encrypted room without encryption"
+    },
+    "scheduledNotAccepted": "The server did not schedule the message.",
+    "@scheduledNotAccepted": {
+        "description": "Error when the server returns no delay id"
+    },
+    "scheduledSendLater": "Send later",
+    "@scheduledSendLater": {
+        "description": "Header of the schedule menu"
+    },
+    "scheduledSendLaterEllipsis": "Send later …",
+    "@scheduledSendLaterEllipsis": {
+        "description": "Send options entry that opens the date and time picker"
+    },
+    "scheduledPickDateTime": "Pick date and time …",
+    "@scheduledPickDateTime": {
+        "description": "Schedule menu entry that opens the date and time picker"
+    },
+    "scheduledPickDay": "Send later: day",
+    "@scheduledPickDay": {
+        "description": "Help text of the date picker"
+    },
+    "scheduledPickTime": "Send later: time",
+    "@scheduledPickTime": {
+        "description": "Help text of the time picker"
+    },
+    "scheduledConfirm": "Schedule",
+    "@scheduledConfirm": {
+        "description": "Confirm button of the time picker"
+    },
+    "scheduledNotAllowed": "The server does not allow scheduled messages.",
+    "@scheduledNotAllowed": {
+        "description": "Snackbar when the server forbids delayed events"
+    },
+    "scheduledFailed": "Message not scheduled: {error}",
+    "@scheduledFailed": {
+        "description": "Snackbar when scheduling fails",
+        "type": "String",
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledFor": "Scheduled for {time}",
+    "@scheduledFor": {
+        "description": "Snackbar after scheduling",
+        "type": "String",
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledCount": "{count, plural, =1{1 scheduled message} other{{count} scheduled messages}}",
+    "@scheduledCount": {
+        "description": "Bar above the composer with scheduled messages",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "scheduledNext": "next {time}",
+    "@scheduledNext": {
+        "description": "Send time of the next scheduled message in the bar",
+        "type": "String",
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledCancelTitle": "Cancel scheduled message?",
+    "@scheduledCancelTitle": {
+        "description": "Title of the dialog that cancels a scheduled message"
+    },
+    "scheduledKeep": "Keep",
+    "@scheduledKeep": {
+        "description": "Keep the scheduled message"
+    },
+    "scheduledNotSent": "Not sent: {error}",
+    "@scheduledNotSent": {
+        "description": "Snackbar when sending a scheduled message now fails",
+        "type": "String",
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledNotCancelled": "Not cancelled: {error}",
+    "@scheduledNotCancelled": {
+        "description": "Snackbar when cancelling a scheduled message fails",
+        "type": "String",
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "scheduledTitle": "Scheduled messages",
+    "@scheduledTitle": {
+        "description": "Title of the scheduled messages sheet"
+    },
+    "scheduledSendNow": "Send now",
+    "@scheduledSendNow": {
+        "description": "Tooltip: send a scheduled message now"
     }
 }

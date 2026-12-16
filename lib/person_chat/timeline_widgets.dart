@@ -4,6 +4,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -182,7 +183,7 @@ class ScrollDownButton extends StatelessWidget {
       child: FloatingActionButton.small(
         onPressed: onPressed,
         heroTag: null,
-        tooltip: 'Nach unten',
+        tooltip: L10n.of(context).personChatScrollDown,
         backgroundColor: theme.colorScheme.surface,
         foregroundColor: theme.colorScheme.onSurface,
         child: const Icon(Icons.arrow_downward_outlined),
@@ -210,17 +211,17 @@ class UnreadBanner extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.close),
             color: theme.colorScheme.onSurfaceVariant,
-            tooltip: 'Schließen',
+            tooltip: L10n.of(context).close,
             onPressed: onClose,
           ),
-          const Expanded(
+          Expanded(
             child: Text(
-              'Weiter oben gibt es ungelesene Nachrichten',
+              L10n.of(context).personChatUnreadAbove,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          TextButton(onPressed: onJump, child: const Text('Springen')),
+          TextButton(onPressed: onJump, child: Text(L10n.of(context).jump)),
           const SizedBox(width: 8),
         ],
       ),
@@ -251,7 +252,7 @@ class LoadNewerButton extends StatelessWidget {
                 child: CircularProgressIndicator.adaptive(strokeWidth: 2),
               )
             : const Icon(Icons.arrow_downward_outlined),
-        label: const Text('Neuere Nachrichten laden'),
+        label: Text(L10n.of(context).personChatLoadNewer),
       ),
     ),
   );

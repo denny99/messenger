@@ -135,56 +135,61 @@ List<MessageMenuEntry> messageMenuEntries({
   MessageMenuEntry? sendElsewhere,
 }) => [
   if (actions.sendAgain)
-    MessageMenuEntry(Icons.send_outlined, 'Erneut senden', onSendAgain),
+    MessageMenuEntry(
+      Icons.send_outlined,
+      l10n.messageMenuSendAgain,
+      onSendAgain,
+    ),
   if (actions.reply)
     MessageMenuEntry(
       Icons.reply,
-      'Antworten',
+      l10n.reply,
       onReply,
       shortcut: shortcutLabelOf(l10n, ChatShortcut.replyToHovered),
     ),
   if (actions.reply &&
       onReplyInThread != null &&
       event.relationshipType != RelationshipTypes.thread)
-    MessageMenuEntry(
-      Icons.forum_outlined,
-      'Im Thread antworten',
-      onReplyInThread,
-    ),
+    MessageMenuEntry(Icons.forum_outlined, l10n.replyInThread, onReplyInThread),
   if (actions.copy)
     MessageMenuEntry(
       Icons.copy_outlined,
-      'Kopieren',
+      l10n.copy,
       onCopy,
       shortcut: shortcutLabelOf(l10n, ChatShortcut.copyHovered),
     ),
   if (actions.forward)
     MessageMenuEntry(
       Icons.forward_outlined,
-      'Weiterleiten',
+      l10n.forward,
       onForward,
       shortcut: shortcutLabelOf(l10n, ChatShortcut.forwardHovered),
     ),
   // Messenger: eigene Nachricht über einen anderen Kanal der Person.
   ?sendElsewhere,
   if (!event.redacted)
-    MessageMenuEntry(Icons.auto_awesome_outlined, 'An Claude', onClaude),
-  if (actions.edit) MessageMenuEntry(Icons.edit_outlined, 'Bearbeiten', onEdit),
+    MessageMenuEntry(
+      Icons.auto_awesome_outlined,
+      l10n.messageMenuToClaude,
+      onClaude,
+    ),
+  if (actions.edit) MessageMenuEntry(Icons.edit_outlined, l10n.edit, onEdit),
   if (actions.pin)
     actions.pinned
-        ? MessageMenuEntry(Icons.push_pin, 'Lösen', onPin)
-        : MessageMenuEntry(Icons.push_pin_outlined, 'Anheften', onPin),
+        ? MessageMenuEntry(Icons.push_pin, l10n.messageMenuUnpin, onPin)
+        : MessageMenuEntry(Icons.push_pin_outlined, l10n.messageMenuPin, onPin),
   if (actions.save)
-    MessageMenuEntry(Icons.download_outlined, 'Speichern', onSave),
-  if (actions.info) MessageMenuEntry(Icons.info_outline, 'Info', onInfo),
+    MessageMenuEntry(Icons.download_outlined, l10n.save, onSave),
+  if (actions.info)
+    MessageMenuEntry(Icons.info_outline, l10n.messageMenuInfo, onInfo),
   if (!event.redacted)
-    MessageMenuEntry(Icons.check_circle_outline, 'Auswählen', onSelect),
+    MessageMenuEntry(Icons.check_circle_outline, l10n.select, onSelect),
   if (actions.report && event.senderId != event.room.client.userID)
-    MessageMenuEntry(Icons.flag_outlined, 'Melden', onReport),
+    MessageMenuEntry(Icons.flag_outlined, l10n.messageMenuReport, onReport),
   if (actions.delete)
     MessageMenuEntry(
       Icons.delete_outline,
-      'Löschen',
+      l10n.delete,
       onDelete,
       destructive: true,
       shortcut: shortcutLabelOf(l10n, ChatShortcut.deleteHovered),
@@ -293,7 +298,7 @@ Future<String?> pickReactionEmoji(BuildContext context) {
     context: context,
     builder: (context) => Scaffold(
       appBar: AppBar(
-        title: const Text('Reagieren'),
+        title: Text(L10n.of(context).messageMenuReact),
         leading: CloseButton(onPressed: () => Navigator.of(context).pop()),
       ),
       // Messenger: upstream-PR #3450 (Suche), füllt das Blatt ganz.
@@ -323,7 +328,7 @@ Future<void> showMessageContextMenu(
     context: context,
     useRootNavigator: true,
     barrierDismissible: true,
-    barrierLabel: 'Menü schließen',
+    barrierLabel: L10n.of(context).messageMenuClose,
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 140),
     pageBuilder: (context, _, _) => _MessageMenuLayer(
@@ -531,7 +536,7 @@ class _ReactionRow extends StatelessWidget {
               dimension: size,
               child: IconButton(
                 padding: EdgeInsets.zero,
-                tooltip: 'Weitere Reaktionen',
+                tooltip: L10n.of(context).messageMenuMoreReactions,
                 icon: const Icon(Icons.add),
                 onPressed: onMore,
               ),
@@ -769,10 +774,10 @@ class _MessageHoverActionsState extends State<MessageHoverActions> {
               children: [
                 button(
                   Icons.add_reaction_outlined,
-                  'Reagieren',
+                  L10n.of(context).messageMenuReact,
                   widget.onReact,
                 ),
-                button(Icons.expand_more, 'Mehr', widget.onMore),
+                button(Icons.expand_more, L10n.of(context).more, widget.onMore),
               ],
             ),
           ),
