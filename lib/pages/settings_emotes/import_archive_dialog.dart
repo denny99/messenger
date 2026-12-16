@@ -12,6 +12,7 @@ import 'package:fluffychat/pages/settings_emotes/settings_emotes.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -48,27 +49,35 @@ class _ImportEmoteArchiveDialogState extends State<ImportEmoteArchiveDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(L10n.of(context).importEmojis),
-      content: _loading
-          ? Center(child: CircularProgressIndicator(value: _progress))
-          : SingleChildScrollView(
-              child: Wrap(
-                alignment: WrapAlignment.spaceEvenly,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                runSpacing: 8,
-                spacing: 8,
-                children: _importMap.entries
-                    .map(
-                      (e) => _EmojiImportPreview(
-                        key: ValueKey(e.key.name),
-                        entry: e,
-                        onNameChanged: (name) => _importMap[e.key] = name,
-                        onRemove: () =>
-                            setState(() => _importMap.remove(e.key)),
-                      ),
-                    )
-                    .toList(),
+      // Messenger: Vorschau und Fortschritt blenden ineinander über.
+      content: MotionFade(
+        alignment: Alignment.topCenter,
+        child: _loading
+            ? Center(
+                key: const ValueKey('loading'),
+                child: CircularProgressIndicator(value: _progress),
+              )
+            : SingleChildScrollView(
+                key: const ValueKey('preview'),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
+                  spacing: 8,
+                  children: _importMap.entries
+                      .map(
+                        (e) => _EmojiImportPreview(
+                          key: ValueKey(e.key.name),
+                          entry: e,
+                          onNameChanged: (name) => _importMap[e.key] = name,
+                          onRemove: () =>
+                              setState(() => _importMap.remove(e.key)),
+                        ),
+                      )
+                      .toList(),
+                ),
               ),
-            ),
+      ),
       actions: [
         TextButton(
           onPressed: _loading ? null : Navigator.of(context).pop,

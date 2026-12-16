@@ -7,6 +7,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/widgets/member_actions_popup_menu_button.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -102,8 +103,11 @@ class ParticipantListItem extends StatelessWidget {
         ],
       ),
       subtitle: Text(user.id, maxLines: 1, overflow: TextOverflow.ellipsis),
-      leading: Opacity(
+      // Messenger: Tritt jemand bei oder geht, gleitet die Deckkraft.
+      leading: AnimatedOpacity(
         opacity: user.membership == Membership.join ? 1 : 0.5,
+        duration: Motion.of(context, Motion.fast),
+        curve: Motion.curve,
         child: Avatar(
           mxContent: user.avatarUrl,
           name: user.calcCleanDisplayname(),
