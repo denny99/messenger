@@ -8,6 +8,7 @@ import 'package:fluffychat/person_chat/person_chat_page.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/person_chat/start_choices.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -104,6 +105,62 @@ void main() {
     expect(find.text('anna@example.org'), findsOneWidget);
     await tester.tap(find.text('anna@example.org'));
     // Kein pumpAndSettle: das Logo der leeren Seite bewegt sich dauernd.
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+
+  testWidgets('Geteilter Text landet in der Eingabe, auch ein zweites Mal', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    await AppSettings.init(loadWebConfigFile: false);
+    final client = await tester.runAsync(
+      () async => Client(
+        'share_into_chat_test',
+        database: await MatrixSdkDatabase.init(
+          'share_into_chat_test',
+          database: await databaseFactoryFfi.openDatabase(':memory:'),
+          sqfliteFactory: databaseFactoryFfi,
+        ),
+      ),
+    );
+    final anna = _anna();
+    const roomId = '!geteilt:x';
+    PendingShare.put(roomId, [TextShareItem('https://example.org')]);
+    // Neu gebaut mit demselben Schlüssel, wie go_router dieselbe Route.
+    final rebuild = ValueNotifier(0);
+    await tester.pumpWidget(
+      Provider<MatrixState>.value(
+        value: _FakeMatrix(client!, store),
+        child: MaterialApp(
+          locale: const Locale('de'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: ValueListenableBuilder(
+            valueListenable: rebuild,
+            builder: (_, _, _) => PersonChatPage(
+              key: const ValueKey('anna'),
+              personKey: newChatKey(anna),
+              newPerson: anna,
+              roomId: roomId,
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    String input() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    expect(input(), 'https://example.org');
+    expect(PendingShare.has(roomId), isFalse);
+
+    PendingShare.put(roomId, [TextShareItem('Noch was')]);
+    rebuild.value++;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(input(), 'https://example.org\nNoch was');
+    expect(PendingShare.has(roomId), isFalse);
     await tester.pump(const Duration(milliseconds: 500));
   });
 }

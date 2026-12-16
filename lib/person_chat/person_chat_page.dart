@@ -394,14 +394,26 @@ class _PersonChatPageState extends State<PersonChatPage>
     if (sent && mounted) setState(() => _replyTo = null);
   }
 
+  /// Messenger (Teilen): noch einmal in den offenen Chat geteilt (gleiche
+  /// Route, die Seite bleibt): das Neue aus [PendingShare] holen, `?body=`
+  /// nicht noch einmal.
+  @override
+  void didUpdateWidget(PersonChatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final roomId = widget.roomId;
+    if (roomId != null && PendingShare.has(roomId)) {
+      setState(() => _applyShare(withBody: false));
+    }
+  }
+
   /// Messenger: `?body=` und was beim Teilen/Weiterleiten mitkam
   /// ([PendingShare], von der Umleitung `/rooms/<id>` abgelegt): Text ins
   /// Eingabefeld, Dateien in die Anhangsleiste, weitergeleitete Nachrichten
   /// gehen wie im Einzelchat gleich in den Raum.
-  void _applyShare() {
+  void _applyShare({bool withBody = true}) {
     final texts = <String>[];
     final body = widget.body;
-    if (body != null && body.isNotEmpty) texts.add(body);
+    if (withBody && body != null && body.isNotEmpty) texts.add(body);
     final roomId = widget.roomId;
     final items = roomId == null ? null : PendingShare.take(roomId);
     if (items != null) {
@@ -419,7 +431,11 @@ class _PersonChatPageState extends State<PersonChatPage>
         }
       }
     }
-    if (texts.isNotEmpty) _input.text = texts.join('\n');
+    // Ein Entwurf oder schon Getipptes bleibt stehen, das Neue kommt dahinter.
+    final typed = _input.text.trim();
+    if (texts.isNotEmpty) {
+      _input.text = [if (typed.isNotEmpty) typed, ...texts].join('\n');
+    }
   }
 
   /// Messenger: Entwurf je Person auf diesem Gerät, wie `draft_<roomId>` im

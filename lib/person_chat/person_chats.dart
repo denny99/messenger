@@ -119,6 +119,8 @@ abstract class PendingShare {
 
   static void put(String roomId, List<Object> items) => _items[roomId] = items;
 
+  static bool has(String roomId) => _items.containsKey(roomId);
+
   static List<Object>? take(String roomId) => _items.remove(roomId);
 }
 
