@@ -306,6 +306,17 @@ class ApnsPushPlugin: NSObject, FlutterPlugin {
         if let error = error {
           NSLog("[Messenger] Spende für Vorschläge fehlgeschlagen: %@", error.localizedDescription)
         }
+        // Messenger (Teilen): letzte Spende in der App Group, zum Nachsehen
+        // ohne Geräte-Log (`devicectl device copy from`, Schlüssel
+        // share_donation_last).
+        UserDefaults(suiteName: SiriConversations.appGroup)?.set(
+          [
+            "time": Date().timeIntervalSince1970,
+            "conversation": donation.conversation,
+            "recipients": donation.recipients.count,
+            "image": donation.image != nil,
+            "error": error?.localizedDescription ?? "",
+          ], forKey: "share_donation_last")
         DispatchQueue.main.async { result(error == nil) }
       }
     case "forgetConversations":
