@@ -378,18 +378,144 @@ void main() {
     });
   });
 
-  group('fitScene', () {
-    test('wie BoxFit.cover, unten mittig', () {
-      // Schmaler und höher als die Szene: Höhe bestimmt, seitlich beschnitten.
-      final tall = fitScene(const Size(390, 844), const Size(300, 1000));
-      expect(tall.scale, closeTo(1000 / 844, 1e-9));
-      expect(tall.offset.dy, closeTo(0, 1e-9));
-      expect(tall.offset.dx, closeTo((300 - 390 * tall.scale) / 2, 1e-9));
-      // Breiter: Breite bestimmt, oben beschnitten, unten bündig.
-      final wide = fitScene(const Size(390, 844), const Size(780, 1000));
-      expect(wide.scale, 2);
-      expect(wide.offset.dx, 0);
-      expect(wide.offset.dy, 1000 - 844 * 2);
+  group('Ausrichtung und fitScene', () {
+    const portrait = Size(390, 844);
+    const landscape = Size(1280, 800);
+
+    /// Ausrichtung nach [sceneLandscapeFor] und die Abbildung der passenden Szene.
+    ({bool landscape, double scale, Offset offset, Rect visible}) fit(
+      Size box,
+    ) {
+      final wide = sceneLandscapeFor(box);
+      final f = fitScene(wide ? landscape : portrait, box);
+      return (
+        landscape: wide,
+        scale: f.scale,
+        offset: f.offset,
+        visible: f.visible,
+      );
+    }
+
+    void expectOffset(Offset actual, double dx, double dy) {
+      expect(actual.dx, closeTo(dx, 1e-9), reason: 'dx');
+      expect(actual.dy, closeTo(dy, 1e-9), reason: 'dy');
+    }
+
+    test('nach Breite, nicht nach Seitenverhältnis', () {
+      expect(sceneLandscapeFor(const Size(390, 844)), isFalse);
+      expect(sceneLandscapeFor(const Size(599, 300)), isFalse);
+      expect(sceneLandscapeFor(const Size(600, 2000)), isTrue);
+      expect(sceneLandscapeFor(const Size(844, 390)), isTrue);
+    });
+
+    test('Handy hochkant 390×844: Hochformat 1:1', () {
+      final f = fit(const Size(390, 844));
+      expect(f.landscape, isFalse);
+      expect(f.scale, 1);
+      expectOffset(f.offset, 0, 0);
+      expect(f.visible, const Rect.fromLTWH(0, 0, 390, 844));
+    });
+
+    test('Handy quer 844×390: Querformat an der Breite, oben beschnitten', () {
+      final f = fit(const Size(844, 390));
+      expect(f.landscape, isTrue);
+      expect(f.scale, closeTo(844 / 1280, 1e-9));
+      expectOffset(f.offset, 0, 390 - 800 * 844 / 1280);
+      expect(f.offset.dy, closeTo(-137.5, 1e-9));
+      expect(f.visible.bottom, closeTo(800, 1e-9));
+    });
+
+    test('Mac-Chat 1000×1450: Querformat, Himmel darüber', () {
+      final f = fit(const Size(1000, 1450));
+      expect(f.landscape, isTrue);
+      expect(f.scale, closeTo(0.78125, 1e-9));
+      expectOffset(f.offset, 0, 1450 - 625);
+      // Über der Szene 1056 Einheiten Himmel, unten bündig.
+      expect(f.visible.top, closeTo(-1056, 1e-9));
+      expect(f.visible.bottom, closeTo(800, 1e-9));
+      expect(f.visible.width, closeTo(1280, 1e-9));
+    });
+
+    test('breiter Bildschirm 2000×1200: höchstens 1,4, mittig', () {
+      final f = fit(const Size(2000, 1200));
+      expect(f.landscape, isTrue);
+      expect(f.scale, sceneMaxScale);
+      expectOffset(f.offset, (2000 - 1280 * 1.4) / 2, 1200 - 800 * 1.4);
+      expect(f.offset.dx, closeTo(104, 1e-9));
+      expect(f.offset.dy, closeTo(80, 1e-9));
+      expect(f.visible.left, closeTo(-104 / 1.4, 1e-9));
+    });
+
+    test('iPad hochkant 820×1180: Querformat, Himmel darüber', () {
+      final f = fit(const Size(820, 1180));
+      expect(f.landscape, isTrue);
+      expect(f.scale, closeTo(820 / 1280, 1e-9));
+      expectOffset(f.offset, 0, 1180 - 800 * 820 / 1280);
+      expect(f.offset.dy, closeTo(667.5, 1e-9));
+    });
+
+    test('Grenzen: nie kleiner als 0,6, seitlich beschnitten', () {
+      final narrow = fit(const Size(600, 400));
+      expect(narrow.landscape, isTrue);
+      expect(narrow.scale, sceneMinScale);
+      expectOffset(narrow.offset, (600 - 768) / 2, 400 - 480);
+      // Hochformat knapp unter der Grenze: 1,4 statt 560/390, schmale Ränder.
+      final wide = fit(const Size(560, 900));
+      expect(wide.landscape, isFalse);
+      expect(wide.scale, sceneMaxScale);
+      expect(wide.offset.dx, closeTo((560 - 390 * 1.4) / 2, 1e-9));
+    });
+  });
+
+  group('Teilchen auf der ganzen Fläche', () {
+    const snow = SceneParticles(
+      kind: ParticleKind.snow,
+      count: 40,
+      sprites: ModePair(['s.png'], ['s.png']),
+      minSize: 6,
+      maxSize: 12,
+      minFallSeconds: 14,
+      maxFallSeconds: 24,
+    );
+    const scene = Size(1280, 800);
+
+    test('so dicht wie in der Szene', () {
+      expect(particleCountFor(snow, scene, scene), 40);
+      // Doppelt so hoch (Himmel darüber): doppelt so viele.
+      expect(particleCountFor(snow, scene, const Size(1280, 1600)), 80);
+      // Oben beschnitten: weniger, aufgerundet.
+      expect(particleCountFor(snow, scene, const Size(1280, 592)), 30);
+      expect(
+        particleCountFor(snow, scene, const Size(100000, 100000)),
+        maxParticles,
+      );
+    });
+
+    test('mehr Teilchen behalten die ersten, Lage wächst mit der Breite', () {
+      final few = seedParticles(snow, scene);
+      final many = seedParticles(snow, const Size(2560, 800), count: 80);
+      expect(many, hasLength(80));
+      for (var i = 0; i < few.length; i++) {
+        expect(many[i].x, closeTo(few[i].x * 2, 1e-9));
+        expect(many[i].start, few[i].start);
+      }
+    });
+
+    test('auf höherer Fläche gleich schnell', () {
+      final p = seedParticles(snow, scene).first;
+      const tall = Size(1280, 1600);
+      // Strecke in 0,1 s, auch über das Neubeginnen oben hinweg.
+      double speed(Size area, {double? fallHeight}) {
+        final travel = area.height + 2 * p.size;
+        final y0 = particleAt(p, area, 0, fallHeight: fallHeight).center.dy;
+        final y1 = particleAt(p, area, 0.1, fallHeight: fallHeight).center.dy;
+        return (y1 - y0 + travel) % travel;
+      }
+
+      final inScene = speed(scene);
+      expect(speed(tall, fallHeight: 800), closeTo(inScene, 1e-9));
+      // Ohne fallHeight gilt fallSeconds für die ganze Fläche: doppelt so schnell.
+      expect(speed(tall), greaterThan(inScene * 1.9));
     });
   });
 }

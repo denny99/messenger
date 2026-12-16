@@ -2,7 +2,8 @@
 ///
 /// Eine Szene hat je Ausrichtung (Hochformat 390×844, Querformat 1280×800 Szeneneinheiten, Ursprung oben links) einen
 /// Hintergrund und Ebenen; dazu optional fallende Teilchen (Schnee, Blätter, Blüten). Jede Ebene ruht in ihrem `rect`
-/// und bewegt sich nach ihrer `motion`-Liste; [stateAt] rechnet daraus den Zustand zu einer Zeit. Gezeichnet wird in
+/// und bewegt sich nach ihrer `motion`-Liste; [stateAt] rechnet daraus den Zustand zu einer Zeit. Welche Ausrichtung
+/// eine Fläche bekommt und wie die Szene darauf liegt, sagen [sceneLandscapeFor] und [fitScene]. Gezeichnet wird in
 /// `season_scene_view.dart`.
 ///
 /// Zeiten sind Sekunden. `phase` ist ebenfalls in Sekunden und verschiebt den Zyklus nach vorn, wie eine negative
@@ -575,18 +576,37 @@ class Particle {
 /// Fester Startwert, damit die Teilchen bei jedem Öffnen gleich verteilt sind.
 const particleSeed = 20261215;
 
-/// Verteilt die Teilchen über eine Szene der Größe [sceneSize], immer gleich.
-List<Particle> seedParticles(SceneParticles particles, Size sceneSize) {
+/// Höchstens so viele Teilchen, auch auf einer sehr großen Fläche.
+const maxParticles = 500;
+
+/// Wie viele Teilchen eine Fläche von [area] Szeneneinheiten bekommt: so dicht, wie [SceneParticles.count] auf der
+/// ganzen Szene ([sceneSize]) liegen, aufgerundet und höchstens [maxParticles]. Über fortgesetztem Himmel schneit es
+/// also genauso dicht wie in der Szene.
+int particleCountFor(SceneParticles particles, Size sceneSize, Size area) {
+  if (particles.kind == ParticleKind.none || sceneSize.isEmpty) return 0;
+  final ratio =
+      (area.width * area.height) / (sceneSize.width * sceneSize.height);
+  // Etwas Spielraum, damit genau die Szenenfläche nicht durch Rundung ein Teilchen mehr bekommt.
+  return (particles.count * ratio - 1e-9).ceil().clamp(0, maxParticles);
+}
+
+/// Verteilt [count] Teilchen (Vorgabe [SceneParticles.count]) über eine Fläche der Größe [area], immer gleich: Das
+/// i-te Teilchen hat bei jeder Anzahl und Fläche dieselben Zufallswerte, nur die Lage wächst mit der Breite mit.
+List<Particle> seedParticles(
+  SceneParticles particles,
+  Size area, {
+  int? count,
+}) {
   if (particles.kind == ParticleKind.none) return const [];
   final random = math.Random(particleSeed);
   double between(double a, double b) => a + (b - a) * random.nextDouble();
   final spins = particles.spins;
   return [
-    for (var i = 0; i < particles.count; i++)
+    for (var i = 0; i < (count ?? particles.count); i++)
       () {
         final size = between(particles.minSize, particles.maxSize);
         return Particle(
-          x: random.nextDouble() * sceneSize.width,
+          x: random.nextDouble() * area.width,
           start: random.nextDouble(),
           size: size,
           fallSeconds: between(
@@ -604,33 +624,68 @@ List<Particle> seedParticles(SceneParticles particles, Size sceneSize) {
   ];
 }
 
-/// Mitte und Drehung eines Teilchens zur Zeit [t]: es fällt von über dem oberen bis unter den unteren Rand und
-/// beginnt dann wieder oben.
+/// Mitte und Drehung eines Teilchens zur Zeit [t] auf einer Fläche der Größe [area]: es fällt von über dem oberen bis
+/// unter den unteren Rand und beginnt dann wieder oben.
+///
+/// `fallSeconds` gilt für die Höhe [fallHeight] (Vorgabe: die Höhe von [area]). Ist die Fläche höher, etwa weil über
+/// der Szene Himmel liegt, braucht das Teilchen entsprechend länger und fällt so schnell wie in der Szene.
 ({Offset center, double rotation}) particleAt(
   Particle p,
-  Size sceneSize,
-  double t,
-) {
-  final travel = sceneSize.height + 2 * p.size;
-  final y = -p.size + _frac(p.start + t / p.fallSeconds) * travel;
+  Size area,
+  double t, {
+  double? fallHeight,
+}) {
+  final travel = area.height + 2 * p.size;
+  final seconds = fallHeight == null
+      ? p.fallSeconds
+      : p.fallSeconds * travel / (fallHeight + 2 * p.size);
+  final y = -p.size + _frac(p.start + t / seconds) * travel;
   final x =
       p.x +
       p.swayAmp * math.sin(2 * math.pi * (t / p.swaySeconds + p.swayPhase));
   return (center: Offset(x, y), rotation: p.rotation + p.spin * t);
 }
 
-/// Abbildung der Szene auf eine Fläche wie [BoxFit.cover], unten mittig verankert (`Alignment.bottomCenter`): erst
-/// mit [scale] strecken, dann um [offset] verschieben.
-({double scale, Offset offset}) fitScene(Size sceneSize, Size box) {
-  final scale = math.max(
-    box.width / sceneSize.width,
-    box.height / sceneSize.height,
+/// Ab dieser Breite (logische Pixel) bekommt eine Fläche das Querformat, darunter das Hochformat.
+const sceneLandscapeMinWidth = 600.0;
+
+/// So klein und so groß wird eine Szene höchstens gezeichnet (Pixel je Szeneneinheit). Größer wirken Hütte und
+/// Figuren riesig, kleiner winzig.
+const sceneMinScale = 0.6;
+const sceneMaxScale = 1.4;
+
+/// Querformat für eine Fläche der Größe [box]? Es zählt die Breite, nicht das Seitenverhältnis: Ein hoher, breiter
+/// Chat am Mac oder ein iPad hochkant zeigen das Querformat, ein Handy das Hochformat.
+bool sceneLandscapeFor(Size box) => box.width >= sceneLandscapeMinWidth;
+
+/// Abbildung der Szene auf eine Fläche [box]: erst mit [scale] strecken, dann um [offset] verschieben.
+///
+/// Die Szene wird an die Breite angepasst (Breite / Szenenbreite), der Maßstab aber auf [sceneMinScale] bis
+/// [sceneMaxScale] begrenzt; sie liegt waagerecht mittig und unten bündig. Ist die Fläche höher, bleibt oben Platz
+/// (dort setzt der Maler den Himmel fort), ist sie niedriger, wird oben abgeschnitten. Ist sie breiter als die Szene im
+/// größten Maßstab, bleibt seitlich Platz, ist sie schmaler als im kleinsten, wird seitlich abgeschnitten.
+///
+/// [visible] ist die ganze Fläche in Szeneneinheiten; unten fällt sie mit dem Boden der Szene zusammen. Darüber
+/// fallen die Teilchen.
+({double scale, Offset offset, Rect visible}) fitScene(
+  Size sceneSize,
+  Size box,
+) {
+  final scale = sceneSize.width <= 0
+      ? 1.0
+      : (box.width / sceneSize.width).clamp(sceneMinScale, sceneMaxScale);
+  final offset = Offset(
+    (box.width - sceneSize.width * scale) / 2,
+    box.height - sceneSize.height * scale,
   );
   return (
     scale: scale,
-    offset: Offset(
-      (box.width - sceneSize.width * scale) / 2,
-      box.height - sceneSize.height * scale,
+    offset: offset,
+    visible: Rect.fromLTWH(
+      -offset.dx / scale,
+      -offset.dy / scale,
+      box.width / scale,
+      box.height / scale,
     ),
   );
 }

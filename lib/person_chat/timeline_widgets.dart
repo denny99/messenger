@@ -133,9 +133,9 @@ class _TypingRow extends StatelessWidget {
   }
 }
 
-/// Hintergrund hinter dem Verlauf: die Saison-Szene, wenn der Saison-Look an ist, sonst das Hintergrundbild des
-/// Kontos. Zeichnet neu, sobald sich die Einstellung ändert, nach Mitternacht und beim Zurückkehren in die App (dann
-/// kann eine andere Saison gelten).
+/// Hintergrund hinter Verlauf und Eingabe ([TimelineBackdropArea]): die Saison-Szene, wenn der Saison-Look an ist,
+/// sonst das Hintergrundbild des Kontos. Zeichnet neu, sobald sich die Einstellung ändert, nach Mitternacht und beim
+/// Zurückkehren in die App (dann kann eine andere Saison gelten).
 class TimelineBackdrop extends StatefulWidget {
   final Client client;
 
@@ -199,6 +199,34 @@ class _TimelineBackdropState extends State<TimelineBackdrop>
       dark: Theme.of(context).brightness == Brightness.dark,
     );
   }
+}
+
+/// Der Chatbereich unter der Kopfzeile: [TimelineBackdrop] liegt hinter dem ganzen [child], also hinter Verlauf und
+/// Eingabe. Die Leiste um das Eingabefeld hat selbst keinen Hintergrund; das Feld schwebt als Pille über der Szene
+/// oder dem Hintergrundbild, wie bei WhatsApp. Ohne Hintergrund des Kontos und ohne Saison-Look zeichnet
+/// [TimelineBackdrop] nichts, dann sieht man die Fläche der Seite wie bisher.
+class TimelineBackdropArea extends StatelessWidget {
+  final Client client;
+
+  /// Aus, wenn statt des Verlaufs etwas anderes steht (Einladung).
+  final bool enabled;
+  final Widget child;
+
+  const TimelineBackdropArea({
+    required this.client,
+    required this.child,
+    this.enabled = true,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      if (enabled) Positioned.fill(child: TimelineBackdrop(client)),
+      child,
+    ],
+  );
 }
 
 /// Hintergrundbild des Kontos hinter dem Verlauf, wie im Einzelchat.

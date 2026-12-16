@@ -69,6 +69,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Hintergrund liegt auch hinter der Eingabe', (tester) async {
+    const composer = Key('composer');
+    Widget area({required bool enabled}) => MaterialApp(
+      home: Scaffold(
+        body: TimelineBackdropArea(
+          client: client,
+          enabled: enabled,
+          child: const Column(
+            children: [
+              Expanded(child: SizedBox.expand()),
+              SizedBox(key: composer, height: 80, width: 300),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await SeasonLook.setEnabled(true);
+    await tester.pumpWidget(area(enabled: true));
+    final scene = tester.getRect(find.byType(SeasonSceneView));
+    final input = tester.getRect(find.byKey(composer));
+    // Die Szene reicht bis unter die Eingabe, die Eingabe liegt darüber.
+    expect(scene.bottom, input.bottom);
+    expect(scene.contains(input.center), isTrue);
+    expect(
+      tester.getRect(find.byType(TimelineBackdropArea)),
+      scene,
+      reason: 'füllt den ganzen Chatbereich',
+    );
+
+    // Einladung: kein Hintergrund.
+    await tester.pumpWidget(area(enabled: false));
+    expect(find.byType(TimelineBackdrop), findsNothing);
+    expect(find.byKey(composer), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('seasonAt: feste Wahl vor dem Kalender, Unbekanntes wie auto', () async {
     final christmasDay = DateTime(2026, 12, 24);
     expect(SeasonLook.seasonAt(christmasDay), Season.christmas);

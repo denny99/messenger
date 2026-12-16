@@ -430,12 +430,12 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
   // ---------------------------------------------------------------------
   // Widgets um den Verlauf.
 
-  /// Hintergrundbild, Leiste „ungelesen“, Ladeanzeige beim Sprung und der
-  /// Knopf „nach unten“ über dem Verlauf.
+  /// Leiste „ungelesen“, Ladeanzeige beim Sprung und der Knopf „nach unten“
+  /// über dem Verlauf. Der Hintergrund liegt darunter, hinter Verlauf und
+  /// Eingabe ([TimelineBackdropArea] in `_scaffold`).
   Widget _timelineOverlays(Widget list) => Stack(
     fit: StackFit.expand,
     children: [
-      Positioned.fill(child: TimelineBackdrop(_page._client)),
       list,
       if (_showUnreadBanner)
         Positioned(

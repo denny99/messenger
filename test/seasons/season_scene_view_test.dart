@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:fluffychat/seasons/season_calendar.dart';
 import 'package:fluffychat/seasons/season_scene_view.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -151,6 +153,99 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     warm.dispose();
+  });
+
+  testWidgets('Himmel über der Szene, gespiegelter Rand an den Seiten', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(2000, 1300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final bundle = fixtureBundle();
+    final warm = await preload(tester, bundle, landscape: true);
+    // Maßstab 1,4: Szene 1792×1120, je 104 frei an den Seiten, 180 darüber.
+    await pumpScene(tester, bundle, size: const Size(2000, 1300));
+
+    expect(
+      tester.renderObject(scenePainter),
+      paints
+        // Himmel in der Farbe der obersten Zeile des Fixture-Hintergrunds.
+        ..rect(
+          rect: const Rect.fromLTRB(0, 0, 2000, 181),
+          color: const Color(0xFF9FD3FF), // theme-ok: Testfarbe der Fixture
+        )
+        ..rect(rect: const Rect.fromLTRB(0, 180, 105, 1300))
+        ..rect(rect: const Rect.fromLTRB(1895, 180, 2000, 1300)),
+    );
+    // Darüber der Hintergrund gespiegelt links und rechts, dann die Szene selbst und 4 Flocken (3 auf der
+    // Szenenfläche, die größere Fläche bekommt aufgerundet eine mehr).
+    expect(
+      tester.renderObject(scenePainter),
+      paintsExactlyCountTimes(#drawImageRect, 2 + 1 + 4),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    warm.dispose();
+  });
+
+  testWidgets('Szene füllt die Breite: nichts zu füllen', (tester) async {
+    final bundle = fixtureBundle();
+    final warm = await preload(tester, bundle);
+    await pumpScene(tester, bundle);
+
+    expect(
+      tester.renderObject(scenePainter),
+      paintsExactlyCountTimes(#drawRect, 0),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    warm.dispose();
+  });
+
+  group('sceneFillColorsOf', () {
+    /// Bild [width] × [height], jede Zeile aus [rowOf] (Farbe je Spalte als RGB).
+    Uint8List image(
+      int width,
+      int height,
+      List<int> Function(int x, int y) at,
+    ) {
+      final bytes = Uint8List(width * height * 4);
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          final rgb = at(x, y);
+          final i = (y * width + x) * 4;
+          bytes.setAll(i, [...rgb, 255]);
+        }
+      }
+      return bytes;
+    }
+
+    test('oben und unten das Mittel, dazwischen die häufigste Farbe', () {
+      const sky = [20, 30, 60];
+      const snow = [240, 245, 250];
+      const tree = [30, 90, 40];
+      // Obere Hälfte Himmel, untere Schnee; links ein Baum über beide.
+      final bytes = image(
+        100,
+        64,
+        (x, y) => x < 10 ? tree : (y < 32 ? sky : snow),
+      );
+      final fill = sceneFillColorsOf(bytes, 100, 64);
+      int r(Color c) => (c.r * 255).round();
+      int g(Color c) => (c.g * 255).round();
+      // Mittel der obersten Zeile: 90 % Himmel, 10 % Baum.
+      expect(r(fill.top), (0.9 * 20 + 0.1 * 30).floor());
+      expect(g(fill.bottom), (0.9 * 245 + 0.1 * 90).floor());
+      expect(fill.rows, hasLength(sceneFillRows));
+      expect(fill.rows.first, fill.top);
+      expect(fill.rows.last, fill.bottom);
+      // Dazwischen kein Baumgrün, nur Himmel oder Schnee.
+      for (final c in fill.rows.skip(1).take(sceneFillRows - 2)) {
+        expect([sky[1], snow[1]], contains(g(c)));
+      }
+      expect(g(fill.rows[5]), sky[1]);
+      expect(g(fill.rows[sceneFillRows - 5]), snow[1]);
+    });
   });
 
   testWidgets('fehlende Szene: nichts gezeichnet, kein Absturz', (

@@ -1908,28 +1908,42 @@ class _PersonChatPageState extends State<PersonChatPage>
                   ScheduledMessagesBar(
                     rooms: [for (final c in chat.chats) c.room],
                   ),
+                // Messenger (Verlauf): Hintergrund oder Saison-Szene hinter
+                // Verlauf und Eingabe; die Eingabe schwebt darüber.
                 Expanded(
-                  child: banner == RoomStateBanner.invite
-                      ? RoomInviteCard(stateRoom)
-                      // Messenger (Verlauf): Hintergrund, Leiste, Knopf „nach unten“;
-                      // neu bei jeder Änderung des Saison-Looks (Blasen im Hintergrund-Stil).
-                      : ListenableBuilder(
-                          listenable: SeasonLook.changes,
-                          builder: (context, _) =>
-                              _timelineOverlays(_timeline(context, chat)),
+                  child: TimelineBackdropArea(
+                    client: _client,
+                    enabled: banner != RoomStateBanner.invite,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: banner == RoomStateBanner.invite
+                              ? RoomInviteCard(stateRoom)
+                              // Messenger (Verlauf): Leiste, Knopf „nach unten“;
+                              // neu bei jeder Änderung des Saison-Looks (Blasen im
+                              // Hintergrund-Stil).
+                              : ListenableBuilder(
+                                  listenable: SeasonLook.changes,
+                                  builder: (context, _) => _timelineOverlays(
+                                    _timeline(context, chat),
+                                  ),
+                                ),
                         ),
-                ),
-                if (banner != RoomStateBanner.none)
-                  RoomStateBar(room: stateRoom, banner: banner),
-                if (!roomStateHidesComposer(
-                  banner,
-                  onlyRoom: chat.chats.length == 1,
-                ))
-                  // Messenger (Eingabe): Aufnahme der Sprachnachricht.
-                  RecordingViewModel(
-                    builder: (context, recording) =>
-                        _composer(context, chat, recording),
+                        if (banner != RoomStateBanner.none)
+                          RoomStateBar(room: stateRoom, banner: banner),
+                        if (!roomStateHidesComposer(
+                          banner,
+                          onlyRoom: chat.chats.length == 1,
+                        ))
+                          // Messenger (Eingabe): Aufnahme der Sprachnachricht.
+                          RecordingViewModel(
+                            builder: (context, recording) =>
+                                _composer(context, chat, recording),
+                          ),
+                      ],
+                    ),
                   ),
+                ),
               ],
             ),
             if (_dragging)
