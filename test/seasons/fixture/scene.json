@@ -1,0 +1,61 @@
+{
+  "season": "christmas",
+  "particles": {
+    "kind": "snow",
+    "count": 3,
+    "sprites": {"light": ["flake.png"], "dark": ["flake.png"]},
+    "size": [6, 12],
+    "fallSeconds": [14, 24]
+  },
+  "orientations": {
+    "portrait": {
+      "size": [390, 844],
+      "background": {"light": "bg.png", "dark": "bg.png"},
+      "layers": [
+        {
+          "id": "house",
+          "frames": {"light": ["house.png"], "dark": ["house.png"]},
+          "rect": [100, 600, 120, 100],
+          "motion": [
+            {"type": "glow", "min": 0.5, "max": 1, "seconds": 2},
+            {"type": "wobble", "amp": 3}
+          ]
+        },
+        {
+          "id": "santa",
+          "frames": {
+            "light": ["santa_0.png", "santa_1.png"],
+            "dark": ["santa_0.png", "santa_1.png"]
+          },
+          "frameSeconds": 0.4,
+          "rect": [-160, 150, 150, 60],
+          "anchor": [0.5, 0.5],
+          "modes": ["light", "dark"],
+          "motion": [
+            {"type": "cross", "period": 60, "active": 24, "delay": 0, "from": [-160, 150], "to": [400, 120]},
+            {"type": "bob", "amp": 3, "seconds": 1.2, "phase": 0}
+          ]
+        },
+        {
+          "id": "rocket",
+          "frames": {"light": ["burst.png"], "dark": ["burst.png"]},
+          "rect": [200, 100, 80, 80],
+          "motion": [
+            {"type": "burst", "period": 6, "delay": 1, "rocket": 1, "bloom": 2, "from": [240, 844]}
+          ]
+        },
+        {
+          "id": "moon",
+          "frames": {"light": [], "dark": ["burst.png"]},
+          "rect": [300, 40, 40, 40],
+          "modes": ["dark"]
+        }
+      ]
+    },
+    "landscape": {
+      "size": [1280, 800],
+      "background": {"light": "bg.png", "dark": "bg.png"},
+      "layers": []
+    }
+  }
+}

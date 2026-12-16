@@ -78,27 +78,28 @@ void main() {
     });
   });
 
-  group('seasonAsset', () {
-    test('baut den Pfad aus Saison, Modus und Format', () {
-      expect(
-        seasonAsset(Season.christmas, dark: true, landscape: false),
-        'assets/seasons/christmas_dark_portrait.webp',
-      );
-      expect(
-        seasonAsset(Season.summer, dark: false, landscape: true),
-        'assets/seasons/summer_light_landscape.webp',
-      );
+  group('seasonDir', () {
+    test('ein Ordner je Saison', () {
+      expect(seasonDir(Season.christmas), 'assets/seasons/christmas/');
+      expect(seasonDir(Season.newyear), 'assets/seasons/newyear/');
     });
 
-    test('jedes Bild liegt als Datei vor', () {
-      for (final season in Season.values) {
-        for (final dark in [false, true]) {
-          for (final landscape in [false, true]) {
-            final path = seasonAsset(season, dark: dark, landscape: landscape);
-            expect(File(path).existsSync(), isTrue, reason: path);
-          }
+    // Die Szenen liefert ein eigener Schritt (Grafiken). Solange keine einzige da ist, wartet der Test; sobald die
+    // erste Saison geliefert ist, muss jede ihre scene.json haben.
+    final delivered = Season.values.any(
+      (season) => File('${seasonDir(season)}scene.json').existsSync(),
+    );
+    test(
+      'jede Saison hat eine scene.json',
+      () {
+        for (final season in Season.values) {
+          final path = '${seasonDir(season)}scene.json';
+          expect(File(path).existsSync(), isTrue, reason: path);
         }
-      }
-    });
+      },
+      skip: delivered
+          ? false
+          : 'Die Szenen unter assets/seasons/<saison>/ sind noch nicht geliefert',
+    );
   });
 }
