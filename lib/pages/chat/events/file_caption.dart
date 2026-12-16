@@ -56,8 +56,12 @@ class FileCaption extends StatelessWidget {
         eventId: event.eventId,
       );
     }
+    // Ohne Formatierung wie eine Textnachricht: der Text, wie er kam
+    // (`*fett*` aus WhatsApp), nicht der aus dem HTML gerechnete.
     return Linkify(
-      text: text,
+      text: event.isRichMessage
+          ? event.content.tryGet<String>('body') ?? text
+          : text,
       textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
       style: TextStyle(color: textColor, fontSize: AppConfig.messageFontSize),
       options: const LinkifyOptions(humanize: false),
