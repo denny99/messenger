@@ -2276,14 +2276,15 @@ class _PersonChatPageState extends State<PersonChatPage>
                                     if (PlatformInfos.isMobile &&
                                         blocked == null &&
                                         !pendingEmail)
-                                      IconButton(
-                                        tooltip: L10n.of(context).openCamera,
-                                        icon: const Icon(
-                                          Icons.camera_alt_outlined,
-                                        ),
-                                        onPressed: () => _onAddAction(
+                                      // Halten nimmt ein Video auf.
+                                      CameraHoldButton(
+                                        onPhoto: () => _onAddAction(
                                           channel.room,
                                           AddPopupMenuActions.photoCamera,
+                                        ),
+                                        onVideo: () => _onAddAction(
+                                          channel.room,
+                                          AddPopupMenuActions.videoCamera,
                                         ),
                                       ),
                                     sendButton,

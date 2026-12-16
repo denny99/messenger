@@ -199,3 +199,61 @@ class _AttachButtonState extends State<_AttachButton> {
     );
   }
 }
+
+/// Messenger (Eingabe): die Kamera neben der Eingabe. Tippen nimmt ein Foto
+/// auf; halten zeigt die Videokamera, beim Loslassen startet die Kamera im
+/// Videomodus, wie bei der Kachel im Fenster „Anhängen“. Ohne Tooltip: der
+/// würde auf dem Handy das lange Drücken für sich nehmen.
+class CameraHoldButton extends StatefulWidget {
+  final VoidCallback onPhoto;
+  final VoidCallback onVideo;
+
+  const CameraHoldButton({
+    required this.onPhoto,
+    required this.onVideo,
+    super.key,
+  });
+
+  @override
+  State<CameraHoldButton> createState() => _CameraHoldButtonState();
+}
+
+class _CameraHoldButtonState extends State<CameraHoldButton> {
+  bool _holding = false;
+
+  void _setHolding(bool value) {
+    if (_holding != value) setState(() => _holding = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onLongPressStart: (_) {
+        HapticFeedback.mediumImpact();
+        _setHolding(true);
+      },
+      onLongPressEnd: (_) {
+        _setHolding(false);
+        widget.onVideo();
+      },
+      onLongPressCancel: () => _setHolding(false),
+      child: IconButton(
+        onPressed: widget.onPhoto,
+        style: _holding
+            ? IconButton.styleFrom(
+                backgroundColor: theme.colorScheme.errorContainer,
+              )
+            : null,
+        icon: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 150),
+          child: Icon(
+            _holding ? Icons.videocam : Icons.camera_alt_outlined,
+            key: ValueKey(_holding),
+            color: _holding ? theme.colorScheme.onErrorContainer : null,
+          ),
+        ),
+      ),
+    );
+  }
+}

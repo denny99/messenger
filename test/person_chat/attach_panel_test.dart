@@ -84,4 +84,35 @@ void main() {
     await tester.tap(find.text('Kamera'));
     expect(picked, AddPopupMenuActions.photoCamera);
   });
+
+  testWidgets('Kamera neben der Eingabe: Tippen Foto, Halten Video', (
+    tester,
+  ) async {
+    final taken = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: CameraHoldButton(
+              onPhoto: () => taken.add('foto'),
+              onVideo: () => taken.add('video'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.camera_alt_outlined));
+    expect(taken, ['foto']);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byIcon(Icons.camera_alt_outlined)),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byIcon(Icons.videocam), findsOneWidget);
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(taken, ['foto', 'video']);
+    expect(find.byIcon(Icons.camera_alt_outlined), findsOneWidget);
+  });
 }
