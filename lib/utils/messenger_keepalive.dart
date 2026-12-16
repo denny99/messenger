@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:matrix/matrix.dart';
@@ -25,18 +26,8 @@ class MessengerKeepalive {
   static const payloadPrefix = 'open-url:';
 
   static const _apps = [
-    (
-      title: '🟢 WhatsApp öffnen',
-      body:
-          'Tippen öffnet WhatsApp. Einmal kurz reinschauen, damit die Bridge verbunden bleibt.',
-      url: 'whatsapp://',
-    ),
-    (
-      title: '🔵 Signal öffnen',
-      body:
-          'Tippen öffnet Signal. Einmal kurz reinschauen, damit die Bridge verbunden bleibt.',
-      url: 'sgnl://',
-    ),
+    (name: 'WhatsApp', emoji: '🟢', url: 'whatsapp://'),
+    (name: 'Signal', emoji: '🔵', url: 'sgnl://'),
   ];
 
   /// Die nächsten [count] Termine ab [now], Ortszeit.
@@ -61,8 +52,11 @@ class MessengerKeepalive {
     ];
   }
 
-  /// Plant die Mitteilungen neu (nur iPhone).
-  static Future<void> schedule(FlutterLocalNotificationsPlugin plugin) async {
+  /// Plant die Mitteilungen neu (nur iPhone), Texte in der Sprache von [l10n].
+  static Future<void> schedule(
+    L10n l10n,
+    FlutterLocalNotificationsPlugin plugin,
+  ) async {
     if (!PlatformInfos.isIOS) return;
     try {
       tzdata.initializeTimeZones();
@@ -75,8 +69,8 @@ class MessengerKeepalive {
         for (final app in _apps) {
           await plugin.zonedSchedule(
             id: id++,
-            title: app.title,
-            body: app.body,
+            title: '${app.emoji} ${l10n.keepaliveOpenApp(app.name)}',
+            body: l10n.keepaliveBody(app.name),
             scheduledDate: tz.TZDateTime.from(date.toUtc(), tz.UTC),
             notificationDetails: const NotificationDetails(
               iOS: DarwinNotificationDetails(threadIdentifier: 'erinnerung'),

@@ -66,7 +66,8 @@ import webview_flutter_wkwebview
 
 /// Schnellaktionen am App-Symbol (lib/utils/app_icon_menu.dart): „Alles
 /// gelesen“ und die drei neuesten ungelesenen Chats. Die App schickt die
-/// Liste nach jedem Sync; eine Auswahl geht als `read_all` oder `room:<id>`
+/// Liste nach jedem Sync, dazu die festen Texte in ihrer Sprache (`labels`);
+/// eine Auswahl geht als `read_all` oder `room:<id>`
 /// zurück. Beim Kaltstart kommt sie mit der Szene und wartet, bis die App sie
 /// mit takePending abholt.
 class AppIconMenuPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
@@ -89,8 +90,10 @@ class AppIconMenuPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "setItems":
-      let list = call.arguments as? [[String: Any]] ?? []
-      setShortcuts(list)
+      let args = call.arguments as? [String: Any] ?? [:]
+      setShortcuts(
+        args["rooms"] as? [[String: Any]] ?? [],
+        labels: args["labels"] as? [String: String] ?? [:])
       result(nil)
     case "takePending":
       ready = true
@@ -101,13 +104,13 @@ class AppIconMenuPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate 
     }
   }
 
-  private func setShortcuts(_ rooms: [[String: Any]]) {
+  private func setShortcuts(_ rooms: [[String: Any]], labels: [String: String]) {
     var items: [UIApplicationShortcutItem] = []
     if !rooms.isEmpty {
       items.append(
         UIApplicationShortcutItem(
-          type: Self.readAllType, localizedTitle: "Alles gelesen",
-          localizedSubtitle: "\(rooms.count) ungelesene Chats",
+          type: Self.readAllType, localizedTitle: labels["readAllShort"] ?? "Alles gelesen",
+          localizedSubtitle: labels["unreadChats"] ?? "\(rooms.count) ungelesene Chats",
           icon: UIApplicationShortcutIcon(systemImageName: "checkmark.circle"), userInfo: nil))
     }
     for room in rooms.prefix(Self.maxRooms) {
@@ -116,7 +119,7 @@ class AppIconMenuPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate 
       items.append(
         UIApplicationShortcutItem(
           type: Self.roomType, localizedTitle: room["title"] as? String ?? id,
-          localizedSubtitle: count == 1 ? "1 ungelesen" : "\(count) ungelesen",
+          localizedSubtitle: room["subtitle"] as? String ?? "\(count) ungelesen",
           icon: UIApplicationShortcutIcon(systemImageName: "bubble.left"),
           userInfo: ["id": id as NSString]))
     }

@@ -1,5 +1,7 @@
 // ignore_for_file: depend_on_referenced_packages, invalid_use_of_internal_member
 
+import 'package:fluffychat/l10n/l10n_de.dart';
+import 'package:fluffychat/l10n/l10n_en.dart';
 import 'package:fluffychat/utils/app_icon_menu.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
@@ -67,5 +69,27 @@ void main() {
     final list = unreadMenuRooms([invite]);
     expect(list.single.title, 'Einladung');
     expect(list.single.count, 1);
+  });
+  test('Menü-Texte für die native Seite in der Sprache der App', () {
+    const rooms = [
+      AppIconMenuRoom('!a:x', 'Anna', 1),
+      AppIconMenuRoom('!b:x', 'Ben', 3),
+    ];
+    final de = menuArguments(L10nDe(), rooms, dockMaxRooms: 1);
+    final deRooms = de['rooms']! as List<Map<String, Object>>;
+    expect(deRooms.map((r) => r['subtitle']), ['1 ungelesen', '3 ungelesen']);
+    expect(deRooms.first['id'], '!a:x');
+    expect(de['labels'], {
+      'readAll': 'Alles als gelesen markieren',
+      'readAllShort': 'Alles gelesen',
+      'unreadChats': '2 ungelesene Chats',
+      'unread': 'Ungelesen',
+      'more': '… und 1 weitere',
+    });
+    final en = menuArguments(L10nEn(), rooms, dockMaxRooms: 15);
+    final labels = en['labels']! as Map<String, String>;
+    expect(labels['readAll'], 'Mark all as read');
+    expect(labels['unreadChats'], '2 unread chats');
+    expect(labels.containsKey('more'), isFalse);
   });
 }

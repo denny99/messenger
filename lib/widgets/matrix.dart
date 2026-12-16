@@ -359,7 +359,7 @@ class MatrixState extends State<Matrix> {
   /// am App-Symbol (lib/utils/app_icon_menu.dart).
   void _updateDockBadge() {
     if (!PlatformInfos.isMacOS && !PlatformInfos.isIOS) return;
-    AppIconMenu.update(widget.clients);
+    AppIconMenu.update(L10n.of(context), widget.clients);
     final unread = widget.clients.fold<int>(
       0,
       (sum, client) =>

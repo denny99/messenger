@@ -188,10 +188,12 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                       child: Text(switch (commonDisappearingTimer([
                         for (final r in _timerRooms) disappearingTimerOf(r),
                       ])) {
-                        null || Duration.zero => 'Selbstlöschende Nachrichten',
+                        null ||
+                        Duration.zero => L10n.of(context).disappearingTitle,
                         final timer =>
-                          'Selbstlöschende Nachrichten '
-                              '(${disappearingShortLabel(L10n.of(context), timer)})',
+                          L10n.of(context).chatMenuDisappearingWithTimer(
+                            disappearingShortLabel(L10n.of(context), timer),
+                          ),
                       }),
                     ),
                   ],

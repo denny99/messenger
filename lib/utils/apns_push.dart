@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' show AppLifecycleState;
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 
 import '../config/app_config.dart';
@@ -95,11 +96,11 @@ String pusherAppId(String? deviceId, {bool sandbox = false}) {
 /// und `unread_count`. Ohne `aps.alert` zeigt iOS nichts; den Text setzt die
 /// Notification Service Extension (`mutable-content`), die über
 /// `client_name` die Datenbank des Kontos findet.
-Map<String, Object> apnsDefaultPayload(String clientName) => {
+Map<String, Object> apnsDefaultPayload(L10n l10n, String clientName) => {
   'aps': {
     'mutable-content': 1,
     'sound': 'default',
-    'alert': {'title': AppConfig.appName, 'body': 'Neue Nachricht'},
+    'alert': {'title': AppConfig.appName, 'body': l10n.apnsNewMessage},
   },
   'client_name': clientName,
 };

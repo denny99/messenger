@@ -165,13 +165,15 @@ final class MessengerLinks: NSObject, FlutterAppLifecycleDelegate {
 
 /// Menü am Dock-Symbol (lib/utils/app_icon_menu.dart): „Alles als gelesen
 /// markieren“ und die ungelesenen Chats. Die App schickt die Liste nach jedem
-/// Sync; eine Auswahl geht als `read_all` oder `room:<id>` zurück und bringt
+/// Sync, dazu die festen Texte in ihrer Sprache (`labels`); eine Auswahl geht
+/// als `read_all` oder `room:<id>` zurück und bringt
 /// die App nach vorn.
 final class AppIconMenu: NSObject {
   static let shared = AppIconMenu()
   private static let maxRooms = 15
   private var channel: FlutterMethodChannel?
   private var rooms: [(id: String, title: String, count: Int)] = []
+  private var labels: [String: String] = [:]
   private var pending: String?
   private var ready = false
 
@@ -182,7 +184,9 @@ final class AppIconMenu: NSObject {
       guard let self = self else { return }
       switch call.method {
       case "setItems":
-        let list = call.arguments as? [[String: Any]] ?? []
+        let args = call.arguments as? [String: Any] ?? [:]
+        let list = args["rooms"] as? [[String: Any]] ?? []
+        self.labels = args["labels"] as? [String: String] ?? [:]
         self.rooms = list.compactMap { item in
           guard let id = item["id"] as? String else { return nil }
           return (id, item["title"] as? String ?? id, item["count"] as? Int ?? 1)
@@ -203,13 +207,15 @@ final class AppIconMenu: NSObject {
     let menu = NSMenu()
     menu.autoenablesItems = false
     let readAll = NSMenuItem(
-      title: "Alles als gelesen markieren", action: #selector(readAll), keyEquivalent: "")
+      title: labels["readAll"] ?? "Alles als gelesen markieren", action: #selector(readAll),
+      keyEquivalent: "")
     readAll.target = self
     readAll.isEnabled = !rooms.isEmpty
     menu.addItem(readAll)
     if rooms.isEmpty { return menu }
     menu.addItem(.separator())
-    let header = NSMenuItem(title: "Ungelesen", action: nil, keyEquivalent: "")
+    let header = NSMenuItem(
+      title: labels["unread"] ?? "Ungelesen", action: nil, keyEquivalent: "")
     header.isEnabled = false
     menu.addItem(header)
     for room in rooms.prefix(Self.maxRooms) {
@@ -223,7 +229,8 @@ final class AppIconMenu: NSObject {
     }
     if rooms.count > Self.maxRooms {
       let more = NSMenuItem(
-        title: "… und \(rooms.count - Self.maxRooms) weitere", action: nil, keyEquivalent: "")
+        title: labels["more"] ?? "… und \(rooms.count - Self.maxRooms) weitere", action: nil,
+        keyEquivalent: "")
       more.isEnabled = false
       more.indentationLevel = 1
       menu.addItem(more)

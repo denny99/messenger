@@ -6056,5 +6056,171 @@
     "signInHomeserverHint": "Address of your Matrix server, e.g. matrix.example.org",
     "@signInHomeserverHint": {
         "description": "Sign in: hint of the homeserver field"
+    },
+    "keepaliveOpenApp": "Open {app}",
+    "@keepaliveOpenApp": {
+        "description": "Title of the reminder notification to open WhatsApp/Signal on the phone so the bridge stays linked; app is a product name",
+        "type": "String",
+        "placeholders": {
+            "app": {
+                "type": "String"
+            }
+        }
+    },
+    "keepaliveBody": "Tap to open {app}. Take a quick look so the bridge stays connected.",
+    "@keepaliveBody": {
+        "description": "Body of the reminder notification to open WhatsApp/Signal; app is a product name",
+        "type": "String",
+        "placeholders": {
+            "app": {
+                "type": "String"
+            }
+        }
+    },
+    "apnsNewMessage": "New message",
+    "@apnsNewMessage": {
+        "description": "Fallback push notification text on iOS when the notification extension cannot fill in the message"
+    },
+    "appMenuReadAll": "Mark all as read",
+    "@appMenuReadAll": {
+        "description": "Dock menu entry on macOS: mark all chats as read"
+    },
+    "appMenuReadAllShort": "Mark all read",
+    "@appMenuReadAllShort": {
+        "description": "Quick action on the iPhone app icon: mark all chats as read"
+    },
+    "appMenuUnreadChats": "{count, plural, =1{1 unread chat} other{{count} unread chats}}",
+    "@appMenuUnreadChats": {
+        "description": "Subtitle of the 'mark all read' quick action on the iPhone app icon",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "appMenuUnreadCount": "{count} unread",
+    "@appMenuUnreadCount": {
+        "description": "Subtitle of a chat in the iPhone app icon quick actions",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "appMenuMoreChats": "… and {count} more",
+    "@appMenuMoreChats": {
+        "description": "Last line of the macOS dock menu when there are more unread chats than shown",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "chatMenuDisappearingWithTimer": "Disappearing messages ({timer})",
+    "@chatMenuDisappearingWithTimer": {
+        "description": "Chat menu entry for disappearing messages with the current timer, e.g. '1 day'",
+        "type": "String",
+        "placeholders": {
+            "timer": {
+                "type": "String"
+            }
+        }
+    },
+    "panelClearSearch": "Clear search",
+    "@panelClearSearch": {
+        "description": "Tooltip of the X button in the search field of the emoji/sticker panel"
+    },
+    "mcpStatusRunning": "Running on {address}",
+    "@mcpStatusRunning": {
+        "description": "Status of the local MCP server for Claude Code; address like 127.0.0.1:port",
+        "type": "String",
+        "placeholders": {
+            "address": {
+                "type": "String"
+            }
+        }
+    },
+    "mcpStatusOff": "Off",
+    "@mcpStatusOff": {
+        "description": "Status of the local MCP server: switched off"
+    },
+    "mcpStatusWaitingForLogin": "Waiting for sign-in",
+    "@mcpStatusWaitingForLogin": {
+        "description": "Status of the local MCP server: waits until an account is logged in"
+    },
+    "mcpStatusError": "Error: {error}",
+    "@mcpStatusError": {
+        "description": "Status of the local MCP server when it failed to start",
+        "type": "String",
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "mcpErrorUnknown": "unknown",
+    "@mcpErrorUnknown": {
+        "description": "Used in 'Error: {error}' when there is no error text"
+    },
+    "mcpPortInUse": "Port {port} is in use (is the app running twice?).",
+    "@mcpPortInUse": {
+        "description": "MCP server error: the local port is taken",
+        "type": "String",
+        "placeholders": {
+            "port": {
+                "type": "String"
+            }
+        }
+    },
+    "mcpCommandCopied": "Command copied. Paste it into the terminal and run it.",
+    "@mcpCommandCopied": {
+        "description": "Snackbar after copying the 'claude mcp add' command"
+    },
+    "mcpRegenerateTitle": "Regenerate token?",
+    "@mcpRegenerateTitle": {
+        "description": "Dialog title before regenerating the MCP access token"
+    },
+    "mcpRegenerateMessage": "The old token stops working immediately. Afterwards, run “claude mcp remove --scope user messenger” in Claude Code and add the new command.",
+    "@mcpRegenerateMessage": {
+        "description": "Dialog text before regenerating the MCP access token; the command must stay as is"
+    },
+    "mcpRegenerateConfirm": "Regenerate",
+    "@mcpRegenerateConfirm": {
+        "description": "Confirm button of the regenerate token dialog"
+    },
+    "mcpTokenRegenerated": "New token created. Copy the command again.",
+    "@mcpTokenRegenerated": {
+        "description": "Snackbar after regenerating the MCP access token"
+    },
+    "mcpDesktopOnly": "Only available in the desktop app.",
+    "@mcpDesktopOnly": {
+        "description": "MCP settings page on mobile"
+    },
+    "mcpAccessTitle": "Access for Claude Code",
+    "@mcpAccessTitle": {
+        "description": "Switch on the MCP settings page that turns on the local server"
+    },
+    "mcpExplanation": "With this, Claude Code on this Mac can list chats, read messages, find contacts and send messages, through this app and its encryption. The access is only reachable locally (127.0.0.1) and only while the app is running. Claude asks before sending.\n\nAnyone who knows the token can read messages and send them in your name while the app is running. So do not share the command; if in doubt, regenerate the token.",
+    "@mcpExplanation": {
+        "description": "Explanation on the MCP settings page"
+    },
+    "mcpCopyCommand": "Copy command",
+    "@mcpCopyCommand": {
+        "description": "List tile on the MCP settings page"
+    },
+    "mcpCopyCommandHint": "claude mcp add … with token, run once in the terminal",
+    "@mcpCopyCommandHint": {
+        "description": "Subtitle of 'Copy command'; the command name stays as is"
+    },
+    "mcpRegenerateToken": "Regenerate token",
+    "@mcpRegenerateToken": {
+        "description": "List tile on the MCP settings page"
+    },
+    "mcpRegenerateTokenHint": "The old token stops working right away",
+    "@mcpRegenerateTokenHint": {
+        "description": "Subtitle of 'Regenerate token'"
     }
 }

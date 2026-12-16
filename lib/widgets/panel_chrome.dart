@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Messenger (Eingabe): gemeinsame Teile der Fenster über der Eingabe
@@ -7,12 +8,14 @@ import 'package:material_ui/material_ui.dart';
 /// Leeren, sobald etwas drinsteht.
 class PanelSearchField extends StatelessWidget {
   final TextEditingController controller;
-  final String hintText;
+
+  /// Ohne: „Suchen“ ([L10n.search]).
+  final String? hintText;
   final FocusNode? focusNode;
 
   const PanelSearchField({
     required this.controller,
-    this.hintText = 'Suchen',
+    this.hintText,
     this.focusNode,
     super.key,
   });
@@ -33,13 +36,13 @@ class PanelSearchField extends StatelessWidget {
             borderRadius: BorderRadius.circular(99),
           ),
           contentPadding: EdgeInsets.zero,
-          hintText: hintText,
+          hintText: hintText ?? L10n.of(context).search,
           prefixIcon: const Icon(Icons.search_outlined),
           suffixIcon: value.text.isEmpty
               ? null
               : IconButton(
                   icon: const Icon(Icons.close),
-                  tooltip: 'Suche leeren',
+                  tooltip: L10n.of(context).panelClearSearch,
                   onPressed: controller.clear,
                 ),
         ),

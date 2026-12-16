@@ -16,6 +16,23 @@ import 'messenger_tools.dart';
 
 enum McpServerStatus { off, waitingForLogin, running, error }
 
+/// Der Port ist schon belegt (läuft die App zweimal?). Den Text dazu setzt
+/// die Einstellungsseite in der Sprache der App.
+class McpPortInUse {
+  final int port;
+
+  const McpPortInUse(this.port);
+
+  @override
+  bool operator ==(Object other) => other is McpPortInUse && other.port == port;
+
+  @override
+  int get hashCode => port.hashCode;
+
+  @override
+  String toString() => 'Port $port in use';
+}
+
 /// Schaltet den lokalen MCP-Server für Claude Code ein und aus und verwaltet
 /// den Token. Eine Instanz für die ganze App, weil es nur einen Port gibt;
 /// [MatrixState] meldet den Client an, die Einstellungsseite den Schalter.
@@ -35,8 +52,10 @@ class McpController extends ChangeNotifier {
   McpServerStatus _status = McpServerStatus.off;
   McpServerStatus get status => _status;
 
-  String? _errorMessage;
-  String? get errorMessage => _errorMessage;
+  /// Warum der Server nicht läuft: [McpPortInUse] oder der Text der
+  /// Ausnahme.
+  Object? _error;
+  Object? get error => _error;
 
   Client Function()? _client;
   McpHttpServer? _server;
@@ -140,10 +159,7 @@ class McpController extends ChangeNotifier {
       Logs().i('[MCP] Server läuft auf 127.0.0.1:$port');
     } on SocketException catch (e) {
       Logs().w('[MCP] Port $port nicht frei', e);
-      _setStatus(
-        McpServerStatus.error,
-        'Port $port ist belegt (läuft die App zweimal?).',
-      );
+      _setStatus(McpServerStatus.error, const McpPortInUse(port));
     } catch (e, s) {
       Logs().w('[MCP] Server startet nicht', e, s);
       _setStatus(McpServerStatus.error, e.toString());
@@ -216,10 +232,10 @@ class McpController extends ChangeNotifier {
     }
   }
 
-  void _setStatus(McpServerStatus status, [String? error]) {
-    if (_status == status && _errorMessage == error) return;
+  void _setStatus(McpServerStatus status, [Object? error]) {
+    if (_status == status && _error == error) return;
     _status = status;
-    _errorMessage = error;
+    _error = error;
     notifyListeners();
   }
 

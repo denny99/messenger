@@ -131,7 +131,10 @@ class BackgroundPush {
           ),
         );
       }
-      await MessengerKeepalive.schedule(_flutterLocalNotificationsPlugin);
+      await MessengerKeepalive.schedule(
+        l10n!,
+        _flutterLocalNotificationsPlugin,
+      );
       firebase.setListeners(
         onMessage: (message) => pushHelper(
           PushNotification.fromJson(
@@ -216,7 +219,10 @@ class BackgroundPush {
       client.deviceID,
       sandbox: !(apns && _apnsSandbox),
     );
-    final defaultPayload = apns ? apnsDefaultPayload(client.clientName) : null;
+    await loadLocale();
+    final defaultPayload = apns
+        ? apnsDefaultPayload(l10n!, client.clientName)
+        : null;
     if (gatewayUrl == null || token == null) {
       Logs().w('[Push] Missing required push credentials');
       return;

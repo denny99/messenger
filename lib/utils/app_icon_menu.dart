@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
@@ -28,7 +29,8 @@ class AppIconMenuRoom {
 ///
 /// Die App schickt die Liste nach jedem Sync an die native Seite
 /// (macos/Runner/MainFlutterWindow.swift und ios/Runner/AppDelegate.swift,
-/// AppIconMenu). Die meldet eine Auswahl zurück: `read_all` oder
+/// AppIconMenu), dazu die festen Einträge in der Sprache der App (`labels`).
+/// Die meldet eine Auswahl zurück: `read_all` oder
 /// `room:<roomId>`. Eine Auswahl vom Kaltstart hebt sie auf, bis die App sie
 /// mit takePending abholt.
 abstract final class AppIconMenu {
@@ -41,16 +43,21 @@ abstract final class AppIconMenu {
 
   static String? _sent;
 
+  /// So viele Chats zeigt das Dock-Menü am Mac höchstens
+  /// (AppIconMenu.maxRooms in macos/Runner/MainFlutterWindow.swift).
+  static const _dockMaxRooms = 15;
+
   /// Nach jedem Sync: schickt die ungelesenen Chats, wenn sie sich geändert
-  /// haben.
-  static void update(Iterable<Client> clients) {
+  /// haben, mit den Texten in der Sprache von [l10n].
+  static void update(L10n l10n, Iterable<Client> clients) {
     if (!supported) return;
     final rooms = unreadMenuRooms(clients.expand((c) => c.rooms));
-    final json = jsonEncode([for (final r in rooms) r.toJson()]);
+    final args = menuArguments(l10n, rooms, dockMaxRooms: _dockMaxRooms);
+    final json = jsonEncode(args);
     if (json == _sent) return;
     _sent = json;
     _channel
-        .invokeMethod<void>('setItems', [for (final r in rooms) r.toJson()])
+        .invokeMethod<void>('setItems', args)
         .catchError((Object e) => Logs().w('Menü am App-Symbol', e));
   }
 
@@ -85,6 +92,29 @@ abstract final class AppIconMenu {
         });
   }
 }
+
+/// Was `setItems` an die native Seite schickt: die Chats (`rooms`, je mit
+/// `subtitle` für die Schnellaktion am iPhone) und die festen Einträge
+/// (`labels`); `more` nur, wenn das Dock-Menü nicht alle Chats zeigt.
+@visibleForTesting
+Map<String, Object> menuArguments(
+  L10n l10n,
+  List<AppIconMenuRoom> rooms, {
+  required int dockMaxRooms,
+}) => {
+  'rooms': [
+    for (final r in rooms)
+      {...r.toJson(), 'subtitle': l10n.appMenuUnreadCount(r.count)},
+  ],
+  'labels': {
+    'readAll': l10n.appMenuReadAll,
+    'readAllShort': l10n.appMenuReadAllShort,
+    'unreadChats': l10n.appMenuUnreadChats(rooms.length),
+    'unread': l10n.unread,
+    if (rooms.length > dockMaxRooms)
+      'more': l10n.appMenuMoreChats(rooms.length - dockMaxRooms),
+  },
+};
 
 /// Die ungelesenen Chats für das Menü, der neueste zuerst. Wie die Zahl am
 /// Symbol: ohne Spaces, mit Einladungen und Chats, die man als ungelesen

@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:flutter/services.dart';
@@ -25,50 +26,50 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
     _controller.sync();
   }
 
-  String get _statusText => switch (_controller.status) {
-    McpServerStatus.running => 'Läuft auf 127.0.0.1:${McpController.port}',
-    McpServerStatus.off => 'Aus',
-    McpServerStatus.waitingForLogin => 'Wartet auf die Anmeldung',
-    McpServerStatus.error =>
-      'Fehler: ${_controller.errorMessage ?? 'unbekannt'}',
+  String _statusText(L10n l10n) => switch (_controller.status) {
+    McpServerStatus.running => l10n.mcpStatusRunning(
+      '127.0.0.1:${McpController.port}',
+    ),
+    McpServerStatus.off => l10n.mcpStatusOff,
+    McpServerStatus.waitingForLogin => l10n.mcpStatusWaitingForLogin,
+    McpServerStatus.error => l10n.mcpStatusError(switch (_controller.error) {
+      McpPortInUse(:final port) => l10n.mcpPortInUse('$port'),
+      null => l10n.mcpErrorUnknown,
+      final error => '$error',
+    }),
   };
 
   Future<void> _copyCommand() async {
     final command = await _controller.command();
     await Clipboard.setData(ClipboardData(text: command));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Befehl kopiert. Im Terminal einfügen und ausführen.'),
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(L10n.of(context).mcpCommandCopied)));
   }
 
   Future<void> _regenerate() async {
+    final l10n = L10n.of(context);
     final result = await showOkCancelAlertDialog(
       context: context,
-      title: 'Token neu erzeugen?',
-      message:
-          'Der alte Token gilt sofort nicht mehr. Danach in Claude Code '
-          '„claude mcp remove --scope user messenger“ ausführen und den neuen '
-          'Befehl eintragen.',
-      okLabel: 'Neu erzeugen',
-      cancelLabel: 'Abbrechen',
+      title: l10n.mcpRegenerateTitle,
+      message: l10n.mcpRegenerateMessage,
+      okLabel: l10n.mcpRegenerateConfirm,
+      cancelLabel: l10n.cancel,
       isDestructive: true,
     );
     if (result != OkCancelResult.ok) return;
     await _controller.regenerateToken();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Neuer Token erzeugt. Befehl neu kopieren.'),
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.mcpTokenRegenerated)));
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     return Scaffold(
       appBar: AppBar(
         leading: Center(
@@ -77,10 +78,10 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
         title: const Text('Claude (MCP)'),
       ),
       body: !PlatformInfos.isDesktop
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Nur in der Desktop-App verfügbar.'),
+                padding: const EdgeInsets.all(16),
+                child: Text(l10n.mcpDesktopOnly),
               ),
             )
           : ListenableBuilder(
@@ -89,9 +90,9 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
                 children: [
                   SwitchListTile.adaptive(
                     secondary: const Icon(Icons.smart_toy_outlined),
-                    title: const Text('Zugang für Claude Code'),
+                    title: Text(l10n.mcpAccessTitle),
                     subtitle: Text(
-                      _statusText,
+                      _statusText(l10n),
                       style: _controller.status == McpServerStatus.error
                           ? TextStyle(color: theme.colorScheme.error)
                           : null,
@@ -105,34 +106,20 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
                       vertical: 8,
                     ),
                     child: Text(
-                      'Claude Code auf diesem Mac kann damit Chats auflisten, '
-                      'Nachrichten lesen, Kontakte finden und Nachrichten '
-                      'senden, über diese App und ihre Verschlüsselung. Der '
-                      'Zugang ist nur lokal (127.0.0.1) erreichbar und nur, '
-                      'solange die App läuft. Claude fragt vor dem Senden '
-                      'nach.\n\n'
-                      'Wer den Token kennt, kann Nachrichten lesen und in '
-                      'deinem Namen senden, solange die App läuft. Den Befehl '
-                      'daher nicht weitergeben; bei Verdacht den Token neu '
-                      'erzeugen.',
+                      l10n.mcpExplanation,
                       style: theme.textTheme.bodyMedium,
                     ),
                   ),
                   ListTile(
                     leading: const Icon(Icons.copy_outlined),
-                    title: const Text('Befehl kopieren'),
-                    subtitle: const Text(
-                      'claude mcp add … mit Token, einmal im Terminal '
-                      'ausführen',
-                    ),
+                    title: Text(l10n.mcpCopyCommand),
+                    subtitle: Text(l10n.mcpCopyCommandHint),
                     onTap: _copyCommand,
                   ),
                   ListTile(
                     leading: const Icon(Icons.key_outlined),
-                    title: const Text('Token neu erzeugen'),
-                    subtitle: const Text(
-                      'Der alte Token gilt danach sofort nicht mehr',
-                    ),
+                    title: Text(l10n.mcpRegenerateToken),
+                    subtitle: Text(l10n.mcpRegenerateTokenHint),
                     onTap: _regenerate,
                   ),
                 ],

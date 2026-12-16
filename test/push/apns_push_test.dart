@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/utils/apns_push.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,10 +23,11 @@ void main() {
   });
 
   test('default_payload: Alert mit mutable-content und client_name', () {
-    final payload = apnsDefaultPayload('messenger_1');
+    final payload = apnsDefaultPayload(L10nDe(), 'messenger_1');
     final aps = payload['aps']! as Map;
     expect(aps['mutable-content'], 1);
     expect(aps['alert'], isA<Map>());
+    expect((aps['alert'] as Map)['body'], 'Neue Nachricht');
     expect(payload['client_name'], 'messenger_1');
   });
 }
