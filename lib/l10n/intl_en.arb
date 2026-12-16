@@ -1095,7 +1095,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "loadCountMoreParticipants": "Load {count} more participants",
+    "loadCountMoreParticipants": "{count, plural, =1{Load 1 more participant} other{Load {count} more participants}}",
     "@loadCountMoreParticipants": {
         "type": "String",
         "placeholders": {
@@ -1246,7 +1246,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "numUsersTyping": "{count} users are typing…",
+    "numUsersTyping": "{count, plural, =1{1 user is typing…} other{{count} users are typing…}}",
     "@numUsersTyping": {
         "type": "String",
         "placeholders": {
@@ -1472,7 +1472,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Sending {count} files... Please do not exit!",
+    "sendingFilesDoNotExit": "{count, plural, =1{Sending 1 file... Please do not exit!} other{Sending {count} files... Please do not exit!}}",
     "@sendingFilesDoNotExit": {
         "type": "String",
         "placeholders": {
@@ -2084,7 +2084,7 @@
     "invite": "Invite",
     "inviteGroupChat": "📨 Group chat invite",
     "invalidInput": "Invalid input!",
-    "wrongPinEntered": "Wrong pin entered! Try again in {seconds} seconds...",
+    "wrongPinEntered": "{seconds, plural, =1{Wrong pin entered! Try again in 1 second...} other{Wrong pin entered! Try again in {seconds} seconds...}}",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {
@@ -2262,10 +2262,14 @@
         }
     },
     "noDatabaseEncryption": "Database encryption is not supported on this platform",
-    "thereAreCountUsersBlocked": "Right now there are {count} users blocked.",
+    "thereAreCountUsersBlocked": "{count, plural, =1{Right now there is 1 user blocked.} other{Right now there are {count} users blocked.}}",
     "@thereAreCountUsersBlocked": {
         "type": "String",
-        "count": {}
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
     },
     "markAsUnread": "Mark as unread",
     "userLevel": "{level} - User",
@@ -2566,7 +2570,7 @@
     "pause": "Pause",
     "resume": "Resume",
     "removeFromSpaceDescription": "The chat will be removed from the space but still appear in your chat list.",
-    "countChats": "{chats} chats",
+    "countChats": "{chats, plural, =1{1 chat} other{{chats} chats}}",
     "@countChats": {
         "type": "String",
         "placeholders": {
@@ -2714,7 +2718,7 @@
     "appDescription": "Communicate encrypted over the decentralized [matrix] network in an easy and accessible way for everyone.",
     "interactiveVerification": "Interactive verification",
     "interactiveVerificationDescription": "If you are next to each other or communicate via a secure channel then you can verify all devices at once by comparing a security number or emojis.",
-    "countUnverifiedDevices": "{count} unverified devices in the chat.",
+    "countUnverifiedDevices": "{count, plural, =1{1 unverified device in the chat.} other{{count} unverified devices in the chat.}}",
     "@countUnverifiedDevices": {
         "type": "int",
         "placeholders": {
@@ -2908,7 +2912,7 @@
     "doubleTapReaction": "Double-tap reaction",
     "shareCrashReports": "Share crash reports",
     "shareCrashReportsDescription": "Automatically share crash reports with the developers?",
-    "countActiveCallMembers": "{count} active call members",
+    "countActiveCallMembers": "{count, plural, =1{1 active call member} other{{count} active call members}}",
     "@countActiveCallMembers": {
         "placeholders": {
             "count": {
@@ -4559,7 +4563,7 @@
     "@networkConnected": {
         "description": "Networks page: the one account is connected"
     },
-    "networkAccountsAllConnected": "{count, plural, =1{1 account, all connected} other{{count} accounts, all connected}}",
+    "networkAccountsAllConnected": "{count, plural, =1{1 account, connected} other{{count} accounts, all connected}}",
     "@networkAccountsAllConnected": {
         "description": "Networks page: several accounts, all connected",
         "type": "String",
@@ -5781,7 +5785,7 @@
             }
         }
     },
-    "newGroupFieldTooShort": "{field}: at least {count} characters.",
+    "newGroupFieldTooShort": "{count, plural, =1{{field}: at least 1 character.} other{{field}: at least {count} characters.}}",
     "@newGroupFieldTooShort": {
         "description": "New group: a field is too short",
         "type": "String",
@@ -5794,7 +5798,7 @@
             }
         }
     },
-    "newGroupFieldTooLong": "{field} is too long (at most {count} characters, accented letters count double).",
+    "newGroupFieldTooLong": "{count, plural, =1{{field} is too long (at most 1 character, accented letters count double).} other{{field} is too long (at most {count} characters, accented letters count double).}}",
     "@newGroupFieldTooLong": {
         "description": "New group: a field is too long; length counted in UTF-8 bytes",
         "type": "String",
@@ -6316,5 +6320,18 @@
     "contactsUnnamed": "No name",
     "@contactsUnnamed": {
         "description": "Name shown in the contact list for an address book entry without name, phone number or email address"
+    },
+    "notificationUnreadChatsTicker": "{count, plural, =1{{appName}: 1 unread chat} other{{appName}: {count} unread chats}}",
+    "@notificationUnreadChatsTicker": {
+        "description": "Android notification ticker: number of unread chats",
+        "type": "String",
+        "placeholders": {
+            "appName": {
+                "type": "String"
+            },
+            "count": {
+                "type": "int"
+            }
+        }
     }
 }

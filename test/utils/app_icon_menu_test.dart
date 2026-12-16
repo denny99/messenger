@@ -84,7 +84,7 @@ void main() {
       'readAllShort': 'Alles gelesen',
       'unreadChats': '2 ungelesene Chats',
       'unread': 'Ungelesen',
-      'more': '… und 1 weitere',
+      'more': '… und 1 weiterer',
     });
     final en = menuArguments(L10nEn(), rooms, dockMaxRooms: 15);
     final labels = en['labels']! as Map<String, String>;

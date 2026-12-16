@@ -907,7 +907,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "loadCountMoreParticipants": "{count} weitere Mitglieder laden",
+    "loadCountMoreParticipants": "{count, plural, =1{1 weiteres Mitglied laden} other{{count} weitere Mitglieder laden}}",
     "@loadCountMoreParticipants": {
         "type": "String",
         "placeholders": {
@@ -1040,7 +1040,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "numUsersTyping": "{count} Mitglieder schreiben …",
+    "numUsersTyping": "{count, plural, =1{1 Mitglied schreibt …} other{{count} Mitglieder schreiben …}}",
     "@numUsersTyping": {
         "type": "String",
         "placeholders": {
@@ -1738,7 +1738,7 @@
             }
         }
     },
-    "markAsRead": "Als gelesen markiert",
+    "markAsRead": "Als gelesen markieren",
     "reportUser": "Benutzer melden",
     "confirmEventUnpin": "Möchtest du das Ereignis wirklich dauerhaft lösen?",
     "youKicked": "👞 Du hast {user} rausgeworfen",
@@ -1946,7 +1946,7 @@
             }
         }
     },
-    "wrongPinEntered": "Falsche PIN eingegeben! Bitte in {seconds} Sekunden erneut versuchen ...",
+    "wrongPinEntered": "{seconds, plural, =1{Falsche PIN eingegeben! Bitte in 1 Sekunde erneut versuchen ...} other{Falsche PIN eingegeben! Bitte in {seconds} Sekunden erneut versuchen ...}}",
     "@wrongPinEntered": {
         "type": "String",
         "placeholders": {
@@ -2130,10 +2130,14 @@
     "passwordRecoverySettings": "Passwort-Wiederherstellungs-Einstellungen",
     "knock": "Anklopfen",
     "knocking": "Klopft",
-    "thereAreCountUsersBlocked": "Im Augenblick werden {count} Benutzer blockiert.",
+    "thereAreCountUsersBlocked": "{count, plural, =1{Im Augenblick wird 1 Benutzer blockiert.} other{Im Augenblick werden {count} Benutzer blockiert.}}",
     "@thereAreCountUsersBlocked": {
         "type": "String",
-        "count": {}
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
     },
     "usersMustKnock": "Benutzer müssen anklopfen",
     "noOneCanJoin": "Niemand kann beitreten",
@@ -2340,7 +2344,7 @@
     "notificationRuleEncryptedDescription": "Weckt dieses Gerät bei Nachrichten in verschlüsselten Gruppen; ob eine Mitteilung erscheint, entscheidet es nach dem Entschlüsseln. Ausgeschaltet kommen Mitteilungen aus diesen Gruppen nur, wenn die App offen ist. Ausschalten spart Akku.",
     "notificationRuleJitsiDescription": "Benachrichtigt den Benutzer über Jitsi-Widget-Ereignisse.",
     "checkList": "Checkliste",
-    "countInvited": "{count} invited",
+    "countInvited": "{count} eingeladen",
     "@countInvited": {
         "type": "String",
         "placeholders": {
@@ -2400,7 +2404,7 @@
     "longPressToRecordVoiceMessage": "Lange drücken, um eine Sprachnachricht aufzunehmen.",
     "pause": "Pause",
     "removeFromSpaceDescription": "Der Chat wird aus dem Space entfernt, erscheint aber weiterhin in Ihrer Chatliste.",
-    "countChats": "{chats} Chats",
+    "countChats": "{chats, plural, =1{1 Chat} other{{chats} Chats}}",
     "@countChats": {
         "type": "String",
         "placeholders": {
@@ -2540,7 +2544,7 @@
     "appSubtitle": "Sichere [matrix]-Kommunikation",
     "interactiveVerification": "Interaktive Verifikation",
     "interactiveVerificationDescription": "Wenn ihr euch nebeneinander befindet oder über einen sicheren Kanal kommuniziert, könnt ihr alle Geräte gleichzeitig verifizieren, indem ihr eine Sicherheitsnummer oder Emojis vergleicht.",
-    "countUnverifiedDevices": "{count} unbestätigte Geräte im Chat.",
+    "countUnverifiedDevices": "{count, plural, =1{1 unbestätigtes Gerät im Chat.} other{{count} unbestätigte Geräte im Chat.}}",
     "@countUnverifiedDevices": {
         "type": "int",
         "placeholders": {
@@ -2764,7 +2768,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Sende {count} Dateien... Bitte nicht schliessen!",
+    "sendingFilesDoNotExit": "{count, plural, =1{Sende 1 Datei ... Bitte nicht schließen!} other{Sende {count} Dateien ... Bitte nicht schließen!}}",
     "@sendingFilesDoNotExit": {
         "type": "String",
         "placeholders": {
@@ -2799,7 +2803,7 @@
     "doubleTapReaction": "Doppeltippreaktion",
     "shareCrashReports": "Absturzberichte teilen",
     "shareCrashReportsDescription": "Absturzberichte automatisch mit den Entwicklern teilen?",
-    "countActiveCallMembers": "{count} aktive Anrufteilnehmer",
+    "countActiveCallMembers": "{count, plural, =1{1 aktiver Anrufteilnehmer} other{{count} aktive Anrufteilnehmer}}",
     "@countActiveCallMembers": {
         "placeholders": {
             "count": {
@@ -3193,7 +3197,7 @@
     "networkLoginUnknown": "Unbekannt: kein Bot-Chat. „Alle prüfen“ fragt nach",
     "networkNotConnected": "Nicht verbunden",
     "networkConnected": "Verbunden",
-    "networkAccountsAllConnected": "{count, plural, =1{1 Konto, alle verbunden} other{{count} Konten, alle verbunden}}",
+    "networkAccountsAllConnected": "{count, plural, =1{1 Konto, verbunden} other{{count} Konten, alle verbunden}}",
     "networkAccountsWithProblems": "{count, plural, =1{1 Konto, {problems} mit Problem} other{{count} Konten, {problems} mit Problem}}",
     "networkLogoutNoReply": "Keine Antwort verstanden",
     "networkConnectedSnack": "{network} verbunden",
@@ -3298,7 +3302,7 @@
     "contactsSplitHint": "Chat oder Eintrag gehört nicht dazu",
     "contactsMergeWithName": "Mit {name} zusammenführen",
     "contactsMergeAllTitle": "Alle zusammenführen?",
-    "contactsMergeAllMessage": "{count, plural, other{{count} Vorschläge werden zu je einer Person. Rückgängig geht das bisher nur in den Account-Daten (com.deltastone.contacts).}}",
+    "contactsMergeAllMessage": "{count, plural, =1{1 Vorschlag wird zu einer Person. Rückgängig geht das bisher nur in den Account-Daten (com.deltastone.contacts).} other{{count} Vorschläge werden zu je einer Person. Rückgängig geht das bisher nur in den Account-Daten (com.deltastone.contacts).}}",
     "contactsMergeAll": "Alle zusammenführen",
     "contactsMergeSuggestions": "Vorschläge zusammenführen",
     "contactsSuggestionsLoading": "Lese Adressbuch …",
@@ -3378,7 +3382,7 @@
     "newGroupTypeChannel": "Kanal",
     "newGroupTypeCommunity": "Community",
     "newGroupPickAtLeast": "{count, plural, =1{Wähle mindestens eine Person aus.} other{Wähle mindestens {count} Personen aus.}}",
-    "newGroupAtMostPeople": "{count, plural, other{Höchstens {count} Personen.}}",
+    "newGroupAtMostPeople": "{count, plural, =1{Höchstens eine Person.} other{Höchstens {count} Personen.}}",
     "newGroupFieldMissing": "{field} fehlt.",
     "newGroupFieldTooShort": "{field}: mindestens {count} Zeichen.",
     "newGroupFieldTooLong": "{field} ist zu lang (höchstens {count} Zeichen, Umlaute zählen doppelt).",
@@ -3408,7 +3412,7 @@
     "newGroupNobodyMail": "Noch niemand. Tippe eine Mail-Adresse ins Suchfeld oder such nach einem Namen aus den Kontakten.",
     "newGroupNobodyIn": "Noch niemand aus {network}. Gesucht wird unter deinen Chats und Kontakten dort.",
     "newGroupSpaceChatsTitle": "Chats, die in den Space kommen",
-    "newGroupChatsSelected": "{count, plural, other{{count} Chats ausgewählt}}",
+    "newGroupChatsSelected": "{count, plural, =1{1 Chat ausgewählt} other{{count} Chats ausgewählt}}",
     "chatListLeaveGroup": "Gruppe verlassen",
     "chatListCalls": "Anrufe",
     "chatListContactsWithoutChat": "Kontakte ohne Chat",
@@ -3448,9 +3452,9 @@
     "apnsNewMessage": "Neue Nachricht",
     "appMenuReadAll": "Alles als gelesen markieren",
     "appMenuReadAllShort": "Alles gelesen",
-    "appMenuUnreadChats": "{count, plural, other{{count} ungelesene Chats}}",
+    "appMenuUnreadChats": "{count, plural, =1{1 ungelesener Chat} other{{count} ungelesene Chats}}",
     "appMenuUnreadCount": "{count} ungelesen",
-    "appMenuMoreChats": "… und {count} weitere",
+    "appMenuMoreChats": "{count, plural, =1{… und 1 weiterer} other{… und {count} weitere}}",
     "chatMenuDisappearingWithTimer": "Selbstlöschende Nachrichten ({timer})",
     "panelClearSearch": "Suche leeren",
     "mcpStatusRunning": "Läuft auf {address}",
@@ -3471,5 +3475,6 @@
     "mcpCopyCommandHint": "claude mcp add … mit Token, einmal im Terminal ausführen",
     "mcpRegenerateToken": "Token neu erzeugen",
     "mcpRegenerateTokenHint": "Der alte Token gilt danach sofort nicht mehr",
-    "contactsUnnamed": "Ohne Namen"
+    "contactsUnnamed": "Ohne Namen",
+    "notificationUnreadChatsTicker": "{count, plural, =1{{appName}: 1 ungelesener Chat} other{{appName}: {count} ungelesene Chats}}"
 }
