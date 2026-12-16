@@ -1,5 +1,7 @@
-import 'package:fluffychat/networks/login_texts_de.dart';
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/login_texts.dart';
 import 'package:fluffychat/networks/provisioning.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 BridgeLoginStep _step(
@@ -27,6 +29,13 @@ const _matrimailLogin = '''**Matrimail Login**
 **Need help?** Use `!matrimail help` for more information.''';
 
 void main() {
+  late L10n l10n;
+  late L10n en;
+  setUpAll(() async {
+    l10n = await lookupL10n(const Locale('de'));
+    en = await lookupL10n(const Locale('en'));
+  });
+
   group('Anmeldewege', () {
     test('bekannte Wege deutsch, mit Beschreibung', () {
       const flow = BridgeLoginFlow(
@@ -34,17 +43,17 @@ void main() {
         name: 'Email + App Password',
         description: 'IMAP login with an email address and an app password',
       );
-      expect(loginFlowName('email', flow), 'Postfach mit Passwort');
-      expect(loginFlowDescription('email', flow), isNotNull);
+      expect(loginFlowName(l10n, 'email', flow), 'Postfach mit Passwort');
+      expect(loginFlowDescription(l10n, 'email', flow), isNotNull);
       expect(
-        loginFlowDescription('email', flow),
+        loginFlowDescription(l10n, 'email', flow),
         isNot(contains('IMAP login')),
       );
     });
 
     test('Telegram-QR über die allgemeine Tabelle', () {
       const flow = BridgeLoginFlow(id: 'qr', name: 'QR code');
-      expect(loginFlowName('telegram', flow), 'QR-Code scannen');
+      expect(loginFlowName(l10n, 'telegram', flow), 'QR-Code scannen');
     });
 
     test('unbekannt: Name der Bridge, englische Beschreibung fällt weg', () {
@@ -53,21 +62,25 @@ void main() {
         name: 'Browser cookies',
         description: 'Log in with your browser cookies',
       );
-      expect(loginFlowName('x', flow), 'Browser cookies');
-      expect(loginFlowDescription('x', flow), isNull);
+      expect(loginFlowName(l10n, 'x', flow), 'Browser cookies');
+      expect(loginFlowDescription(l10n, 'x', flow), isNull);
       const german = BridgeLoginFlow(
         id: 'query',
         name: 'ServerQuery',
         description: 'Mit dem Query-Login aus der Config der Bridge verbinden',
       );
-      expect(loginFlowName('teamspeak', german), 'ServerQuery');
-      expect(loginFlowDescription('teamspeak', german), german.description);
+      expect(loginFlowName(l10n, 'teamspeak', german), 'ServerQuery');
+      expect(
+        loginFlowDescription(l10n, 'teamspeak', german),
+        german.description,
+      );
     });
   });
 
   group('Schritte', () {
     test('Mail-Anmeldung: kurzer Hauptsatz, App-Passwort als Hilfe', () {
       final t = loginStepText(
+        l10n,
         'email',
         _step('credentials', instructions: _matrimailLogin),
       );
@@ -80,6 +93,7 @@ void main() {
 
     test('WhatsApp-QR', () {
       final t = loginStepText(
+        l10n,
         'whatsapp',
         _step(
           'fi.mau.whatsapp.login.qr',
@@ -94,6 +108,7 @@ void main() {
 
     test('unbekannter QR-Schritt nimmt den Hinweis des Netzes', () {
       final t = loginStepText(
+        l10n,
         'telegram',
         _step(
           'fi.mau.telegram.qr',
@@ -108,6 +123,7 @@ void main() {
 
     test('Steam: falscher Code zeigt Problem', () {
       final t = loginStepText(
+        l10n,
         'steam',
         _step(
           'guard_code',
@@ -128,6 +144,7 @@ void main() {
           '\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
           'Reply with folder number(s) separated by commas.\n';
       final ok = loginStepText(
+        l10n,
         'email',
         _step('folder_selection', instructions: prompt),
       );
@@ -138,6 +155,7 @@ void main() {
         LoginListLine('2. 📤 Sent'),
       ]);
       final wrong = loginStepText(
+        l10n,
         'email',
         _step(
           'folder_selection',
@@ -150,6 +168,7 @@ void main() {
 
     test('Mail-Bestätigung zeigt die gewählten Ordner', () {
       final t = loginStepText(
+        l10n,
         'email',
         _step(
           'confirmation',
@@ -164,6 +183,7 @@ void main() {
 
     test('unbekannt: Original ohne Überschrift und Bot-Befehle', () {
       final t = loginStepText(
+        l10n,
         'x',
         _step('unknown', instructions: _matrimailLogin),
       );
@@ -178,8 +198,11 @@ void main() {
       ]);
     });
 
-    test('leere Anleitung bleibt leer', () {
-      expect(loginStepText('x', _step('a')).lead, '');
+    test('leere Anleitung bleibt leer, Vorgaben für Hilfe und Knopf', () {
+      final t = loginStepText(l10n, 'x', _step('a'));
+      expect(t.lead, '');
+      expect(t.helpTitle, 'Hilfe');
+      expect(t.button, 'Weiter');
     });
   });
 
@@ -192,7 +215,7 @@ void main() {
         name: 'Password',
         description: 'Your email password or App Password',
       );
-      final t = loginFieldText('email', step, field);
+      final t = loginFieldText(l10n, 'email', step, field);
       expect(t.label, 'Passwort oder App-Passwort');
       expect(t.helper, isNull);
     });
@@ -204,7 +227,7 @@ void main() {
         name: 'Host',
         description: 'Adresse des Servers',
       );
-      final t = loginFieldText('teamspeak', _step('neu'), field);
+      final t = loginFieldText(l10n, 'teamspeak', _step('neu'), field);
       expect(t.label, 'Server');
       expect(t.helper, 'Adresse des Servers');
     });
@@ -216,13 +239,13 @@ void main() {
         name: 'Home-Assistant-Adresse',
         description: '„-“ schicken für http://ha:8123',
       );
-      final t = loginFieldText('zuhause', step, custom);
+      final t = loginFieldText(l10n, 'zuhause', step, custom);
       expect(t.label, 'Home-Assistant-Adresse');
       expect(t.helper, custom.description);
       const pw = BridgeLoginField(type: 'password', id: 'pw', name: 'Password');
-      expect(loginFieldText('x', step, pw).label, 'Passwort');
+      expect(loginFieldText(l10n, 'x', step, pw).label, 'Passwort');
       const bare = BridgeLoginField(type: 'username', id: 'login_name');
-      expect(loginFieldText('x', step, bare).label, 'login_name');
+      expect(loginFieldText(l10n, 'x', step, bare).label, 'login_name');
     });
   });
 
@@ -255,6 +278,7 @@ void main() {
     test('bekannter Fehlercode', () {
       expect(
         loginErrorText(
+          l10n,
           const ProvisioningException(
             400,
             errcode: 'FI.MAU.WHATSAPP.PHONE_NUMBER_NOT_INTERNATIONAL',
@@ -268,6 +292,7 @@ void main() {
     test('bekannter englischer Text', () {
       expect(
         loginErrorText(
+          l10n,
           const ProvisioningException(
             500,
             errcode: 'M_UNKNOWN',
@@ -280,14 +305,67 @@ void main() {
 
     test('unbekannt: wie bisher', () {
       const e = ProvisioningException(500, errcode: 'M_X', error: 'Boom');
-      expect(loginErrorText(e), 'Boom');
+      expect(loginErrorText(l10n, e), 'Boom');
       expect(
         loginErrorText(
+          l10n,
           const ProvisioningException(403, errcode: 'M_FORBIDDEN'),
         ),
         'Keine Berechtigung bei der Bridge',
       );
-      expect(loginErrorText(StateError('x')), 'Bad state: x');
+      expect(loginErrorText(l10n, StateError('x')), 'Bad state: x');
+    });
+  });
+
+  group('Englisch', () {
+    test('bekannter Schritt und Vorgaben englisch', () {
+      final t = loginStepText(
+        en,
+        'whatsapp',
+        _step('fi.mau.whatsapp.login.phone'),
+      );
+      expect(t.lead, 'Enter your WhatsApp number with country code.');
+      expect(t.button, 'Request code');
+      final unknown = loginStepText(en, 'x', _step('a'));
+      expect(unknown.helpTitle, 'Help');
+      expect(unknown.button, 'Next');
+      const flow = BridgeLoginFlow(id: 'email-password', name: 'Email');
+      expect(loginFlowName(en, 'email', flow), 'Mailbox with password');
+    });
+
+    test('englische Texte der Bridge bleiben stehen', () {
+      const field = BridgeLoginField(
+        type: 'password',
+        id: 'password',
+        name: 'Password',
+        description: 'Your email password or App Password',
+      );
+      final t = loginFieldText(en, 'email', _step('credentials'), field);
+      expect(t.label, 'Password or app password');
+      expect(t.helper, 'Your email password or App Password');
+      const flow = BridgeLoginFlow(
+        id: 'cookies',
+        name: 'Browser cookies',
+        description: 'Log in with your browser cookies',
+      );
+      expect(
+        loginFlowDescription(en, 'x', flow),
+        'Log in with your browser cookies',
+      );
+    });
+
+    test('bekannter Fehler englisch', () {
+      expect(
+        loginErrorText(
+          en,
+          const ProvisioningException(
+            500,
+            errcode: 'M_UNKNOWN',
+            error: 'Failed to submit input: email address is required',
+          ),
+        ),
+        'Please enter the email address.',
+      );
     });
   });
 

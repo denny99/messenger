@@ -1,12 +1,13 @@
 import 'dart:async';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'login_texts_de.dart';
+import 'login_texts.dart';
 import 'network_accounts.dart';
 import 'networks_page.dart';
 import 'oauth_redirect_page.dart';
@@ -85,7 +86,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _error = loginErrorText(e);
+      _error = loginErrorText(L10n.of(context), e);
     });
   }
 
@@ -157,7 +158,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = loginErrorText(e);
+          _error = loginErrorText(L10n.of(context), e);
         });
       }
     }
@@ -223,7 +224,11 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  loginFlowLabel(widget.flow, slug: widget.spec.slug),
+                  loginFlowLabel(
+                    L10n.of(context),
+                    widget.flow,
+                    slug: widget.spec.slug,
+                  ),
                   style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: 16),
@@ -253,6 +258,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
 
   List<Widget> _stepContent(ThemeData theme, BridgeLoginStep step) {
     final text = loginStepText(
+      L10n.of(context),
       widget.spec.slug,
       step,
       qrHint: widget.spec.qrHint,
@@ -424,7 +430,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
   }
 
   Widget _field(BridgeLoginStep step, BridgeLoginField f) {
-    final text = loginFieldText(widget.spec.slug, step, f);
+    final text = loginFieldText(L10n.of(context), widget.spec.slug, step, f);
     if (f.type == 'select' && f.options.isNotEmpty) {
       return DropdownButtonFormField<String>(
         initialValue: _selected[f.id],

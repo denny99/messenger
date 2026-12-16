@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -12,7 +13,7 @@ import 'package:matrix/matrix.dart';
 import 'bridge_status.dart';
 import 'discord_login_page.dart';
 import 'google_chat_login_page.dart';
-import 'login_texts_de.dart';
+import 'login_texts.dart';
 import 'network_accounts.dart';
 import 'network_login_page.dart';
 import 'provisioning.dart';
@@ -128,8 +129,14 @@ class _NetworksPageState extends State<NetworksPage> {
           ),
           for (final flow in flows)
             ListTile(
-              title: Text(loginFlowLabel(flow, slug: spec.slug)),
-              subtitle: switch (loginFlowDescription(spec.slug, flow)) {
+              title: Text(
+                loginFlowLabel(L10n.of(context), flow, slug: spec.slug),
+              ),
+              subtitle: switch (loginFlowDescription(
+                L10n.of(context),
+                spec.slug,
+                flow,
+              )) {
                 final d? => Text(d),
                 null => null,
               },

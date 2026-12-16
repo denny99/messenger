@@ -3907,5 +3907,397 @@
     "scheduledSendNow": "Send now",
     "@scheduledSendNow": {
         "description": "Tooltip: send a scheduled message now"
+    },
+    "networkLoginFlowWhatsappQrDescription": "Scan with WhatsApp on your phone.",
+    "@networkLoginFlowWhatsappQrDescription": {
+        "description": "Bridge login: description of the WhatsApp QR login method"
+    },
+    "networkLoginFlowWhatsappPhone": "Pairing code via phone number",
+    "@networkLoginFlowWhatsappPhone": {
+        "description": "Bridge login: name of the WhatsApp phone-number login method"
+    },
+    "networkLoginFlowWhatsappPhoneDescription": "Enter your number, then type the code into WhatsApp.",
+    "@networkLoginFlowWhatsappPhoneDescription": {
+        "description": "Bridge login: description of the WhatsApp phone-number login method"
+    },
+    "networkLoginFlowSignalQrDescription": "Scan with Signal on your phone.",
+    "@networkLoginFlowSignalQrDescription": {
+        "description": "Bridge login: description of the Signal QR login method"
+    },
+    "networkLoginFlowPassword": "Username and password",
+    "@networkLoginFlowPassword": {
+        "description": "Bridge login: name of a username/password login method"
+    },
+    "networkLoginFlowSteamPasswordDescription": "Sign in with your Steam account.",
+    "@networkLoginFlowSteamPasswordDescription": {
+        "description": "Bridge login: description of the Steam password login method"
+    },
+    "networkLoginFlowSteamQrDescription": "Scan with the Steam app on your phone.",
+    "@networkLoginFlowSteamQrDescription": {
+        "description": "Bridge login: description of the Steam QR login method"
+    },
+    "networkLoginFlowEmailPassword": "Mailbox with password",
+    "@networkLoginFlowEmailPassword": {
+        "description": "Bridge login: name of the e-mail (IMAP) password login method"
+    },
+    "networkLoginFlowEmailPasswordDescription": "For Strato, GMX, Outlook and others (IMAP).",
+    "@networkLoginFlowEmailPasswordDescription": {
+        "description": "Bridge login: description of the e-mail password login method"
+    },
+    "networkLoginFlowGmailOauth": "Gmail with Google sign-in",
+    "@networkLoginFlowGmailOauth": {
+        "description": "Bridge login: name of the Gmail OAuth login method"
+    },
+    "networkLoginFlowGmailOauthDescription": "Sign in with Google, no app password.",
+    "@networkLoginFlowGmailOauthDescription": {
+        "description": "Bridge login: description of the Gmail OAuth login method"
+    },
+    "networkLoginFlowHomeAssistantDescription": "Address and access token.",
+    "@networkLoginFlowHomeAssistantDescription": {
+        "description": "Bridge login: description of the Home Assistant login method"
+    },
+    "networkLoginFlowPhone": "With phone number",
+    "@networkLoginFlowPhone": {
+        "description": "Bridge login: generic name of a phone-number login method"
+    },
+    "networkLoginAppPasswordGmail": "Gmail: Google Account → Security → 2-Step Verification → App passwords",
+    "@networkLoginAppPasswordGmail": {
+        "description": "Bridge login: where to create an app password at Gmail"
+    },
+    "networkLoginAppPasswordOutlook": "Outlook: Microsoft account → Security → Advanced security options → App passwords",
+    "@networkLoginAppPasswordOutlook": {
+        "description": "Bridge login: where to create an app password at Outlook"
+    },
+    "networkLoginAppPasswordYahoo": "Yahoo: Account info → Account security → Generate app password",
+    "@networkLoginAppPasswordYahoo": {
+        "description": "Bridge login: where to create an app password at Yahoo"
+    },
+    "networkLoginAppPasswordIcloud": "iCloud: appleid.apple.com → Sign-In and Security → App-Specific Passwords",
+    "@networkLoginAppPasswordIcloud": {
+        "description": "Bridge login: where to create an app password at iCloud"
+    },
+    "networkLoginAppPasswordOthers": "Strato, GMX, web.de and others: your normal password. The bridge finds the servers itself.",
+    "@networkLoginAppPasswordOthers": {
+        "description": "Bridge login: providers that need no app password"
+    },
+    "networkLoginStepWhatsappQr": "Open WhatsApp → Settings → Linked devices → Link a device and scan the code.",
+    "@networkLoginStepWhatsappQr": {
+        "description": "Bridge login: WhatsApp QR step"
+    },
+    "networkLoginStepWhatsappPhone": "Enter your WhatsApp number with country code.",
+    "@networkLoginStepWhatsappPhone": {
+        "description": "Bridge login: WhatsApp phone-number step"
+    },
+    "networkLoginRequestCode": "Request code",
+    "@networkLoginRequestCode": {
+        "description": "Bridge login: button that requests a pairing code"
+    },
+    "networkLoginStepWhatsappCode": "In WhatsApp, tap the “Link new device” notification and enter this code.",
+    "@networkLoginStepWhatsappCode": {
+        "description": "Bridge login: WhatsApp pairing-code step"
+    },
+    "networkLoginStepWhatsappCodeHelp": "No notification? WhatsApp → Settings → Linked devices → Link a device → “Link with phone number instead”.",
+    "@networkLoginStepWhatsappCodeHelp": {
+        "description": "Bridge login: help for the WhatsApp pairing-code step"
+    },
+    "networkLoginStepSignalQr": "Open Signal → Settings → Linked devices → Link new device and scan the code.",
+    "@networkLoginStepSignalQr": {
+        "description": "Bridge login: Signal QR step"
+    },
+    "networkLoginStepSteamPassword": "Sign in with your Steam account.",
+    "@networkLoginStepSteamPassword": {
+        "description": "Bridge login: Steam password step"
+    },
+    "networkLoginStepSteamGuardCode": "Enter the Steam Guard code from the Steam app.",
+    "@networkLoginStepSteamGuardCode": {
+        "description": "Bridge login: Steam Guard code step"
+    },
+    "networkLoginStepSteamEmailCode": "Steam emailed you a code. Enter it here.",
+    "@networkLoginStepSteamEmailCode": {
+        "description": "Bridge login: Steam e-mail code step"
+    },
+    "networkLoginStepSteamDeviceConfirmation": "Open the Steam app and confirm the sign-in there.",
+    "@networkLoginStepSteamDeviceConfirmation": {
+        "description": "Bridge login: Steam device confirmation step"
+    },
+    "networkLoginStepSteamQr": "Open the Steam app, tap the shield (Steam Guard) at the bottom and scan the code.",
+    "@networkLoginStepSteamQr": {
+        "description": "Bridge login: Steam QR step"
+    },
+    "networkLoginStepEmailCredentials": "Enter your email address and password. Gmail, Outlook, Yahoo and iCloud need an app password.",
+    "@networkLoginStepEmailCredentials": {
+        "description": "Bridge login: e-mail credentials step"
+    },
+    "networkLoginCreateAppPassword": "Create an app password",
+    "@networkLoginCreateAppPassword": {
+        "description": "Bridge login: title of the collapsed app-password help"
+    },
+    "networkLoginStepGmailAddress": "Enter your Gmail address. Then you sign in with Google.",
+    "@networkLoginStepGmailAddress": {
+        "description": "Bridge login: Gmail OAuth address step"
+    },
+    "networkLoginStepGmailAccessTypeEmpty": "Leave the access type empty: the app reads and sends via the Gmail API and stays signed in.",
+    "@networkLoginStepGmailAccessTypeEmpty": {
+        "description": "Bridge login: help for the Gmail access type (keep the word full as is, it is an input value)"
+    },
+    "networkLoginStepGmailAccessTypeFull": "“full” only if the Gmail API is blocked: then IMAP, and the sign-in expires every 7 days.",
+    "@networkLoginStepGmailAccessTypeFull": {
+        "description": "Bridge login: help for the Gmail access type full (keep the word full, it is an input value)"
+    },
+    "networkLoginStepGmailOauthWait": "Sign in with Google and allow access.",
+    "@networkLoginStepGmailOauthWait": {
+        "description": "Bridge login: Gmail OAuth waiting step"
+    },
+    "networkLoginStepGmailOauthPending": "Still waiting for approval from Google.",
+    "@networkLoginStepGmailOauthPending": {
+        "description": "Bridge login: Gmail OAuth step while Google has not approved yet"
+    },
+    "networkLoginStepEmailFolders": "Connected. Which folders should appear in the app?",
+    "@networkLoginStepEmailFolders": {
+        "description": "Bridge login: e-mail folder selection step"
+    },
+    "networkLoginStepEmailConfirmation": "These folders will appear in the app:",
+    "@networkLoginStepEmailConfirmation": {
+        "description": "Bridge login: e-mail folder confirmation step, followed by the list"
+    },
+    "networkLoginConfirm": "Confirm",
+    "@networkLoginConfirm": {
+        "description": "Bridge login: confirm button and field label"
+    },
+    "networkLoginStepHomeAssistant": "Home Assistant address and a long-lived access token.",
+    "@networkLoginStepHomeAssistant": {
+        "description": "Bridge login: Home Assistant step"
+    },
+    "networkLoginConnect": "Connect",
+    "@networkLoginConnect": {
+        "description": "Bridge login: button that connects Home Assistant"
+    },
+    "networkLoginFolderNumbersProblem": "Please use numbers from the list, e.g. 1 or 1,3.",
+    "@networkLoginFolderNumbersProblem": {
+        "description": "Bridge login: the folder selection was rejected"
+    },
+    "networkLoginConfirmationProblem": "Leave empty to confirm or type “no” to change.",
+    "@networkLoginConfirmationProblem": {
+        "description": "Bridge login: the folder confirmation was rejected"
+    },
+    "networkLoginWrongCode": "The code is wrong. Please try again.",
+    "@networkLoginWrongCode": {
+        "description": "Bridge login: the entered code was wrong"
+    },
+    "networkLoginFoldersStandard": "Folders",
+    "@networkLoginFoldersStandard": {
+        "description": "Bridge login: heading of the standard mail folders"
+    },
+    "networkLoginFoldersLabels": "Labels and custom folders",
+    "@networkLoginFoldersLabels": {
+        "description": "Bridge login: heading of labels and custom mail folders"
+    },
+    "networkLoginFoldersSystem": "System folders (rarely needed)",
+    "@networkLoginFoldersSystem": {
+        "description": "Bridge login: heading of system mail folders"
+    },
+    "networkLoginFieldPhoneNumber": "Phone number",
+    "@networkLoginFieldPhoneNumber": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldPhoneNumberHelper": "With country code, e.g. +49 170 1234567",
+    "@networkLoginFieldPhoneNumberHelper": {
+        "description": "Bridge login: helper text of the phone number field"
+    },
+    "networkLoginFieldSteamUsername": "Steam username",
+    "@networkLoginFieldSteamUsername": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldSteamUsernameHelper": "The account name, not the display name",
+    "@networkLoginFieldSteamUsernameHelper": {
+        "description": "Bridge login: helper text of the Steam username field"
+    },
+    "networkLoginFieldSteamGuardCode": "Steam Guard code",
+    "@networkLoginFieldSteamGuardCode": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldEmailCode": "Code from the email",
+    "@networkLoginFieldEmailCode": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldEmailAddress": "Email address",
+    "@networkLoginFieldEmailAddress": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldPasswordOrAppPassword": "Password or app password",
+    "@networkLoginFieldPasswordOrAppPassword": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldGmailAddress": "Gmail address",
+    "@networkLoginFieldGmailAddress": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldAccessType": "Access type (optional)",
+    "@networkLoginFieldAccessType": {
+        "description": "Bridge login: field label of the Gmail access type"
+    },
+    "networkLoginFieldAccessTypeHelper": "Leave empty; “full” only for IMAP",
+    "@networkLoginFieldAccessTypeHelper": {
+        "description": "Bridge login: helper of the Gmail access type field (keep the word full, it is an input value)"
+    },
+    "networkLoginFieldFolderNumbers": "Folder numbers",
+    "@networkLoginFieldFolderNumbers": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldFolderNumbersHelper": "Comma-separated, e.g. 1,3. Leave empty: inbox only.",
+    "@networkLoginFieldFolderNumbersHelper": {
+        "description": "Bridge login: helper of the folder numbers field"
+    },
+    "networkLoginFieldConfirmationHelper": "Leave empty to confirm, “no” to change",
+    "@networkLoginFieldConfirmationHelper": {
+        "description": "Bridge login: helper of the confirmation field"
+    },
+    "networkLoginFieldServer": "Server",
+    "@networkLoginFieldServer": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldPort": "Port",
+    "@networkLoginFieldPort": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldQueryPort": "Query port",
+    "@networkLoginFieldQueryPort": {
+        "description": "Bridge login: TeamSpeak field label"
+    },
+    "networkLoginFieldQueryLogin": "Query login",
+    "@networkLoginFieldQueryLogin": {
+        "description": "Bridge login: TeamSpeak field label"
+    },
+    "networkLoginFieldUsername": "Username",
+    "@networkLoginFieldUsername": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldQueryPassword": "Query password",
+    "@networkLoginFieldQueryPassword": {
+        "description": "Bridge login: TeamSpeak field label"
+    },
+    "networkLoginFieldVoicePort": "Voice port",
+    "@networkLoginFieldVoicePort": {
+        "description": "Bridge login: TeamSpeak field label"
+    },
+    "networkLoginFieldServerId": "Server ID",
+    "@networkLoginFieldServerId": {
+        "description": "Bridge login: TeamSpeak field label"
+    },
+    "networkLoginFieldDisplayName": "Display name",
+    "@networkLoginFieldDisplayName": {
+        "description": "Bridge login: TeamSpeak field label"
+    },
+    "networkLoginFieldVerificationCode": "Verification code",
+    "@networkLoginFieldVerificationCode": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginFieldCode": "Code",
+    "@networkLoginFieldCode": {
+        "description": "Bridge login: field label"
+    },
+    "networkLoginErrorNotScannedInTime": "The code wasn't scanned in time. Please start over.",
+    "@networkLoginErrorNotScannedInTime": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorCancelled": "The sign-in was cancelled.",
+    "@networkLoginErrorCancelled": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorTimeout": "Time ran out. Please start over.",
+    "@networkLoginErrorTimeout": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorPhoneTooShort": "The phone number is too short.",
+    "@networkLoginErrorPhoneTooShort": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorPhoneNotInternational": "Please enter the number with country code, e.g. +49 …",
+    "@networkLoginErrorPhoneNotInternational": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorWhatsappRateLimited": "WhatsApp isn't allowing sign-ins right now. Please try again later.",
+    "@networkLoginErrorWhatsappRateLimited": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorSignalDeviceLimit": "Signal already has the maximum number of linked devices. Remove one in Signal and try again.",
+    "@networkLoginErrorSignalDeviceLimit": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorCodeInvalid": "The code was invalid or already used. Please start over.",
+    "@networkLoginErrorCodeInvalid": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorSignalRateLimited": "Signal isn't allowing sign-ins right now. Wait a few minutes.",
+    "@networkLoginErrorSignalRateLimited": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorSignalRejected": "Signal rejected the link.",
+    "@networkLoginErrorSignalRejected": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorSignalRejectedLater": "Signal rejected the link. Please try again later.",
+    "@networkLoginErrorSignalRejectedLater": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorAppPasswordNeeded": "Sign-in rejected. This provider needs an app password instead of your normal password.",
+    "@networkLoginErrorAppPasswordNeeded": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorCheckAddressAndPassword": "Sign-in rejected. Are the address and password correct?",
+    "@networkLoginErrorCheckAddressAndPassword": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorCheckCredentials": "Sign-in rejected. Are the credentials correct?",
+    "@networkLoginErrorCheckCredentials": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorWrongUsernameOrPassword": "Wrong username or password.",
+    "@networkLoginErrorWrongUsernameOrPassword": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorWrongCredentials": "The credentials are wrong.",
+    "@networkLoginErrorWrongCredentials": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorEmailRequired": "Please enter the email address.",
+    "@networkLoginErrorEmailRequired": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorBothFieldsRequired": "Please fill in both fields.",
+    "@networkLoginErrorBothFieldsRequired": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorPasswordRequired": "Please enter the password.",
+    "@networkLoginErrorPasswordRequired": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorInvalidEmail": "That email address isn't valid.",
+    "@networkLoginErrorInvalidEmail": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorOtherGoogleAccount": "A different account was signed in at Google. Please start over.",
+    "@networkLoginErrorOtherGoogleAccount": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorSteamBridgeUnreachable": "The Steam bridge can't be reached right now.",
+    "@networkLoginErrorSteamBridgeUnreachable": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorSteamConfirmationExpired": "The confirmation in the Steam app expired. Please start over.",
+    "@networkLoginErrorSteamConfirmationExpired": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorQrExpired": "The QR code expired. Please start over.",
+    "@networkLoginErrorQrExpired": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorSteamTimedOut": "Steam didn't answer in time. Please try again.",
+    "@networkLoginErrorSteamTimedOut": {
+        "description": "Bridge login error"
+    },
+    "networkLoginErrorNoMailServer": "No connection to the mail server.",
+    "@networkLoginErrorNoMailServer": {
+        "description": "Bridge login error"
     }
 }

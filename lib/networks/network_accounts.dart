@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/networks_page.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'bridge_status.dart';
-import 'login_texts_de.dart';
+import 'login_texts.dart';
 import 'provisioning.dart';
 
 /// Ein Netz unter „Netze verbinden“: welche Bridge, wie man sie erreicht und
@@ -78,9 +79,9 @@ const networkSpecs = [
   NetworkSpec(BridgeSpec('Google Chat', 'googlechat', 'googlechatbot', 'ping')),
 ];
 
-/// Deutscher Name eines Anmeldewegs; sonst der der Bridge.
-String loginFlowLabel(BridgeLoginFlow flow, {String? slug}) =>
-    loginFlowName(slug, flow);
+/// Name eines Anmeldewegs in der Sprache der App; sonst der der Bridge.
+String loginFlowLabel(L10n l10n, BridgeLoginFlow flow, {String? slug}) =>
+    loginFlowName(l10n, slug, flow);
 
 /// Ein verbundenes Konto, wie die Seite es zeigt.
 class NetworkAccount {
