@@ -27,6 +27,19 @@ SnackBars, Dialoge, Menüpunkte, Platzhalter in Eingabefeldern.
   anfasst, zieht sie in die ARB-Dateien um.
 - Widget-Tests, die nach deutschen Texten suchen, setzen im Test-`MaterialApp` `locale: const Locale('de')`.
 
+## Farben und Formen: aus dem Theme
+
+Das Farbschema entsteht an einer Stelle: `lib/config/themes.dart` (`buildTheme`, `ColorScheme.fromSeed` mit der
+Farbe aus den Einstellungen). Widgets nehmen Farben aus `Theme.of(context).colorScheme` und Radien aus `AppConfig`.
+
+- Keine Hex-Werte (`Color(0xFF…)`) und keine `Colors.red` & Co. in Widgets. Braucht etwas eine eigene Farbe, etwa
+  eine Netzfarbe oder die Farbe einer Kachel, kommt sie als Feld in eine `ThemeExtension` neben `buildTheme`, mit
+  Werten für hell und dunkel.
+- Ausnahmen: Grafiken und ihre Quellen (Sticker, Saison-Szenen), QR-Codes (schwarz auf weiß), Schatten aus
+  `Colors.black.withAlpha(…)` und das Syntax-Thema in `lib/utils/code_highlight_theme.dart`.
+- Dialoge, Popups und Toasts laufen über die gemeinsamen Helfer (`lib/widgets/adaptive_dialogs/`, Toast-Helfer),
+  nie über Cupertino-Dialoge.
+
 ## Befehle
 
 Immer zuerst `export LANG=en_US.UTF-8`. Flutter läuft über `fvm`:
