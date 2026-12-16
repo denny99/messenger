@@ -356,6 +356,11 @@ class ContactPerson {
 
   Uint8List? get thumbnail => entry?.thumbnail;
 
+  /// Messenger (Geburtstag): hat die Person heute ([now], sonst jetzt)
+  /// Geburtstag laut Adressbuch?
+  bool hasBirthdayToday([DateTime? now]) =>
+      entry?.birthday?.isOn(now ?? DateTime.now()) ?? false;
+
   /// Adressen aus dem Adressbuch ohne Mail-Chat, siehe [addressesWithoutEmailChat].
   List<String> get emailsWithoutChat => addressesWithoutEmailChat(
     entry?.emails ?? const <String>[],

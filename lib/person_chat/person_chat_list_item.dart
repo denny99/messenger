@@ -121,6 +121,12 @@ class PersonChatListItem extends StatelessWidget {
                     softWrap: false,
                   ),
                 ),
+                // Messenger (Geburtstag): Hinweis neben dem Namen.
+                if (chat.person?.hasBirthdayToday() ?? false)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4.0),
+                    child: BirthdayHint(),
+                  ),
                 if (chat.isMuted)
                   const Padding(
                     padding: EdgeInsets.only(left: 4.0),

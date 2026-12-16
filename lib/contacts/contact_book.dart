@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
+import 'birthday.dart';
+
 /// Ob die App das Adressbuch lesen darf.
 enum ContactBookStatus { authorized, limited, denied, notDetermined }
 
@@ -75,6 +77,9 @@ class ContactBookEntry {
   final String containerType;
   final Uint8List? thumbnail;
 
+  /// Messenger (Geburtstag): aus dem Adressbuch, sonst null.
+  final ContactBirthday? birthday;
+
   const ContactBookEntry({
     required this.id,
     required this.displayName,
@@ -85,6 +90,7 @@ class ContactBookEntry {
     this.containerName = '',
     this.containerType = '',
     this.thumbnail,
+    this.birthday,
   });
 }
 
@@ -316,6 +322,7 @@ abstract final class ContactBook {
           containerName: map['containerName'] as String? ?? '',
           containerType: map['containerType'] as String? ?? '',
           thumbnail: map['thumbnail'] as Uint8List?,
+          birthday: ContactBirthday.fromMap(map['birthday']),
         ),
     ];
   }

@@ -15,18 +15,94 @@ class PersonAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final thumbnail = person.thumbnail;
-    if (thumbnail != null) {
-      return ClipOval(
-        child: Image.memory(
-          thumbnail,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
+    final image = thumbnail != null
+        ? ClipOval(
+                child: Image.memory(
+                  thumbnail,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                ),
+              )
+              as Widget
+        : Avatar(mxContent: person.avatarUrl, name: person.name, size: size);
+    // Messenger (Geburtstag): am Geburtstag ein Partyhut schräg oben rechts.
+    if (!person.hasBirthdayToday()) return image;
+    return PartyHat(size: size, child: image);
+  }
+}
+
+/// Messenger (Geburtstag): setzt einem runden Bild der Kantenlänge [size]
+/// einen kleinen Partyhut auf. Der Hut ragt über das Bild hinaus, ohne
+/// den Platz im Layout zu ändern.
+class PartyHat extends StatelessWidget {
+  final double size;
+  final Widget child;
+
+  const PartyHat({required this.size, required this.child, super.key});
+
+  static const asset = 'assets/logo/empty/logo_party_hat.png';
+
+  @override
+  Widget build(BuildContext context) {
+    final width = size * 0.5;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          top: -size * 0.4,
+          right: -size * 0.14,
+          child: IgnorePointer(
+            child: Transform.rotate(
+              angle: 0.42,
+              child: Image.asset(
+                asset,
+                width: width,
+                height: width * 75 / 60,
+                excludeFromSemantics: true,
+              ),
+            ),
+          ),
         ),
-      );
-    }
-    return Avatar(mxContent: person.avatarUrl, name: person.name, size: size);
+      ],
+    );
+  }
+}
+
+/// Messenger (Geburtstag): kleiner Hinweis „Hat heute Geburtstag“ neben dem
+/// Namen in Chatliste und Chat-Kopf.
+class BirthdayHint extends StatelessWidget {
+  final double fontSize;
+
+  const BirthdayHint({this.fontSize = 11, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onTertiaryContainer;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cake_outlined, size: fontSize + 2, color: color),
+            const SizedBox(width: 3),
+            Text(
+              L10n.of(context).birthdayToday,
+              maxLines: 1,
+              style: TextStyle(fontSize: fontSize, color: color),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

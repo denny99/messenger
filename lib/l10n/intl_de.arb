@@ -3495,5 +3495,6 @@
     "emptyStateNothingFound": "Nichts gefunden",
     "emptyStateSayHello": "Sag doch mal Hallo!",
     "emptyStateOffline": "Keine Verbindung",
-    "emptyStateOfflineDetail": "{appName} macht ein Nickerchen, bis die Verbindung wieder da ist."
+    "emptyStateOfflineDetail": "{appName} macht ein Nickerchen, bis die Verbindung wieder da ist.",
+    "birthdayToday": "Hat heute Geburtstag"
 }

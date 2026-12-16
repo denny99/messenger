@@ -2053,6 +2053,12 @@ class _PersonChatPageState extends State<PersonChatPage>
                         ),
                       ),
                     const SizedBox(width: 4),
+                    // Messenger (Geburtstag): Hinweis vor dem Status.
+                    if (chat.person?.hasBirthdayToday() ?? false)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 6),
+                        child: BirthdayHint(),
+                      ),
                     // Messenger: Timer selbstlöschender Nachrichten im
                     // gewählten Raum.
                     DisappearingTimerHint((_channel ?? chat.newestChat).room),

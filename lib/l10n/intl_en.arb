@@ -6426,5 +6426,9 @@
                 "type": "String"
             }
         }
+    },
+    "birthdayToday": "Birthday today",
+    "@birthdayToday": {
+        "description": "Small hint next to a person whose birthday (from the address book) is today"
     }
 }

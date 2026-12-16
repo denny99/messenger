@@ -421,6 +421,7 @@ private func fetchAllContacts(store: CNContactStore) throws -> [[String: Any]] {
     CNContactSocialProfilesKey as CNKeyDescriptor,
     CNContactUrlAddressesKey as CNKeyDescriptor,
     CNContactThumbnailImageDataKey as CNKeyDescriptor,
+    CNContactBirthdayKey as CNKeyDescriptor,
   ]
   let containers = containersByContact(store: store)
   let request = CNContactFetchRequest(keysToFetch: keys)
@@ -461,6 +462,12 @@ private func fetchAllContacts(store: CNContactStore) throws -> [[String: Any]] {
     ]
     if let data = contact.thumbnailImageData {
       map["thumbnail"] = FlutterStandardTypedData(bytes: data)
+    }
+    // Messenger (Geburtstag): Monat und Tag, das Jahr nur, wenn es eingetragen ist.
+    if let birthday = contact.birthday, let month = birthday.month, let day = birthday.day {
+      var date: [String: Int] = ["month": month, "day": day]
+      if let year = birthday.year { date["year"] = year }
+      map["birthday"] = date
     }
     list.append(map)
   }
