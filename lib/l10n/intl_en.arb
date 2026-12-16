@@ -6528,5 +6528,65 @@
     "chatListCleared": "Chat cleared",
     "@chatListCleared": {
         "description": "Toast after clearing a chat, with an undo action"
+    },
+    "sendEffectTriggersBirthday": "happy birthday|happy bday|happy b-day|hbd|many happy returns",
+    "@sendEffectTriggersBirthday": {
+        "description": "Phrases that trigger the birthday (confetti and balloons) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersNewYear": "happy new year|happy new year's eve|happy nye",
+    "@sendEffectTriggersNewYear": {
+        "description": "Phrases that trigger the new year (fireworks) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersChristmas": "merry christmas|merry xmas|happy christmas|happy holidays",
+    "@sendEffectTriggersChristmas": {
+        "description": "Phrases that trigger the Christmas (snow and stars) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersEaster": "happy easter",
+    "@sendEffectTriggersEaster": {
+        "description": "Phrases that trigger the Easter (bouncing eggs) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersLove": "i love you|love you|love u|luv you|love ya",
+    "@sendEffectTriggersLove": {
+        "description": "Phrases that trigger the love (floating hearts) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersCongrats": "congrats|congratulations|congratz|well done",
+    "@sendEffectTriggersCongrats": {
+        "description": "Phrases that trigger the congratulations (confetti) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersThanks": "thank you so much|thanks so much|thanks a lot|thank you very much|many thanks",
+    "@sendEffectTriggersThanks": {
+        "description": "Phrases that trigger the thanks (sparkles) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersGoodLuck": "good luck|best of luck|fingers crossed",
+    "@sendEffectTriggersGoodLuck": {
+        "description": "Phrases that trigger the good luck (clovers) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersGetWell": "get well soon|get well|feel better soon",
+    "@sendEffectTriggersGetWell": {
+        "description": "Phrases that trigger the get well (hearts and plasters) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersCheers": "cheers",
+    "@sendEffectTriggersCheers": {
+        "description": "Phrases that trigger the cheers (bubbles) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersHalloween": "happy halloween|trick or treat",
+    "@sendEffectTriggersHalloween": {
+        "description": "Phrases that trigger the Halloween (bats) effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "sendEffectTriggersLasers": "pew pew|pew pew pew",
+    "@sendEffectTriggersLasers": {
+        "description": "Phrases that trigger the lasers effect in a chat, separated by |. Matched case-insensitively as whole words; English phrases always count as well."
+    },
+    "chatEffects": "Chat effects",
+    "@chatEffects": {
+        "description": "Settings switch: plays short full-screen animations for messages like happy birthday"
+    },
+    "chatEffectsHint": "Plays a short animation for messages like “Happy birthday” or “Happy new year”.",
+    "@chatEffectsHint": {
+        "description": "Subtitle of the chat effects switch"
+    },
+    "messageMenuPlayEffect": "Play effect",
+    "@messageMenuPlayEffect": {
+        "description": "Message menu entry that replays the chat effect of a message"
     }
 }

@@ -144,6 +144,12 @@ class SettingsStyleController extends State<SettingsStyle> {
     if (mounted) setState(() {});
   }
 
+  // Messenger: Effekte im Chat (lib/person_chat/send_effects.dart).
+  Future<void> setChatEffects(bool on) async {
+    await AppSettings.chatEffects.setItem(on);
+    if (mounted) setState(() {});
+  }
+
   Future<void> setSeasonPreview(String? value) async {
     if (value == null) return;
     await SeasonLook.setPreview(value);

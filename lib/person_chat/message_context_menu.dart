@@ -134,6 +134,7 @@ List<MessageMenuEntry> messageMenuEntries({
   required VoidCallback onDelete,
   required VoidCallback onSendAgain,
   MessageMenuEntry? sendElsewhere,
+  MessageMenuEntry? playEffect,
 }) => [
   if (actions.sendAgain)
     MessageMenuEntry(
@@ -168,6 +169,8 @@ List<MessageMenuEntry> messageMenuEntries({
     ),
   // Messenger: eigene Nachricht über einen anderen Kanal der Person.
   ?sendElsewhere,
+  // Messenger (Effekte): Konfetti & Co. noch einmal.
+  ?playEffect,
   if (!event.redacted)
     MessageMenuEntry(
       Icons.auto_awesome_outlined,
@@ -229,6 +232,7 @@ Future<void> openMessageMenu(
   required void Function(Event event) onEdit,
   required void Function(Event event) onSelect,
   VoidCallback? onSendElsewhere,
+  VoidCallback? onPlayEffect,
   bool reactionsOnly = false,
 }) {
   final actions = SelectionActions.of([event], myUserId: myUserId);
@@ -275,6 +279,13 @@ Future<void> openMessageMenu(
                   Icons.alt_route_outlined,
                   L10n.of(context).sendViaOtherChannel,
                   onSendElsewhere,
+                ),
+          playEffect: onPlayEffect == null
+              ? null
+              : MessageMenuEntry(
+                  Icons.celebration_outlined,
+                  L10n.of(context).messageMenuPlayEffect,
+                  onPlayEffect,
                 ),
         );
 

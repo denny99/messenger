@@ -358,6 +358,13 @@ class SettingsStyleView extends StatelessWidget {
             // Messenger: Saison-Look, die animierte Szene statt des Hintergrundbilds.
             Divider(color: theme.dividerColor),
             _SeasonLookSettings(controller),
+            // Messenger: Effekte im Chat (lib/person_chat/send_effects.dart).
+            SwitchListTile.adaptive(
+              title: Text(L10n.of(context).chatEffects),
+              subtitle: Text(L10n.of(context).chatEffectsHint),
+              value: AppSettings.chatEffects.value,
+              onChanged: controller.setChatEffects,
+            ),
             ListTile(
               title: Text(L10n.of(context).fontSize),
               trailing: Text('× ${AppSettings.fontSizeFactor.value}'),

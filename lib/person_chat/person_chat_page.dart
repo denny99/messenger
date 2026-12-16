@@ -84,6 +84,8 @@ import 'pinned_events_bar.dart';
 import 'room_state.dart';
 import 'room_state_widgets.dart';
 import 'scheduled_messages_bar.dart';
+import 'send_effect_overlay.dart';
+import 'send_effects.dart';
 import 'send_elsewhere.dart';
 import 'start_choices.dart';
 // Messenger (Verlauf): Sprung, ungelesen, Statusgruppen, Tippen …
@@ -242,6 +244,9 @@ class _PersonChatPageState extends State<PersonChatPage>
   final _pickerPortal = OverlayPortalController();
   final _pickerGroup = Object();
   final _composerKey = GlobalKey();
+
+  // Messenger (Effekte): Konfetti & Co. über dem Chat (send_effects.dart).
+  final _effects = SendEffectController();
 
   void _setPanel(ComposerPanel? panel) {
     if (panel == _panel) return;
@@ -462,6 +467,7 @@ class _PersonChatPageState extends State<PersonChatPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _effects.dispose();
     _personChats.index.removeListener(_onIndex);
     OpenPersonChat.clear(this);
     for (final timeline in _timelines.values) {
@@ -634,7 +640,10 @@ class _PersonChatPageState extends State<PersonChatPage>
           : await room.getTimeline(
               onUpdate: () => _onUpdate(room.id),
               // Messenger (Verlauf): neue Nachrichten gleiten herein.
-              onInsert: (i) => _onInsert(room.id, i),
+              onInsert: (i) {
+                _onInsert(room.id, i);
+                _playLiveEffect(room.id, i); // Messenger (Effekte)
+              },
             );
     } catch (e, s) {
       Logs().w('Zeitleiste für ${room.id} nicht geladen', e, s);
@@ -1554,8 +1563,32 @@ class _PersonChatPageState extends State<PersonChatPage>
     onEdit: _startEdit,
     onSelect: _onSelect,
     onSendElsewhere: _sendElsewhereFor(event),
+    onPlayEffect: _replayEffectFor(event),
     reactionsOnly: reactionsOnly,
   );
+
+  // ---------------------------------------------------------------------
+  // Messenger (Effekte): Konfetti & Co. über dem Chat (send_effects.dart).
+
+  /// Spielt den Effekt der Nachricht, die eben live an [index] in den
+  /// Verlauf von [roomId] kam (eigene gleich nach dem Senden).
+  void _playLiveEffect(String roomId, int index) {
+    final timeline = _timelines[roomId];
+    if (!mounted || timeline == null || !AppSettings.chatEffects.value) return;
+    final event = liveInsertedEvent(timeline, index);
+    if (event == null) return;
+    final effect = sendEffectOf(event, SendEffectMatcher.of(L10n.of(context)));
+    if (effect == null) return;
+    _effects.play(effect, keys: [event.eventId, event.transactionId]);
+  }
+
+  /// „Effekt abspielen“ im Menü, wenn [event] einen Effekt hat.
+  VoidCallback? _replayEffectFor(Event event) {
+    if (Motion.reduced(context)) return null;
+    final effect = sendEffectOf(event, SendEffectMatcher.of(L10n.of(context)));
+    if (effect == null) return null;
+    return () => _effects.play(effect);
+  }
 
   /// Messenger (Nachrichten-Menü): „Über anderen Kanal senden“, wenn die
   /// Person für [event] noch einen anderen Kanal hat; danach schreibt die
@@ -2068,6 +2101,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                 ),
               ),
             ),
+            // Messenger (Effekte): Konfetti & Co., nimmt keine Tipps an.
+            Positioned.fill(child: SendEffectOverlay(controller: _effects)),
           ],
         ),
       ),

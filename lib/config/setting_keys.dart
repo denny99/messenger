@@ -109,7 +109,10 @@ enum AppSettings<T> {
   seasonPreview<String>('chat.omnigram.season_preview', 'auto'),
   // Messenger: App-Symbol (iPhone) bzw. Dock-Symbol (Mac) folgt der Saison,
   // nur solange der Saison-Look an ist (lib/seasons/season_icon.dart).
-  seasonIcon<bool>('chat.omnigram.season_icon', true);
+  seasonIcon<bool>('chat.omnigram.season_icon', true),
+  // Messenger: kurze Effekte über dem Chat bei Nachrichten wie „Alles Gute“
+  // (lib/person_chat/send_effects.dart).
+  chatEffects<bool>('chat.omnigram.chat_effects', true);
 
   final String key;
   final T _defaultValue;

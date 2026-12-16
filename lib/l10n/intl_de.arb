@@ -3512,5 +3512,20 @@
     "chatListClearGroupTitle": "Den Chat „{name}“ leeren?",
     "chatListClearMessage": "Die Nachrichten verschwinden auf all deinen Geräten aus dem Messenger. Auf dem Server und bei den anderen wird nichts gelöscht, neue Nachrichten erscheinen wie gewohnt.",
     "chatListClearConfirm": "Leeren",
-    "chatListCleared": "Chat geleert"
+    "chatListCleared": "Chat geleert",
+    "sendEffectTriggersBirthday": "alles gute zum geburtstag|alles gute|herzlichen glückwunsch zum geburtstag|alles liebe zum geburtstag|zum geburtstag viel glück|happy birthday",
+    "sendEffectTriggersNewYear": "frohes neues|frohes neues jahr|gutes neues jahr|guten rutsch|einen guten rutsch|prosit neujahr|prost neujahr",
+    "sendEffectTriggersChristmas": "frohe weihnachten|fröhliche weihnachten|schöne weihnachten|frohes fest|frohe weihnacht",
+    "sendEffectTriggersEaster": "frohe ostern|schöne ostern|frohes osterfest",
+    "sendEffectTriggersLove": "ich liebe dich|liebe dich|hab dich lieb|hab dich so lieb|ich hab dich lieb",
+    "sendEffectTriggersCongrats": "glückwunsch|herzlichen glückwunsch|glückwünsche|gratuliere|gratulation",
+    "sendEffectTriggersThanks": "danke dir|vielen dank|tausend dank|danke schön|dankeschön|herzlichen dank|vielen lieben dank",
+    "sendEffectTriggersGoodLuck": "viel glück|viel erfolg|toi toi toi|daumen drücken|drück dir die daumen|ich drück dir die daumen",
+    "sendEffectTriggersGetWell": "gute besserung|werd schnell wieder gesund|werde schnell gesund",
+    "sendEffectTriggersCheers": "prost|prösterchen|zum wohl",
+    "sendEffectTriggersHalloween": "fröhliches halloween|süßes oder saures",
+    "sendEffectTriggersLasers": "pew pew|piu piu",
+    "chatEffects": "Effekte im Chat",
+    "chatEffectsHint": "Spielt eine kurze Animation bei Nachrichten wie „Alles Gute“ oder „Frohes Neues“.",
+    "messageMenuPlayEffect": "Effekt abspielen"
 }
