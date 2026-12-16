@@ -19,6 +19,7 @@ class MainFlutterWindow: NSWindow {
     registerWebCookiesChannel(
       messenger: flutterViewController.engine.binaryMessenger, registry: flutterViewController)
     registerBadgeChannel(messenger: flutterViewController.engine.binaryMessenger)
+    registerFilesChannel(messenger: flutterViewController.engine.binaryMessenger)
     registerContactsChannel(messenger: flutterViewController.engine.binaryMessenger)
     MessengerLinks.shared.register(messenger: flutterViewController.engine.binaryMessenger)
     AppIconMenu.shared.register(messenger: flutterViewController.engine.binaryMessenger)
@@ -55,6 +56,21 @@ func registerBadgeChannel(messenger: FlutterBinaryMessenger) {
     if #available(macOS 13.0, *) {
       UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
     }
+    result(nil)
+  }
+}
+
+/// Messenger: gespeicherte Datei im Finder zeigen (lib/utils/reveal_file.dart).
+/// Der Ort kommt aus dem Sichern-Dialog, die App darf ihn also anfassen.
+func registerFilesChannel(messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(
+    name: "com.deltastone.chat/files", binaryMessenger: messenger)
+  channel.setMethodCallHandler { call, result in
+    guard call.method == "reveal", let path = call.arguments as? String else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     result(nil)
   }
 }
