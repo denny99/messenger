@@ -14,6 +14,7 @@ import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/escape_to_close.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption.dart';
@@ -346,12 +347,25 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
         break;
     }
 
+    // Messenger: Jeder Schritt (Annehmen, Warten, Emojis, fertig) blendet
+    // über den vorigen, samt Titel.
+    final step = ValueKey(widget.request.state);
     return AppDialog(
-      title: title,
+      title: MotionFade(
+        alignment: Alignment.center,
+        child: KeyedSubtree(key: step, child: title),
+      ),
       content: SizedBox(
         height: 256,
         width: 256,
-        child: ListView(children: [body]),
+        child: ListView(
+          children: [
+            MotionFade(
+              alignment: Alignment.topCenter,
+              child: KeyedSubtree(key: step, child: body),
+            ),
+          ],
+        ),
       ),
       actions: buttons,
     );

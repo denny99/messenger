@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -57,134 +58,143 @@ class ChatMembersView extends StatelessWidget {
       body: MaxWidthBody(
         withScrolling: false,
         innerPadding: const EdgeInsets.symmetric(vertical: 8),
-        child: error != null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    mainAxisSize: .min,
-                    children: [
-                      const Icon(Icons.error_outline),
-                      Text(error.toLocalizedString(context)),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: controller.refreshMembers,
-                        icon: const Icon(Icons.refresh_outlined),
-                        label: Text(L10n.of(context).tryAgain),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : members == null
-            ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(16.0),
-                  child: CircularProgressIndicator.adaptive(),
-                ),
-              )
-            : ListView.builder(
-                shrinkWrap: true,
-                itemCount: members.length + 1,
-                itemBuilder: (context, i) {
-                  if (i == 0) {
-                    final availableFilters = Membership.values
-                        .where(
-                          (membership) =>
-                              controller.members?.any(
-                                (member) => member.membership == membership,
-                              ) ??
-                              false,
-                        )
-                        .toList();
-                    availableFilters.sort(
-                      (a, b) => a == Membership.join ? -1 : 1,
-                    );
-                    return Column(
+        // Messenger: Fehler, Kreisel und Liste blenden ineinander über.
+        child: MotionFade(
+          animateSize: false,
+          child: error != null
+              ? Center(
+                  key: const ValueKey('error'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
                       mainAxisSize: .min,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: TextField(
-                            controller: controller.filterController,
-                            onChanged: controller.setFilter,
-                            decoration: InputDecoration(
-                              filled: true,
-                              fillColor: theme.colorScheme.secondaryContainer,
-                              border: OutlineInputBorder(
-                                borderSide: BorderSide.none,
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              hintStyle: TextStyle(
-                                color: theme.colorScheme.onPrimaryContainer,
-                                fontWeight: FontWeight.normal,
-                              ),
-                              prefixIcon: const Icon(Icons.search_outlined),
-                              hintText: L10n.of(context).search,
-                            ),
-                          ),
+                        const Icon(Icons.error_outline),
+                        Text(error.toLocalizedString(context)),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: controller.refreshMembers,
+                          icon: const Icon(Icons.refresh_outlined),
+                          label: Text(L10n.of(context).tryAgain),
                         ),
-                        if (availableFilters.length > 1)
-                          SizedBox(
-                            height: 64,
-                            child: ListView.builder(
-                              padding: const EdgeInsets.all(12.0),
-                              scrollDirection: Axis.horizontal,
-                              itemCount: availableFilters.length,
-                              itemBuilder: (context, i) => Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4.0,
+                      ],
+                    ),
+                  ),
+                )
+              : members == null
+              ? const Center(
+                  key: ValueKey('loading'),
+                  child: Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: CircularProgressIndicator.adaptive(),
+                  ),
+                )
+              : ListView.builder(
+                  key: const ValueKey('list'),
+                  shrinkWrap: true,
+                  itemCount: members.length + 1,
+                  itemBuilder: (context, i) {
+                    if (i == 0) {
+                      final availableFilters = Membership.values
+                          .where(
+                            (membership) =>
+                                controller.members?.any(
+                                  (member) => member.membership == membership,
+                                ) ??
+                                false,
+                          )
+                          .toList();
+                      availableFilters.sort(
+                        (a, b) => a == Membership.join ? -1 : 1,
+                      );
+                      return Column(
+                        mainAxisSize: .min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: TextField(
+                              controller: controller.filterController,
+                              onChanged: controller.setFilter,
+                              decoration: InputDecoration(
+                                filled: true,
+                                fillColor: theme.colorScheme.secondaryContainer,
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide.none,
+                                  borderRadius: BorderRadius.circular(99),
                                 ),
-                                child: FilterChip(
-                                  label: Text(switch (availableFilters[i]) {
-                                    Membership.ban => L10n.of(context).banned,
-                                    Membership.invite =>
-                                      L10n.of(context).countInvited(
-                                        room.summary.mInvitedMemberCount ??
-                                            controller.members
-                                                ?.where(
-                                                  (member) =>
-                                                      member.membership ==
-                                                      Membership.invite,
-                                                )
-                                                .length ??
-                                            0,
-                                      ),
-                                    Membership.join =>
-                                      L10n.of(context).countParticipants(
-                                        room.summary.mJoinedMemberCount ??
-                                            controller.members
-                                                ?.where(
-                                                  (member) =>
-                                                      member.membership ==
-                                                      Membership.join,
-                                                )
-                                                .length ??
-                                            0,
-                                      ),
-                                    Membership.knock => L10n.of(
-                                      context,
-                                    ).knocking,
-                                    Membership.leave => L10n.of(
-                                      context,
-                                    ).leftTheChat,
-                                  }),
-                                  selected:
-                                      controller.membershipFilter ==
-                                      availableFilters[i],
-                                  onSelected: (_) => controller
-                                      .setMembershipFilter(availableFilters[i]),
+                                hintStyle: TextStyle(
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                  fontWeight: FontWeight.normal,
                                 ),
+                                prefixIcon: const Icon(Icons.search_outlined),
+                                hintText: L10n.of(context).search,
                               ),
                             ),
                           ),
-                      ],
-                    );
-                  }
-                  i--;
-                  return ParticipantListItem(members[i]);
-                },
-              ),
+                          if (availableFilters.length > 1)
+                            SizedBox(
+                              height: 64,
+                              child: ListView.builder(
+                                padding: const EdgeInsets.all(12.0),
+                                scrollDirection: Axis.horizontal,
+                                itemCount: availableFilters.length,
+                                itemBuilder: (context, i) => Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4.0,
+                                  ),
+                                  child: FilterChip(
+                                    label: Text(switch (availableFilters[i]) {
+                                      Membership.ban => L10n.of(context).banned,
+                                      Membership.invite =>
+                                        L10n.of(context).countInvited(
+                                          room.summary.mInvitedMemberCount ??
+                                              controller.members
+                                                  ?.where(
+                                                    (member) =>
+                                                        member.membership ==
+                                                        Membership.invite,
+                                                  )
+                                                  .length ??
+                                              0,
+                                        ),
+                                      Membership.join =>
+                                        L10n.of(context).countParticipants(
+                                          room.summary.mJoinedMemberCount ??
+                                              controller.members
+                                                  ?.where(
+                                                    (member) =>
+                                                        member.membership ==
+                                                        Membership.join,
+                                                  )
+                                                  .length ??
+                                              0,
+                                        ),
+                                      Membership.knock => L10n.of(
+                                        context,
+                                      ).knocking,
+                                      Membership.leave => L10n.of(
+                                        context,
+                                      ).leftTheChat,
+                                    }),
+                                    selected:
+                                        controller.membershipFilter ==
+                                        availableFilters[i],
+                                    onSelected: (_) =>
+                                        controller.setMembershipFilter(
+                                          availableFilters[i],
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    }
+                    i--;
+                    return ParticipantListItem(members[i]);
+                  },
+                ),
+        ),
       ),
     );
   }

@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/layouts/login_scaffold.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'login.dart';
@@ -111,9 +112,17 @@ class LoginView extends StatelessWidget {
                       foregroundColor: theme.colorScheme.onPrimary,
                     ),
                     onPressed: controller.loading ? null : controller.login,
-                    child: controller.loading
-                        ? const LinearProgressIndicator()
-                        : Text(L10n.of(context).login),
+                    // Messenger: Fortschritt und Text wechseln mit Blenden.
+                    child: MotionSwitcher(
+                      child: controller.loading
+                          ? const LinearProgressIndicator(
+                              key: ValueKey('loading'),
+                            )
+                          : Text(
+                              L10n.of(context).login,
+                              key: const ValueKey('label'),
+                            ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

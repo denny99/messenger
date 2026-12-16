@@ -8,6 +8,7 @@ import 'package:fluffychat/pages/invitation_selection/invitation_selection.dart'
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -60,20 +61,27 @@ class InvitationSelectionView extends StatelessWidget {
                     fontWeight: FontWeight.normal,
                   ),
                   hintText: L10n.of(context).inviteContactToGroup(groupName),
-                  prefixIcon: controller.loading
-                      ? const Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: 10.0,
-                            horizontal: 12,
-                          ),
-                          child: SizedBox.square(
-                            dimension: 24,
-                            child: CircularProgressIndicator.adaptive(
-                              strokeWidth: 2,
+                  // Messenger: Lupe und Kreisel wechseln mit Blenden.
+                  prefixIcon: MotionSwitcher(
+                    child: controller.loading
+                        ? const Padding(
+                            key: ValueKey('loading'),
+                            padding: EdgeInsets.symmetric(
+                              vertical: 10.0,
+                              horizontal: 12,
                             ),
+                            child: SizedBox.square(
+                              dimension: 24,
+                              child: CircularProgressIndicator.adaptive(
+                                strokeWidth: 2,
+                              ),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.search_outlined,
+                            key: ValueKey('search'),
                           ),
-                        )
-                      : const Icon(Icons.search_outlined),
+                  ),
                 ),
                 onChanged: controller.searchUserWithCoolDown,
               ),
@@ -112,37 +120,46 @@ class InvitationSelectionView extends StatelessWidget {
                       )
                     : FutureBuilder<List<User>>(
                         future: controller.getContacts(context),
+                        // Messenger: Kreisel blendet in die Kontakte über.
                         builder: (BuildContext context, snapshot) {
                           if (!snapshot.hasData) {
-                            return const Center(
-                              child: CircularProgressIndicator.adaptive(
-                                strokeWidth: 2,
+                            return const MotionFade(
+                              alignment: Alignment.topCenter,
+                              child: Center(
+                                key: ValueKey('loading'),
+                                child: CircularProgressIndicator.adaptive(
+                                  strokeWidth: 2,
+                                ),
                               ),
                             );
                           }
                           final contacts = snapshot.data!;
-                          return ListView.builder(
-                            physics: const NeverScrollableScrollPhysics(),
-                            shrinkWrap: true,
-                            itemCount: contacts.length,
-                            itemBuilder: (BuildContext context, int i) =>
-                                _InviteContactListTile(
-                                  user: contacts[i],
-                                  profile: Profile(
-                                    avatarUrl: contacts[i].avatarUrl,
-                                    displayName:
-                                        contacts[i].displayName ??
-                                        contacts[i].id.localpart,
-                                    userId: contacts[i].id,
+                          return MotionFade(
+                            alignment: Alignment.topCenter,
+                            child: ListView.builder(
+                              key: const ValueKey('contacts'),
+                              physics: const NeverScrollableScrollPhysics(),
+                              shrinkWrap: true,
+                              itemCount: contacts.length,
+                              itemBuilder: (BuildContext context, int i) =>
+                                  _InviteContactListTile(
+                                    user: contacts[i],
+                                    profile: Profile(
+                                      avatarUrl: contacts[i].avatarUrl,
+                                      displayName:
+                                          contacts[i].displayName ??
+                                          contacts[i].id.localpart,
+                                      userId: contacts[i].id,
+                                    ),
+                                    membership: participants[contacts[i].id],
+                                    onTap: () => controller.inviteAction(
+                                      context,
+                                      contacts[i].id,
+                                      contacts[i].displayName ??
+                                          contacts[i].id.localpart,
+                                    ),
                                   ),
-                                  membership: participants[contacts[i].id],
-                                  onTap: () => controller.inviteAction(
-                                    context,
-                                    contacts[i].id,
-                                    contacts[i].displayName ??
-                                        contacts[i].id.localpart,
-                                  ),
-                                ),
+                            ),
                           );
                         },
                       );

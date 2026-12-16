@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
@@ -61,26 +62,38 @@ class NewPrivateChatView extends StatelessWidget {
                     color: theme.colorScheme.onPrimaryContainer,
                     fontWeight: FontWeight.normal,
                   ),
-                  prefixIcon: searchResponse == null
-                      ? const Icon(Icons.search_outlined)
-                      : FutureBuilder(
-                          future: searchResponse,
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState !=
-                                ConnectionState.done) {
-                              return const Padding(
-                                padding: EdgeInsets.all(10.0),
-                                child: SizedBox.square(
-                                  dimension: 24,
-                                  child: CircularProgressIndicator.adaptive(
-                                    strokeWidth: 1,
-                                  ),
-                                ),
-                              );
-                            }
-                            return const Icon(Icons.search_outlined);
-                          },
-                        ),
+                  // Messenger: Lupe und Kreisel wechseln mit Blenden.
+                  prefixIcon: MotionSwitcher(
+                    child: searchResponse == null
+                        ? const Icon(
+                            Icons.search_outlined,
+                            key: ValueKey('search'),
+                          )
+                        : FutureBuilder(
+                            key: ObjectKey(searchResponse),
+                            future: searchResponse,
+                            builder: (context, snapshot) => MotionSwitcher(
+                              child:
+                                  snapshot.connectionState !=
+                                      ConnectionState.done
+                                  ? const Padding(
+                                      key: ValueKey('loading'),
+                                      padding: EdgeInsets.all(10.0),
+                                      child: SizedBox.square(
+                                        dimension: 24,
+                                        child:
+                                            CircularProgressIndicator.adaptive(
+                                              strokeWidth: 1,
+                                            ),
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.search_outlined,
+                                      key: ValueKey('search'),
+                                    ),
+                            ),
+                          ),
+                  ),
                   suffixIcon: controller.controller.text.isEmpty
                       ? null
                       : IconButton(

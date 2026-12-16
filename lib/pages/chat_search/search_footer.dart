@@ -6,6 +6,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/widgets/empty_state.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SearchFooter extends StatelessWidget {
@@ -50,30 +51,44 @@ class SearchFooter extends StatelessWidget {
         child: Column(
           mainAxisSize: .min,
           children: [
-            if (searchedUntil != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8.0),
-                child: Text(
-                  L10n.of(
-                    context,
-                  ).chatSearchedUntil(searchedUntil.localizedTime(context)),
-                  style: TextStyle(fontSize: 10.5),
-                ),
-              ),
+            MotionReveal(
+              child: searchedUntil == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 8.0),
+                      child: MotionFade(
+                        alignment: Alignment.center,
+                        child: Text(
+                          L10n.of(context).chatSearchedUntil(
+                            searchedUntil.localizedTime(context),
+                          ),
+                          key: ValueKey(searchedUntil),
+                          style: TextStyle(fontSize: 10.5),
+                        ),
+                      ),
+                    ),
+            ),
             TextButton.icon(
               style: TextButton.styleFrom(
                 backgroundColor: theme.colorScheme.secondaryContainer,
                 foregroundColor: theme.colorScheme.onSecondaryContainer,
               ),
               onPressed: isLoading ? null : onStartSearch,
-              icon: isLoading
-                  ? SizedBox.square(
-                      dimension: 18,
-                      child: const CircularProgressIndicator.adaptive(
-                        strokeWidth: 2,
+              // Messenger: Kreisel und Pfeil wechseln mit Blenden.
+              icon: MotionSwitcher(
+                child: isLoading
+                    ? const SizedBox.square(
+                        key: ValueKey('loading'),
+                        dimension: 18,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.arrow_downward_outlined,
+                        key: ValueKey('more'),
                       ),
-                    )
-                  : const Icon(Icons.arrow_downward_outlined),
+              ),
               label: Text(L10n.of(context).searchMore),
             ),
           ],

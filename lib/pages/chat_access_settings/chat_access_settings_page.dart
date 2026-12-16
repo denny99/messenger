@@ -9,6 +9,7 @@ import 'package:fluffychat/pages/chat_access_settings/chat_access_settings_contr
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart' hide Visibility;
 import 'package:matrix/matrix.dart';
 
@@ -107,113 +108,134 @@ class ChatAccessSettingsPageView extends StatelessWidget {
                   ),
                 ),
                 Divider(color: theme.dividerColor),
-                if ({
-                  JoinRules.public,
-                  JoinRules.knock,
-                }.contains(room.joinRules)) ...[
-                  ListTile(
-                    title: Text(
-                      L10n.of(context).areGuestsAllowedToJoin,
-                      style: TextStyle(
-                        color: theme.colorScheme.secondary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  RadioGroup(
-                    groupValue: room.guestAccess,
-                    onChanged: controller.setGuestAccess,
-                    child: Column(
-                      mainAxisSize: .min,
-                      children: [
-                        for (final guestAccess in GuestAccess.values)
-                          RadioListTile<GuestAccess>.adaptive(
-                            enabled:
-                                !controller.guestAccessLoading &&
-                                room.canChangeGuestAccess,
-                            title: Text(
-                              guestAccess.getLocalizedString(
-                                MatrixLocals(L10n.of(context)),
+                // Messenger: Gäste, Adressen und Verzeichnis klappen mit der
+                // Beitrittsregel auf und zu.
+                MotionReveal(
+                  child:
+                      !{
+                        JoinRules.public,
+                        JoinRules.knock,
+                      }.contains(room.joinRules)
+                      ? null
+                      : Column(
+                          mainAxisSize: .min,
+                          children: [
+                            ListTile(
+                              title: Text(
+                                L10n.of(context).areGuestsAllowedToJoin,
+                                style: TextStyle(
+                                  color: theme.colorScheme.secondary,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                            value: guestAccess,
-                          ),
-                      ],
-                    ),
-                  ),
-                  Divider(color: theme.dividerColor),
-                  ListTile(
-                    title: Text(
-                      L10n.of(context).publicChatAddresses,
-                      style: TextStyle(
-                        color: theme.colorScheme.secondary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.add_outlined),
-                      tooltip: L10n.of(context).createNewAddress,
-                      onPressed: controller.addAlias,
-                    ),
-                  ),
-                  if (canonicalAlias.isNotEmpty)
-                    _AliasListTile(
-                      alias: canonicalAlias,
-                      onDelete:
-                          room.canChangeStateEvent(
-                            EventTypes.RoomCanonicalAlias,
-                          )
-                          ? () => controller.deleteAlias(canonicalAlias)
-                          : null,
-                      isCanonicalAlias: true,
-                    ),
-                  for (final alias in altAliases)
-                    _AliasListTile(
-                      alias: alias,
-                      onDelete:
-                          room.canChangeStateEvent(
-                            EventTypes.RoomCanonicalAlias,
-                          )
-                          ? () => controller.deleteAlias(alias)
-                          : null,
-                    ),
-                  FutureBuilder(
-                    future: room.client.getLocalAliases(room.id),
-                    builder: (context, snapshot) {
-                      final localAddresses = snapshot.data;
-                      if (localAddresses == null) {
-                        return const SizedBox.shrink();
-                      }
-                      localAddresses.remove(room.canonicalAlias);
-                      localAddresses.removeWhere(altAliases.contains);
-                      return Column(
-                        mainAxisSize: .min,
-                        children: localAddresses
-                            .map(
-                              (alias) => _AliasListTile(
-                                alias: alias,
-                                published: false,
-                                onDelete: () => controller.deleteAlias(alias),
+                            RadioGroup(
+                              groupValue: room.guestAccess,
+                              onChanged: controller.setGuestAccess,
+                              child: Column(
+                                mainAxisSize: .min,
+                                children: [
+                                  for (final guestAccess in GuestAccess.values)
+                                    RadioListTile<GuestAccess>.adaptive(
+                                      enabled:
+                                          !controller.guestAccessLoading &&
+                                          room.canChangeGuestAccess,
+                                      title: Text(
+                                        guestAccess.getLocalizedString(
+                                          MatrixLocals(L10n.of(context)),
+                                        ),
+                                      ),
+                                      value: guestAccess,
+                                    ),
+                                ],
                               ),
-                            )
-                            .toList(),
-                      );
-                    },
-                  ),
-                  Divider(color: theme.dividerColor),
-                  FutureBuilder(
-                    future: room.client.getRoomVisibilityOnDirectory(room.id),
-                    builder: (context, snapshot) => SwitchListTile.adaptive(
-                      value: snapshot.data == Visibility.public,
-                      title: Text(
-                        L10n.of(context).chatCanBeDiscoveredViaSearchOnServer(
-                          room.client.userID!.domain!,
+                            ),
+                            Divider(color: theme.dividerColor),
+                            ListTile(
+                              title: Text(
+                                L10n.of(context).publicChatAddresses,
+                                style: TextStyle(
+                                  color: theme.colorScheme.secondary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.add_outlined),
+                                tooltip: L10n.of(context).createNewAddress,
+                                onPressed: controller.addAlias,
+                              ),
+                            ),
+                            if (canonicalAlias.isNotEmpty)
+                              _AliasListTile(
+                                alias: canonicalAlias,
+                                onDelete:
+                                    room.canChangeStateEvent(
+                                      EventTypes.RoomCanonicalAlias,
+                                    )
+                                    ? () =>
+                                          controller.deleteAlias(canonicalAlias)
+                                    : null,
+                                isCanonicalAlias: true,
+                              ),
+                            for (final alias in altAliases)
+                              _AliasListTile(
+                                alias: alias,
+                                onDelete:
+                                    room.canChangeStateEvent(
+                                      EventTypes.RoomCanonicalAlias,
+                                    )
+                                    ? () => controller.deleteAlias(alias)
+                                    : null,
+                              ),
+                            FutureBuilder(
+                              future: room.client.getLocalAliases(room.id),
+                              // Messenger: Lokale Adressen klappen nach dem Laden auf.
+                              builder: (context, snapshot) {
+                                final localAddresses = snapshot.data;
+                                if (localAddresses == null) {
+                                  return const MotionReveal(child: null);
+                                }
+                                localAddresses.remove(room.canonicalAlias);
+                                localAddresses.removeWhere(altAliases.contains);
+                                return MotionReveal(
+                                  child: Column(
+                                    mainAxisSize: .min,
+                                    children: localAddresses
+                                        .map(
+                                          (alias) => _AliasListTile(
+                                            alias: alias,
+                                            published: false,
+                                            onDelete: () =>
+                                                controller.deleteAlias(alias),
+                                          ),
+                                        )
+                                        .toList(),
+                                  ),
+                                );
+                              },
+                            ),
+                            Divider(color: theme.dividerColor),
+                            FutureBuilder(
+                              future: room.client.getRoomVisibilityOnDirectory(
+                                room.id,
+                              ),
+                              builder: (context, snapshot) =>
+                                  SwitchListTile.adaptive(
+                                    value: snapshot.data == Visibility.public,
+                                    title: Text(
+                                      L10n.of(
+                                        context,
+                                      ).chatCanBeDiscoveredViaSearchOnServer(
+                                        room.client.userID!.domain!,
+                                      ),
+                                    ),
+                                    onChanged:
+                                        controller.setChatVisibilityOnDirectory,
+                                  ),
+                            ),
+                          ],
                         ),
-                      ),
-                      onChanged: controller.setChatVisibilityOnDirectory,
-                    ),
-                  ),
-                ],
+                ),
                 ListTile(
                   title: Text(L10n.of(context).globalChatId),
                   subtitle: SelectableText(room.id),

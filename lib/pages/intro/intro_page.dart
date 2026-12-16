@@ -10,6 +10,7 @@ import 'package:fluffychat/pages/intro/flows/restore_backup_flow.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/layouts/login_scaffold.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -89,110 +90,120 @@ class IntroPage extends StatelessWidget {
           ),
         ],
       ),
-      body: isLoading
-          ? Center(
-              child: Column(
-                mainAxisAlignment: .center,
-                children: [
-                  CircularProgressIndicator.adaptive(),
-                  if (loggingInToHomeserver != null)
-                    Text(L10n.of(context).logInTo(loggingInToHomeserver)),
-                ],
-              ),
-            )
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        children: [
-                          Container(
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.all(32.0),
-                            child: Hero(
-                              tag: 'info-logo',
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(128),
-                                child: Image.asset(
-                                  './assets/logo/mini/logo_mini.png',
-                                  width: 128,
-                                  height: 128,
+      // Messenger: Anmelden-Kreisel und Startseite blenden ineinander über.
+      body: MotionFade(
+        animateSize: false,
+        child: isLoading
+            ? Center(
+                key: const ValueKey('loading'),
+                child: Column(
+                  mainAxisAlignment: .center,
+                  children: [
+                    CircularProgressIndicator.adaptive(),
+                    if (loggingInToHomeserver != null)
+                      Text(L10n.of(context).logInTo(loggingInToHomeserver)),
+                  ],
+                ),
+              )
+            : LayoutBuilder(
+                key: const ValueKey('intro'),
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          children: [
+                            Container(
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.all(32.0),
+                              child: Hero(
+                                tag: 'info-logo',
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(128),
+                                  child: Image.asset(
+                                    './assets/logo/mini/logo_mini.png',
+                                    width: 128,
+                                    height: 128,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          Text(
-                            AppConfig.appSlogan,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 20),
-                          ),
-                          const SizedBox(height: 8),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: Text(
-                              welcomeText ?? L10n.of(context).appDescription,
+                            Text(
+                              AppConfig.appSlogan,
                               textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 20),
                             ),
-                          ),
-                          const Spacer(),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 32),
-                            child: Column(
-                              mainAxisSize: .min,
-                              crossAxisAlignment: .stretch,
-                              children: [
-                                if (!hasPresetHomeserver)
+                            const SizedBox(height: 8),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                              ),
+                              child: Text(
+                                welcomeText ?? L10n.of(context).appDescription,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            const Spacer(),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 32,
+                              ),
+                              child: Column(
+                                mainAxisSize: .min,
+                                crossAxisAlignment: .stretch,
+                                children: [
+                                  if (!hasPresetHomeserver)
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            theme.colorScheme.secondary,
+                                        foregroundColor:
+                                            theme.colorScheme.onSecondary,
+                                      ),
+                                      onPressed: () => context.go(
+                                        '${GoRouterState.of(context).uri.path}/sign_up',
+                                      ),
+                                      child: Text(
+                                        L10n.of(context).createNewAccount,
+                                      ),
+                                    ),
+                                  SizedBox(height: 16),
                                   ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor:
-                                          theme.colorScheme.secondary,
-                                      foregroundColor:
-                                          theme.colorScheme.onSecondary,
-                                    ),
-                                    onPressed: () => context.go(
-                                      '${GoRouterState.of(context).uri.path}/sign_up',
-                                    ),
-                                    child: Text(
-                                      L10n.of(context).createNewAccount,
-                                    ),
+                                    onPressed: login,
+                                    child: Text(L10n.of(context).signIn),
                                   ),
-                                SizedBox(height: 16),
-                                ElevatedButton(
-                                  onPressed: login,
-                                  child: Text(L10n.of(context).signIn),
-                                ),
 
-                                if (!hasPresetHomeserver)
-                                  TextButton(
-                                    onPressed: () async {
-                                      final client = await Matrix.of(
-                                        context,
-                                      ).getLoginClient();
-                                      if (!context.mounted) return;
-                                      context.go(
-                                        '${GoRouterState.of(context).uri.path}/login',
-                                        extra: client,
-                                      );
-                                    },
-                                    child: Text(
-                                      L10n.of(context).loginWithMatrixId,
+                                  if (!hasPresetHomeserver)
+                                    TextButton(
+                                      onPressed: () async {
+                                        final client = await Matrix.of(
+                                          context,
+                                        ).getLoginClient();
+                                        if (!context.mounted) return;
+                                        context.go(
+                                          '${GoRouterState.of(context).uri.path}/login',
+                                          extra: client,
+                                        );
+                                      },
+                                      child: Text(
+                                        L10n.of(context).loginWithMatrixId,
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 36),
-                        ],
+                            const SizedBox(height: 36),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }

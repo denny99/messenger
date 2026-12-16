@@ -5,6 +5,7 @@ import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/provisioning.dart';
 import 'package:fluffychat/pages/new_group/group_home.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -76,14 +77,18 @@ class GroupChannelField extends StatelessWidget {
                   if (home != null) onChanged(home);
                 },
         ),
-        if (selected.isMail)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-            child: Text(
-              l10n.newGroupMailHint,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
+        // Der Hinweis zu Mail-Gruppen klappt auf und zu.
+        MotionReveal(
+          child: !selected.isMail
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                  child: Text(
+                    l10n.newGroupMailHint,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+        ),
       ],
     );
   }
