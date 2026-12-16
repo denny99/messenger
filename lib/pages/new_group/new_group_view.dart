@@ -12,9 +12,11 @@ import 'package:fluffychat/pages/new_group/group_home.dart';
 import 'package:fluffychat/pages/new_group/group_home_view.dart';
 import 'package:fluffychat/pages/new_group/new_group.dart';
 import 'package:fluffychat/person_chat/disappearing_timer.dart';
+import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
+import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -333,8 +335,11 @@ class NewGroupView extends StatelessWidget {
                 borderSide: BorderSide.none,
                 borderRadius: BorderRadius.circular(99),
               ),
-              // Messenger: bei Mail auch Adressen von Hand.
-              hintText: controller.network == ChatNetwork.email
+              // Messenger: bei Mail auch Adressen von Hand; beim Space
+              // werden die eigenen Chats gesucht.
+              hintText: controller.createGroupType == CreateGroupType.space
+                  ? 'Chats suchen'
+                  : controller.network == ChatNetwork.email
                   ? 'Name oder Mail-Adresse'
                   : L10n.of(context).searchForUsers,
               prefixIcon: Icon(Icons.search_outlined),
@@ -350,83 +355,150 @@ class NewGroupView extends StatelessWidget {
             ),
           ),
         ),
-        AnimatedContainer(
-          duration: FluffyThemes.animationDuration,
-          curve: FluffyThemes.animationCurve,
-          height: controller.selectedUsers.isEmpty ? 0 : 52,
-          child: ListView.separated(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: .horizontal,
-            itemCount: controller.selectedUsers.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
+        // Messenger: beim Space die eigenen Chats zum Einsortieren.
+        if (controller.createGroupType == CreateGroupType.space)
+          _SpaceChatList(controller, filter)
+        else ...[
+          AnimatedContainer(
+            duration: FluffyThemes.animationDuration,
+            curve: FluffyThemes.animationCurve,
+            height: controller.selectedUsers.isEmpty ? 0 : 52,
+            child: ListView.separated(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: .horizontal,
+              itemCount: controller.selectedUsers.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final profile = controller.selectedUsers[i];
+                final name = profile.name;
+                return FilterChip(
+                  avatar: _CandidateAvatar(profile, size: 20),
+                  label: Text(name),
+                  onDeleted: () => controller.toggleUser(profile),
+                  onSelected: (_) {},
+                );
+              },
+            ),
+          ),
+          // Messenger: Hinweis, wenn im Netz noch niemand da ist.
+          if (controller.foundUsers.isEmpty &&
+              filter.isEmpty &&
+              controller.network != ChatNetwork.matrix)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                controller.network == ChatNetwork.email
+                    ? 'Noch niemand. Tippe eine Mail-Adresse ins Suchfeld oder '
+                          'such nach einem Namen aus den Kontakten.'
+                    : 'Noch niemand aus ${controller.network.label}. Gesucht '
+                          'wird unter deinen Chats und Kontakten dort.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ListView.builder(
+            shrinkWrap: true,
+            physics: NeverScrollableScrollPhysics(),
+            itemCount: controller.foundUsers.length,
             itemBuilder: (context, i) {
-              final profile = controller.selectedUsers[i];
-              final name = profile.name;
-              return FilterChip(
-                avatar: _CandidateAvatar(profile, size: 20),
-                label: Text(name),
-                onDeleted: () => controller.toggleUser(profile),
-                onSelected: (_) {},
+              final profile = controller.foundUsers[i];
+              final isSelected = controller.selectedUsers.contains(profile);
+              // Messenger: Suche über Name, ID, Nummer und Person.
+              if (!profile.matches(filter)) {
+                return const SizedBox.shrink();
+              }
+
+              return CheckboxListTile.adaptive(
+                checkboxShape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(90),
+                ),
+                checkboxScaleFactor:
+                    {
+                      TargetPlatform.iOS,
+                      TargetPlatform.macOS,
+                    }.contains(defaultTargetPlatform)
+                    ? 1.5
+                    : 1.0,
+                controlAffinity: ListTileControlAffinity.trailing,
+                secondary: _CandidateAvatar(profile),
+                title: Text(profile.name, maxLines: 1, overflow: .ellipsis),
+                subtitle: profile.detail == null
+                    ? null
+                    : Text(profile.detail!, maxLines: 1, overflow: .ellipsis),
+                value: isSelected,
+                onChanged:
+                    controller.loading ||
+                        (!isSelected &&
+                            controller.selectedUsers.length >=
+                                controller.maxParticipants)
+                    ? null
+                    : (_) => controller.toggleUser(profile),
               );
             },
           ),
-        ),
-        // Messenger: Hinweis, wenn im Netz noch niemand da ist.
-        if (controller.foundUsers.isEmpty &&
-            filter.isEmpty &&
-            controller.network != ChatNetwork.matrix)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              controller.network == ChatNetwork.email
-                  ? 'Noch niemand. Tippe eine Mail-Adresse ins Suchfeld oder '
-                        'such nach einem Namen aus den Kontakten.'
-                  : 'Noch niemand aus ${controller.network.label}. Gesucht '
-                        'wird unter deinen Chats und Kontakten dort.',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ListView.builder(
-          shrinkWrap: true,
-          physics: NeverScrollableScrollPhysics(),
-          itemCount: controller.foundUsers.length,
-          itemBuilder: (context, i) {
-            final profile = controller.foundUsers[i];
-            final isSelected = controller.selectedUsers.contains(profile);
-            // Messenger: Suche über Name, ID, Nummer und Person.
-            if (!profile.matches(filter)) {
-              return const SizedBox.shrink();
-            }
-
-            return CheckboxListTile.adaptive(
-              checkboxShape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(90),
-              ),
-              checkboxScaleFactor:
-                  {
-                    TargetPlatform.iOS,
-                    TargetPlatform.macOS,
-                  }.contains(defaultTargetPlatform)
-                  ? 1.5
-                  : 1.0,
-              controlAffinity: ListTileControlAffinity.trailing,
-              secondary: _CandidateAvatar(profile),
-              title: Text(profile.name, maxLines: 1, overflow: .ellipsis),
-              subtitle: profile.detail == null
-                  ? null
-                  : Text(profile.detail!, maxLines: 1, overflow: .ellipsis),
-              value: isSelected,
-              onChanged:
-                  controller.loading ||
-                      (!isSelected &&
-                          controller.selectedUsers.length >=
-                              controller.maxParticipants)
-                  ? null
-                  : (_) => controller.toggleUser(profile),
-            );
-          },
-        ),
+        ],
       ],
+    );
+  }
+}
+
+/// Messenger (Space): die eigenen Chats, je Person einer wie in der
+/// Chatliste, zum Einsortieren in den neuen Space.
+class _SpaceChatList extends StatelessWidget {
+  final NewGroupController controller;
+  final String filter;
+
+  const _SpaceChatList(this.controller, this.filter);
+
+  @override
+  Widget build(BuildContext context) {
+    final client = Matrix.of(context).client;
+    return ValueListenableBuilder(
+      // Neu zeichnen, sobald der Index der Personen fertig ist.
+      valueListenable: PersonChats.of(client).index,
+      builder: (context, _, _) {
+        final chats = [
+          for (final chat in controller.spaceChats)
+            if (filter.isEmpty || chat.name.toLowerCase().contains(filter))
+              chat,
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                controller.selectedChats.isEmpty
+                    ? 'Chats, die in den Space kommen'
+                    : '${controller.selectedChats.length} Chats ausgewählt',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+            for (final chat in chats)
+              CheckboxListTile.adaptive(
+                checkboxShape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(90),
+                ),
+                controlAffinity: ListTileControlAffinity.trailing,
+                secondary: chat.isRoomOnly
+                    ? Avatar(
+                        mxContent: chat.chats.first.room.avatar,
+                        name: chat.name,
+                      )
+                    : PersonAvatar(chat.person!),
+                title: Text(chat.name, maxLines: 1, overflow: .ellipsis),
+                subtitle: Text(
+                  chat.networks.map((n) => n.label).join(' · '),
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                ),
+                value: controller.selectedChats.contains(chat.key),
+                onChanged: controller.loading
+                    ? null
+                    : (_) => controller.toggleChat(chat),
+              ),
+          ],
+        );
+      },
     );
   }
 }

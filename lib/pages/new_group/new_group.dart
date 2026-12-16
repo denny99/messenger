@@ -16,10 +16,14 @@ import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/network_accounts.dart';
 import 'package:fluffychat/networks/provisioning.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
 import 'package:fluffychat/pages/new_group/group_home.dart';
 import 'package:fluffychat/pages/new_group/group_home_view.dart';
 import 'package:fluffychat/pages/new_group/new_group_view.dart';
 import 'package:fluffychat/person_chat/disappearing_timer.dart';
+import 'package:fluffychat/person_chat/person_chats.dart';
+import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call_member.dart';
@@ -296,6 +300,11 @@ class NewGroupController extends State<NewGroup> {
       );
 
   Future<void> searchUsers() async {
+    // Messenger: beim Space filtert die Ansicht die eigenen Chats.
+    if (createGroupType == CreateGroupType.space) {
+      setState(() {});
+      return;
+    }
     final searchTerm = searchController.text.trim().toLowerCase();
     if (searchTerm.isEmpty) {
       setState(() {
@@ -389,7 +398,12 @@ class NewGroupController extends State<NewGroup> {
 
   Future<void> _createSpace() async {
     if (!mounted) return;
-    final spaceId = await Matrix.of(context).client.createRoom(
+    final client = Matrix.of(context).client;
+    final chats = [
+      for (final chat in spaceChats)
+        if (selectedChats.contains(chat.key)) chat,
+    ];
+    final spaceId = await client.createRoom(
       preset: publicGroup
           ? sdk.CreateRoomPreset.publicChat
           : sdk.CreateRoomPreset.privateChat,
@@ -398,9 +412,6 @@ class NewGroupController extends State<NewGroup> {
       roomAliasName: publicGroup
           ? nameController.text.trim().toLowerCase().replaceAll(' ', '_')
           : null,
-      invite: selectedUsers.isEmpty
-          ? null
-          : selectedUsers.map((profile) => UserId(profile.userId)).toList(),
       name: nameController.text.trim(),
       powerLevelContentOverride: {'events_default': 100},
       initialState: [
@@ -412,6 +423,20 @@ class NewGroupController extends State<NewGroup> {
       ],
     );
     await _addToSpace(spaceId);
+    // Messenger: die gewählten Chats einsortieren, bei einer Person alle
+    // ihre Räume. Nur das Kind im Space, kein m.space.parent im Chat: in
+    // Bridge-Räumen fehlt dafür oft das Recht, und der Ordner ist privat.
+    final via = [client.userID!.domain!];
+    for (final chat in chats) {
+      for (final room in chat.rooms) {
+        await client.setRoomStateWithKey(
+          RoomId(spaceId),
+          sdk.EventTypes.SpaceChild,
+          room.id,
+          {'via': via},
+        );
+      }
+    }
     if (!mounted) return;
     if (widget.spaceId != null) {
       context.go('/rooms?spaceId=${widget.spaceId}');
@@ -500,6 +525,35 @@ class NewGroupController extends State<NewGroup> {
     if (spaceId == null) return null;
     return Matrix.of(context).client.getRoomById(RoomId(spaceId));
   }
+
+  // Messenger: ein Space ist ein Ordner für die eigenen Chats. Unten stehen
+  // beim Space die Chats zum Einsortieren, nicht Leute zum Einladen (Wunsch
+  // von Denny, 16.12.2026).
+
+  /// Schlüssel ([PersonChat.key]) der Chats, die in den Space kommen.
+  final Set<String> selectedChats = {};
+
+  /// Chats für den Space, wie in der Chatliste je Person zusammengefasst;
+  /// ohne Spaces, Bot-Chats der Bridges, Sticker-Raum und Archiviertes.
+  List<PersonChat> get spaceChats {
+    final client = Matrix.of(context).client;
+    final rooms = client.rooms.where(
+      (r) =>
+          r.membership == Membership.join &&
+          !r.isSpace &&
+          !isStickerRoom(r) &&
+          !isBridgeBotChat(r) &&
+          !isArchived(r),
+    );
+    return [
+      for (final entry in PersonChats.of(client).index.value.collapse(rooms))
+        entry is PersonChat ? entry : PersonChat.ofRoom(entry as Room),
+    ];
+  }
+
+  void toggleChat(PersonChat chat) => setState(() {
+    if (!selectedChats.remove(chat.key)) selectedChats.add(chat.key);
+  });
 
   void toggleUser(GroupCandidate user) {
     setState(() {
