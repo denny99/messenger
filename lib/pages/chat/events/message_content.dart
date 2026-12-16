@@ -21,6 +21,7 @@ import '../../../utils/url_launcher.dart';
 import 'audio_player.dart';
 import 'cute_events.dart';
 import 'email_message.dart';
+import 'file_caption.dart';
 import 'html_message.dart';
 import 'image_bubble.dart';
 import 'map_bubble.dart';
@@ -36,6 +37,9 @@ class MessageContent extends StatelessWidget {
   final bool selected;
   final Set<String> bigEmojis;
 
+  /// Breite des Verlaufs; Bilder mit Text richten sich danach.
+  final double timelineWidth;
+
   const MessageContent(
     this.event, {
     this.onInfoTab,
@@ -46,6 +50,7 @@ class MessageContent extends StatelessWidget {
     required this.borderRadius,
     required this.selected,
     required this.bigEmojis,
+    this.timelineWidth = double.infinity,
   });
 
   @override
@@ -60,8 +65,12 @@ class MessageContent extends StatelessWidget {
           case MessageTypes.Image:
           case MessageTypes.Sticker:
             if (event.redacted) continue textmessage;
+            // Messenger (Medien): Bilder mit Text breiter, sonst wird der
+            // Text eine schmale Säule.
             final maxSize = event.messageType == MessageTypes.Sticker
                 ? 128.0
+                : event.fileDescription != null
+                ? captionedImageSize(timelineWidth)
                 : 256.0;
             final w = event.content
                 .tryGetMap<String, Object?>('info')

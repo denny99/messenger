@@ -631,6 +631,8 @@ class Message extends StatelessWidget {
                                                     ),
                                                   MessageContent(
                                                     displayEvent,
+                                                    timelineWidth:
+                                                        timelineWidth,
                                                     textColor: textColor,
                                                     linkColor: linkColor,
                                                     onInfoTab: onInfoTab,
