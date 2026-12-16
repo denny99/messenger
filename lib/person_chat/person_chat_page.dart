@@ -79,6 +79,7 @@ import 'pinned_events_bar.dart';
 import 'room_state.dart';
 import 'room_state_widgets.dart';
 import 'scheduled_messages_bar.dart';
+import 'send_elsewhere.dart';
 import 'start_choices.dart';
 // Messenger (Verlauf): Sprung, ungelesen, Statusgruppen, Tippen …
 import 'timeline_features.dart';
@@ -1506,8 +1507,30 @@ class _PersonChatPageState extends State<PersonChatPage>
         : null,
     onEdit: _startEdit,
     onSelect: _onSelect,
+    onSendElsewhere: _sendElsewhereFor(event),
     reactionsOnly: reactionsOnly,
   );
+
+  /// Messenger (Nachrichten-Menü): „Über anderen Kanal senden“, wenn die
+  /// Person für [event] noch einen anderen Kanal hat; danach schreibt die
+  /// Eingabe in diesen Kanal.
+  VoidCallback? _sendElsewhereFor(Event event) {
+    final chat = _chat;
+    if (chat == null) return null;
+    final channels = otherChannelsFor(chat, event, myUserId: _client.userID);
+    if (channels.isEmpty) return null;
+    return () => unawaited(
+      sendElsewhere(
+        context,
+        event: event,
+        timeline: _timelines[event.room.id],
+        channels: channels,
+        onSent: (room) {
+          if (mounted) _selectChannel(room.id);
+        },
+      ),
+    );
+  }
 
   bool _isSelected(Event event) =>
       _selectedEvents.any((e) => e.eventId == event.eventId);
