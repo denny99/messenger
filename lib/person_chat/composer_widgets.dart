@@ -388,8 +388,9 @@ class ComposerSendButton extends StatelessWidget {
                 onTap: onToggleOptions,
                 child: Padding(
                   padding: const EdgeInsets.only(left: 4, right: 8),
+                  // Wie die Kanalwahl: ▾ zu, ▴ offen.
                   child: Icon(
-                    optionsOpen ? Icons.expand_more : Icons.expand_less,
+                    optionsOpen ? Icons.expand_less : Icons.expand_more,
                     color: fg,
                     size: 20,
                   ),
