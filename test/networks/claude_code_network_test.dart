@@ -75,6 +75,38 @@ void main() {
     );
   });
 
+  test('Mail-Gruppe mit Namen und ohne Heroes ist E-Mail, nicht Matrix', () {
+    final r = Room(
+      id: RoomId('!mailgroup:x'),
+      client: client,
+      membership: Membership.join,
+      summary: RoomSummary.fromJson({'m.joined_member_count': 4}),
+    );
+    for (final id in [
+      '@denny:family-price.de',
+      '@email_notifications=40github.com:family-price.de',
+      '@email_subscribed=40noreply.github.com:family-price.de',
+    ]) {
+      r.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join'},
+          senderId: UserId(id),
+          stateKey: id,
+        ),
+      );
+    }
+    r.setState(
+      StrippedStateEvent(
+        type: EventTypes.RoomName,
+        content: {'name': 'deltastone/bh-rental-service, Subscribed'},
+        senderId: UserId('@emailbot:family-price.de'),
+        stateKey: '',
+      ),
+    );
+    expect(roomNetwork(r), ChatNetwork.email);
+  });
+
   test('Sitzungen mit gleichem Namen bleiben getrennte Chats und werden '
       'niemandem zum Zusammenführen vorgeschlagen', () {
     final sessionA = dm(

@@ -57,10 +57,18 @@ enum ChatNetwork {
 
 /// Das Netz eines Raums: das des Gegenübers, sonst das des ersten Ghosts
 /// unter den Mitgliedern; null für reine Matrix-Räume.
+///
+/// Messenger: Räume mit Namen (etwa die Mail-Gruppen von matrimail)
+/// bekommen vom Server keine Heroes; dann zählen die geladenen Mitglieder,
+/// wie bei `isEmailRoom`. Sonst hieß der Kanal einer Mail-Gruppe „Matrix“.
 ChatNetwork? roomNetwork(Room room) {
   final ids = [?room.directChatMatrixID, ...?room.summary.mHeroes];
   for (final id in ids) {
     final network = ChatNetwork.ofUserId(id);
+    if (network != ChatNetwork.matrix) return network;
+  }
+  for (final member in room.getParticipants()) {
+    final network = ChatNetwork.ofUserId(member.id);
     if (network != ChatNetwork.matrix) return network;
   }
   return null;
