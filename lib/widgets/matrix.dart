@@ -361,7 +361,12 @@ class MatrixState extends State<Matrix> {
   /// ungelesenen Chats setzen, auch 0. Spaces zählen nicht mit. Dazu das Menü
   /// am App-Symbol (lib/utils/app_icon_menu.dart).
   void _updateDockBadge() {
-    if (!PlatformInfos.isMacOS && !PlatformInfos.isIOS) return;
+    // Messenger: Linux bekommt die Zahl an der Taskleiste (D-Bus).
+    if (!PlatformInfos.isMacOS &&
+        !PlatformInfos.isIOS &&
+        !PlatformInfos.isLinux) {
+      return;
+    }
     AppIconMenu.update(L10n.of(context), widget.clients);
     final unread = widget.clients.fold<int>(
       0,
