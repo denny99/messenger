@@ -852,7 +852,7 @@ class _Fx {
   void sparkles() {
     final rnd = rng(10);
     final main = dark ? _paleGold : _deepGold;
-    final soft = dark ? _gold : _gold;
+    const soft = _gold;
     final count = (w * h / 9000).clamp(24, 60).round();
     for (var i = 0; i < count; i++) {
       final at = Offset(r(rnd, 0.06, 0.94) * w, r(rnd, 0.06, 0.9) * h);
