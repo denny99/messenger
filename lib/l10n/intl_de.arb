@@ -3527,5 +3527,7 @@
     "sendEffectTriggersLasers": "pew pew|piu piu",
     "chatEffects": "Effekte im Chat",
     "chatEffectsHint": "Spielt eine kurze Animation bei Nachrichten wie „Alles Gute“ oder „Frohes Neues“.",
-    "messageMenuPlayEffect": "Effekt abspielen"
+    "messageMenuPlayEffect": "Effekt abspielen",
+    "birthdaySuggestion": "Alles Gute wünschen",
+    "birthdaySuggestionDismiss": "Für heute ausblenden"
 }

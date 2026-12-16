@@ -6588,5 +6588,13 @@
     "messageMenuPlayEffect": "Play effect",
     "@messageMenuPlayEffect": {
         "description": "Message menu entry that replays the chat effect of a message"
+    },
+    "birthdaySuggestion": "Send birthday wishes",
+    "@birthdaySuggestion": {
+        "description": "Suggestion above the input field when the chat partner has a birthday today; tapping sends a birthday sticker"
+    },
+    "birthdaySuggestionDismiss": "Hide for today",
+    "@birthdaySuggestionDismiss": {
+        "description": "Tooltip of the close button of the birthday suggestion"
     }
 }

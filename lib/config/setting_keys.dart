@@ -112,7 +112,13 @@ enum AppSettings<T> {
   seasonIcon<bool>('chat.omnigram.season_icon', true),
   // Messenger: kurze Effekte über dem Chat bei Nachrichten wie „Alles Gute“
   // (lib/person_chat/send_effects.dart).
-  chatEffects<bool>('chat.omnigram.chat_effects', true);
+  chatEffects<bool>('chat.omnigram.chat_effects', true),
+  // Messenger: „Alles Gute wünschen“ für heute ausgeblendet, je Eintrag
+  // `<yyyy-mm-dd>|<Person>` (lib/person_chat/birthday_suggestion.dart).
+  birthdaySuggestionDismissed<List<String>>(
+    'chat.omnigram.birthday_suggestion_dismissed',
+    [],
+  );
 
   final String key;
   final T _defaultValue;

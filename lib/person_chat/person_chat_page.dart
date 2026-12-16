@@ -63,6 +63,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'attach_panel.dart';
+import 'birthday_suggestion.dart';
 import 'channel_colors.dart';
 import 'chat_background_sheet.dart';
 import 'chat_shortcuts.dart';
@@ -1590,6 +1591,25 @@ class _PersonChatPageState extends State<PersonChatPage>
     return () => _effects.play(effect);
   }
 
+  /// Der Geburtstags-Sticker aus dem Vorschlag über der Eingabe.
+  Future<void> _sendBirthdaySticker(
+    Room room,
+    ImagePackImageContent sticker,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = L10n.of(context);
+    if (AppSettings.chatEffects.value) _effects.play(SendEffect.birthday);
+    unawaited(_scrollToBottom());
+    try {
+      await sendSticker(context, room, sticker);
+    } catch (e, s) {
+      Logs().w('Geburtstags-Sticker nicht gesendet', e, s);
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.personChatStickerSendFailed)),
+      );
+    }
+  }
+
   /// Messenger (Nachrichten-Menü): „Über anderen Kanal senden“, wenn die
   /// Person für [event] noch einen anderen Kanal hat; danach schreibt die
   /// Eingabe in diesen Kanal.
@@ -2052,6 +2072,19 @@ class _PersonChatPageState extends State<PersonChatPage>
                           child: banner != RoomStateBanner.none
                               ? RoomStateBar(room: stateRoom, banner: banner)
                               : null,
+                        ),
+                        // Messenger (Geburtstag): „Alles Gute wünschen“.
+                        BirthdaySuggestion(
+                          person: chat.person,
+                          personKey: widget.personKey,
+                          room:
+                              banner != RoomStateBanner.none ||
+                                  _channel?.network == ChatNetwork.email
+                              ? null
+                              : _channel?.room,
+                          events: _items.map((item) => item.event),
+                          store: _store,
+                          onSend: _sendBirthdaySticker,
                         ),
                         MotionReveal(
                           alignment: Alignment.bottomCenter,
