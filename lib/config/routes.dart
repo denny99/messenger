@@ -607,6 +607,18 @@ abstract class AppRoutes {
     child: child,
   );
 
+  /// Messenger: Schlüssel einer Seite mit dem Ort, nicht nur dem Muster.
+  /// go_router gibt allen Orten eines Musters denselben `pageKey`, etwa jedem
+  /// Personen-Chat `/rooms/person/:personKey`. Der Navigator tauscht beim
+  /// Wechsel des Chats dann nur den Inhalt der Seite aus, und Popups darauf
+  /// (Menüs, Dialoge auf dem Navigator der rechten Spalte, deren Schranke
+  /// die Chatliste links nicht deckt) blieben über dem neuen Chat stehen.
+  /// Mit dem Ort im Schlüssel ist jeder Chat eine eigene Seite; fällt sie
+  /// weg, schließt der Navigator ihre Popups mit. Die Query (`?room=`,
+  /// `?event=` …) zählt nicht: ein Kanalwechsel bleibt dieselbe Seite.
+  static ValueKey<String> pageKeyOf(GoRouterState state) =>
+      ValueKey('${state.pageKey.value}@${state.matchedLocation}');
+
   static Page defaultPageBuilder(
     BuildContext context,
     GoRouterState state,
@@ -618,12 +630,11 @@ abstract class AppRoutes {
       final client = matrix.getClientByName(clientName);
       if (client != null) matrix.setActiveClient(client);
     }
+    // Messenger: siehe [pageKeyOf]. Die Shell-Seite behält ihren Schlüssel
+    // (noTransitionPageBuilder), sonst baute sie bei jedem Wechsel neu.
+    final key = pageKeyOf(state);
     return FluffyThemes.isColumnMode(context)
-        ? noTransitionPageBuilder(context, state, child)
-        : MaterialPage(
-            key: state.pageKey,
-            restorationId: state.pageKey.value,
-            child: child,
-          );
+        ? NoTransitionPage(key: key, restorationId: key.value, child: child)
+        : MaterialPage(key: key, restorationId: key.value, child: child);
   }
 }
