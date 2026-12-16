@@ -6,6 +6,7 @@ import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:intl/intl.dart';
@@ -97,41 +98,63 @@ class _PersonMediaSectionState extends State<PersonMediaSection> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (visuals.isNotEmpty)
-              SizedBox(
-                height: 88,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: visuals.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 6),
-                  itemBuilder: (context, i) => SizedBox.square(
-                    dimension: 88,
-                    child: SharedMediaTile(visuals[i], loader: _loader),
-                  ),
-                ),
-              ),
+            // Die Vorschaubilder klappen auf, sobald die ersten gefunden
+            // sind; Kreisel, Symbol und Texte wechseln weich.
+            MotionReveal(
+              child: visuals.isEmpty
+                  ? null
+                  : SizedBox(
+                      height: 88,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: visuals.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        itemBuilder: (context, i) => SizedBox.square(
+                          dimension: 88,
+                          child: SharedMediaTile(visuals[i], loader: _loader),
+                        ),
+                      ),
+                    ),
+            ),
             ListTile(
               leading: CircleAvatar(
                 radius: 16,
                 backgroundColor: theme.colorScheme.secondaryContainer,
                 foregroundColor: theme.colorScheme.onSecondaryContainer,
-                child: loading && visuals.isEmpty
-                    ? const SizedBox.square(
-                        dimension: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.perm_media_outlined, size: 18),
+                child: MotionSwitcher(
+                  child: loading && visuals.isEmpty
+                      ? const SizedBox.square(
+                          key: ValueKey('loading'),
+                          dimension: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(
+                          Icons.perm_media_outlined,
+                          key: ValueKey('media'),
+                          size: 18,
+                        ),
+                ),
               ),
-              title: Text(
-                nothing
-                    ? L10n.of(context).personMediaNothingShared
-                    : L10n.of(context).personMediaAll,
+              title: MotionSwitcher(
+                scale: 1,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  key: ValueKey(nothing),
+                  nothing
+                      ? L10n.of(context).personMediaNothingShared
+                      : L10n.of(context).personMediaAll,
+                ),
               ),
-              subtitle: Text(
-                loading && visuals.isEmpty
-                    ? L10n.of(context).personMediaSearching
-                    : L10n.of(context).personMediaAllHint,
+              subtitle: MotionSwitcher(
+                scale: 1,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  key: ValueKey(loading && visuals.isEmpty),
+                  loading && visuals.isEmpty
+                      ? L10n.of(context).personMediaSearching
+                      : L10n.of(context).personMediaAllHint,
+                ),
               ),
               trailing: const Icon(Icons.chevron_right_outlined),
               onTap: _openAll,
@@ -302,19 +325,26 @@ class _Footer extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (isLoading)
-            const CircularProgressIndicator.adaptive()
-          else if (endReached)
-            Text(
-              empty ? emptyText : l10n.personMediaAllSearched,
-              style: theme.textTheme.bodySmall,
-            )
-          else
-            TextButton.icon(
-              onPressed: onMore,
-              icon: const Icon(Icons.manage_search_outlined),
-              label: Text(l10n.personMediaSearchMore),
-            ),
+          // Kreisel, „mehr suchen“ und „alles durchsucht“ blenden über.
+          MotionSwitcher(
+            scale: 0.9,
+            child: isLoading
+                ? const CircularProgressIndicator.adaptive(
+                    key: ValueKey('loading'),
+                  )
+                : endReached
+                ? Text(
+                    key: const ValueKey('end'),
+                    empty ? emptyText : l10n.personMediaAllSearched,
+                    style: theme.textTheme.bodySmall,
+                  )
+                : TextButton.icon(
+                    key: const ValueKey('more'),
+                    onPressed: onMore,
+                    icon: const Icon(Icons.manage_search_outlined),
+                    label: Text(l10n.personMediaSearchMore),
+                  ),
+          ),
           if (untilText != null && !endReached) ...[
             const SizedBox(height: 4),
             Text(untilText, style: theme.textTheme.labelSmall),

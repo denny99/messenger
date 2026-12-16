@@ -1,6 +1,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -116,64 +117,81 @@ class _ContactSuggestionsPageState extends State<ContactSuggestionsPage> {
       ),
       body: Column(
         children: [
-          if (_loading || _saving) const LinearProgressIndicator(minHeight: 2),
+          // Ladebalken klappt weich, Laden, „keine Vorschläge“ und Liste
+          // blenden übereinander.
+          MotionReveal(
+            child: _loading || _saving
+                ? const LinearProgressIndicator(minHeight: 2)
+                : null,
+          ),
           Expanded(
-            child: _suggestions.isEmpty
-                ? Center(
-                    child: Text(
-                      _loading
-                          ? l10n.contactsSuggestionsLoading
-                          : l10n.contactsNoSuggestions,
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(8),
-                    itemCount: _suggestions.length,
-                    itemBuilder: (context, i) {
-                      final group = _suggestions[i];
-                      return Card(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (final person in group) PersonSummary(person),
-                              const SizedBox(height: 4),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  FilledButton.tonalIcon(
-                                    icon: const Icon(Icons.call_merge_outlined),
-                                    label: Text(l10n.contactsMerge),
-                                    onPressed: _saving
-                                        ? null
-                                        : () => _save(
-                                            (m) => m.withGroup(_keysOf(group)),
-                                          ),
-                                  ),
-                                  TextButton(
-                                    onPressed: _saving
-                                        ? null
-                                        : () => _save(
-                                            (m) =>
-                                                m.withRejected(_pairsOf(group)),
-                                          ),
-                                    child: Text(
-                                      l10n.contactsNotSamePerson,
-                                      style: TextStyle(
-                                        color: theme.colorScheme.error,
+            child: MotionSwitcher(
+              scale: 0.98,
+              duration: Motion.medium,
+              child: _suggestions.isEmpty
+                  ? Center(
+                      key: ValueKey(_loading),
+                      child: Text(
+                        _loading
+                            ? l10n.contactsSuggestionsLoading
+                            : l10n.contactsNoSuggestions,
+                      ),
+                    )
+                  : ListView.builder(
+                      key: const ValueKey('list'),
+                      padding: const EdgeInsets.all(8),
+                      itemCount: _suggestions.length,
+                      itemBuilder: (context, i) {
+                        final group = _suggestions[i];
+                        return Card(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (final person in group)
+                                  PersonSummary(person),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    FilledButton.tonalIcon(
+                                      icon: const Icon(
+                                        Icons.call_merge_outlined,
+                                      ),
+                                      label: Text(l10n.contactsMerge),
+                                      onPressed: _saving
+                                          ? null
+                                          : () => _save(
+                                              (m) =>
+                                                  m.withGroup(_keysOf(group)),
+                                            ),
+                                    ),
+                                    TextButton(
+                                      onPressed: _saving
+                                          ? null
+                                          : () => _save(
+                                              (m) => m.withRejected(
+                                                _pairsOf(group),
+                                              ),
+                                            ),
+                                      child: Text(
+                                        l10n.contactsNotSamePerson,
+                                        style: TextStyle(
+                                          color: theme.colorScheme.error,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+            ),
           ),
         ],
       ),
