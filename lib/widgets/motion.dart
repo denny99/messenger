@@ -48,11 +48,21 @@ class MotionSwitcher extends StatelessWidget {
 
   final Duration duration;
 
+  /// Wo altes und neues Kind während des Wechsels übereinanderliegen (und
+  /// von wo aus sie wachsen), etwa links für einen Titel.
+  final Alignment alignment;
+
+  /// Füllt den verfügbaren Platz (ganze Seiten, Verlauf): die Kinder
+  /// bekommen dieselben festen Maße wie der Wechsler.
+  final bool expand;
+
   const MotionSwitcher({
     required this.child,
     this.scale = 0.7,
     this.turns = 0,
     this.duration = Motion.fast,
+    this.alignment = Alignment.center,
+    this.expand = false,
     super.key,
   });
 
@@ -61,11 +71,20 @@ class MotionSwitcher extends StatelessWidget {
     duration: Motion.of(context, duration),
     switchInCurve: Motion.curve,
     switchOutCurve: Motion.curve,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: alignment,
+      fit: expand ? StackFit.expand : StackFit.loose,
+      children: [...previous, ?current],
+    ),
     transitionBuilder: (child, animation) {
-      Widget result = ScaleTransition(
-        scale: Tween(begin: scale, end: 1.0).animate(animation),
-        child: child,
-      );
+      var result = child;
+      if (scale != 1) {
+        result = ScaleTransition(
+          scale: Tween(begin: scale, end: 1.0).animate(animation),
+          alignment: alignment,
+          child: result,
+        );
+      }
       if (turns != 0) {
         result = RotationTransition(
           turns: Tween(begin: turns, end: 0.0).animate(animation),
@@ -169,7 +188,7 @@ class MotionReveal extends StatelessWidget {
   final Alignment alignment;
 
   /// Richtung des Auf- und Zuklappens: senkrecht für Leisten, waagerecht
-  /// für Teile einer Zeile (Uhrzeit, „bearbeitet“, „wird gesendet“).
+  /// für Teile einer Zeile (Uhrzeit, „bearbeitet“, Hinweise im Chatkopf).
   final Axis axis;
 
   const MotionReveal({
@@ -204,6 +223,88 @@ class MotionReveal extends StatelessWidget {
       child: child == null
           ? const SizedBox.shrink(key: _hiddenKey)
           : KeyedSubtree(key: _shownKey, child: child),
+    );
+  }
+}
+
+/// Ein Element, das neu in eine Liste kommt (die neue Nachricht im
+/// Verlauf): ist [animate] beim ersten Bauen gesetzt, klappt es mit Blenden
+/// auf, sonst steht es sofort da. Spätere Änderungen von [animate] wirken
+/// nicht mehr, so gleitet beim Scrollen nichts erneut herein. Geschnitten
+/// wird nur während der Bewegung, danach darf das Kind überstehen.
+class MotionEnter extends StatefulWidget {
+  final bool animate;
+  final Widget child;
+
+  /// Oben (Standard): das Kind hängt an der Oberkante und gleitet von unten
+  /// herein, während die Zeile wächst.
+  final Alignment alignment;
+
+  const MotionEnter({
+    required this.animate,
+    required this.child,
+    this.alignment = Alignment.topCenter,
+    super.key,
+  });
+
+  @override
+  State<MotionEnter> createState() => _MotionEnterState();
+}
+
+class _MotionEnterState extends State<MotionEnter>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  late final Animation<double> _curved;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.animate) return;
+    final controller = _controller = AnimationController(
+      vsync: this,
+      duration: Motion.medium,
+    );
+    _curved = CurvedAnimation(parent: controller, curve: Motion.curve);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = _controller;
+    if (controller == null || _started) return;
+    _started = true;
+    final duration = Motion.of(context, Motion.medium);
+    if (duration == Duration.zero) {
+      controller.value = 1;
+    } else {
+      controller
+        ..duration = duration
+        ..forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) return widget.child;
+    return AnimatedBuilder(
+      animation: controller,
+      child: FadeTransition(opacity: _curved, child: widget.child),
+      builder: (context, child) => ClipRect(
+        clipBehavior: controller.isCompleted ? Clip.none : Clip.hardEdge,
+        child: Align(
+          alignment: widget.alignment,
+          heightFactor: _curved.value,
+          child: child,
+        ),
+      ),
     );
   }
 }
