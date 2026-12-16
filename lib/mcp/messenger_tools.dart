@@ -55,7 +55,8 @@ class MessengerTools implements McpToolBackend {
       name: 'list_chats',
       description:
           'List the user\'s chats in the Messenger app (Matrix, bridged to '
-          'WhatsApp, Signal, Discord, Google Chat and e-mail), most recent '
+          'WhatsApp, Signal, Telegram, Discord, Google Chat, Steam, TeamSpeak '
+          'and e-mail), most recent '
           'activity first. Returns room_id, name, network, is_direct, unread '
           '(number of unread notifications) and the last message (sender, '
           'local ISO time, preview). Use the room_id with read_messages, '

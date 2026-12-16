@@ -682,6 +682,24 @@
         "type": "String",
         "placeholders": {}
     },
+    "sendViaOtherChannel": "Über anderen Kanal senden",
+    "sendViaTitle": "Senden über",
+    "sentViaChannel": "Über {network} gesendet",
+    "@sentViaChannel": {
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "sendViaChannelFailed": "Über {network} nicht gesendet",
+    "@sendViaChannelFailed": {
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
     "fromJoining": "Ab dem Beitritt",
     "@fromJoining": {
         "type": "String",

@@ -860,6 +860,32 @@
         "type": "String",
         "placeholders": {}
     },
+    "sendViaOtherChannel": "Send via another channel",
+    "@sendViaOtherChannel": {
+        "description": "Message menu: send your own message again through another channel (network) of the same person"
+    },
+    "sendViaTitle": "Send via",
+    "@sendViaTitle": {
+        "description": "Title of the list of channels to send a message through"
+    },
+    "sentViaChannel": "Sent via {network}",
+    "@sentViaChannel": {
+        "description": "Snackbar after a message was sent again through another channel",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "sendViaChannelFailed": "Could not send via {network}",
+    "@sendViaChannelFailed": {
+        "description": "Snackbar when sending a message through another channel failed",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
     "fromJoining": "From joining",
     "@fromJoining": {
         "type": "String",

@@ -132,6 +132,7 @@ List<MessageMenuEntry> messageMenuEntries({
   required VoidCallback onReport,
   required VoidCallback onDelete,
   required VoidCallback onSendAgain,
+  MessageMenuEntry? sendElsewhere,
 }) => [
   if (actions.sendAgain)
     MessageMenuEntry(Icons.send_outlined, 'Erneut senden', onSendAgain),
@@ -164,6 +165,8 @@ List<MessageMenuEntry> messageMenuEntries({
       onForward,
       shortcut: shortcutLabelOf(l10n, ChatShortcut.forwardHovered),
     ),
+  // Messenger: eigene Nachricht über einen anderen Kanal der Person.
+  ?sendElsewhere,
   if (!event.redacted)
     MessageMenuEntry(Icons.auto_awesome_outlined, 'An Claude', onClaude),
   if (actions.edit) MessageMenuEntry(Icons.edit_outlined, 'Bearbeiten', onEdit),
@@ -219,6 +222,7 @@ Future<void> openMessageMenu(
   void Function(Event event)? onReplyInThread,
   required void Function(Event event) onEdit,
   required void Function(Event event) onSelect,
+  VoidCallback? onSendElsewhere,
   bool reactionsOnly = false,
 }) {
   final actions = SelectionActions.of([event], myUserId: myUserId);
@@ -259,6 +263,13 @@ Future<void> openMessageMenu(
           onReport: () => reportMessage(context, event),
           onDelete: () => deleteMessages(context, [event]),
           onSendAgain: () => sendMessageAgain(event, timeline),
+          sendElsewhere: onSendElsewhere == null
+              ? null
+              : MessageMenuEntry(
+                  Icons.alt_route_outlined,
+                  L10n.of(context).sendViaOtherChannel,
+                  onSendElsewhere,
+                ),
         );
 
   return showMessageContextMenu(
