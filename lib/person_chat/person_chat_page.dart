@@ -49,6 +49,7 @@ import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/escape_to_close.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -242,8 +243,9 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   void _setPanel(ComposerPanel? panel) {
     if (panel == _panel) return;
+    // Messenger (Bewegung): das Overlay bleibt gezeigt (seit initState); ohne
+    // Fenster ist es leer, so kann ein Fenster auch beim Schließen ausblenden.
     setState(() => _panel = panel);
-    panel != null ? _pickerPortal.show() : _pickerPortal.hide();
     // Messenger (Esc): auch ohne Fokus im Fenster schließt Esc es.
     panel != null
         ? EscapeClosers.add(_closePanelToInput)
@@ -306,6 +308,8 @@ class _PersonChatPageState extends State<PersonChatPage>
     _personChats = PersonChats.of(_client);
     _personChats.index.addListener(_onIndex);
     _scroll.addListener(_onScroll);
+    // Messenger (Bewegung): siehe _setPanel.
+    _pickerPortal.show();
     final roomId = widget.roomId;
     if (roomId != null) {
       _channelRoomId = roomId;
@@ -357,6 +361,11 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Symbol eines Fenster-Knopfs, solange sein Fenster offen ist.
   static IconData get _panelOpenIcon =>
       PlatformInfos.isMobile ? Icons.keyboard : Icons.close;
+
+  /// Messenger (Bewegung): Symbol eines Fenster-Knopfs; beim Öffnen und
+  /// Schließen dreht es sich leicht und blendet über.
+  static Widget _panelIcon(IconData icon) =>
+      MotionSwitcher(turns: -0.125, child: Icon(icon, key: ValueKey(icon)));
 
   /// Messenger (Eingabe): Sprachnachricht in den angezeigten Kanal.
   Future<void> _sendVoice(
@@ -2482,24 +2491,42 @@ class _PersonChatPageState extends State<PersonChatPage>
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        if (pendingEmail)
-                                          const SizedBox.square(
-                                            dimension: 24,
-                                            child:
-                                                CircularProgressIndicator.adaptive(
-                                                  strokeWidth: 2,
+                                        // Messenger (Bewegung): ein neuer
+                                        // Kanal blendet sein Logo über.
+                                        MotionSwitcher(
+                                          child: pendingEmail
+                                              ? const SizedBox.square(
+                                                  key: ValueKey('pending'),
+                                                  dimension: 24,
+                                                  child:
+                                                      CircularProgressIndicator.adaptive(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                )
+                                              : KeyedSubtree(
+                                                  key: ValueKey(
+                                                    channel.room.id,
+                                                  ),
+                                                  child: NetworkLogo(
+                                                    channel.network,
+                                                    size: 24,
+                                                  ),
                                                 ),
-                                          )
-                                        else
-                                          NetworkLogo(
-                                            channel.network,
-                                            size: 24,
+                                        ),
+                                        // ▾ zu, ▴ offen: dreht sich.
+                                        AnimatedRotation(
+                                          turns: _panel == ComposerPanel.channel
+                                              ? 0.5
+                                              : 0,
+                                          duration: Motion.of(
+                                            context,
+                                            Motion.fast,
                                           ),
-                                        Icon(
-                                          _panel == ComposerPanel.channel
-                                              ? Icons.arrow_drop_up
-                                              : Icons.arrow_drop_down,
-                                          size: 18,
+                                          curve: Motion.curve,
+                                          child: const Icon(
+                                            Icons.arrow_drop_down,
+                                            size: 18,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -2515,7 +2542,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 // über der Eingabe, wie bei WhatsApp/Signal.
                                 child: IconButton(
                                   tooltip: L10n.of(context).personChatAttach,
-                                  icon: Icon(
+                                  icon: _panelIcon(
                                     _panel == ComposerPanel.attach
                                         ? _panelOpenIcon
                                         : Icons.add_circle_outline,
@@ -2546,7 +2573,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                                           context,
                                         ).personChatEmojisStickersGifs
                                       : L10n.of(context).personChatStickersGifs,
-                                  icon: Icon(
+                                  icon: _panelIcon(
                                     _panel == ComposerPanel.emojis
                                         ? _panelOpenIcon
                                         : mail
@@ -2752,13 +2779,50 @@ class _PersonChatPageState extends State<PersonChatPage>
     bool canSend,
   ) {
     final panel = _panel;
-    if (panel == null) return const SizedBox.shrink();
+    final window = panel == null
+        ? null
+        : _panelWindow(context, panel, chat, channel, blocked, canSend);
+    // Die Sendeoptionen hängen rechts am Senden-Knopf, die übrigen links.
+    final right = panel == ComposerPanel.send;
+    // Messenger (Bewegung): je Ecke ein Wechsler; ein Fenster erscheint und
+    // geht mit Blenden und kurzem Gleiten, ein Wechsel blendet über.
+    Widget corner(bool atRight, Widget? child) => Align(
+      alignment: Alignment.topLeft,
+      child: CompositedTransformFollower(
+        link: _pickerLink,
+        targetAnchor: atRight ? Alignment.topRight : Alignment.topLeft,
+        followerAnchor: atRight ? Alignment.bottomRight : Alignment.bottomLeft,
+        offset: const Offset(0, -8),
+        child: MotionPanelSwitcher(
+          alignment: atRight ? Alignment.bottomRight : Alignment.bottomLeft,
+          child: child,
+        ),
+      ),
+    );
+    return Stack(
+      children: [
+        corner(false, right ? null : window),
+        corner(true, right ? window : null),
+      ],
+    );
+  }
+
+  /// Das Fenster [panel] selbst, oder `null`, wenn es gerade nichts zu
+  /// zeigen hat.
+  Widget? _panelWindow(
+    BuildContext context,
+    ComposerPanel panel,
+    PersonChat chat,
+    ContactChat channel,
+    String? blocked,
+    bool canSend,
+  ) {
     final schedule = _scheduleFor(channel);
     final deleteOnRead = _deleteOnReadFor(channel);
     // Sendeoptionen gibt es nur, solange etwas rausgehen kann.
     if (panel == ComposerPanel.send &&
         (!canSend || (schedule == null && deleteOnRead == null))) {
-      return const SizedBox.shrink();
+      return null;
     }
     final screen = MediaQuery.sizeOf(context);
     final composerWidth =
@@ -2824,36 +2888,25 @@ class _PersonChatPageState extends State<PersonChatPage>
               },
       ),
     };
-    // Die Sendeoptionen hängen rechts am Senden-Knopf, die übrigen links.
-    final right = panel == ComposerPanel.send;
-    return Align(
-      alignment: Alignment.topLeft,
-      child: CompositedTransformFollower(
-        link: _pickerLink,
-        targetAnchor: right ? Alignment.topRight : Alignment.topLeft,
-        followerAnchor: right ? Alignment.bottomRight : Alignment.bottomLeft,
-        offset: const Offset(0, -8),
-        child: TapRegion(
-          groupId: _pickerGroup,
-          onTapOutside: (_) => _setPanel(null),
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape):
-                  _closePanelToInput,
-            },
-            child: SizedBox(
-              width: width,
-              height: panel == ComposerPanel.emojis ? height : null,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: height),
-                child: Material(
-                  elevation: 8,
-                  color: theme.colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-                  clipBehavior: Clip.hardEdge,
-                  child: content,
-                ),
-              ),
+    return TapRegion(
+      key: ValueKey(panel),
+      groupId: _pickerGroup,
+      onTapOutside: (_) => _setPanel(null),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _closePanelToInput,
+        },
+        child: SizedBox(
+          width: width,
+          height: panel == ComposerPanel.emojis ? height : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height),
+            child: Material(
+              elevation: 8,
+              color: theme.colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+              clipBehavior: Clip.hardEdge,
+              child: content,
             ),
           ),
         ),
