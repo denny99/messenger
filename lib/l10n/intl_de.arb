@@ -2789,6 +2789,7 @@
     "biometricsDescription": "Mit biometrischer Authentifizierung kannst du die App mit deinem Gesicht oder Fingerabdruck entsperren. Die Leistungsfähigkeit hängt von deinem Gerät ab.",
     "useAppLock": "App-Sperre verwenden",
     "unlockWithBiometrics": "Mit biometrischer Authentifizierung entsperren",
+    "biometricUnlockReason": "Bitte bestätige, dass du es bist, um die App zu entsperren.",
     "resetPin": "PIN zurücksetzen",
     "forwardCountMessages": "{count, plural, =1{Eine Nachricht} other{{count} Nachrichten}} weiterleiten?",
     "@forwardCountMessages": {

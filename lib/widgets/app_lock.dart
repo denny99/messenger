@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/app_switcher_privacy.dart';
 import 'package:fluffychat/widgets/lock_screen.dart';
 import 'package:fluffychat/widgets/motion.dart';
@@ -83,7 +84,13 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback(_checkLoggedIn);
-    if (isActive && useBiometrics) unlockWithBiometrics();
+    // Messenger: erst nach dem ersten Bild, damit der Grund für die
+    // Abfrage aus den Übersetzungen kommen kann.
+    if (isActive && useBiometrics) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unlockWithBiometrics(),
+      );
+    }
     unawaited(syncAppSwitcherPrivacy());
   }
 
@@ -137,11 +144,12 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
 
   Future<bool> unlockWithBiometrics() async {
     _triedAutoBiometrics = true;
+    final reason = L10n.of(context).biometricUnlockReason;
     final localAuth = LocalAuthentication();
     final bool unlocked;
     try {
       unlocked = await localAuth.authenticate(
-        localizedReason: 'Please authenticate to unlock the app.',
+        localizedReason: reason,
         persistAcrossBackgrounding: true,
         biometricOnly: true,
       );

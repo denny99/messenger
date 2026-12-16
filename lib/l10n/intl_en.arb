@@ -2922,6 +2922,10 @@
     "biometricsDescription": "With biometric authentication you can unlock the app with your face or your fingerprint. The capabilities depend on your device.",
     "useAppLock": "Use app lock",
     "unlockWithBiometrics": "Unlock with biometric authentication",
+    "biometricUnlockReason": "Please authenticate to unlock the app.",
+    "@biometricUnlockReason": {
+        "description": "Reason shown in the system prompt for Face ID / Touch ID / fingerprint when unlocking the app."
+    },
     "resetPin": "Reset pin",
     "forwardCountMessages": "Forward {count, plural, =1{one message} other{{count} messages}}?",
     "@forwardCountMessages": {
