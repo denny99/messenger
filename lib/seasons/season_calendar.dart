@@ -54,7 +54,5 @@ Season seasonFor(DateTime localDate) {
   return Season.autumn;
 }
 
-/// Pfad des Hintergrundbilds unter `assets/seasons/` für Saison, Hell/Dunkel und Hoch-/Querformat.
-String seasonAsset(Season s, {required bool dark, required bool landscape}) =>
-    'assets/seasons/${s.name}_${dark ? 'dark' : 'light'}_'
-    '${landscape ? 'landscape' : 'portrait'}.webp';
+/// Ordner einer Saison unter `assets/seasons/`, mit `scene.json` und den Bildern der Szene (siehe `season_scene.dart`).
+String seasonDir(Season s) => 'assets/seasons/${s.name}/';

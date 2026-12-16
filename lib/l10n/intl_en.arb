@@ -2333,6 +2333,112 @@
     "blur": "Blur:",
     "opacity": "Opacity:",
     "setWallpaper": "Set wallpaper",
+    "seasonLook": "Seasonal look",
+    "@seasonLook": {
+        "type": "String",
+        "description": "Switch in Settings → Style: shows an animated seasonal scene as the chat background.",
+        "placeholders": {}
+    },
+    "seasonLookNow": "Now: {season}",
+    "@seasonLookNow": {
+        "type": "String",
+        "description": "Subtitle of the seasonal look switch, names the season the calendar shows today.",
+        "placeholders": {
+            "season": {
+                "type": "String"
+            }
+        }
+    },
+    "seasonLookScene": "Scene",
+    "@seasonLookScene": {
+        "type": "String",
+        "description": "Label of the choice which seasonal scene is shown (automatic or a fixed season).",
+        "placeholders": {}
+    },
+    "seasonLookAuto": "Automatic",
+    "@seasonLookAuto": {
+        "type": "String",
+        "description": "Choice of the seasonal look: follow the calendar.",
+        "placeholders": {}
+    },
+    "seasonLookPreview": "Preview of the seasonal look",
+    "@seasonLookPreview": {
+        "type": "String",
+        "description": "Accessibility label of the small live preview of the seasonal scene.",
+        "placeholders": {}
+    },
+    "seasonNewyear": "New Year's Eve",
+    "@seasonNewyear": {
+        "type": "String",
+        "description": "Season of the seasonal look, 28 December to 2 January.",
+        "placeholders": {}
+    },
+    "seasonWinter": "Winter",
+    "@seasonWinter": {
+        "type": "String",
+        "description": "Season of the seasonal look.",
+        "placeholders": {}
+    },
+    "seasonSpring": "Spring",
+    "@seasonSpring": {
+        "type": "String",
+        "description": "Season of the seasonal look.",
+        "placeholders": {}
+    },
+    "seasonEaster": "Easter",
+    "@seasonEaster": {
+        "type": "String",
+        "description": "Season of the seasonal look, Maundy Thursday to Easter Monday.",
+        "placeholders": {}
+    },
+    "seasonSummer": "Summer",
+    "@seasonSummer": {
+        "type": "String",
+        "description": "Season of the seasonal look.",
+        "placeholders": {}
+    },
+    "seasonAutumn": "Autumn",
+    "@seasonAutumn": {
+        "type": "String",
+        "description": "Season of the seasonal look.",
+        "placeholders": {}
+    },
+    "seasonHalloween": "Halloween",
+    "@seasonHalloween": {
+        "type": "String",
+        "description": "Season of the seasonal look, 24 to 31 October.",
+        "placeholders": {}
+    },
+    "seasonChristmas": "Christmas",
+    "@seasonChristmas": {
+        "type": "String",
+        "description": "Season of the seasonal look, 15 November to 27 December.",
+        "placeholders": {}
+    },
+    "scrollDown": "Scroll down",
+    "@scrollDown": {
+        "type": "String",
+        "description": "Tooltip of the button that jumps to the newest message in the chat.",
+        "placeholders": {}
+    },
+    "unreadMessagesAbove": "There are unread messages further up",
+    "@unreadMessagesAbove": {
+        "type": "String",
+        "description": "Banner at the top of the chat when the first unread message is above what is loaded.",
+        "placeholders": {}
+    },
+    "loadNewerMessages": "Load newer messages",
+    "@loadNewerMessages": {
+        "type": "String",
+        "description": "Button at the bottom of the chat after jumping to an older message.",
+        "placeholders": {}
+    },
+    "messageNotFound": "The message can't be found.",
+    "@messageNotFound": {
+        "type": "String",
+        "description": "Snackbar when jumping to a message that can't be loaded.",
+        "placeholders": {}
+    },
     "manageAccount": "Manage account",
     "noContactInformationProvided": "Server does not provide any valid contact information",
     "contactServerAdmin": "Contact server admin",
@@ -3477,10 +3583,6 @@
     "@personChatClaudeSaved": {
         "description": "Snackbar when the message was stored for Claude but the app could not be opened"
     },
-    "personChatMessageNotFound": "The message cannot be found.",
-    "@personChatMessageNotFound": {
-        "description": "Snackbar when jumping to a message fails"
-    },
     "personChatArchivedGone": "This chat is no longer in the archive.",
     "@personChatArchivedGone": {
         "description": "Archived chat page when the room is gone"
@@ -3532,18 +3634,6 @@
     "personChatThreadHint": "Replies go to this thread.",
     "@personChatThreadHint": {
         "description": "Subtitle of the thread bar"
-    },
-    "personChatScrollDown": "Scroll down",
-    "@personChatScrollDown": {
-        "description": "Tooltip of the scroll-to-bottom button"
-    },
-    "personChatUnreadAbove": "There are unread messages further up",
-    "@personChatUnreadAbove": {
-        "description": "Bar in the timeline when unread messages are above"
-    },
-    "personChatLoadNewer": "Load newer messages",
-    "@personChatLoadNewer": {
-        "description": "Button at the bottom of the timeline after a jump"
     },
     "messageMenuSendAgain": "Send again",
     "@messageMenuSendAgain": {
