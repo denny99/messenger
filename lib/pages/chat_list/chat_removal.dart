@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/network_accounts.dart';
+import 'package:fluffychat/networks/provisioning.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
 import 'package:fluffychat/person_chat/deleted_chats.dart';
@@ -28,6 +30,10 @@ import 'package:matrix/matrix.dart';
 /// Auf dem Server bleiben die Nachrichten im Raum. Holt eine Bridge den
 /// Nutzer später zurück (neue Mail, neue Nachricht), blendet die App den
 /// alten Verlauf aus ([markChatsDeleted], deleted_chats.dart).
+///
+/// „Chat leeren“ verbirgt den Verlauf nur in der App. Bei Mail-Chats legt
+/// die Mail-Bridge danach die Mails bis zum Leeren in den Papierkorb
+/// ([trashClearedMails]), erst wenn „Rückgängig“ nicht mehr geht.
 
 /// Beigetretene Räume: nur die lassen sich archivieren.
 List<Room> joinedRooms(Iterable<Room> rooms) =>
@@ -100,6 +106,68 @@ String deleteChatMessage({
     if (remaining.isNotEmpty) l10n.chatListDeleteStaysIn(names),
     if (mail) l10n.chatListDeleteMailTrash,
   ].join(' ');
+}
+
+/// Der Text im Bestätigungsdialog von „Chat leeren“; mit [mail] (ein
+/// Mail-Chat ist dabei) samt dem Hinweis auf den Papierkorb im Postfach.
+String clearChatMessage({required L10n l10n, required bool mail}) => [
+  l10n.chatListClearMessage,
+  if (mail) l10n.chatListClearMailTrash,
+].join(' ');
+
+/// Die Mail-Chats unter [rooms] mit dem Zeitpunkt, bis zu dem sie geleert
+/// sind (nach [clearChatHistory] aus den Account-Daten).
+Map<Room, DateTime> mailClearPoints(Iterable<Room> rooms) => {
+  for (final room in rooms.where(isEmailConversation))
+    room: ?chatClearedAt(room),
+};
+
+/// „Chat leeren“ bei Mail-Chats: Geht der Hinweis [toastClosed] ohne
+/// „Rückgängig“ zu, legt die Mail-Bridge die Mails jedes Raums aus
+/// [clearPoints] bis zu seinem Zeitpunkt in den Papierkorb des Postfachs
+/// (`clear_chat`, [BridgeProvisioning.clearChat]); was danach kam, bleibt.
+/// Nach „Rückgängig“ passiert nichts. Gibt false zurück, wenn es für einen
+/// Raum nicht ging; geleert bleibt er trotzdem.
+Future<bool> trashClearedMails(
+  Map<Room, DateTime> clearPoints, {
+  required Future<SnackBarClosedReason> toastClosed,
+  BridgeProvisioning Function(Client client)? provisioning,
+}) async {
+  if (clearPoints.isEmpty) return true;
+  if (await toastClosed == SnackBarClosedReason.action) return true;
+  final apiFor =
+      provisioning ??
+      (Client client) => provisioningFor(
+        client,
+        networkSpecs.firstWhere((spec) => spec.slug == 'email'),
+      );
+  final byClient = <Client, List<Room>>{};
+  for (final room in clearPoints.keys) {
+    (byClient[room.client] ??= []).add(room);
+  }
+  var ok = true;
+  for (final MapEntry(key: client, value: rooms) in byClient.entries) {
+    final api = apiFor(client);
+    try {
+      for (final room in rooms) {
+        try {
+          final queued = await api.clearChat(
+            room.id,
+            before: clearPoints[room]!,
+          );
+          Logs().i(
+            'Chat leeren: $queued Mails aus ${room.id} in den Papierkorb',
+          );
+        } catch (e, s) {
+          Logs().w('Chat leeren: Mails aus ${room.id} nicht verschoben', e, s);
+          ok = false;
+        }
+      }
+    } finally {
+      api.close();
+    }
+  }
+  return ok;
 }
 
 /// Archiviert alle Räume oder holt sie zurück ([allArchived] entscheidet).
@@ -175,7 +243,8 @@ Future<void> deleteChats(
 
 /// Fragt nach und leert dann alle beigetretenen Räume des Eintrags, nur in
 /// der App ([clearChatHistory]): Auf dem Server und für die anderen bleibt
-/// der Verlauf. Danach ein Hinweis mit „Rückgängig“.
+/// der Verlauf. Danach ein Hinweis mit „Rückgängig“; ist er ohne zu, kommen
+/// bei Mail-Chats die Mails in den Papierkorb ([trashClearedMails]).
 Future<void> clearChats(
   BuildContext context,
   Iterable<Room> rooms, {
@@ -191,7 +260,7 @@ Future<void> clearChats(
     title: group
         ? l10n.chatListClearGroupTitle(title)
         : l10n.chatListClearChatTitle(title),
-    message: l10n.chatListClearMessage,
+    message: clearChatMessage(l10n: l10n, mail: todo.any(isEmailConversation)),
     okLabel: l10n.chatListClearConfirm,
     cancelLabel: l10n.cancel,
     isDestructive: true,
@@ -206,7 +275,9 @@ Future<void> clearChats(
   final previous = result.asValue?.value;
   if (previous == null) return;
   _rebuildIndexes(todo);
-  messenger.showToast(
+  // Jetzt lesen: der Zeitpunkt, den das Leeren eben geschrieben hat.
+  final mails = mailClearPoints(todo);
+  final toast = messenger.showToast(
     l10n.chatListCleared,
     icon: Icons.cleaning_services_outlined,
     action: SnackBarAction(
@@ -220,6 +291,15 @@ Future<void> clearChats(
             }),
       ),
     ),
+  );
+  if (mails.isEmpty) return;
+  // Nicht darauf warten: Der Hinweis steht noch eine Weile.
+  unawaited(
+    trashClearedMails(mails, toastClosed: toast.closed).then((ok) {
+      if (!ok && messenger.mounted) {
+        messenger.showToast(l10n.chatListClearMailTrashFailed, error: true);
+      }
+    }),
   );
 }
 

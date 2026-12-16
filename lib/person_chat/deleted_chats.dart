@@ -14,7 +14,9 @@ import 'package:matrix/matrix.dart';
 /// aber im Raum: Der Verlauf verschwindet nur in der App, auf allen eigenen
 /// Geräten. Auf dem Server und für die anderen bleibt alles stehen (über eine
 /// Bridge würde Löschen auch beim Gegenüber löschen). Neue Nachrichten
-/// erscheinen danach wie immer. Verborgen ist ein geleertes Ereignis überall,
+/// erscheinen danach wie immer. Nur bei Mail-Chats legt die Mail-Bridge
+/// danach die Mails bis zum Zeitpunkt in den Papierkorb des Postfachs
+/// (`trashClearedMails` in chat_removal.dart). Verborgen ist ein geleertes Ereignis überall,
 /// wo `isVisibleInGui` filtert, in der Vorschau der Chatliste
 /// ([ClearedEventExtension.isCleared]), in der Suche ([withoutCleared]) und
 /// in den Medien der Person; das Nachladen hört am Zeitpunkt auf

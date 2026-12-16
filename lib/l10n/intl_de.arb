@@ -3527,5 +3527,7 @@
     "chatEffectsHint": "Spielt eine kurze Animation bei Nachrichten wie „Alles Gute“ oder „Frohes Neues“.",
     "messageMenuPlayEffect": "Effekt abspielen",
     "birthdaySuggestion": "Alles Gute wünschen",
-    "birthdaySuggestionDismiss": "Für heute ausblenden"
+    "birthdaySuggestionDismiss": "Für heute ausblenden",
+    "chatListClearMailTrash": "Die E-Mails dieses Chats bis jetzt kommen in den Papierkorb deines Postfachs, auch deine gesendeten.",
+    "chatListClearMailTrashFailed": "Die E-Mails des Chats konnten nicht in den Papierkorb verschoben werden. Der Chat bleibt geleert."
 }

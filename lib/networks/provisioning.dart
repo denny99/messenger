@@ -149,6 +149,21 @@ class BridgeProvisioning {
     ),
   );
 
+  /// Nur die Mail-Bridge (matrimail, Patch „kontakte“, `clear_chat.go`):
+  /// legt die Mails des Mail-Chats [roomId] bis einschließlich [before] in
+  /// den Papierkorb des Postfachs (`POST /v3/clear_chat`), nie endgültig.
+  /// Die Bridge sucht die Mails gleich heraus und verschiebt sie im
+  /// Hintergrund; zurück kommt ihre Zahl. Das Konto nimmt sie aus dem Raum.
+  Future<int> clearChat(String roomId, {required DateTime before}) async {
+    final json = await _request(
+      'POST',
+      'clear_chat',
+      body: {'room_id': roomId, 'before_ts': before.millisecondsSinceEpoch},
+    );
+    final queued = json['queued'];
+    return queued is int ? queued : 0;
+  }
+
   void close() => _http.close();
 }
 

@@ -6584,5 +6584,13 @@
     "birthdaySuggestionDismiss": "Hide for today",
     "@birthdaySuggestionDismiss": {
         "description": "Tooltip of the close button of the birthday suggestion"
+    },
+    "chatListClearMailTrash": "The emails of this chat up to now move to the trash in your mailbox, including the ones you sent.",
+    "@chatListClearMailTrash": {
+        "description": "Added to the clear chat dialog text when the chat has an email channel"
+    },
+    "chatListClearMailTrashFailed": "The emails of the chat could not be moved to the trash. The chat stays cleared.",
+    "@chatListClearMailTrashFailed": {
+        "description": "Error toast when the mail bridge could not move the emails of a cleared chat to the trash"
     }
 }
