@@ -14,6 +14,7 @@ import 'package:fluffychat/widgets/adaptive_dialogs/user_dialog.dart';
 import 'package:fluffychat/widgets/empty_state.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -349,78 +350,117 @@ class _ContactsPageState extends State<ContactsPage> {
               ),
             ),
           ),
-          if (filters.isNotEmpty && !widget.newChat)
-            SizedBox(
-              height: 40,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final f in filters)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Center(
-                        child: FilterChip(
-                          selected: f == _filter,
-                          showCheckmark: false,
-                          avatar: f.avatar,
-                          label: Text(f.label(l10n)),
-                          onSelected: (_) =>
-                              setState(() => _filter = f == _filter ? null : f),
-                        ),
+          // Filter, Hinweise, Vorschläge und Laden klappen weich auf und zu.
+          MotionReveal(
+            child: filters.isNotEmpty && !widget.newChat
+                ? SizedBox(
+                    height: 40,
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final f in filters)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Center(
+                              child: FilterChip(
+                                selected: f == _filter,
+                                showCheckmark: false,
+                                avatar: f.avatar,
+                                label: Text(f.label(l10n)),
+                                onSelected: (_) => setState(
+                                  () => _filter = f == _filter ? null : f,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
+                : null,
+          ),
+          MotionReveal(
+            child: hint != null && !widget.newChat
+                ? ListTile(
+                    leading: const Icon(Icons.info_outlined),
+                    title: Text(
+                      hint.message(l10n),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  )
+                : null,
+          ),
+          MotionReveal(
+            child: suggestions > 0 && _query.isEmpty && !widget.newChat
+                ? ListTile(
+                    leading: const Icon(Icons.call_merge_outlined),
+                    title: Text(l10n.contactsSuggestionsBanner(suggestions)),
+                    trailing: const Icon(Icons.chevron_right_outlined),
+                    tileColor: theme.colorScheme.tertiaryContainer,
+                    textColor: theme.colorScheme.onTertiaryContainer,
+                    iconColor: theme.colorScheme.onTertiaryContainer,
+                    onTap: _openSuggestions,
+                  )
+                : null,
+          ),
+          MotionReveal(
+            child: _loadingBook
+                ? const LinearProgressIndicator(minHeight: 2)
+                : null,
+          ),
+          // Neuer Chat mit einer Matrix-ID, die (noch) kein Kontakt ist.
+          MotionReveal(
+            child: switch (_query.trim()) {
+              final userId
+                  when widget.newChat &&
+                      userId.isValidMatrixIdStrict() &&
+                      userId.startsWith('@') =>
+                ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.person_add_alt),
+                  ),
+                  title: Text(l10n.contactsChatWith(userId)),
+                  onTap: () => UserDialog.show(
+                    context: context,
+                    profile: Profile(userId: UserId(userId)),
+                  ),
+                ),
+              _ => null,
+            },
+          ),
+          // Liste, leere Seite und anderer Filter blenden übereinander;
+          // beim Tippen in die Suche bleibt die Liste stehen.
+          Expanded(
+            child: MotionSwitcher(
+              scale: 0.98,
+              duration: Motion.medium,
+              // Messenger (Leere Seiten): Logo, bei einer Suche mit Lupe.
+              child: people.isEmpty
+                  ? _loadingBook
+                        ? const SizedBox.shrink(key: ValueKey('loading'))
+                        : _query.isEmpty
+                        ? EmptyState(
+                            key: const ValueKey('empty'),
+                            kind: EmptyStateKind.empty,
+                            text: l10n.contactsEmpty,
+                          )
+                        : EmptyState(
+                            key: const ValueKey('none-found'),
+                            kind: EmptyStateKind.noResults,
+                            text: l10n.contactsNoneFound,
+                          )
+                  : ListView.builder(
+                      key: ValueKey(('list', _filter)),
+                      itemCount: people.length,
+                      itemBuilder: (context, i) => _PersonTile(
+                        people[i],
+                        key: ValueKey(_personTileKey(people[i])),
+                        onTap: () => widget.newChat
+                            ? _startChat(people[i])
+                            : _openPerson(people[i]),
                       ),
                     ),
-                ],
-              ),
             ),
-          if (hint != null && !widget.newChat)
-            ListTile(
-              leading: const Icon(Icons.info_outlined),
-              title: Text(hint.message(l10n), style: theme.textTheme.bodySmall),
-            ),
-          if (suggestions > 0 && _query.isEmpty && !widget.newChat)
-            ListTile(
-              leading: const Icon(Icons.call_merge_outlined),
-              title: Text(l10n.contactsSuggestionsBanner(suggestions)),
-              trailing: const Icon(Icons.chevron_right_outlined),
-              tileColor: theme.colorScheme.tertiaryContainer,
-              textColor: theme.colorScheme.onTertiaryContainer,
-              iconColor: theme.colorScheme.onTertiaryContainer,
-              onTap: _openSuggestions,
-            ),
-          if (_loadingBook) const LinearProgressIndicator(minHeight: 2),
-          // Neuer Chat mit einer Matrix-ID, die (noch) kein Kontakt ist.
-          if (widget.newChat && _query.trim().isValidMatrixIdStrict())
-            if (_query.trim() case final userId when userId.startsWith('@'))
-              ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person_add_alt)),
-                title: Text(l10n.contactsChatWith(userId)),
-                onTap: () => UserDialog.show(
-                  context: context,
-                  profile: Profile(userId: UserId(userId)),
-                ),
-              ),
-          Expanded(
-            // Messenger (Leere Seiten): Logo, bei einer Suche mit Lupe.
-            child: people.isEmpty && !_loadingBook
-                ? _query.isEmpty
-                      ? EmptyState(
-                          kind: EmptyStateKind.empty,
-                          text: l10n.contactsEmpty,
-                        )
-                      : EmptyState(
-                          kind: EmptyStateKind.noResults,
-                          text: l10n.contactsNoneFound,
-                        )
-                : ListView.builder(
-                    itemCount: people.length,
-                    itemBuilder: (context, i) => _PersonTile(
-                      people[i],
-                      onTap: () => widget.newChat
-                          ? _startChat(people[i])
-                          : _openPerson(people[i]),
-                    ),
-                  ),
           ),
         ],
       ),
@@ -652,11 +692,19 @@ enum _ContactFilter {
   }
 }
 
+/// Fester Schlüssel einer Zeile der Kontaktliste, damit eine Zeile beim
+/// Filtern nicht die Bewegungen einer anderen Person übernimmt.
+String _personTileKey(ContactPerson person) =>
+    person.entry?.id ??
+    person.chats.firstOrNull?.room.id ??
+    person.pending.firstOrNull?.userId ??
+    person.name;
+
 class _PersonTile extends StatelessWidget {
   final ContactPerson person;
   final VoidCallback onTap;
 
-  const _PersonTile(this.person, {required this.onTap});
+  const _PersonTile(this.person, {required this.onTap, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -668,36 +716,48 @@ class _PersonTile extends StatelessWidget {
       for (final c in person.pending)
         if (!networks.contains(c.network)) c.network,
     };
+    final faded = {
+      if (whatsAppOnly) ChatNetwork.whatsapp,
+      ...pendingNetworks,
+    }.difference(networks.toSet());
+    final duration = Motion.of(context, Motion.fast);
     return ListTile(
       leading: PersonAvatar(person),
       title: Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      // Logos statt Nummer blenden über; ein Netz, das einen Chat bekommt,
+      // wird weich vom blassen zum vollen Logo.
       subtitle:
           networks.isNotEmpty || whatsAppOnly || pendingNetworks.isNotEmpty
-          ? Row(
-              children: [
-                for (final network in networks)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 4, top: 2),
-                    child: NetworkLogo(network, size: 18),
-                  ),
-                for (final network in {
-                  if (whatsAppOnly) ChatNetwork.whatsapp,
-                  ...pendingNetworks,
-                })
-                  Padding(
-                    padding: const EdgeInsets.only(right: 4, top: 2),
-                    child: Opacity(
-                      opacity: 0.45,
-                      child: NetworkLogo(network, size: 18),
+          ? MotionSwitcher(
+              scale: 1,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                key: const ValueKey('networks'),
+                children: [
+                  for (final network in {...networks, ...faded})
+                    Padding(
+                      key: ValueKey(network),
+                      padding: const EdgeInsets.only(right: 4, top: 2),
+                      child: AnimatedOpacity(
+                        opacity: faded.contains(network) ? 0.45 : 1,
+                        duration: duration,
+                        curve: Motion.curve,
+                        child: NetworkLogo(network, size: 18),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             )
           : person.phones.isNotEmpty
-          ? Text(
-              person.phones.first.value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          ? MotionSwitcher(
+              scale: 1,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                person.phones.first.value,
+                key: const ValueKey('phone'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             )
           : null,
       onTap: onTap,
@@ -954,7 +1014,9 @@ class _PersonSheet extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 16),
-          if (person.phones.isNotEmpty) ...[
+          // Abschnitte, die nach dem Laden (Adressbuch, Netze) dazukommen
+          // oder gehen, klappen weich auf und zu.
+          _reveal(person.phones.isNotEmpty, [
             _sectionTitle(context, l10n.contactsSectionPhone),
             for (final phone in person.phones)
               ListTile(
@@ -978,8 +1040,8 @@ class _PersonSheet extends StatelessWidget {
                   ],
                 ),
               ),
-          ],
-          if (emails.isNotEmpty) ...[
+          ]),
+          _reveal(emails.isNotEmpty, [
             _sectionTitle(context, l10n.contactsSectionEmail),
             for (final email in emails)
               ListTile(
@@ -1008,8 +1070,8 @@ class _PersonSheet extends StatelessWidget {
                 ),
                 onTap: () => _writeEmail(context, email),
               ),
-          ],
-          if (person.chats.isNotEmpty) ...[
+          ]),
+          _reveal(person.chats.isNotEmpty, [
             _sectionTitle(context, l10n.chats),
             for (final chat in person.chats)
               ListTile(
@@ -1023,12 +1085,12 @@ class _PersonSheet extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right_outlined),
                 onTap: () => _openChat(context, chat),
               ),
-          ],
-          if (person.chats.isNotEmpty) ...[
+          ]),
+          _reveal(person.chats.isNotEmpty, [
             _sectionTitle(context, l10n.contactsSectionMedia),
             PersonMediaSection(person),
-          ],
-          if (startOptions.isNotEmpty || person.pending.isNotEmpty) ...[
+          ]),
+          _reveal(startOptions.isNotEmpty || person.pending.isNotEmpty, [
             _sectionTitle(context, l10n.contactsSectionStartChat),
             for (final contact in person.pending)
               ListTile(
@@ -1047,29 +1109,37 @@ class _PersonSheet extends StatelessWidget {
                       ? l10n.contactsNumberChecking(option.digits)
                       : '+${option.digits}',
                 ),
-                trailing: option.asking
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Icon(Icons.edit_outlined),
+                // Fragen und Antwort der Bridge wechseln weich.
+                trailing: MotionSwitcher(
+                  child: option.asking
+                      ? const SizedBox.square(
+                          key: ValueKey('asking'),
+                          dimension: 20,
+                          child: CircularProgressIndicator.adaptive(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(Icons.edit_outlined, key: ValueKey('edit')),
+                ),
                 onTap: option.asking
                     ? null
                     : () => _startChat(context, option.network, option.digits),
               ),
-          ],
-          if (person.phones.isEmpty && person.chats.isEmpty && emails.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                l10n.contactsNoPhoneNoChat,
-                textAlign: TextAlign.center,
+          ]),
+          _reveal(
+            person.phones.isEmpty && person.chats.isEmpty && emails.isEmpty,
+            [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  l10n.contactsNoPhoneNoChat,
+                  textAlign: TextAlign.center,
+                ),
               ),
-            ),
+            ],
+          ),
           _sectionTitle(context, l10n.contactsAddressBook),
-          if (!canWrite && loadingBook && person.chats.isNotEmpty)
+          _reveal(!canWrite && loadingBook && person.chats.isNotEmpty, [
             ListTile(
               enabled: false,
               leading: const SizedBox.square(
@@ -1082,32 +1152,38 @@ class _PersonSheet extends StatelessWidget {
               title: Text(l10n.contactsReadingAddressBook),
               subtitle: Text(l10n.contactsCreateAfterReading),
             ),
-          if (entry != null && PlatformInfos.isMacOS)
+          ]),
+          _reveal(entry != null && PlatformInfos.isMacOS, [
             ListTile(
               leading: _roundIcon(context, Icons.contact_page_outlined),
               title: Text(l10n.contactsOpenInContactsApp),
               subtitle: Text(l10n.contactsOpenInContactsAppHint),
               trailing: const Icon(Icons.open_in_new_outlined),
-              onTap: () => ContactBook.openContact(entry.id),
+              onTap: () => ContactBook.openContact(entry!.id),
             ),
-          if (canWrite &&
-              person.chats.isNotEmpty &&
-              (entry == null || !addressBookAddition(person).isEmpty))
-            ListTile(
-              leading: _roundIcon(context, Icons.person_add_alt_outlined),
-              title: Text(
-                entry == null
-                    ? l10n.contactsAddToAddressBook
-                    : l10n.contactsUpdateInAddressBook,
+          ]),
+          _reveal(
+            canWrite &&
+                person.chats.isNotEmpty &&
+                (entry == null || !addressBookAddition(person).isEmpty),
+            [
+              ListTile(
+                leading: _roundIcon(context, Icons.person_add_alt_outlined),
+                title: Text(
+                  entry == null
+                      ? l10n.contactsAddToAddressBook
+                      : l10n.contactsUpdateInAddressBook,
+                ),
+                subtitle: Text(
+                  entry == null
+                      ? l10n.contactsAddToAddressBookHint
+                      : l10n.contactsUpdateInAddressBookHint,
+                ),
+                trailing: const Icon(Icons.chevron_right_outlined),
+                onTap: () => _writeBack(context),
               ),
-              subtitle: Text(
-                entry == null
-                    ? l10n.contactsAddToAddressBookHint
-                    : l10n.contactsUpdateInAddressBookHint,
-              ),
-              trailing: const Icon(Icons.chevron_right_outlined),
-              onTap: () => _writeBack(context),
-            ),
+            ],
+          ),
           ListTile(
             leading: _roundIcon(context, Icons.call_merge_outlined),
             title: Text(l10n.contactsMergeWithOther),
@@ -1116,7 +1192,7 @@ class _PersonSheet extends StatelessWidget {
             onTap: () => _merge(context),
           ),
           // Messenger (Trennen): falsch Zugeordnetes wieder lösen.
-          if (canSplitPerson(person))
+          _reveal(canSplitPerson(person), [
             ListTile(
               leading: _roundIcon(context, Icons.link_off_outlined),
               title: Text(l10n.contactsSplit),
@@ -1124,10 +1200,21 @@ class _PersonSheet extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_outlined),
               onTap: () => _split(context),
             ),
+          ]),
         ],
       ),
     );
   }
+
+  /// Ein Abschnitt, der weich auf- und zuklappt, wenn [show] wechselt.
+  Widget _reveal(bool show, List<Widget> children) => MotionReveal(
+    child: show
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          )
+        : null,
+  );
 
   Widget _sectionTitle(BuildContext context, String title) {
     final theme = Theme.of(context);

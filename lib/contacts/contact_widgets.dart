@@ -1,5 +1,6 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'contact_index.dart';
@@ -28,8 +29,13 @@ class PersonAvatar extends StatelessWidget {
               as Widget
         : Avatar(mxContent: person.avatarUrl, name: person.name, size: size);
     // Messenger (Geburtstag): am Geburtstag ein Partyhut schräg oben rechts.
-    if (!person.hasBirthdayToday()) return image;
-    return PartyHat(size: size, child: image);
+    // Immer derselbe Aufbau, damit der Hut aufploppt, wenn der Geburtstag
+    // erst mit dem Adressbuch kommt.
+    return PartyHat(
+      size: size,
+      visible: person.hasBirthdayToday(),
+      child: image,
+    );
   }
 }
 
@@ -40,7 +46,15 @@ class PartyHat extends StatelessWidget {
   final double size;
   final Widget child;
 
-  const PartyHat({required this.size, required this.child, super.key});
+  /// Ohne Hut nur [child]; ein Wechsel ploppt den Hut auf oder weg.
+  final bool visible;
+
+  const PartyHat({
+    required this.size,
+    required this.child,
+    this.visible = true,
+    super.key,
+  });
 
   static const asset = 'assets/logo/empty/logo_party_hat.png';
 
@@ -55,13 +69,17 @@ class PartyHat extends StatelessWidget {
           top: -size * 0.4,
           right: -size * 0.14,
           child: IgnorePointer(
-            child: Transform.rotate(
-              angle: 0.42,
-              child: Image.asset(
-                asset,
-                width: width,
-                height: width * 75 / 60,
-                excludeFromSemantics: true,
+            child: MotionPop(
+              visible: visible,
+              alignment: Alignment.bottomLeft,
+              child: Transform.rotate(
+                angle: 0.42,
+                child: Image.asset(
+                  asset,
+                  width: width,
+                  height: width * 75 / 60,
+                  excludeFromSemantics: true,
+                ),
               ),
             ),
           ),
@@ -159,9 +177,13 @@ class NetworkLogoStack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Jedes Netz nur einmal (es trägt den Key seines Logos).
+    final seen = <ChatNetwork>{};
     final all = [
-      for (final n in networks) (n, false),
-      for (final n in faded) (n, true),
+      for (final n in networks)
+        if (seen.add(n)) (n, false),
+      for (final n in faded)
+        if (seen.add(n)) (n, true),
     ];
     if (all.isEmpty) return const SizedBox.shrink();
     final shown = all.take(max).toList();
@@ -178,8 +200,11 @@ class NetworkLogoStack extends StatelessWidget {
           height: outer,
           child: Stack(
             children: [
+              // Messenger: ein Netz, das einen Chat bekommt, wird weich vom
+              // blassen zum vollen Logo (Key je Netz, nicht je Platz).
               for (var i = shown.length - 1; i >= 0; i--)
                 Positioned(
+                  key: ValueKey(shown[i].$1),
                   left: step * i,
                   child: Container(
                     padding: const EdgeInsets.all(ring),
@@ -187,8 +212,10 @@ class NetworkLogoStack extends StatelessWidget {
                       color: ringColor,
                       shape: BoxShape.circle,
                     ),
-                    child: Opacity(
+                    child: AnimatedOpacity(
                       opacity: shown[i].$2 ? 0.45 : 1,
+                      duration: Motion.of(context, Motion.fast),
+                      curve: Motion.curve,
                       child: NetworkLogo(shown[i].$1, size: size),
                     ),
                   ),
