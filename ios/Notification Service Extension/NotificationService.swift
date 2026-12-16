@@ -52,6 +52,12 @@ class NotificationService: UNNotificationServiceExtension {
 
         // Messenger: Inhalt der Push-Nachricht nie loggen (keine Inhalte, keine Schlüssel).
         os_log("[FluffyChatPushHelper] New message received")
+        // Diagnose: Eintreffen extra, damit ein Absturz (Eintrag ohne
+        // Ergebnis) von „nicht gestartet“ (gar kein Eintrag) zu trennen ist.
+        PushDiagnostics.record(
+            roomId: bestAttemptContent.userInfo["room_id"] as? String,
+            outcome: "angekommen"
+        )
 
         // Messenger: der eigene Sygnal schickt `unread_count` als Zahl und
         // `client_name` aus dem default_payload des Pushers; push.fluffychat.im
@@ -1082,23 +1088,24 @@ struct OidcTokenResponseJson: Decodable {
 enum DatabaseKeyError: Error { case keychain(OSStatus), invalidData }
 enum HttpRequestError: Error { case unexpectedStatus(Int) }
 
-/// Messenger (Diagnose): was mit den letzten 30 Pushes geschah, ohne Inhalte
+/// Messenger (Diagnose): was mit den letzten 30 Pushes geschah (je Push ein
+/// Eintrag beim Eintreffen und einer beim Ausliefern), ohne Inhalte
 /// (Zeit, Raum, Ergebnis, ob die Weck-Regel für „nur Erwähnungen“ galt). Liegt
 /// in der App Group unter `push_last`; auslesen mit `xcrun devicectl device
 /// copy from … --domain-type appGroupDataContainer --domain-identifier
 /// group.com.deltastone.chat-dev --source
 /// Library/Preferences/group.com.deltastone.chat-dev.plist`.
 enum PushDiagnostics {
-    static func record(roomId: String?, outcome: String, wakeupRule: Bool) {
+    static func record(roomId: String?, outcome: String, wakeupRule: Bool? = nil) {
         guard let defaults = UserDefaults(suiteName: "group.com.deltastone.chat-dev") else { return }
         var list = defaults.array(forKey: "push_last") as? [[String: String]] ?? []
         list.append([
             "time": ISO8601DateFormatter().string(from: Date()),
             "room": roomId ?? "",
             "outcome": outcome,
-            "wakeup_rule": wakeupRule ? "ja" : "nein",
+            "wakeup_rule": wakeupRule.map { $0 ? "ja" : "nein" } ?? "",
         ])
-        if list.count > 30 { list.removeFirst(list.count - 30) }
+        if list.count > 60 { list.removeFirst(list.count - 60) }
         defaults.set(list, forKey: "push_last")
     }
 }

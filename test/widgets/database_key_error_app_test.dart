@@ -42,6 +42,33 @@ void main() {
     );
   });
 
+  testWidgets('Kommt die App nach vorn, versucht sie es still noch einmal', (
+    tester,
+  ) async {
+    var retries = 0;
+    await tester.pumpWidget(
+      DatabaseKeyErrorApp(
+        locale: const Locale('de'),
+        onRetry: () async {
+          retries++;
+          throw const DatabaseKeyUnavailableException(DatabaseKeyStatus.error);
+        },
+        onReset: () async => fail('nicht löschen ohne Nachfrage'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(retries, 1);
+    // Still: kein zusätzlicher Fehlerhinweis.
+    expect(
+      find.text('Immer noch kein Zugriff auf den Schlüsselbund.'),
+      findsNothing,
+    );
+  });
+
   testWidgets('Lokale Daten löschen fragt erst nach', (tester) async {
     var resets = 0;
     await tester.pumpWidget(

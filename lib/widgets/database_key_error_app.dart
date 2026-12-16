@@ -52,18 +52,44 @@ class _DatabaseKeyErrorPage extends StatefulWidget {
   State<_DatabaseKeyErrorPage> createState() => _DatabaseKeyErrorPageState();
 }
 
-class _DatabaseKeyErrorPageState extends State<_DatabaseKeyErrorPage> {
+class _DatabaseKeyErrorPageState extends State<_DatabaseKeyErrorPage>
+    with WidgetsBindingObserver {
   bool _busy = false;
   bool _stillFailing = false;
 
-  Future<void> _run(Future<void> Function() action) async {
+  // Am Mac klappte der Zugriff nach dem Austausch der App oft erst, sobald
+  // das Fenster vorn war: dann still noch einmal versuchen, ohne Tipp.
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_busy) {
+      _run(widget.onRetry, quiet: true);
+    }
+  }
+
+  Future<void> _run(
+    Future<void> Function() action, {
+    bool quiet = false,
+  }) async {
     setState(() => _busy = true);
     try {
       await action();
     } catch (e, s) {
       Logs().w('Start after database key error failed', e, s);
       if (!mounted) return;
-      setState(() => _stillFailing = true);
+      // Der stille Versuch beim Zurückkehren zeigt keinen neuen Fehler.
+      if (!quiet) setState(() => _stillFailing = true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
