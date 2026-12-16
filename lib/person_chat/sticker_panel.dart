@@ -1,6 +1,7 @@
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:fluffychat/widgets/panel_chrome.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -121,6 +122,18 @@ class _StickerPanelState extends State<StickerPanel> {
   static const _tileExtent = 68.0;
 
   @override
+  void initState() {
+    super.initState();
+    // Auch das X im Suchfeld (leert ohne onChanged) soll neu aufbauen.
+    _searchController.addListener(_onSearch);
+  }
+
+  void _onSearch() {
+    if (_searchController.text == _query) return;
+    setState(() => _query = _searchController.text);
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -219,31 +232,7 @@ class _StickerPanelState extends State<StickerPanel> {
             child: Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (text) => setState(() => _query = text),
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: theme.colorScheme.surfaceContainerHighest,
-                      border: OutlineInputBorder(
-                        borderSide: BorderSide.none,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                      hintText: 'Suchen',
-                      prefixIcon: const Icon(Icons.search_outlined),
-                      suffixIcon: searching
-                          ? IconButton(
-                              icon: const Icon(Icons.close),
-                              tooltip: 'Suche leeren',
-                              onPressed: () => setState(() {
-                                _searchController.clear();
-                                _query = '';
-                              }),
-                            )
-                          : null,
-                    ),
-                  ),
+                  child: PanelSearchField(controller: _searchController),
                 ),
                 TextButton(
                   onPressed: () => context.push('/rooms/settings/chat/emotes'),
@@ -403,13 +392,7 @@ class _StickerPanelState extends State<StickerPanel> {
   }
 
   Widget _navigationBar(ThemeData theme, List<_Section> sections) {
-    return Container(
-      height: 52,
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
-      ),
+    return PanelBar(
       child: Row(
         children: [
           Expanded(
@@ -418,38 +401,19 @@ class _StickerPanelState extends State<StickerPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               children: [
                 for (final section in sections)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 2,
-                      vertical: 6,
-                    ),
-                    child: Tooltip(
-                      message: section.title,
-                      child: Material(
-                        color: _current == section.id
-                            ? theme.colorScheme.surfaceContainerHighest
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => _jumpTo(section),
-                          child: SizedBox(
-                            width: 44,
-                            child: Center(
-                              child: section.iconUri == null
-                                  ? Icon(section.iconData)
-                                  : MxcImage(
-                                      uri: section.iconUri,
-                                      width: 30,
-                                      height: 30,
-                                      fit: BoxFit.contain,
-                                      isThumbnail: false,
-                                    ),
-                            ),
+                  PanelBarButton(
+                    selected: _current == section.id,
+                    tooltip: section.title,
+                    onTap: () => _jumpTo(section),
+                    child: section.iconUri == null
+                        ? Icon(section.iconData)
+                        : MxcImage(
+                            uri: section.iconUri,
+                            width: 30,
+                            height: 30,
+                            fit: BoxFit.contain,
+                            isThumbnail: false,
                           ),
-                        ),
-                      ),
-                    ),
                   ),
               ],
             ),

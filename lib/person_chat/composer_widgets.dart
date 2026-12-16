@@ -80,6 +80,10 @@ class ComposerEmojiPicker extends StatelessWidget {
                 // Suche im Tab „Zuletzt“.
                 if (showEmojis)
                   EmojiPickerDialog(
+                    // Messenger: Hintergrund wie das Sticker-Fenster.
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHigh,
                     onEmojiSelected: (_, emoji) {
                       controller.value = insertAtCursor(
                         controller.value,
