@@ -224,6 +224,8 @@ class PersonChatListItem extends StatelessWidget {
                             count: notifications,
                             highlight: chat.highlightCount > 0,
                             strong: unread,
+                            // Stumm: die Zahl grau, wie bei WhatsApp.
+                            muted: chat.isMuted,
                           ),
                         )
                       : null,
@@ -262,11 +264,13 @@ class _UnreadCount extends StatelessWidget {
   final int count;
   final bool highlight;
   final bool strong;
+  final bool muted;
 
   const _UnreadCount({
     required this.count,
     required this.highlight,
     required this.strong,
+    this.muted = false,
   });
 
   @override
@@ -275,6 +279,8 @@ class _UnreadCount extends StatelessWidget {
     final size = count > 0 ? 20.0 : 14.0;
     final color = highlight
         ? theme.colorScheme.error
+        : muted
+        ? theme.colorScheme.surfaceContainerHighest
         : strong
         ? theme.colorScheme.primary
         : theme.colorScheme.primaryContainer;
@@ -298,6 +304,8 @@ class _UnreadCount extends StatelessWidget {
                 style: TextStyle(
                   color: highlight
                       ? theme.colorScheme.onError
+                      : muted
+                      ? theme.colorScheme.onSurfaceVariant
                       : theme.colorScheme.onPrimary,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,

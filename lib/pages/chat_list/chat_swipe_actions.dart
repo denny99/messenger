@@ -17,13 +17,18 @@ bool isArchived(Room room) => room.tags.containsKey(kArchiveTag);
 
 /// Zählt der Raum für die Ungelesen-Abzeichen (Tab „Chats“, Seitenleiste,
 /// Menü am App-Symbol)? Wie die Chatliste: ungelesen oder Einladung, aber
-/// kein Space, kein Sticker-Raum und nichts aus dem Archiv. Sonst zeigte
-/// das Abzeichen eine Zahl, zu der in der Liste kein Chat gehört.
-bool countsAsUnreadChat(Room room) =>
-    room.isUnreadOrInvited &&
-    !room.isSpace &&
-    !isStickerRoom(room) &&
-    !isArchived(room);
+/// kein Space, kein Sticker-Raum und nichts aus dem Archiv. Stumme Chats
+/// zählen wie bei WhatsApp nur mit einer Erwähnung oder als ungelesen
+/// markiert: in verschlüsselten Räumen auf „nur Erwähnungen“ zählt der
+/// Server wegen der Weck-Regel sonst jede Nachricht mit.
+bool countsAsUnreadChat(Room room) {
+  if (room.isSpace || isStickerRoom(room) || isArchived(room)) return false;
+  if (room.membership == Membership.invite) return true;
+  if (room.pushRuleState != PushRuleState.notify) {
+    return room.highlightCount > 0 || room.markedUnread;
+  }
+  return room.isUnread;
+}
 
 /// Anzeigename eines eigenen Raum-Tags (`u.…`). Der Archiv-Tag heißt in den
 /// Raumdaten immer `u.Archiv`, angezeigt wird er in der Sprache der App.

@@ -68,6 +68,38 @@ void main() {
     expect(list.map((r) => r.roomId), ['!neu:x']);
   });
 
+  test('Stumme Chats zählen nur mit Erwähnung', () {
+    PushRuleState? state;
+    Room muted(String id, {int highlight = 0}) {
+      final r = room(id, count: 7, at: 2000);
+      r.highlightCount = highlight;
+      return r;
+    }
+
+    // Raum-Regel „nur Erwähnungen“ (dont_notify) für beide Räume.
+    client.accountData['m.push_rules'] = BasicEvent(
+      type: 'm.push_rules',
+      content: {
+        'global': {
+          'room': [
+            for (final id in ['!stumm:x', '!erwaehnt:x'])
+              {'rule_id': id, 'default': false, 'enabled': true, 'actions': []},
+          ],
+        },
+      },
+    );
+    final quiet = muted('!stumm:x');
+    state = quiet.pushRuleState;
+    expect(state, isNot(PushRuleState.notify));
+    final list = unreadMenuRooms([
+      quiet,
+      muted('!erwaehnt:x', highlight: 1),
+      room('!laut:x', count: 1, at: 1),
+    ]);
+    expect(list.map((r) => r.roomId), ['!erwaehnt:x', '!laut:x']);
+    client.accountData.remove('m.push_rules');
+  });
+
   test('Einladung zählt als eins', () {
     final invite = room('!einladung:x', membership: Membership.invite)
       ..setState(

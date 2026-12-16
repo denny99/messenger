@@ -31,6 +31,10 @@ class NotificationService: UNNotificationServiceExtension {
     private var communication: (intent: INSendMessageIntent, replacesAttachment: Bool)?
     /// Messenger: geladene Bilder je mxc-URL (Anhang und Intent laden sie nur einmal).
     private var avatarData: [String: Data] = [:]
+    /// Messenger (Diagnose): Raum und letzter Grund ohne Text, für [PushDiagnostics].
+    private var diagnosticRoomId: String?
+    private var lastFailure: String?
+    private var sawWakeupRule = false
 
     override func didReceive(
         _ request: UNNotificationRequest,
@@ -76,6 +80,8 @@ class NotificationService: UNNotificationServiceExtension {
             contentHandler(emptyContent)
             return
         }
+
+        diagnosticRoomId = roomId
 
         // Messenger: Antworten und „Als gelesen markieren“ in der Mitteilung
         // (Kategorie aus ios/Runner/AppDelegate.swift, NotificationReply).
@@ -160,6 +166,7 @@ class NotificationService: UNNotificationServiceExtension {
         let pushRules = getPushRulesFromDatabase(database: database)
         if MentionCheck.hasWakeupRule(pushRules: pushRules, roomId: roomId) {
             suppressUnlessMentioned = true
+            sawWakeupRule = true
             os_log("[FluffyChatPushHelper] Mentions-only room, waiting for decryption")
         }
 
@@ -248,6 +255,12 @@ class NotificationService: UNNotificationServiceExtension {
             let bestAttemptContent = bestAttemptContent
         else { return }
         delivered = true
+        PushDiagnostics.record(
+            roomId: diagnosticRoomId,
+            outcome: (suppressUnlessMentioned ? "unterdrückt" : "gezeigt")
+                + (lastFailure.map { ", ohne Text: \($0)" } ?? ", mit Text"),
+            wakeupRule: sawWakeupRule
+        )
         if suppressUnlessMentioned {
             // Messenger: keine Erwähnung in einem Raum auf „nur Erwähnungen“.
             // Leerer Inhalt ohne Titel und Text zeigt iOS nicht an; das Badge
@@ -282,6 +295,9 @@ class NotificationService: UNNotificationServiceExtension {
     /// Schlüssel; die Mitteilung zeigt dann „Neue Nachricht“.
     private func logFailure(_ reason: String) {
         os_log("[FluffyChatPushHelper] Kein Mitteilungstext: %{public}@", reason)
+        lock.lock()
+        if lastFailure == nil { lastFailure = reason }
+        lock.unlock()
     }
 
     private func isSuppressingUnlessMentioned() -> Bool {
@@ -1065,3 +1081,24 @@ struct OidcTokenResponseJson: Decodable {
 
 enum DatabaseKeyError: Error { case keychain(OSStatus), invalidData }
 enum HttpRequestError: Error { case unexpectedStatus(Int) }
+
+/// Messenger (Diagnose): was mit den letzten 30 Pushes geschah, ohne Inhalte
+/// (Zeit, Raum, Ergebnis, ob die Weck-Regel für „nur Erwähnungen“ galt). Liegt
+/// in der App Group unter `push_last`; auslesen mit `xcrun devicectl device
+/// copy from … --domain-type appGroupDataContainer --domain-identifier
+/// group.com.deltastone.chat-dev --source
+/// Library/Preferences/group.com.deltastone.chat-dev.plist`.
+enum PushDiagnostics {
+    static func record(roomId: String?, outcome: String, wakeupRule: Bool) {
+        guard let defaults = UserDefaults(suiteName: "group.com.deltastone.chat-dev") else { return }
+        var list = defaults.array(forKey: "push_last") as? [[String: String]] ?? []
+        list.append([
+            "time": ISO8601DateFormatter().string(from: Date()),
+            "room": roomId ?? "",
+            "outcome": outcome,
+            "wakeup_rule": wakeupRule ? "ja" : "nein",
+        ])
+        if list.count > 30 { list.removeFirst(list.count - 30) }
+        defaults.set(list, forKey: "push_last")
+    }
+}
