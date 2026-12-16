@@ -1,3 +1,5 @@
+import 'package:desktop_webview_window/desktop_webview_window.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
 
 /// Ein Cookie aus dem Speicher der eingebetteten Webansicht.
@@ -22,6 +24,10 @@ class WebCookie {
 /// daher ein eigener Kanal: macos/Runner/MainFlutterWindow.swift,
 /// ios/Runner/AppDelegate.swift und WebCookiesChannel.kt. Auf anderen
 /// Plattformen wirft er [MissingPluginException].
+///
+/// Unter Linux gibt es keine eingebettete Webansicht, sondern Fenster von
+/// desktop_webview_window (`linux_web_window.dart`): [clear] leert deren
+/// Speicher, die Cookies liest `LinuxWebWindow.cookies` aus dem Fenster.
 abstract final class WebCookies {
   static const _channel = MethodChannel('com.deltastone.chat/web_cookies');
 
@@ -42,7 +48,10 @@ abstract final class WebCookies {
   }
 
   /// Löscht alles, was die Webansicht gespeichert hat (Cookies, Speicher, Cache).
-  static Future<void> clear() => _channel.invokeMethod('clear');
+  /// Unter Linux schließt das vorher jedes offene Webfenster.
+  static Future<void> clear() => PlatformInfos.isLinux
+      ? WebviewWindow.clearAll()
+      : _channel.invokeMethod('clear');
 
   /// Nimmt der Webansicht mit [webViewIdentifier] (WebKitWebViewController)
   /// die Passkey-Schnittstelle (WebAuthn), vor jedem Seitenaufruf. In einer

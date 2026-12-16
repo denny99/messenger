@@ -24,6 +24,7 @@ dependencies:
   cross_file: ^0.3.5
   cupertino_ui: ^1.1.8
   desktop_drop: ^0.8.4
+  desktop_webview_window: ^0.4.3
   device_info_plus: ^13.3.0
   dynamic_color: ^2.1.0
   emoji_picker_flutter: ^4.5.4

@@ -4981,13 +4981,17 @@
     "@networkLoginFieldFormatInvalid": {
         "description": "Bridge login: input does not match the bridge's pattern"
     },
-    "networkLoginWindowUnsupported": "The sign-in window isn't available on this device yet (Mac and iPhone only).",
+    "networkLoginWindowUnsupported": "The sign-in window isn't available on this device yet.",
     "@networkLoginWindowUnsupported": {
         "description": "Discord/Google Chat login: web view not available"
     },
     "networkLoginWindowUseBrowser": "The sign-in window isn't available on this device. Please use “Open in browser”.",
     "@networkLoginWindowUseBrowser": {
         "description": "OAuth login: web view not available"
+    },
+    "networkLoginWindowSeparate": "The sign-in continues in its own window. Closing it cancels the sign-in.",
+    "@networkLoginWindowSeparate": {
+        "description": "Sign-in on Linux: the web page opens in a separate window"
     },
     "networkLoginDiscordTitle": "Sign in to Discord",
     "@networkLoginDiscordTitle": {
