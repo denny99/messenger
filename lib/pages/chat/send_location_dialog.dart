@@ -134,9 +134,7 @@ class SendLocationDialogState extends State<SendLocationDialog> {
         : 'loading';
     return AppDialog(
       title: Text(L10n.of(context).shareLocation),
-      content: AnimatedSize(
-        duration: Motion.of(context, Motion.medium),
-        curve: Motion.curve,
+      content: MotionSize(
         child: MotionSwitcher(
           scale: 1,
           child: KeyedSubtree(key: ValueKey(contentKey), child: contentWidget),

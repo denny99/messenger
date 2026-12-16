@@ -496,9 +496,7 @@ class HtmlMessage extends StatelessWidget {
                 obscure = !obscure;
               }),
               // Messenger (Bewegung): Pfeil dreht sich, der Inhalt klappt auf.
-              child: AnimatedSize(
-                duration: Motion.of(context, Motion.medium),
-                curve: Motion.curve,
+              child: MotionSize(
                 alignment: AlignmentDirectional.topStart,
                 child: Text.rich(
                   TextSpan(
@@ -685,9 +683,7 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        AnimatedSize(
-          duration: Motion.of(context, Motion.medium),
-          curve: Motion.curve,
+        MotionSize(
           alignment: AlignmentDirectional.topStart,
           child: Text.rich(
             widget.span,

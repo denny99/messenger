@@ -688,9 +688,7 @@ class Message extends StatelessWidget {
                               // Messenger (Bewegung): die Reaktionen bleiben
                               // im Baum, damit auch die erste aufspringt
                               // (message_reactions.dart); die Zeile wächst.
-                              AnimatedSize(
-                                duration: Motion.of(context, Motion.medium),
-                                curve: Motion.curve,
+                              MotionSize(
                                 alignment: Alignment.bottomCenter,
                                 child: Container(
                                   alignment: ownMessage

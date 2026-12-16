@@ -117,9 +117,8 @@ class CallTile extends StatelessWidget {
                     context,
                   ).colorScheme.surfaceBright.withAlpha(230),
                   // Messenger: Breite folgt weich, wenn Symbole kommen/gehen.
-                  child: AnimatedSize(
-                    duration: Motion.of(context, Motion.fast),
-                    curve: Motion.curve,
+                  child: MotionSize(
+                    duration: Motion.fast,
                     alignment: Alignment.centerLeft,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(

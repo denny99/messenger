@@ -199,9 +199,8 @@ class _ShareScaffoldDialogState extends State<ShareScaffoldDialog> {
           ),
         ],
       ),
-      bottomNavigationBar: AnimatedSize(
-        duration: Motion.of(context, FluffyThemes.animationDuration),
-        curve: FluffyThemes.animationCurve,
+      bottomNavigationBar: MotionSize(
+        duration: FluffyThemes.animationDuration,
         child: selectedRoomId == null
             ? const SizedBox.shrink()
             : Material(

@@ -56,9 +56,7 @@ class UserDialog extends StatelessWidget {
     return AppDialog(
       // Messenger: Das Profil steht sofort da; was die Präsenz nachliefert
       // (zuletzt aktiv, Statusnachricht), lässt die Karte weich wachsen.
-      content: AnimatedSize(
-        duration: Motion.of(context, Motion.medium),
-        curve: Motion.curve,
+      content: MotionSize(
         alignment: Alignment.topCenter,
         child: PresenceBuilder(
           userId: profile.userId,

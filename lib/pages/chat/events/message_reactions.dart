@@ -284,9 +284,8 @@ class _Reaction extends StatelessWidget {
         ),
         height: 24,
         padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: AnimatedSize(
-          duration: duration,
-          curve: Motion.curve,
+        child: MotionSize(
+          duration: Motion.fast,
           child: Row(
             mainAxisSize: .min,
             children: [

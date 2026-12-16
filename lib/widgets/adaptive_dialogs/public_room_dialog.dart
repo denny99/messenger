@@ -108,9 +108,7 @@ class PublicRoomDialog extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 256),
         // Messenger: Was nachgeladen wird (Teilnehmer, Thema), lässt die
         // Karte weich wachsen.
-        child: AnimatedSize(
-          duration: Motion.of(context, Motion.medium),
-          curve: Motion.curve,
+        child: MotionSize(
           alignment: Alignment.topCenter,
           child: FutureBuilder<PublishedRoomsChunk>(
             future: _search(context),
