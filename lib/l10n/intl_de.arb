@@ -3476,5 +3476,12 @@
     "mcpRegenerateToken": "Token neu erzeugen",
     "mcpRegenerateTokenHint": "Der alte Token gilt danach sofort nicht mehr",
     "contactsUnnamed": "Ohne Namen",
-    "notificationUnreadChatsTicker": "{count, plural, =1{{appName}: 1 ungelesener Chat} other{{appName}: {count} ungelesene Chats}}"
+    "notificationUnreadChatsTicker": "{count, plural, =1{{appName}: 1 ungelesener Chat} other{{appName}: {count} ungelesene Chats}}",
+    "notificationBridgeInvites": "Einladungen von Bridges",
+    "notificationBridgeInvitesDescription": "Keine Mitteilung, wenn eine Bridge dich in einen Chat einlädt. Solche Einladungen werden ohnehin automatisch angenommen.",
+    "notificationChatRules": "Chats mit eigener Einstellung",
+    "notificationChatMuted": "Stumm",
+    "notificationChatMentionsOnly": "Nur Erwähnungen",
+    "notificationChatGone": "Chat gibt es nicht mehr",
+    "notificationChatReset": "Wieder normal melden"
 }

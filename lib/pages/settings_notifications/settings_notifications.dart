@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/settings_notifications/chat_push_rules.dart';
 import 'package:fluffychat/pages/settings_notifications/push_rule_extensions.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
@@ -14,6 +15,7 @@ import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/toast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -96,6 +98,58 @@ class SettingsNotificationsController extends State<SettingsNotifications> {
       }
     }
   }
+
+  /// Messenger: führt [change] aus und wartet, bis die neuen Push-Regeln per
+  /// Sync da sind; zeigt Fehler als Toast.
+  Future<void> _changePushRules(Future<void> Function(Client) change) async {
+    setState(() {
+      isLoading = true;
+    });
+    final client = Matrix.of(context).client;
+    try {
+      final updateFromSync = client.onSync.stream
+          .where(
+            (syncUpdate) =>
+                syncUpdate.accountData?.any(
+                  (accountData) => accountData.type == 'm.push_rules',
+                ) ??
+                false,
+          )
+          .first;
+      await change(client);
+      await updateFromSync;
+    } catch (e, s) {
+      Logs().w('Unable to change push rules', e, s);
+      if (!mounted) return;
+      showToast(context, e.toLocalizedString(context), error: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
+  }
+
+  /// Messenger: Chat wieder normal melden lassen (Stumm bzw. „nur
+  /// Erwähnungen“ aufheben).
+  Future<void> resetChatRule(ChatPushRule rule) =>
+      _changePushRules((client) => resetChatPushRule(client, rule));
+
+  /// Messenger: alle Regeln „Einladungen von Bridges“ an- oder ausschalten.
+  Future<void> setBridgeInviteRulesEnabled(
+    List<PushRule> rules,
+    bool enabled,
+  ) => _changePushRules((client) async {
+    for (final rule in rules) {
+      if (rule.enabled == enabled) continue;
+      await client.setPushRuleEnabled(
+        PushRuleKind.override,
+        rule.ruleId,
+        enabled,
+      );
+    }
+  });
 
   Future<void> editPushRule(PushRule rule, PushRuleKind kind) async {
     final theme = Theme.of(context);

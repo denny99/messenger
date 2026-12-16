@@ -24,6 +24,9 @@ const _rulePrefix = 'de.deltastone.bridge_invite.';
 
 String bridgeInviteRuleId(String key) => '$_rulePrefix$key';
 
+/// Ob [ruleId] eine der Regeln oben ist.
+bool isBridgeInviteRuleId(String ruleId) => ruleId.startsWith(_rulePrefix);
+
 /// Die Bedingungen einer Regel: Einladung an [userId] von [senderPattern].
 List<PushCondition> bridgeInviteConditions(
   String userId,

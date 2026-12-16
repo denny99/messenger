@@ -6333,5 +6333,33 @@
                 "type": "int"
             }
         }
+    },
+    "notificationBridgeInvites": "Invitations from bridges",
+    "@notificationBridgeInvites": {
+        "description": "Title of the switch that silences invitations sent by bridge bots and their ghost users"
+    },
+    "notificationBridgeInvitesDescription": "No notification when a bridge invites you to a chat. These invitations are accepted automatically.",
+    "@notificationBridgeInvitesDescription": {
+        "description": "Description under the bridge invitations switch"
+    },
+    "notificationChatRules": "Chats with their own setting",
+    "@notificationChatRules": {
+        "description": "Section header for chats that are muted or notify only on mentions"
+    },
+    "notificationChatMuted": "Muted",
+    "@notificationChatMuted": {
+        "description": "State of a chat that never notifies"
+    },
+    "notificationChatMentionsOnly": "Mentions only",
+    "@notificationChatMentionsOnly": {
+        "description": "State of a chat that notifies only when you are mentioned"
+    },
+    "notificationChatGone": "Chat no longer exists",
+    "@notificationChatGone": {
+        "description": "Name shown for a notification rule whose chat was left or deleted"
+    },
+    "notificationChatReset": "Notify normally again",
+    "@notificationChatReset": {
+        "description": "Tooltip of the button that removes a chat's own notification setting"
     }
 }

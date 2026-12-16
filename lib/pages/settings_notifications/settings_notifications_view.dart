@@ -6,6 +6,8 @@
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/bridge_invite_push_rules.dart';
+import 'package:fluffychat/pages/settings_notifications/chat_push_rules.dart';
 import 'package:fluffychat/pages/settings_notifications/push_rule_extensions.dart';
 import 'package:fluffychat/utils/apns_push.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
@@ -15,6 +17,7 @@ import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/settings_switch_list_tile.dart';
 import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:unifiedpush/unifiedpush.dart';
@@ -34,11 +37,24 @@ class SettingsNotificationsView extends StatelessWidget {
     final client = Matrix.of(context).client;
     final pushRules = client.globalPushRules;
     // Upstream-PR #3160: die Weck-Regeln je Raum nicht als eigene Schalter zeigen.
+    // Messenger: Regeln einzelner Chats (Regel-ID = Raum-ID) und die
+    // Einladungs-Regeln für Bridges stehen nicht roh in der Liste, sondern
+    // unten mit Chat-Namen bzw. als ein Schalter.
     final overrideRules =
         pushRules?.override
-            ?.where((rule) => !client.isEncryptedRoomWakeupRule(rule))
+            ?.where(
+              (rule) =>
+                  !client.isEncryptedRoomWakeupRule(rule) &&
+                  !isChatPushRule(rule) &&
+                  !isBridgeInviteRuleId(rule.ruleId),
+            )
             .toList() ??
         [];
+    final bridgeInviteRules = [
+      for (final rule in pushRules?.override ?? const <PushRule>[])
+        if (isBridgeInviteRuleId(rule.ruleId)) rule,
+    ];
+    final chatRules = chatPushRulesOf(pushRules);
     final pushCategories = [
       if (overrideRules.isNotEmpty)
         (rules: overrideRules, kind: PushRuleKind.override),
@@ -152,8 +168,58 @@ class SettingsNotificationsView extends StatelessWidget {
                                   ),
                           ),
                         ),
+                      // Messenger: alle Bridge-Einladungen als ein Schalter.
+                      if (category.kind == PushRuleKind.override &&
+                          bridgeInviteRules.isNotEmpty)
+                        ListTile(
+                          title: Text(
+                            L10n.of(context).notificationBridgeInvites,
+                          ),
+                          subtitle: Text(
+                            L10n.of(
+                              context,
+                            ).notificationBridgeInvitesDescription,
+                          ),
+                          trailing: Switch.adaptive(
+                            value: bridgeInviteRules.every(
+                              (rule) => rule.enabled,
+                            ),
+                            onChanged:
+                                controller.isLoading ||
+                                    client.allPushNotificationsMuted
+                                ? null
+                                : (enabled) =>
+                                      controller.setBridgeInviteRulesEnabled(
+                                        bridgeInviteRules,
+                                        enabled,
+                                      ),
+                          ),
+                        ),
                       Divider(color: theme.dividerColor),
                     ],
+                  // Messenger: Chats, die stumm sind oder nur bei
+                  // Erwähnungen melden, mit Namen statt Regel-ID.
+                  if (chatRules.isNotEmpty) ...[
+                    ListTile(
+                      title: Text(
+                        L10n.of(context).notificationChatRules,
+                        style: TextStyle(
+                          color: theme.colorScheme.secondary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    for (final rule in chatRules)
+                      ChatPushRuleTile(
+                        client: client,
+                        rule: rule,
+                        onOpen: () => context.go('/rooms/${rule.roomId}'),
+                        onReset: controller.isLoading
+                            ? null
+                            : () => controller.resetChatRule(rule),
+                      ),
+                    Divider(color: theme.dividerColor),
+                  ],
 
                   if (pushService?.firebaseEnabled != true)
                     ListTile(
