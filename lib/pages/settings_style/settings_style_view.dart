@@ -20,6 +20,7 @@ import 'package:fluffychat/utils/color_value.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -123,20 +124,22 @@ class SettingsStyleView extends StatelessWidget {
                             borderRadius: BorderRadius.circular(
                               colorPickerSize,
                             ),
+                            // Messenger: der Haken ploppt beim Wählen auf.
                             child: SizedBox(
                               width: colorPickerSize,
                               height: colorPickerSize,
-                              child: controller.currentColor == color
-                                  ? Center(
-                                      child: Icon(
-                                        Icons.check,
-                                        size: 16,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onPrimary,
-                                      ),
-                                    )
-                                  : null,
+                              child: MotionPop(
+                                visible: controller.currentColor == color,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.check,
+                                    size: 16,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onPrimary,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -305,36 +308,49 @@ class SettingsStyleView extends StatelessWidget {
                         icon: const Icon(Icons.edit_outlined),
                         label: Text(L10n.of(context).setWallpaper),
                       ),
-                      trailing: accountConfig.wallpaperUrl == null
+                      // Messenger: Löschen und die Regler kommen und gehen
+                      // weich mit dem Hintergrundbild.
+                      trailing: MotionPop(
+                        visible: accountConfig.wallpaperUrl != null,
+                        child: IconButton(
+                          icon: const Icon(Icons.delete_outlined),
+                          color: theme.colorScheme.error,
+                          onPressed: controller.deleteChatWallpaper,
+                        ),
+                      ),
+                    ),
+                    MotionReveal(
+                      child: accountConfig.wallpaperUrl == null
                           ? null
-                          : IconButton(
-                              icon: const Icon(Icons.delete_outlined),
-                              color: theme.colorScheme.error,
-                              onPressed: controller.deleteChatWallpaper,
+                          : Column(
+                              crossAxisAlignment: .stretch,
+                              mainAxisSize: .min,
+                              children: [
+                                ListTile(title: Text(L10n.of(context).opacity)),
+                                Slider.adaptive(
+                                  min: 0.1,
+                                  max: 1.0,
+                                  divisions: 9,
+                                  semanticFormatterCallback: (d) =>
+                                      d.toString(),
+                                  value: controller.wallpaperOpacity,
+                                  onChanged: controller.updateWallpaperOpacity,
+                                  onChangeEnd: controller.saveWallpaperOpacity,
+                                ),
+                                ListTile(title: Text(L10n.of(context).blur)),
+                                Slider.adaptive(
+                                  min: 0.0,
+                                  max: 10.0,
+                                  divisions: 10,
+                                  semanticFormatterCallback: (d) =>
+                                      d.toString(),
+                                  value: controller.wallpaperBlur,
+                                  onChanged: controller.updateWallpaperBlur,
+                                  onChangeEnd: controller.saveWallpaperBlur,
+                                ),
+                              ],
                             ),
                     ),
-                    if (accountConfig.wallpaperUrl != null) ...[
-                      ListTile(title: Text(L10n.of(context).opacity)),
-                      Slider.adaptive(
-                        min: 0.1,
-                        max: 1.0,
-                        divisions: 9,
-                        semanticFormatterCallback: (d) => d.toString(),
-                        value: controller.wallpaperOpacity,
-                        onChanged: controller.updateWallpaperOpacity,
-                        onChangeEnd: controller.saveWallpaperOpacity,
-                      ),
-                      ListTile(title: Text(L10n.of(context).blur)),
-                      Slider.adaptive(
-                        min: 0.0,
-                        max: 10.0,
-                        divisions: 10,
-                        semanticFormatterCallback: (d) => d.toString(),
-                        value: controller.wallpaperBlur,
-                        onChanged: controller.updateWallpaperBlur,
-                        onChangeEnd: controller.saveWallpaperBlur,
-                      ),
-                    ],
                   ],
                 );
               },
@@ -389,50 +405,67 @@ class _SeasonLookSettings extends StatelessWidget {
             lookOn: enabled,
             onChanged: controller.setSeasonIcon,
           ),
-        if (enabled) ...[
-          ListTile(
-            title: Text(l10n.seasonLookScene),
-            trailing: Material(
-              borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
-              color: theme.colorScheme.onInverseSurface,
-              child: DropdownButton<String>(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
-                underline: const SizedBox.shrink(),
-                value: SeasonLook.previewSeason?.name ?? SeasonLook.auto,
-                items: [
-                  DropdownMenuItem(
-                    value: SeasonLook.auto,
-                    child: Text(l10n.seasonLookAuto),
-                  ),
-                  for (final season in Season.values)
-                    DropdownMenuItem(
-                      value: season.name,
-                      child: Text(seasonLabel(l10n, season)),
+        // Auswahl und Vorschau klappen mit dem Schalter weich auf und zu;
+        // eine andere Szene blendet in der Vorschau über (SeasonSceneView).
+        MotionReveal(
+          child: !enabled
+              ? null
+              : Column(
+                  crossAxisAlignment: .stretch,
+                  mainAxisSize: .min,
+                  children: [
+                    ListTile(
+                      title: Text(l10n.seasonLookScene),
+                      trailing: Material(
+                        borderRadius: BorderRadius.circular(
+                          AppConfig.borderRadius / 2,
+                        ),
+                        color: theme.colorScheme.onInverseSurface,
+                        child: DropdownButton<String>(
+                          padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                          borderRadius: BorderRadius.circular(
+                            AppConfig.borderRadius / 2,
+                          ),
+                          underline: const SizedBox.shrink(),
+                          value:
+                              SeasonLook.previewSeason?.name ?? SeasonLook.auto,
+                          items: [
+                            DropdownMenuItem(
+                              value: SeasonLook.auto,
+                              child: Text(l10n.seasonLookAuto),
+                            ),
+                            for (final season in Season.values)
+                              DropdownMenuItem(
+                                value: season.name,
+                                child: Text(seasonLabel(l10n, season)),
+                              ),
+                          ],
+                          onChanged: controller.setSeasonPreview,
+                        ),
+                      ),
                     ),
-                ],
-                onChanged: controller.setSeasonPreview,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Semantics(
-              label: l10n.seasonLookPreview,
-              image: true,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-                child: SizedBox(
-                  height: 160,
-                  child: SeasonSceneView(
-                    season: SeasonLook.seasonAt(now),
-                    dark: theme.brightness == Brightness.dark,
-                  ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      child: Semantics(
+                        label: l10n.seasonLookPreview,
+                        image: true,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            AppConfig.borderRadius,
+                          ),
+                          child: SizedBox(
+                            height: 160,
+                            child: SeasonSceneView(
+                              season: SeasonLook.seasonAt(now),
+                              dark: theme.brightness == Brightness.dark,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ],
     );
   }
@@ -458,16 +491,24 @@ class _SeasonIconTile extends StatelessWidget {
       secondary: Semantics(
         label: l10n.seasonIconPreview(seasonLabel(l10n, season)),
         image: true,
-        child: Opacity(
+        // Blass, solange der Saison-Look aus ist; ein Wechsel blendet weich,
+        // eine andere Saison blendet über.
+        child: AnimatedOpacity(
           opacity: lookOn ? 1 : 0.5,
-          child: ClipRRect(
-            // Ecken wie beim App-Symbol am iPhone (etwa 22 % der Kante).
-            borderRadius: BorderRadius.circular(size * 0.225),
-            child: Image.asset(
-              'assets/logo/seasons/png/${season.name}.png',
-              width: size,
-              height: size,
-              excludeFromSemantics: true,
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.curve,
+          child: MotionSwitcher(
+            scale: 0.9,
+            child: ClipRRect(
+              key: ValueKey(season),
+              // Ecken wie beim App-Symbol am iPhone (etwa 22 % der Kante).
+              borderRadius: BorderRadius.circular(size * 0.225),
+              child: Image.asset(
+                'assets/logo/seasons/png/${season.name}.png',
+                width: size,
+                height: size,
+                excludeFromSemantics: true,
+              ),
             ),
           ),
         ),

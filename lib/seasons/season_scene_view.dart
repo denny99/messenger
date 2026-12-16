@@ -7,6 +7,8 @@ import 'dart:ui' as ui;
 
 import 'package:fluffychat/seasons/season_calendar.dart';
 import 'package:fluffychat/seasons/season_scene.dart';
+// `Motion` heißt hier schon die Bewegung einer Ebene (season_scene.dart).
+import 'package:fluffychat/widgets/motion.dart' as ui_motion;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,13 +32,32 @@ class SeasonSceneView extends StatefulWidget {
   State<SeasonSceneView> createState() => _SeasonSceneViewState();
 }
 
+/// Wie lange eine neue Szene über die alte blendet (Saison, hell/dunkel,
+/// Vorschau in den Einstellungen) und die erste einblendet.
+const seasonSceneFade = Duration(milliseconds: 300);
+
 class _SeasonSceneViewState extends State<SeasonSceneView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
   final _time = ValueNotifier<double>(0);
   int _step = -1;
 
   SeasonSceneImages? _images;
+
+  /// Die alte Szene, solange die neue über sie blendet.
+  SeasonSceneImages? _previous;
+  late final AnimationController _fade = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status != AnimationStatus.completed || _previous == null) return;
+      setState(() {
+        _previous?.dispose();
+        _previous = null;
+      });
+    });
+  late final _fadeCurve = CurvedAnimation(
+    parent: _fade,
+    curve: ui_motion.Motion.curve,
+  );
   ({AssetBundle bundle, Season season, bool dark, bool landscape})? _wanted;
   bool _still = false;
 
@@ -85,10 +106,15 @@ class _SeasonSceneViewState extends State<SeasonSceneView>
         images?.dispose();
         return;
       }
+      // Die neue Szene blendet über die alte (die erste aus dem Nichts),
+      // statt umzuspringen.
       setState(() {
-        _images?.dispose();
+        _previous?.dispose();
+        _previous = _images;
         _images = images;
       });
+      _fade.duration = ui_motion.Motion.of(context, seasonSceneFade);
+      _fade.forward(from: 0);
       _updateTicker();
     });
   }
@@ -96,11 +122,23 @@ class _SeasonSceneViewState extends State<SeasonSceneView>
   @override
   void dispose() {
     _ticker.dispose();
+    _fadeCurve.dispose();
+    _fade.dispose();
     _time.dispose();
     _images?.dispose();
     _images = null;
+    _previous?.dispose();
+    _previous = null;
     super.dispose();
   }
+
+  Widget _layer(SeasonSceneImages images) => RepaintBoundary(
+    key: ObjectKey(images),
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: SeasonScenePainter(images: images, time: _time, still: _still),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -109,15 +147,15 @@ class _SeasonSceneViewState extends State<SeasonSceneView>
       _load(landscape: sceneLandscapeFor(size));
       final images = _images;
       if (images == null) return const SizedBox.expand();
-      return RepaintBoundary(
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: SeasonScenePainter(
-            images: images,
-            time: _time,
-            still: _still,
-          ),
-        ),
+      final previous = _previous;
+      return Stack(
+        // Ohne Directionality nutzbar (Hintergrund, Tests).
+        alignment: Alignment.topLeft,
+        fit: StackFit.expand,
+        children: [
+          ?previous == null ? null : _layer(previous),
+          FadeTransition(opacity: _fadeCurve, child: _layer(images)),
+        ],
       );
     },
   );
