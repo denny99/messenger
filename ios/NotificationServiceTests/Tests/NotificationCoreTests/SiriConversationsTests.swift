@@ -91,7 +91,8 @@ final class SiriConversationsTests: XCTestCase {
         XCTAssertEqual(sender.displayName, "Anna")
 
         let direct = SiriConversations.incomingMessage(
-            sender: sender, ownUserId: "@ich:x", roomId: "!dm:x", groupName: nil, text: "Hallo"
+            sender: sender, ownUserId: "@ich:x", conversationIdentifier: "!dm:x", groupName: nil,
+            text: "Hallo"
         )
         XCTAssertEqual(direct.conversationIdentifier, "!dm:x")
         XCTAssertEqual(direct.content, "Hallo")
@@ -100,7 +101,8 @@ final class SiriConversationsTests: XCTestCase {
         XCTAssertEqual(direct.recipients?.count, 1)
 
         let group = SiriConversations.incomingMessage(
-            sender: sender, ownUserId: "@ich:x", roomId: "!g:x", groupName: "Familie", text: "Hi"
+            sender: sender, ownUserId: "@ich:x", conversationIdentifier: "!g:x", groupName: "Familie",
+            text: "Hi"
         )
         XCTAssertEqual(group.speakableGroupName?.spokenPhrase, "Familie")
         XCTAssertEqual(group.recipients?.count, 2)
@@ -185,6 +187,108 @@ final class SiriConversationsTests: XCTestCase {
         XCTAssertNil(SiriConversations.target(
             conversationIdentifier: nil, recipientIds: ["person:weg"], in: stored,
             persons: persons))
+    }
+
+    // MARK: - Vorschläge beim Teilen
+
+    func testConversationIdentifierIsPersonOrRoom() {
+        XCTAssertEqual(
+            SiriConversations.conversationIdentifier(
+                roomId: "!wa:x", directUserId: "@whatsapp_4917:x", persons: persons),
+            "person:S2V5")
+        // Geist ohne Person und Gruppen: die Raum-ID.
+        XCTAssertEqual(
+            SiriConversations.conversationIdentifier(
+                roomId: "!dm:x", directUserId: "@fremd:x", persons: persons),
+            "!dm:x")
+        XCTAssertEqual(
+            SiriConversations.conversationIdentifier(
+                roomId: "!g:x", directUserId: nil, persons: persons),
+            "!g:x")
+    }
+
+    func testPersonConversationRepliesInNewestRoom() {
+        var stored: [String: Any] = [:]
+        stored = SiriConversations.recording(
+            entry("!signal:x", user: "@signal_marvin:x", time: 1), in: stored)
+        stored = SiriConversations.recording(
+            entry("!wa:x", user: "@whatsapp_4917:x", time: 2), in: stored)
+        stored = SiriConversations.recording(entry("!anna:x", user: "@anna:x", time: 3), in: stored)
+        let reply = SiriConversations.target(
+            conversationIdentifier: "person:S2V5", recipientIds: ["person:S2V5"], in: stored,
+            persons: persons)
+        XCTAssertEqual(reply?.roomId, "!wa:x")
+        XCTAssertEqual(reply?.thread, "konto_!wa:x")
+
+        // Noch kein Raum gespeichert: die Person, die App wählt den Kanal.
+        XCTAssertEqual(
+            SiriConversations.target(
+                conversationIdentifier: "person:S2V5", recipientIds: [], in: [:],
+                persons: persons),
+            .person(SiriConversations.PersonRef(key: "S2V5", name: "Marvin", clientName: "konto")))
+    }
+
+    func testDonationOfPersonChat() throws {
+        let image = Data([1, 2, 3])
+        let donation = try XCTUnwrap(
+            SiriConversations.Donation(
+                arguments: [
+                    "conversation": "person:S2V5", "name": "Marvin", "group": false,
+                    "recipients": [["id": "person:S2V5", "name": "Marvin"]],
+                    "client": "konto", "room": "!wa:x", "event": "$neu",
+                    "user": "@whatsapp_4917:x",
+                ],
+                image: image))
+        let intent = donation.intent
+        XCTAssertEqual(intent.conversationIdentifier, "person:S2V5")
+        XCTAssertNil(intent.speakableGroupName)
+        XCTAssertNil(intent.content)
+        XCTAssertEqual(intent.recipients?.count, 1)
+        XCTAssertEqual(intent.recipients?.first?.customIdentifier, "person:S2V5")
+        XCTAssertEqual(intent.recipients?.first?.displayName, "Marvin")
+        XCTAssertNotNil(intent.recipients?.first?.image)
+
+        let entry = donation.entry(time: 7)
+        XCTAssertEqual(entry.roomId, "!wa:x")
+        XCTAssertEqual(entry.directUserId, "@whatsapp_4917:x")
+        XCTAssertEqual(entry.replyPayload, "konto|!wa:x|$neu")
+    }
+
+    func testDonationOfGroup() throws {
+        let donation = try XCTUnwrap(
+            SiriConversations.Donation(
+                arguments: [
+                    "conversation": "!g:x", "name": "Familie", "group": true,
+                    "recipients": [
+                        ["id": "@anna:x", "name": "Anna"], ["id": "@bob:x", "name": "Bob"],
+                        ["name": "ohne Kennung"],
+                    ],
+                    "client": "konto", "room": "!g:x",
+                ],
+                image: Data([1])))
+        let intent = donation.intent
+        XCTAssertEqual(intent.conversationIdentifier, "!g:x")
+        XCTAssertEqual(intent.speakableGroupName?.spokenPhrase, "Familie")
+        XCTAssertEqual(intent.recipients?.map { $0.customIdentifier }, ["@anna:x", "@bob:x"])
+        XCTAssertNil(intent.recipients?.first?.image)
+        XCTAssertNil(donation.entry(time: 1).directUserId)
+
+        // Ohne Unterhaltung, Konto oder Raum keine Spende.
+        XCTAssertNil(SiriConversations.Donation(arguments: ["conversation": "!g:x"], image: nil))
+    }
+
+    func testSharedConversationIsTakenOnce() throws {
+        let suite = "SiriConversationsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        SiriConversations.storeSharedConversation("person:S2V5", defaults: defaults)
+        XCTAssertEqual(SiriConversations.takeSharedConversation(defaults: defaults), "person:S2V5")
+        XCTAssertNil(SiriConversations.takeSharedConversation(defaults: defaults))
+
+        // Teilen ohne Vorschlag löscht einen alten Wert.
+        SiriConversations.storeSharedConversation("!g:x", defaults: defaults)
+        SiriConversations.storeSharedConversation(nil, defaults: defaults)
+        XCTAssertNil(SiriConversations.takeSharedConversation(defaults: defaults))
     }
 
     func testPersonsSurviveUserDefaults() throws {

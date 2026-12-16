@@ -272,6 +272,42 @@ class ApnsPushPlugin: NSObject, FlutterPlugin {
       // Messenger: Geist → Person für Siri (lib/utils/siri_persons.dart).
       SiriConversations.storePersons(call.arguments as? [String: Any] ?? [:])
       result(nil)
+    case "donateConversation":
+      // Messenger (Teilen): gesendete Nachricht als Spende für die
+      // Vorschläge im Teilen-Fenster und für Siri (lib/utils/share_suggestions.dart).
+      let arguments = call.arguments as? [String: Any] ?? [:]
+      guard
+        let donation = SiriConversations.Donation(
+          arguments: arguments, image: (arguments["image"] as? FlutterStandardTypedData)?.data)
+      else {
+        result(false)
+        return
+      }
+      SiriConversations.record(donation.entry(time: Date().timeIntervalSince1970))
+      let interaction = INInteraction(intent: donation.intent, response: nil)
+      interaction.direction = .outgoing
+      interaction.groupIdentifier = donation.conversation
+      interaction.donate { error in
+        if let error = error {
+          NSLog("[Messenger] Spende für Vorschläge fehlgeschlagen: %@", error.localizedDescription)
+        }
+        DispatchQueue.main.async { result(error == nil) }
+      }
+    case "forgetConversations":
+      // Messenger (Teilen): Spenden verlassener Chats löschen, damit sie
+      // nicht mehr vorgeschlagen werden.
+      for conversation in call.arguments as? [String] ?? [] {
+        INInteraction.delete(with: conversation) { error in
+          if let error = error {
+            NSLog("[Messenger] Spenden nicht gelöscht: %@", error.localizedDescription)
+          }
+        }
+      }
+      result(nil)
+    case "takeSharedConversation":
+      // Messenger (Teilen): Unterhaltung aus dem Vorschlag, über den die Share
+      // Extension geöffnet wurde; nur einmal.
+      result(SiriConversations.takeSharedConversation())
     case "getToken":
       if let token = token {
         result(token)
@@ -908,7 +944,8 @@ final class NotificationReply {
 /// SiriConversations gespeichert; was dort fehlt, ist `.unsupported`.
 /// Eine Person der App (`person:<Schlüssel>`, alle Netze) geht als Nutzlast
 /// `client|person:<Schlüssel>|` an Dart, das den Kanal wie der Personen-Chat
-/// wählt (lib/utils/siri_persons.dart).
+/// wählt (lib/utils/siri_persons.dart). Ist `conversationIdentifier` eine
+/// Person, geht die Antwort in ihren neuesten gespeicherten Einzelchat.
 final class SiriMessageHandler: NSObject, INSendMessageIntentHandling {
 
   private func target(for intent: INSendMessageIntent) -> SiriConversations.Target? {

@@ -12,8 +12,15 @@
 //  (`siri_persons`, lib/utils/siri_persons.dart), damit Siri jede Person
 //  nur einmal kennt.
 //
-//  Die Datei gehört zu beiden Targets (Runner und Notification Service
-//  Extension, project.pbxproj) und ist per Symlink im Swift-Paket
+//  Messenger (Teilen): Dieselben Spenden füllen die Vorschläge in der oberen
+//  Reihe des Teilen-Fensters. Die App spendet jede gesendete Nachricht
+//  (`Donation`, lib/utils/share_suggestions.dart); tippt man einen Vorschlag
+//  an, merkt sich die Share Extension die Unterhaltung
+//  (`storeSharedConversation`), und die App geht mit dem Geteilten gleich in
+//  diesen Chat.
+//
+//  Die Datei gehört zu drei Targets (Runner, Notification Service Extension
+//  und FluffyChat Share, project.pbxproj) und ist per Symlink im Swift-Paket
 //  ios/NotificationServiceTests, daher nur Foundation und Intents.
 //
 
@@ -147,10 +154,17 @@ enum SiriConversations {
         conversationIdentifier: String?, recipientIds: [String?], in stored: [String: Any],
         persons: [String: Any] = [:]
     ) -> Target? {
-        if let conversationIdentifier = conversationIdentifier, !conversationIdentifier.isEmpty,
-            let entry = entry(roomId: conversationIdentifier, in: stored)
-        {
-            return .room(entry)
+        if let conversationIdentifier = conversationIdentifier, !conversationIdentifier.isEmpty {
+            if let entry = entry(roomId: conversationIdentifier, in: stored) {
+                return .room(entry)
+            }
+            // Die Unterhaltung einer Person (`person:<Schlüssel>`): der Raum,
+            // aus dem zuletzt etwas kam oder in den zuletzt etwas ging (gleiches
+            // Netz wie die vorgelesene Mitteilung), sonst wählt die App.
+            if let person = personRef(identifier: conversationIdentifier, in: persons) {
+                return newestRoom(of: person, in: stored, persons: persons).map { .room($0) }
+                    ?? .person(person)
+            }
         }
         guard recipientIds.count == 1, let id = recipientIds[0], !id.isEmpty
         else { return nil }
@@ -199,6 +213,37 @@ enum SiriConversations {
     /// Die Person zum Geist [userId], nil, wenn die App ihn keiner zuordnet.
     static func personRef(userId: String, in persons: [String: Any]) -> PersonRef? {
         PersonRef(value: persons[userId])
+    }
+
+    /// Neuester gespeicherter Einzelchat der Person, über alle ihre Geister.
+    static func newestRoom(
+        of person: PersonRef, in stored: [String: Any], persons: [String: Any]
+    ) -> Entry? {
+        stored
+            .compactMap { Entry(roomId: $0.key, value: $0.value) }
+            .filter { entry in
+                guard entry.clientName == person.clientName,
+                    let userId = entry.directUserId
+                else { return false }
+                return personRef(userId: userId, in: persons)?.key == person.key
+            }
+            .max { $0.time < $1.time }
+    }
+
+    /// Kennung der Unterhaltung (`conversationIdentifier`) für Siri, die
+    /// Kommunikations-Mitteilung und die Vorschläge beim Teilen: ein
+    /// Einzelchat mit einer Person der App ist `person:<Schlüssel>` (eine
+    /// Unterhaltung über alle Netze, ein Vorschlag je Person), alles andere
+    /// die Raum-ID. Gleiche Regel in lib/utils/share_suggestions.dart.
+    static func conversationIdentifier(
+        roomId: String, directUserId: String?, persons: [String: Any]
+    ) -> String {
+        if let directUserId = directUserId,
+            let person = personRef(userId: directUserId, in: persons)
+        {
+            return person.identifier
+        }
+        return roomId
     }
 
     /// Die Person zu `person:<Schlüssel>`; nil, wenn kein Geist mehr zu ihr
@@ -272,9 +317,11 @@ enum SiriConversations {
     ///   - ownUserId: eigene MXID; in Gruppen sind die Empfänger man selbst
     ///     und der Absender, iOS zeigt die Mitteilung erst mit mehr als einem
     ///     Empfänger als Gruppe.
+    ///   - conversationIdentifier: siehe [conversationIdentifier(roomId:directUserId:persons:)].
     ///   - groupName: Name der Gruppe; nil für Einzelchats.
     static func incomingMessage(
-        sender: INPerson, ownUserId: String, roomId: String, groupName: String?, text: String
+        sender: INPerson, ownUserId: String, conversationIdentifier: String, groupName: String?,
+        text: String
     ) -> INSendMessageIntent {
         let me = INPerson(
             personHandle: INPersonHandle(value: ownUserId, type: .unknown),
@@ -286,10 +333,130 @@ enum SiriConversations {
             outgoingMessageType: .outgoingMessageText,
             content: text,
             speakableGroupName: groupName.map { INSpeakableString(spokenPhrase: $0) },
-            conversationIdentifier: roomId,
+            conversationIdentifier: conversationIdentifier,
             serviceName: nil,
             sender: sender,
             attachments: nil
         )
+    }
+
+    // MARK: - Vorschläge beim Teilen (lib/utils/share_suggestions.dart)
+
+    /// Eine gesendete Nachricht, wie die App sie über den Kanal meldet
+    /// (`donateConversation`). Daraus werden die Spende für die Vorschläge in
+    /// der oberen Reihe des Teilen-Fensters und ein Eintrag für Siri.
+    struct Donation: Equatable {
+        /// Ein Empfänger: Kennung (`person:<Schlüssel>` oder MXID) und Name.
+        struct Recipient: Equatable {
+            let id: String
+            let name: String
+        }
+
+        /// `person:<Schlüssel>` oder die Raum-ID.
+        let conversation: String
+        let name: String
+        let isGroup: Bool
+        let recipients: [Recipient]
+        let clientName: String
+        let roomId: String
+        let eventId: String
+        /// Geist des Gegenübers im Einzelchat, sonst nil.
+        let directUserId: String?
+        /// Profilbild (PNG/JPEG), nil ohne Bild.
+        let image: Data?
+
+        /// Aus den Argumenten des Kanals; nil, wenn etwas Nötiges fehlt. Das
+        /// Bild kommt getrennt, weil es im Runner als FlutterStandardTypedData
+        /// ankommt (diese Datei kennt Flutter nicht).
+        init?(arguments: [String: Any], image: Data?) {
+            guard let conversation = arguments["conversation"] as? String, !conversation.isEmpty,
+                let clientName = arguments["client"] as? String, !clientName.isEmpty,
+                let roomId = arguments["room"] as? String, !roomId.isEmpty
+            else { return nil }
+            let recipients = (arguments["recipients"] as? [Any] ?? []).compactMap {
+                value -> Recipient? in
+                guard let map = value as? [String: Any], let id = map["id"] as? String,
+                    !id.isEmpty
+                else { return nil }
+                return Recipient(id: id, name: map["name"] as? String ?? "")
+            }
+            self.conversation = conversation
+            self.name = arguments["name"] as? String ?? ""
+            self.isGroup = arguments["group"] as? Bool ?? false
+            self.recipients = recipients
+            self.clientName = clientName
+            self.roomId = roomId
+            self.eventId = arguments["event"] as? String ?? ""
+            self.directUserId = arguments["user"] as? String
+            self.image = image
+        }
+
+        /// Ausgehende Nachricht ohne Inhalt, wie Apple sie für die Vorschläge
+        /// verlangt: Einzelchat mit dem Gegenüber samt Bild, Gruppe mit Namen,
+        /// Bild am Gruppennamen und den bekannten Mitgliedern.
+        var intent: INSendMessageIntent {
+            let image = image.map { INImage(imageData: $0) }
+            let people = recipients.map { recipient in
+                INPerson(
+                    personHandle: INPersonHandle(value: recipient.id, type: .unknown),
+                    nameComponents: nil,
+                    displayName: recipient.name,
+                    image: isGroup ? nil : image,
+                    contactIdentifier: nil,
+                    customIdentifier: recipient.id
+                )
+            }
+            let intent = INSendMessageIntent(
+                recipients: people,
+                outgoingMessageType: .outgoingMessageText,
+                content: nil,
+                speakableGroupName: isGroup ? INSpeakableString(spokenPhrase: name) : nil,
+                conversationIdentifier: conversation,
+                serviceName: nil,
+                sender: nil,
+                attachments: nil
+            )
+            // Unter macOS (Swift-Tests) gibt es setImage nicht.
+            #if os(iOS)
+                if isGroup, let image = image {
+                    intent.setImage(image, forParameterNamed: \.speakableGroupName)
+                }
+            #endif
+            return intent
+        }
+
+        /// Eintrag für Siri: auch in diesen Raum darf eine Antwort gehen.
+        func entry(time: TimeInterval) -> Entry {
+            Entry(
+                clientName: clientName, roomId: roomId, eventId: eventId,
+                directUserId: directUserId, time: time
+            )
+        }
+    }
+
+    /// Schlüssel in der App Group: die Unterhaltung des Vorschlags, über den
+    /// die Share Extension geöffnet wurde. Die App holt sie mit den geteilten
+    /// Dateien ab ([takeSharedConversation]).
+    static let sharedConversationKey = "shared_conversation"
+
+    /// Merkt sich die Unterhaltung für das gerade geteilte; nil löscht einen
+    /// alten Wert (Teilen ohne Vorschlag).
+    static func storeSharedConversation(
+        _ conversation: String?, defaults: UserDefaults? = UserDefaults(suiteName: appGroup)
+    ) {
+        if let conversation = conversation, !conversation.isEmpty {
+            defaults?.set(conversation, forKey: sharedConversationKey)
+        } else {
+            defaults?.removeObject(forKey: sharedConversationKey)
+        }
+    }
+
+    /// Die gemerkte Unterhaltung, nur einmal.
+    static func takeSharedConversation(
+        defaults: UserDefaults? = UserDefaults(suiteName: appGroup)
+    ) -> String? {
+        let conversation = defaults?.string(forKey: sharedConversationKey)
+        defaults?.removeObject(forKey: sharedConversationKey)
+        return conversation
     }
 }

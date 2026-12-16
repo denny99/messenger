@@ -533,12 +533,19 @@ class NotificationService: UNNotificationServiceExtension {
         ).map { INImage(imageData: $0) }
         // Messenger: ein Geist, den die App einer Person zuordnet, wird die
         // Person (Siri kennt sie dann einmal, nicht je Netz).
+        let persons = SiriConversations.loadPersons()
         let person = SiriConversations.person(
             userId: sender, displayName: senderName, image: senderImage,
-            persons: SiriConversations.loadPersons()
+            persons: persons
+        )
+        // Messenger (Teilen): gleiche Kennung wie die Spenden der App beim
+        // Senden, damit eingehende Nachrichten denselben Vorschlag stärken.
+        let conversation = SiriConversations.conversationIdentifier(
+            roomId: context.roomId, directUserId: groupName == nil ? sender : nil,
+            persons: persons
         )
         let intent = SiriConversations.incomingMessage(
-            sender: person, ownUserId: ownUserId, roomId: context.roomId,
+            sender: person, ownUserId: ownUserId, conversationIdentifier: conversation,
             groupName: groupName, text: text
         )
         var replacesAttachment = groupName == nil && senderImage != nil
@@ -553,6 +560,9 @@ class NotificationService: UNNotificationServiceExtension {
 
         let interaction = INInteraction(intent: intent, response: nil)
         interaction.direction = .incoming
+        // Messenger (Teilen): verlässt man den Chat, löscht die App die
+        // Spenden über diese Gruppe (lib/utils/share_suggestions.dart).
+        interaction.groupIdentifier = conversation
         do {
             try await interaction.donate()
         } catch {
