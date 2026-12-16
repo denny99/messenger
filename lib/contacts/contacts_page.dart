@@ -242,16 +242,7 @@ class _ContactsPageState extends State<ContactsPage> {
         automaticallyImplyLeading: widget.newChat,
         title: Text(widget.newChat ? 'Neuer Chat' : 'Kontakte'),
         actions: [
-          if (widget.newChat)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: TextButton.icon(
-                onPressed: () => context.go('/rooms/newgroup'),
-                icon: const Icon(Icons.group_add_outlined),
-                label: const Text('Neue Gruppe'),
-              ),
-            )
-          else
+          if (!widget.newChat)
             PopupMenuButton<_MenuAction>(
               icon: Badge(
                 isLabelVisible: suggestions > 0,
@@ -288,6 +279,22 @@ class _ContactsPageState extends State<ContactsPage> {
       ),
       body: Column(
         children: [
+          // Neuer Chat: „Neue Gruppe“ als großer Knopf direkt über der Suche.
+          if (widget.newChat)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: () => context.go('/rooms/newgroup'),
+                  icon: const Icon(Icons.group_add_outlined),
+                  label: const Text('Neue Gruppe'),
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             child: TextField(
