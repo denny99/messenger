@@ -83,7 +83,7 @@ final class MegolmDecryptorTests: XCTestCase {
         XCTAssertEqual(payload.content["msgtype"] as? String, "m.audio")
         XCTAssertEqual(
             NotificationText.body(for: payload, senderName: "Marvin", isDirect: false),
-            "Marvin: 🎤 Sprachnachricht"
+            "Marvin: 🎤 Voice message"
         )
     }
 

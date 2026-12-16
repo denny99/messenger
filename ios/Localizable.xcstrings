@@ -1,6 +1,80 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ reacted with %@" : {
+      "comment" : "Notification: reaction in a group (sender, emoji)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ hat mit %2$@ reagiert"
+          }
+        }
+      }
+    },
+    "%@ wants to chat" : {
+      "comment" : "Notification: invitation",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ möchte chatten"
+          }
+        }
+      }
+    },
+    "%lld unread" : {
+      "comment" : "Unread messages of a chat",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ungelesen"
+          }
+        }
+      }
+    },
+    "%lld unread chats" : {
+      "comment" : "App icon quick action subtitle",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ungelesener Chat"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ungelesene Chats"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld unread chat"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld unread chats"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld unread messages" : {
       "comment" : "Default notification title",
       "localizations" : {
@@ -16,7 +90,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld ungelesene nachrichten"
+                  "value" : "%lld ungelesene Nachrichten"
                 }
               }
             }
@@ -42,13 +116,200 @@
         }
       }
     },
+    "Audio" : {
+      "comment" : "Notification: audio file",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        }
+      }
+    },
+    "Call" : {
+      "comment" : "Notification: incoming call",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anruf"
+          }
+        }
+      }
+    },
+    "File" : {
+      "comment" : "Notification: file",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei"
+          }
+        }
+      }
+    },
+    "Image" : {
+      "comment" : "Notification: image",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild"
+          }
+        }
+      }
+    },
+    "Location" : {
+      "comment" : "Notification: shared location",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standort"
+          }
+        }
+      }
+    },
+    "Mark all read" : {
+      "comment" : "App icon quick action",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles gelesen"
+          }
+        }
+      }
+    },
+    "Mark as read" : {
+      "comment" : "Notification action",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als gelesen markieren"
+          }
+        }
+      }
+    },
+    "Mute" : {
+      "comment" : "Notification action",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stumm"
+          }
+        }
+      }
+    },
     "New message - open app to read" : {
       "comment" : "Default notification body",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neue Nachricht - App öffnen zum lesen"
+            "value" : "Neue Nachricht – zum Lesen die App öffnen"
+          }
+        }
+      }
+    },
+    "Poll" : {
+      "comment" : "Notification: poll without question",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umfrage"
+          }
+        }
+      }
+    },
+    "Reacted with %@" : {
+      "comment" : "Notification: reaction in a direct chat",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hat mit %@ reagiert"
+          }
+        }
+      }
+    },
+    "Reply" : {
+      "comment" : "Notification action",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "comment" : "Notification reply button",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senden"
+          }
+        }
+      }
+    },
+    "Sticker" : {
+      "comment" : "Notification: sticker",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sticker"
+          }
+        }
+      }
+    },
+    "Unknown user" : {
+      "comment" : "Notification: member without a name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbekannte Person"
+          }
+        }
+      }
+    },
+    "Video" : {
+      "comment" : "Notification: video",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
+    "Voice message" : {
+      "comment" : "Notification: voice message",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachnachricht"
+          }
+        }
+      }
+    },
+    "Write a message…" : {
+      "comment" : "Notification reply placeholder",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreibe eine Nachricht …"
           }
         }
       }

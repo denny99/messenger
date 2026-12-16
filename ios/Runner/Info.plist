@@ -55,31 +55,31 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Play audio and voice messages in the app.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Play audio and voice messages via bluetooth devices.</string>
+	<string>Play audio and voice messages via Bluetooth devices.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Play audio and voice messages on bluetooth devices</string>
+	<string>Play audio and voice messages on Bluetooth devices.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Share calendar dates with your contacts in FluffyChat.</string>
+	<string>Share calendar dates with your contacts in Omnigram.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Open the camera and take a picture to share them with your contacts on FluffyChat.</string>
+	<string>Take photos and videos with the camera and share them with your contacts in Omnigram.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Omnigram zeigt deine Kontakte zusammen mit deinen Chats und startet Anrufe und SMS.</string>
+	<string>Omnigram shows your contacts together with your chats and starts calls and text messages.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>FluffyChat uses an app lock for an additional security level</string>
+	<string>Omnigram uses Face ID to unlock the app lock.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Share your location with your contacts in FluffyChat.</string>
+	<string>Share your location with your contacts in Omnigram.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>Share your location with your contacts in FluffyChat.</string>
+	<string>Share your location with your contacts in Omnigram.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Share your location with your contacts in FluffyChat.</string>
+	<string>Share your location with your contacts in Omnigram.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record voice message and share them with your contacts on FluffyChat.</string>
+	<string>Record voice messages and make calls with your contacts in Omnigram.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Share motions with your contacts in FluffyChat.</string>
+	<string>Share motion data with your contacts in Omnigram.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Open photos from your gallery and share them with your contacts on FluffyChat.</string>
+	<string>Open photos from your library and share them with your contacts in Omnigram.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Share data with your contacts in FluffyChat.</string>
+	<string>Share data with your contacts in Omnigram.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -112,7 +112,7 @@
 		<string>INSendMessageIntent</string>
 	</array>
 	<key>NSSiriUsageDescription</key>
-	<string>Damit Siri Nachrichten vorlesen und Antworten senden kann.</string>
+	<string>So Siri can read your messages aloud and send replies.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>voip</string>

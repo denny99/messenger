@@ -23,7 +23,7 @@ final class NotificationTextTests: XCTestCase {
     }
 
     func testMedia() {
-        XCTAssertEqual(body(["msgtype": "m.image", "body": "IMG_1.jpg"], direct: true), "📷 Bild")
+        XCTAssertEqual(body(["msgtype": "m.image", "body": "IMG_1.jpg"], direct: true), "📷 Image")
         XCTAssertEqual(
             body(["msgtype": "m.image", "body": "Urlaub!", "filename": "IMG_1.jpg"], direct: true),
             "📷 Urlaub!"
@@ -31,13 +31,13 @@ final class NotificationTextTests: XCTestCase {
         XCTAssertEqual(body(["msgtype": "m.video", "body": "v.mp4"], direct: true), "🎥 Video")
         XCTAssertEqual(
             body(["msgtype": "m.audio", "body": "a.ogg", "org.matrix.msc3245.voice": [:]], direct: true),
-            "🎤 Sprachnachricht"
+            "🎤 Voice message"
         )
         XCTAssertEqual(body(["msgtype": "m.audio", "body": "song.mp3"], direct: true), "🎵 Audio")
         XCTAssertEqual(
             body(["msgtype": "m.file", "body": "Rechnung.pdf"], direct: true), "📎 Rechnung.pdf"
         )
-        XCTAssertEqual(body(["msgtype": "m.location", "body": "geo:1,2"], direct: true), "📍 Standort")
+        XCTAssertEqual(body(["msgtype": "m.location", "body": "geo:1,2"], direct: true), "📍 Location")
         XCTAssertEqual(body(["body": "😀"], type: "m.sticker", direct: true), "🖼️ Sticker")
     }
 
@@ -61,8 +61,8 @@ final class NotificationTextTests: XCTestCase {
         let content: [String: Any] = [
             "m.relates_to": ["rel_type": "m.annotation", "event_id": "$x", "key": "👍"]
         ]
-        XCTAssertEqual(body(content, type: "m.reaction"), "Marvin hat mit 👍 reagiert")
-        XCTAssertEqual(body(content, type: "m.reaction", direct: true), "Hat mit 👍 reagiert")
+        XCTAssertEqual(body(content, type: "m.reaction"), "Marvin reacted with 👍")
+        XCTAssertEqual(body(content, type: "m.reaction", direct: true), "Reacted with 👍")
     }
 
     func testReplyFallbackIsStripped() {
@@ -78,7 +78,7 @@ final class NotificationTextTests: XCTestCase {
     }
 
     func testInvite() {
-        XCTAssertEqual(NotificationText.inviteBody(inviterName: "Marvin"), "Marvin möchte chatten")
+        XCTAssertEqual(NotificationText.inviteBody(inviterName: "Marvin"), "Marvin wants to chat")
     }
 
     func testPathEncoding() {

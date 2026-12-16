@@ -165,8 +165,9 @@ final class MessengerLinks: NSObject, FlutterAppLifecycleDelegate {
 
 /// Menü am Dock-Symbol (lib/utils/app_icon_menu.dart): „Alles als gelesen
 /// markieren“ und die ungelesenen Chats. Die App schickt die Liste nach jedem
-/// Sync, dazu die festen Texte in ihrer Sprache (`labels`); eine Auswahl geht
-/// als `read_all` oder `room:<id>` zurück und bringt
+/// Sync, dazu die festen Texte in ihrer Sprache (`labels`); bis dahin gelten
+/// die Texte aus Runner/Localizable.xcstrings in der Sprache des Systems.
+/// Eine Auswahl geht als `read_all` oder `room:<id>` zurück und bringt
 /// die App nach vorn.
 final class AppIconMenu: NSObject {
   static let shared = AppIconMenu()
@@ -207,7 +208,9 @@ final class AppIconMenu: NSObject {
     let menu = NSMenu()
     menu.autoenablesItems = false
     let readAll = NSMenuItem(
-      title: labels["readAll"] ?? "Alles als gelesen markieren", action: #selector(readAll),
+      title: labels["readAll"]
+        ?? String(localized: "Mark all as read", comment: "Dock menu item"),
+      action: #selector(readAll),
       keyEquivalent: "")
     readAll.target = self
     readAll.isEnabled = !rooms.isEmpty
@@ -215,7 +218,8 @@ final class AppIconMenu: NSObject {
     if rooms.isEmpty { return menu }
     menu.addItem(.separator())
     let header = NSMenuItem(
-      title: labels["unread"] ?? "Ungelesen", action: nil, keyEquivalent: "")
+      title: labels["unread"] ?? String(localized: "Unread", comment: "Dock menu header"),
+      action: nil, keyEquivalent: "")
     header.isEnabled = false
     menu.addItem(header)
     for room in rooms.prefix(Self.maxRooms) {
@@ -229,7 +233,11 @@ final class AppIconMenu: NSObject {
     }
     if rooms.count > Self.maxRooms {
       let more = NSMenuItem(
-        title: labels["more"] ?? "… und \(rooms.count - Self.maxRooms) weitere", action: nil,
+        title: labels["more"]
+          ?? String(
+            localized: "… and \(rooms.count - Self.maxRooms) more",
+            comment: "Dock menu: chats not listed"),
+        action: nil,
         keyEquivalent: "")
       more.isEnabled = false
       more.indentationLevel = 1

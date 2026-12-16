@@ -4,6 +4,8 @@
 //
 //  Messenger: Text der Mitteilung aus einem (entschlüsselten) Event.
 //  Reine Funktionen ohne Netz und Datenbank, damit sie testbar sind.
+//  Sichtbare Texte kommen aus ios/Localizable.xcstrings (Schlüssel = englischer
+//  Text); ohne Katalog, etwa in `swift test`, bleibt es beim Englischen.
 //
 
 import Foundation
@@ -55,17 +57,20 @@ enum NotificationText {
                 let key = relatesTo["key"] as? String, !key.isEmpty
             else { return nil }
             return isDirect
-                ? "Hat mit \(key) reagiert"
-                : "\(senderName) hat mit \(key) reagiert"
+                ? String(localized: "Reacted with \(key)", comment: "Notification: reaction in a direct chat")
+                : String(
+                    localized: "\(senderName) reacted with \(key)",
+                    comment: "Notification: reaction in a group (sender, emoji)")
 
         case "org.matrix.msc3381.poll.start", "m.poll.start":
             let poll = (event.content["org.matrix.msc3381.poll.start"]
                 ?? event.content["m.poll.start"]) as? [String: Any]
             let question = (poll?["question"] as? [String: Any]).flatMap(extensibleText)
-            return truncate(prefixed("📊 \(question ?? "Umfrage")"))
+            let fallback = String(localized: "Poll", comment: "Notification: poll without question")
+            return truncate(prefixed("📊 \(question ?? fallback)"))
 
         case "m.call.invite":
-            return prefixed("📞 Anruf")
+            return prefixed("📞 " + String(localized: "Call", comment: "Notification: incoming call"))
 
         default:
             return nil
@@ -74,7 +79,7 @@ enum NotificationText {
 
     /// Text einer Einladung (unverschlüsseltes m.room.member).
     static func inviteBody(inviterName: String) -> String {
-        "\(inviterName) möchte chatten"
+        String(localized: "\(inviterName) wants to chat", comment: "Notification: invitation")
     }
 
     private static func messageBody(msgtype: String, content: [String: Any]) -> String? {
@@ -82,20 +87,22 @@ enum NotificationText {
         case "m.text", "m.notice":
             return messageText(content)
         case "m.image":
-            return media("📷", "Bild", content)
+            return media("📷", String(localized: "Image", comment: "Notification: image"), content)
         case "m.video":
-            return media("🎥", "Video", content)
+            return media("🎥", String(localized: "Video", comment: "Notification: video"), content)
         case "m.audio":
             let isVoice = content["org.matrix.msc3245.voice"] != nil
                 || content["org.matrix.msc1767.voice"] != nil
-            return isVoice ? "🎤 Sprachnachricht" : media("🎵", "Audio", content)
+            return isVoice
+                ? "🎤 " + String(localized: "Voice message", comment: "Notification: voice message")
+                : media("🎵", String(localized: "Audio", comment: "Notification: audio file"), content)
         case "m.file":
             let name = (content["filename"] as? String) ?? (content["body"] as? String)
-            return "📎 \(nonEmpty(name) ?? "Datei")"
+            return "📎 \(nonEmpty(name) ?? String(localized: "File", comment: "Notification: file"))"
         case "m.sticker":
-            return "🖼️ Sticker"
+            return "🖼️ " + String(localized: "Sticker", comment: "Notification: sticker")
         case "m.location":
-            return "📍 Standort"
+            return "📍 " + String(localized: "Location", comment: "Notification: shared location")
         default:
             // Unbekannte msgtypes haben laut Spezifikation einen lesbaren body.
             return messageText(content)

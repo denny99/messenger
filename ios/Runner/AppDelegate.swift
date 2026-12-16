@@ -109,8 +109,11 @@ class AppIconMenuPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate 
     if !rooms.isEmpty {
       items.append(
         UIApplicationShortcutItem(
-          type: Self.readAllType, localizedTitle: labels["readAllShort"] ?? "Alles gelesen",
-          localizedSubtitle: labels["unreadChats"] ?? "\(rooms.count) ungelesene Chats",
+          type: Self.readAllType, localizedTitle: labels["readAllShort"]
+            ?? String(localized: "Mark all read", comment: "App icon quick action"),
+          localizedSubtitle: labels["unreadChats"]
+            ?? String(
+              localized: "\(rooms.count) unread chats", comment: "App icon quick action subtitle"),
           icon: UIApplicationShortcutIcon(systemImageName: "checkmark.circle"), userInfo: nil))
     }
     for room in rooms.prefix(Self.maxRooms) {
@@ -119,7 +122,8 @@ class AppIconMenuPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate 
       items.append(
         UIApplicationShortcutItem(
           type: Self.roomType, localizedTitle: room["title"] as? String ?? id,
-          localizedSubtitle: room["subtitle"] as? String ?? "\(count) ungelesen",
+          localizedSubtitle: room["subtitle"] as? String
+            ?? String(localized: "\(count) unread", comment: "Unread messages of a chat"),
           icon: UIApplicationShortcutIcon(systemImageName: "bubble.left"),
           userInfo: ["id": id as NSString]))
     }
@@ -686,16 +690,22 @@ final class NotificationReply {
   /// iPhone keine eigenen (nur wenn welche übergeben werden).
   static func registerCategories() {
     let reply = UNTextInputNotificationAction(
-      identifier: replyAction, title: "Antworten",
+      identifier: replyAction,
+      title: String(localized: "Reply", comment: "Notification action"),
       // Vom Sperrbildschirm nur nach Face ID.
       options: [.authenticationRequired],
-      textInputButtonTitle: "Senden", textInputPlaceholder: "Nachricht")
+      textInputButtonTitle: String(localized: "Send", comment: "Notification reply button"),
+      textInputPlaceholder: String(
+        localized: "Write a message…", comment: "Notification reply placeholder"))
     let markAsRead = UNNotificationAction(
-      identifier: markAsReadAction, title: "Als gelesen markieren", options: [])
+      identifier: markAsReadAction,
+      title: String(localized: "Mark as read", comment: "Notification action"), options: [])
     // Wie upstream (`messageNotificationCategory` in Dart): „Stumm“ stellt den
     // Raum auf „Nur Erwähnungen“; bei verborgener Vorschau zeigt der
     // Sperrbildschirm wenigstens den Chatnamen.
-    let mute = UNNotificationAction(identifier: muteAction, title: "Stumm", options: [])
+    let mute = UNNotificationAction(
+      identifier: muteAction, title: String(localized: "Mute", comment: "Notification action"),
+      options: [])
     let category = UNNotificationCategory(
       // Messenger: INSendMessageIntent, damit Siri auf vorgelesene
       // Mitteilungen antworten kann (SiriMessageHandler).
