@@ -217,6 +217,11 @@ static void my_application_class_init(MyApplicationClass* klass) {
 static void my_application_init(MyApplication* self) {}
 
 MyApplication* my_application_new() {
+  // Messenger: GTK 3 nimmt unter Wayland den Programmnamen als app_id, sonst
+  // hieße das Fenster „messenger“ (Name der Datei). KDE ordnet es dann nicht
+  // der Desktop-Datei com.deltastone.chat-dev.desktop zu: falsches Symbol in
+  // der Kontrollleiste, und die Zahl der ungelesenen Chats landet nirgends.
+  g_set_prgname(APPLICATION_ID);
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID,
                                      // Messenger: eine Instanz statt
