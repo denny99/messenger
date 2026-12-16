@@ -9,6 +9,7 @@ import 'package:fluffychat/pages/image_viewer/pointers_listener.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -147,34 +148,37 @@ class ImageViewerView extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (hovered) ...[
-                  if (controller.canGoBack)
-                    Align(
-                      alignment: .centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: IconButton(
-                          style: iconButtonStyle,
-                          tooltip: L10n.of(context).previous,
-                          icon: const Icon(Icons.keyboard_arrow_left_outlined),
-                          onPressed: controller.prevImage,
-                        ),
+                // Messenger: Pfeile blenden mit der Maus ein und aus.
+                Align(
+                  alignment: .centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: MotionPop(
+                      visible: hovered && controller.canGoBack,
+                      child: IconButton(
+                        style: iconButtonStyle,
+                        tooltip: L10n.of(context).previous,
+                        icon: const Icon(Icons.keyboard_arrow_left_outlined),
+                        onPressed: controller.prevImage,
                       ),
                     ),
-                  if (controller.canGoNext)
-                    Align(
-                      alignment: .centerRight,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: IconButton(
-                          style: iconButtonStyle,
-                          tooltip: L10n.of(context).next,
-                          icon: const Icon(Icons.keyboard_arrow_right_outlined),
-                          onPressed: controller.nextImage,
-                        ),
+                  ),
+                ),
+                Align(
+                  alignment: .centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: MotionPop(
+                      visible: hovered && controller.canGoNext,
+                      child: IconButton(
+                        style: iconButtonStyle,
+                        tooltip: L10n.of(context).next,
+                        icon: const Icon(Icons.keyboard_arrow_right_outlined),
+                        onPressed: controller.nextImage,
                       ),
                     ),
-                ],
+                  ),
+                ),
               ],
             ),
           ),

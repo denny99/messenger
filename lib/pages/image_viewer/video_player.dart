@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -177,46 +178,51 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
     final width = videoWidth * (height / videoHeight);
 
     final chewieController = _chewieController;
-    return chewieController != null
-        ? Center(
-            child: SizedBox(
-              width: width,
-              height: height,
-              child: Chewie(controller: chewieController),
-            ),
-          )
-        : Stack(
-            children: [
-              Center(
-                child: Hero(
-                  tag: widget.event.eventId,
-                  child: hasThumbnail
-                      ? MxcImage(
-                          event: widget.event,
-                          isThumbnail: true,
-                          width: width,
-                          height: height,
-                          fit: BoxFit.cover,
-                          placeholder: (context) => BlurHash(
-                            blurhash: blurHash,
+    // Messenger: Vorschau mit Kreisel blendet ins Video über.
+    return MotionCrossFade(
+      child: chewieController != null
+          ? Center(
+              key: const ValueKey('video'),
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: Chewie(controller: chewieController),
+              ),
+            )
+          : Stack(
+              key: const ValueKey('preview'),
+              children: [
+                Center(
+                  child: Hero(
+                    tag: widget.event.eventId,
+                    child: hasThumbnail
+                        ? MxcImage(
+                            event: widget.event,
+                            isThumbnail: true,
                             width: width,
                             height: height,
                             fit: BoxFit.cover,
+                            placeholder: (context) => BlurHash(
+                              blurhash: blurHash,
+                              width: width,
+                              height: height,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : BlurHash(
+                            blurhash: blurHash,
+                            width: width,
+                            height: height,
                           ),
-                        )
-                      : BlurHash(
-                          blurhash: blurHash,
-                          width: width,
-                          height: height,
-                        ),
+                  ),
                 ),
-              ),
-              Center(
-                child: CircularProgressIndicator.adaptive(
-                  value: _downloadProgress,
+                Center(
+                  child: CircularProgressIndicator.adaptive(
+                    value: _downloadProgress,
+                  ),
                 ),
-              ),
-            ],
-          );
+              ],
+            ),
+    );
   }
 }
