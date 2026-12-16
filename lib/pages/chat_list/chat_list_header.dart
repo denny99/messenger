@@ -96,14 +96,22 @@ class ChatListHeader extends StatelessWidget implements PreferredSizeWidget {
                                 color: theme.colorScheme.onPrimaryContainer,
                               ),
                             )
-                    : SizedBox(
+                    // Messenger: die Mindestgröße des Feldes wie ohne
+                    // Überblenden, sonst schrumpft der Kreisel auf 8 px.
+                    : ConstrainedBox(
                         key: const ValueKey('sync'),
-                        width: 8,
-                        height: 8,
-                        child: Center(
-                          child: CircularProgressIndicator.adaptive(
-                            strokeWidth: 2,
-                            value: status.progress,
+                        constraints: const BoxConstraints(
+                          minWidth: kMinInteractiveDimension,
+                          minHeight: kMinInteractiveDimension,
+                        ),
+                        child: SizedBox(
+                          width: 8,
+                          height: 8,
+                          child: Center(
+                            child: CircularProgressIndicator.adaptive(
+                              strokeWidth: 2,
+                              value: status.progress,
+                            ),
                           ),
                         ),
                       ),

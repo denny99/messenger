@@ -1,5 +1,6 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -446,12 +447,24 @@ class _AddressBookBulkSheetState extends State<AddressBookBulkSheet> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: done != null
-              ? LinearProgressIndicator(value: count == 0 ? null : done / count)
-              : FilledButton(
-                  onPressed: count == 0 ? null : _run,
-                  child: Text(l10n.addressBookTakeOver(count)),
-                ),
+          // Knopf und Fortschritt blenden über.
+          child: MotionSwitcher(
+            scale: 0.96,
+            child: done != null
+                ? LinearProgressIndicator(
+                    key: const ValueKey('progress'),
+                    value: count == 0 ? null : done / count,
+                  )
+                // Volle Breite wie ohne Überblenden.
+                : SizedBox(
+                    key: const ValueKey('button'),
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: count == 0 ? null : _run,
+                      child: Text(l10n.addressBookTakeOver(count)),
+                    ),
+                  ),
+          ),
         ),
       ),
     );

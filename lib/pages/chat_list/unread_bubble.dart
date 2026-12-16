@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -41,21 +42,25 @@ class UnreadBubble extends StatelessWidget {
             : theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(unreadBubbleSize),
       ),
-      child: hasNotifications || room.markedUnread
-          ? Text(
-              room.notificationCount.toString(),
-              style: TextStyle(
-                color: room.highlightCount > 0
-                    ? theme.colorScheme.onError
-                    : hasNotifications
-                    ? theme.colorScheme.onPrimary
-                    : theme.colorScheme.onPrimaryContainer,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-              textAlign: .center,
-            )
-          : const SizedBox.shrink(),
+      // Messenger: eine neue Zahl blendet über die alte.
+      child: MotionSwitcher(
+        child: hasNotifications || room.markedUnread
+            ? Text(
+                key: ValueKey(room.notificationCount),
+                room.notificationCount.toString(),
+                style: TextStyle(
+                  color: room.highlightCount > 0
+                      ? theme.colorScheme.onError
+                      : hasNotifications
+                      ? theme.colorScheme.onPrimary
+                      : theme.colorScheme.onPrimaryContainer,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+                textAlign: .center,
+              )
+            : const SizedBox.shrink(key: ValueKey('none')),
+      ),
     );
   }
 }

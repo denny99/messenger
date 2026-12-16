@@ -23,6 +23,7 @@ import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' as sdk;
@@ -562,13 +563,20 @@ class _SpaceViewState extends State<SpaceView> {
                                 onPressed: isLoading
                                     ? null
                                     : () => _loadHierarchy(spaceId),
-                                child: isLoading
-                                    ? const SizedBox.square(
-                                        dimension: 20,
-                                        child:
-                                            CircularProgressIndicator.adaptive(),
-                                      )
-                                    : Text(L10n.of(context).loadMore),
+                                // Messenger: Kreisel und Text blenden über.
+                                child: MotionSwitcher(
+                                  child: isLoading
+                                      ? const SizedBox.square(
+                                          key: ValueKey('loading'),
+                                          dimension: 20,
+                                          child:
+                                              CircularProgressIndicator.adaptive(),
+                                        )
+                                      : Text(
+                                          key: const ValueKey('more'),
+                                          L10n.of(context).loadMore,
+                                        ),
+                                ),
                               ),
                             );
                           }
