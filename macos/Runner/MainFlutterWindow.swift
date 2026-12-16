@@ -22,6 +22,7 @@ class MainFlutterWindow: NSWindow {
     registerFilesChannel(messenger: flutterViewController.engine.binaryMessenger)
     registerContactsChannel(messenger: flutterViewController.engine.binaryMessenger)
     MessengerLinks.shared.register(messenger: flutterViewController.engine.binaryMessenger)
+    SharedItems.shared.register(messenger: flutterViewController.engine.binaryMessenger)
     AppIconMenu.shared.register(messenger: flutterViewController.engine.binaryMessenger)
     registerSeasonIconChannel(messenger: flutterViewController.engine.binaryMessenger)
 
@@ -190,6 +191,44 @@ final class MessengerLinks: NSObject, FlutterAppLifecycleDelegate {
       links.forEach { channel?.invokeMethod("open", arguments: $0) }
     } else {
       pending.append(contentsOf: links)
+    }
+    return true
+  }
+}
+
+/// Teilen auf dem Mac: Die Share Extension „Omnigram Share“ legt das
+/// Geteilte in den Briefkasten der App Group (Omnigram Share/ShareInbox.swift)
+/// und öffnet die App mit `omnigram-share://incoming`. Die App kommt nach
+/// vorn und meldet `shared`; Dart holt mit `takeSharedItems` ab
+/// (lib/utils/mac_share_inbox.dart). Beim Kaltstart holt Dart von selbst ab,
+/// sobald die Chatliste steht.
+final class SharedItems: NSObject, FlutterAppLifecycleDelegate {
+  static let shared = SharedItems()
+  private var channel: FlutterMethodChannel?
+  private var ready = false
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.deltastone.chat/share", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "takeSharedItems" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self?.ready = true
+      result(ShareInbox.takeAll())
+    }
+    self.channel = channel
+    (NSApplication.shared.delegate as? FlutterAppDelegate)?.addApplicationLifecycleDelegate(self)
+  }
+
+  func handleOpen(_ urls: [URL]) -> Bool {
+    guard urls.contains(where: { $0.scheme == ShareInbox.urlScheme }) else { return false }
+    NSApp.unhide(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    NSApp.windows.first { $0 is MainFlutterWindow }?.makeKeyAndOrderFront(nil)
+    if ready {
+      channel?.invokeMethod("shared", arguments: nil)
     }
     return true
   }
