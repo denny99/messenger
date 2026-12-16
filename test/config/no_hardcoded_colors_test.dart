@@ -17,14 +17,6 @@ void main() {
     'lib/utils/code_highlight_theme.dart',
   };
 
-  /// Vorläufig: höchstens so viele Fundstellen je Datei. Räumt der
-  /// Dialog-Umbau auf; danach die Einträge entfernen.
-  const pendingFindings = {
-    'lib/pages/key_verification/key_verification_dialog.dart': 1,
-    'lib/widgets/adaptive_dialogs/public_room_dialog.dart': 1,
-    'lib/widgets/adaptive_dialogs/user_dialog.dart': 1,
-  };
-
   test('keine festen Farben in lib/', () {
     final problems = <String>[];
     final files =
@@ -38,8 +30,7 @@ void main() {
       final path = file.path.replaceAll(r'\', '/');
       if (allowedFiles.contains(path)) continue;
       final findings = hardcodedColors(file.readAsStringSync());
-      final pending = pendingFindings[path] ?? 0;
-      if (findings.length <= pending) continue;
+      if (findings.isEmpty) continue;
       for (final finding in findings) {
         problems.add('$path:${finding.line}: ${finding.text}');
       }

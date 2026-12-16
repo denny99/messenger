@@ -5,6 +5,7 @@ import 'package:fluffychat/pages/chat/start_poll_bottom_sheet.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -129,7 +130,7 @@ Future<List<XFile>> runAddPopupMenuAction(
       );
       return [?file];
     case AddPopupMenuActions.location:
-      await showAdaptiveDialog(
+      await showAppDialog(
         context: context,
         builder: (c) => SendLocationDialog(room: room),
       );

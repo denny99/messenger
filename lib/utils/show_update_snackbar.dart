@@ -10,6 +10,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -97,10 +98,10 @@ abstract class UpdateNotifier {
 
     if (currentVersion != storedVersion) {
       if (storedVersion != null) {
-        showDialog(
+        showAppDialog(
           barrierDismissible: true,
           context: context,
-          builder: (context) => AlertDialog(
+          builder: (context) => AppDialog(
             // Messenger: App-Logo statt des Upstream-Banners,
             // das „All rights reserved“ ist und daher nicht im Fork liegt.
             title: Center(
@@ -134,13 +135,11 @@ abstract class UpdateNotifier {
             actions: [
               AdaptiveDialogAction(
                 bigButtons: true,
-                targetPlatform: TargetPlatform.android,
                 onPressed: () => launchUrlString(AppConfig.changelogUrl),
                 child: Text(l10n.changelog),
               ),
               AdaptiveDialogAction(
                 bigButtons: true,
-                targetPlatform: TargetPlatform.android,
                 onPressed: () => Navigator.of(context).pop(),
                 child: Text(l10n.close),
               ),

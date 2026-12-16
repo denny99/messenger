@@ -7,6 +7,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/key_verification/key_verification_dialog.dart';
 import 'package:fluffychat/utils/beautify_string_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/dialog_text_field.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,9 +38,9 @@ Future<bool> showTrustUserInRoomDialog(BuildContext context, Room room) async {
   final l10n = L10n.of(context);
   final theme = Theme.of(context);
 
-  final action = await showAdaptiveDialog<_Action>(
+  final action = await showAppDialog<_Action>(
     context: context,
-    builder: (context) => AlertDialog.adaptive(
+    builder: (context) => AppDialog(
       title: Center(
         child: Icon(
           Icons.lock_outlined,
