@@ -7,6 +7,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/call/call_page.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CallOverlay extends StatelessWidget {
@@ -29,7 +30,7 @@ class CallOverlay extends StatelessWidget {
               children: [
                 child,
                 AnimatedPositioned(
-                  duration: FluffyThemes.animationDuration,
+                  duration: Motion.of(context, FluffyThemes.animationDuration),
                   curve: FluffyThemes.animationCurve,
                   top: callFullScreen
                       ? 0

@@ -13,6 +13,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -152,8 +153,11 @@ class _ShareScaffoldDialogState extends State<ShareScaffoldDialog> {
               }
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: Opacity(
+                // Messenger: Ausgefilterte Zeile blasst weich ab.
+                child: AnimatedOpacity(
                   opacity: filterOut ? 0.5 : 1,
+                  duration: Motion.of(context, Motion.fast),
+                  curve: Motion.curve,
                   child: FutureBuilder(
                     future: room.loadHeroUsers(),
                     builder: (context, _) => CheckboxListTile.adaptive(
@@ -196,7 +200,7 @@ class _ShareScaffoldDialogState extends State<ShareScaffoldDialog> {
         ],
       ),
       bottomNavigationBar: AnimatedSize(
-        duration: FluffyThemes.animationDuration,
+        duration: Motion.of(context, FluffyThemes.animationDuration),
         curve: FluffyThemes.animationCurve,
         child: selectedRoomId == null
             ? const SizedBox.shrink()

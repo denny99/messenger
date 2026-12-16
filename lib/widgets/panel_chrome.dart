@@ -39,13 +39,15 @@ class PanelSearchField extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           hintText: hintText ?? L10n.of(context).search,
           prefixIcon: const Icon(Icons.search_outlined),
-          suffixIcon: value.text.isEmpty
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: L10n.of(context).panelClearSearch,
-                  onPressed: controller.clear,
-                ),
+          // Messenger: Leeren-Knopf ploppt auf, sobald etwas dasteht.
+          suffixIcon: MotionPop(
+            visible: value.text.isNotEmpty,
+            child: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: L10n.of(context).panelClearSearch,
+              onPressed: controller.clear,
+            ),
+          ),
         ),
       ),
     );
