@@ -57,6 +57,36 @@ List<MapEntry<String, ImagePackImageContent>> searchStickers(
   ];
 }
 
+/// Reihenfolge der mitgelieferten Pakete (Wunsch von Denny, 16.12.2026):
+/// deltastone, Poolmeier, Gaming (die Hunde), Claude, Katzen; dann Pakete,
+/// die hier nicht stehen; zuletzt die beiden Emoji-Pakete.
+const _packsFirst = ['deltastone', 'poolmeier', 'gaming', 'claude', 'cats'];
+const _packsLast = ['fluent', 'noto'];
+
+/// Rang eines Pakets nach seinem Slug. Pakete aus Sticker-Räumen heißen
+/// beim SDK `<raumname>-<paket-id>-<raum-id>` (slugify), daher zählt die
+/// Paket-ID als ein Stück zwischen Bindestrichen.
+int stickerPackRank(String slug) {
+  final parts = slug.toLowerCase().split('-').toSet();
+  for (final (i, id) in _packsFirst.indexed) {
+    if (parts.contains(id)) return i;
+  }
+  for (final (i, id) in _packsLast.indexed) {
+    if (parts.contains(id)) return _packsFirst.length + 1 + i;
+  }
+  return _packsFirst.length;
+}
+
+/// [slugs] nach [stickerPackRank], bei gleichem Rang in der alten Folge.
+List<String> sortStickerPacks(Iterable<String> slugs) {
+  final indexed = slugs.indexed.toList();
+  indexed.sort((a, b) {
+    final byRank = stickerPackRank(a.$2).compareTo(stickerPackRank(b.$2));
+    return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
+  });
+  return [for (final (_, slug) in indexed) slug];
+}
+
 class _Section {
   _Section({
     required this.id,
@@ -134,8 +164,9 @@ class _StickerPanelState extends State<StickerPanel> {
         iconData: Icons.face_outlined,
         canCreate: true,
       ),
-      for (final MapEntry(key: slug, value: pack) in packs.entries)
-        if (slug != 'user' && pack.images.isNotEmpty)
+      for (final slug in sortStickerPacks(packs.keys))
+        if (packs[slug] case final pack?
+            when slug != 'user' && pack.images.isNotEmpty)
           _Section(
             id: slug,
             title: pack.pack.displayName ?? slug,

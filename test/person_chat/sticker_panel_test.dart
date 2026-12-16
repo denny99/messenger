@@ -48,6 +48,32 @@ void main() {
     });
   });
 
+  test('Pakete in Dennys Reihenfolge, Emoji-Pakete zuletzt', () {
+    String room(String id) => 'omnigram-sticker-$id-abcdef-family-price-de';
+    expect(
+      sortStickerPacks([
+        room('noto'),
+        room('cats'),
+        'fremd',
+        room('claude'),
+        room('fluent'),
+        room('gaming'),
+        room('poolmeier'),
+        room('deltastone'),
+      ]),
+      [
+        room('deltastone'),
+        room('poolmeier'),
+        room('gaming'),
+        room('claude'),
+        room('cats'),
+        'fremd',
+        room('fluent'),
+        room('noto'),
+      ],
+    );
+  });
+
   test('Suche über Kurzname und Beschreibung, jede Datei einmal', () {
     final a = ImagePackContent.fromJson({
       'images': {
