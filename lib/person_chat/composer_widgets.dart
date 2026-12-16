@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'add_sticker_button.dart';
 import 'composer_actions.dart';
 import 'composer_logic.dart';
 import 'gif_picker.dart';
@@ -75,27 +76,35 @@ class ComposerEmojiPicker extends StatelessWidget {
                     onChanged();
                   },
                 ),
-                StickerPickerDialog(
-                  room: room,
-                  onSelected: (sticker) {
-                    // Messenger: upstream-PR #3482, zuletzt benutzte
-                    // Sticker.
-                    final store = Matrix.of(context).store;
-                    onStickerSent();
-                    sendSticker(context, room, sticker)
-                        .then((sent) async {
-                          if (!sent) return;
-                          await RecentStickersStore.add(
-                            store,
-                            room.client.userID,
-                            sticker.url,
+                // Messenger (Sticker): „+“ holt eigene Sticker ins
+                // persönliche Paket; danach neu bauen, damit sie erscheinen.
+                StatefulBuilder(
+                  builder: (context, setState) => StickerPickerDialog(
+                    room: room,
+                    addButton: AddStickerButton(
+                      client: room.client,
+                      onAdded: () => setState(() {}),
+                    ),
+                    onSelected: (sticker) {
+                      // Messenger: upstream-PR #3482, zuletzt benutzte
+                      // Sticker.
+                      final store = Matrix.of(context).store;
+                      onStickerSent();
+                      sendSticker(context, room, sticker)
+                          .then((sent) async {
+                            if (!sent) return;
+                            await RecentStickersStore.add(
+                              store,
+                              room.client.userID,
+                              sticker.url,
+                            );
+                          })
+                          .catchError(
+                            (Object e, StackTrace s) =>
+                                Logs().w('Sticker nicht gesendet', e, s),
                           );
-                        })
-                        .catchError(
-                          (Object e, StackTrace s) =>
-                              Logs().w('Sticker nicht gesendet', e, s),
-                        );
-                  },
+                    },
+                  ),
                 ),
                 GifPicker(
                   client: room.client,
