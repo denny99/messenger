@@ -1,12 +1,14 @@
 // ignore_for_file: depend_on_referenced_packages, invalid_use_of_internal_member
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/pages/chat/events/image_bubble.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -107,4 +109,70 @@ void main() {
     await show(tester, _StickerEvent(room, r'$echt2'));
     expect(find.byType(Image), findsOneWidget);
   });
+
+  // Ohne Ersatz für `downloadAndDecryptAttachment`: Solange das Ereignis
+  // unterwegs ist, sucht das SDK die Datei nur im lokalen Zwischenspeicher.
+  // Ein Sticker aus einem Paket und ein weitergeleitetes Bild liegen aber
+  // schon auf dem Server.
+  for (final (name, type, content) in [
+    ('Sticker', EventTypes.Sticker, {'body': 'Claude winkt'}),
+    (
+      'weitergeleitetes Bild',
+      EventTypes.Message,
+      {'msgtype': 'm.image', 'body': 'a.png', 'filename': 'a.png'},
+    ),
+  ]) {
+    testWidgets('$name ist schon beim Senden zu sehen und bleibt', (
+      tester,
+    ) async {
+      final client = room.client;
+      client.homeserver = Uri.parse('https://x');
+      client.httpClient = MockClient((request) async {
+        if (request.url.path.endsWith('/versions')) {
+          return http.Response('{"versions":["v1.11"]}', 200);
+        }
+        return http.Response.bytes(_png, 200);
+      });
+      final cancelled = <String>[];
+      final sub = client.onCancelSendEvent.stream.listen(cancelled.add);
+      addTearDown(sub.cancel);
+
+      Event event(String id, EventStatus status) => Event(
+        room: room,
+        eventId: EventId(id),
+        senderId: UserId('@me:x'),
+        type: type,
+        content: {...content, 'url': 'mxc://x/wave'},
+        originServerTs: DateTime.now(),
+        unsigned: {'transaction_id': 'tx3'},
+        status: status,
+      );
+
+      // Der unscharfe Platzhalter ist auch ein Image: an den Daten erkennen.
+      final realImage = find.byWidgetPredicate((w) {
+        final image = w is Image ? w.image : null;
+        return image is MemoryImage && listEquals(image.bytes, _png);
+      });
+
+      Future<void> showReal(Event event) async {
+        await tester.pumpWidget(
+          MaterialApp(home: Scaffold(body: ImageBubble(event))),
+        );
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+      }
+
+      await showReal(event('tx3', EventStatus.sending));
+      expect(tester.takeException(), isNull);
+      expect(realImage, findsOneWidget);
+      expect(cancelled, isEmpty);
+
+      await showReal(event(r'$echt3', EventStatus.synced));
+      expect(realImage, findsOneWidget);
+    });
+  }
 }

@@ -122,7 +122,8 @@ class _MxcImageState extends State<MxcImage> {
           }.contains(event.messageType)) {
         Logs().e('Event of type ${event.messageType} has no thumbnail!');
       }
-      final data = await event.downloadAndDecryptAttachment(
+      final source = await _downloadableEvent(event);
+      final data = await source.downloadAndDecryptAttachment(
         getThumbnail: useThumbnail,
       );
       if (data.detectFileType is MatrixImageFile) {
@@ -136,6 +137,28 @@ class _MxcImageState extends State<MxcImage> {
         return;
       }
     }
+  }
+
+  /// Messenger: Solange [event] unterwegs ist, sucht das SDK die Datei nur im
+  /// lokalen Zwischenspeicher. Ein Sticker aus einem Paket und ein
+  /// weitergeleitetes Bild wurden nie hochgeladen, sie liegen schon auf dem
+  /// Server: Beim Sticker (ohne Dateinamen) warf das SDK, beim Bild brach es
+  /// das Senden in der Anzeige ab. Solche Ereignisse lädt es als gesendete.
+  Future<Event> _downloadableEvent(Event event) async {
+    final transactionId = event.transactionId;
+    if (event.status.isSent ||
+        transactionId == null ||
+        event.attachmentMxcUrl == null) {
+      return event;
+    }
+    final localFile = await event.room.client.database.getFile(
+      Uri(scheme: 'cache', host: 'file', path: transactionId),
+    );
+    if (localFile != null) return event;
+    return Event.fromJson({
+      ...event.toJson(),
+      'status': EventStatus.sent.intValue,
+    }, event.room);
   }
 
   Future<void> _tryLoad() async {
