@@ -12,6 +12,10 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 /// holt es ab. Heraus kommen dieselben [SharedMediaFile]s wie beim Teilen auf
 /// dem iPhone, damit der Rest gleich bleibt (Chat wählen, das Geteilte liegt
 /// in der Eingabe).
+///
+/// Unter Linux kommen über denselben Kanal die Dateien, die man der App als
+/// Argument gibt (Dolphin: „Öffnen mit → Omnigram“); linux/runner/
+/// desktop_channels.cc liefert sie im selben Format.
 abstract final class MacShareInbox {
   static const channel = MethodChannel('com.deltastone.chat/share');
 
@@ -19,7 +23,7 @@ abstract final class MacShareInbox {
   /// und danach jedes neue Teilen. Mehrfaches Aufrufen ersetzt nur den
   /// Empfänger.
   static void listen(void Function(List<SharedMediaFile> files) onShared) {
-    if (!PlatformInfos.isMacOS) return;
+    if (!PlatformInfos.isMacOS && !PlatformInfos.isLinux) return;
     Future<void> deliver() async {
       final files = await take();
       if (files.isNotEmpty) onShared(files);
