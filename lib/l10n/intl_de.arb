@@ -2227,8 +2227,6 @@
     "seasonLookScene": "Szene",
     "seasonLookAuto": "Automatisch",
     "seasonLookPreview": "Vorschau des Saison-Looks",
-    "channelStripes": "Netzfarbe an Nachrichten",
-    "channelStripesDescription": "Im Chat mit jemandem, den du über mehrere Netze erreichst, zeigt ein schmaler Streifen, über welches Netz eine Nachricht lief",
     "chatBackground": "Hintergrund für diesen Chat",
     "chatBackgroundDefault": "Standard",
     "chatBackgroundNone": "Keiner",

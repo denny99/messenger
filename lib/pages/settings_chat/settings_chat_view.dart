@@ -68,12 +68,6 @@ class SettingsChatView extends StatelessWidget {
                 title: L10n.of(context).swipeRightToLeftToReply,
                 setting: AppSettings.swipeRightToLeftToReply,
               ),
-              // Messenger (Netzfarbe): Streifen an den Blasen im Personen-Chat.
-              SettingsSwitchListTile.adaptive(
-                title: L10n.of(context).channelStripes,
-                subtitle: L10n.of(context).channelStripesDescription,
-                setting: AppSettings.channelStripes,
-              ),
               SettingsSwitchListTile.adaptive(
                 title: L10n.of(context).showThumbnailsInTimeline,
                 setting: AppSettings.showThumbnailsInTimeline,

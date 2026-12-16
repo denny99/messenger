@@ -64,7 +64,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'attach_panel.dart';
 import 'birthday_suggestion.dart';
-import 'channel_colors.dart';
 import 'chat_background_sheet.dart';
 import 'chat_shortcuts.dart';
 import 'chat_shortcuts_view.dart';
@@ -2404,8 +2403,6 @@ class _PersonChatPageState extends State<PersonChatPage>
                 colors: colors,
                 horizontalPadding: horizontalPadding,
                 networks: networks,
-                // Messenger (Netzfarbe): Streifen nur bei mehreren Netzen.
-                channelStripes: showChannelStripes(chat),
                 readMarkerIndex: readMarkerIndex,
                 latestOwn: latestOwn,
                 hasWallpaper: hasWallpaper,
@@ -2420,7 +2417,6 @@ class _PersonChatPageState extends State<PersonChatPage>
     required List<Color> colors,
     required double horizontalPadding,
     required Map<String, ChatNetwork> networks,
-    required bool channelStripes,
     required int? readMarkerIndex,
     required Set<String> latestOwn,
     required bool hasWallpaper,
@@ -2531,9 +2527,6 @@ class _PersonChatPageState extends State<PersonChatPage>
                         networkBadge: network == null
                             ? null
                             : NetworkLogo(network, size: 13),
-                        channelColor: channelStripes && network != null
-                            ? channelColor(Theme.of(context), network)
-                            : null,
                         // Messenger (Nachrichten-Menü): Rechtsklick, langes
                         // Drücken und Knöpfe beim Überfahren statt Auswahl.
                         onContextMenu: (anchor, {reactionsOnly = false}) =>
