@@ -52,16 +52,7 @@ class NewGroupView extends StatelessWidget {
 
         actionsPadding: EdgeInsets.symmetric(horizontal: 12),
       ),
-      body: MaxWidthBody(
-        // Messenger: erst wählen, wo die Gruppe lebt (group_home_view.dart).
-        child: controller.choosingHome
-            ? GroupHomeList(
-                homes: controller.homes,
-                loading: controller.homesLoading,
-                onSelected: controller.selectHome,
-              )
-            : _form(context),
-      ),
+      body: MaxWidthBody(child: _form(context)),
     );
   }
 
@@ -107,11 +98,17 @@ class NewGroupView extends StatelessWidget {
             style: theme.textTheme.titleLarge,
           ),
         ),
-        // Messenger: gewähltes Netz, Konto und Gruppentyp.
+        // Messenger: Kanal der Gruppe über dem Namen, dann Konto und
+        // Gruppentyp (Wunsch von Denny, 16.12.2026).
         if (controller.createGroupType == CreateGroupType.group && home != null)
-          GroupHomeHeader(
-            home: home,
-            onChange: controller.loading ? null : controller.clearHome,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: GroupChannelField(
+              homes: controller.availableHomes,
+              selected: home,
+              loading: controller.homesLoading,
+              onChanged: controller.loading ? null : controller.selectHome,
+            ),
           ),
         if (bridged && home!.accounts.length > 1)
           Padding(

@@ -502,3 +502,36 @@ Future<Room?> joinPortalRoom(
   }
   return room;
 }
+
+/// Dieselbe Person: dasselbe Objekt, derselbe Adressbuch-Eintrag oder ein
+/// gemeinsamer Chat-Partner.
+bool samePerson(ContactPerson a, ContactPerson b) =>
+    identical(a, b) ||
+    (a.entry != null && a.entry!.id == b.entry?.id) ||
+    a.chats.any((c) => b.chats.any((d) => d.userId == c.userId));
+
+/// Messenger (Gruppe): nach einem Wechsel des Kanals. Wer aus [selected]
+/// auch im neuen Netz unter [candidates] steht (gleiche ID oder dieselbe
+/// Person), bleibt, und zwar mit seiner Identität im neuen Netz; die
+/// anderen fallen raus (Wunsch von Denny, 16.12.2026).
+({List<GroupCandidate> kept, List<GroupCandidate> dropped}) keepReachable(
+  List<GroupCandidate> selected,
+  List<GroupCandidate> candidates,
+) {
+  final kept = <GroupCandidate>[];
+  final dropped = <GroupCandidate>[];
+  for (final user in selected) {
+    final person = user.person;
+    final match = candidates.firstWhereOrNull(
+      (c) =>
+          c.userId == user.userId ||
+          (person != null && c.person != null && samePerson(person, c.person!)),
+    );
+    if (match == null) {
+      dropped.add(user);
+    } else if (!kept.contains(match)) {
+      kept.add(match);
+    }
+  }
+  return (kept: kept, dropped: dropped);
+}

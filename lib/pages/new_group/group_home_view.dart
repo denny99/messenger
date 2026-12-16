@@ -7,97 +7,84 @@ import 'package:fluffychat/pages/new_group/group_home.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-/// Erster Schritt von „Neue Gruppe“: Matrix und die verbundenen Netze.
-class GroupHomeList extends StatelessWidget {
+/// Messenger (Gruppe): Kanal der Gruppe als Auswahlfeld über dem Namen,
+/// mit Logo wie die Kanalwahl am Chat. Es stehen nur Netze zur Wahl, deren
+/// Bridge Gruppen anlegen kann; bei Mail darunter, wie die Gruppe arbeitet.
+class GroupChannelField extends StatelessWidget {
   final List<GroupHome> homes;
+  final GroupHome selected;
 
-  /// Es werden noch Netze geprüft.
+  /// Die Netze werden noch gefragt (weitere können dazukommen).
   final bool loading;
-  final ValueChanged<GroupHome> onSelected;
+  final ValueChanged<GroupHome>? onChanged;
 
-  const GroupHomeList({
+  const GroupChannelField({
     required this.homes,
+    required this.selected,
     required this.loading,
-    required this.onSelected,
+    required this.onChanged,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final items = homes.contains(selected) ? homes : [selected, ...homes];
+    final onChanged = this.onChanged;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 32, 16, 8),
-          child: Text(
-            'Wo soll die Gruppe leben?',
-            style: theme.textTheme.titleLarge,
-            textAlign: TextAlign.center,
+        DropdownButtonFormField<GroupHome>(
+          // Neu aufbauen, wenn Netze dazukommen.
+          key: ValueKey(items.length),
+          initialValue: selected,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: 'Kanal',
+            suffixIcon: loading
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                    ),
+                  )
+                : null,
           ),
+          items: [
+            for (final home in items)
+              DropdownMenuItem(
+                value: home,
+                child: Row(
+                  children: [
+                    NetworkLogo(home.network, size: 24),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        home.isMail ? 'E-Mail' : home.label,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          onChanged: onChanged == null
+              ? null
+              : (home) {
+                  if (home != null) onChanged(home);
+                },
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-          child: Text(
-            'Eine Gruppe gibt es nur in einem Netz. Danach wählst du die '
-            'Leute aus diesem Netz aus.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+        if (selected.isMail)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Text(
+              mailGroupHint,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            textAlign: TextAlign.center,
-          ),
-        ),
-        for (final home in homes)
-          ListTile(
-            enabled: home.available,
-            leading: Opacity(
-              opacity: home.available ? 1 : 0.4,
-              child: NetworkLogo(home.network, size: 40),
-            ),
-            title: Text(home.label),
-            subtitle: Text(home.subtitle),
-            trailing: home.available ? const Icon(Icons.chevron_right) : null,
-            onTap: home.available ? () => onSelected(home) : null,
-          ),
-        if (loading)
-          const ListTile(
-            leading: SizedBox.square(
-              dimension: 40,
-              child: Center(child: CircularProgressIndicator.adaptive()),
-            ),
-            title: Text('Netze werden geprüft …'),
           ),
       ],
     );
   }
-}
-
-/// Kopf des Formulars: gewähltes Netz mit „Ändern“.
-class GroupHomeHeader extends StatelessWidget {
-  final GroupHome home;
-  final VoidCallback? onChange;
-
-  const GroupHomeHeader({required this.home, this.onChange, super.key});
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    leading: NetworkLogo(home.network, size: 32),
-    title: Text(
-      home.isMatrix
-          ? 'Gruppe in Matrix'
-          : home.isMail
-          ? 'Mail-Gruppe'
-          : 'Gruppe in ${home.label}',
-    ),
-    subtitle: home.isMatrix
-        ? null
-        : Text(
-            home.isMail
-                ? mailGroupHint
-                : 'Wird in ${home.label} angelegt, nur Leute von dort',
-          ),
-    trailing: TextButton(onPressed: onChange, child: const Text('Ändern')),
-  );
 }
 
 /// Zeigt, wer nicht in die Gruppe kam, und bietet die Einladung per

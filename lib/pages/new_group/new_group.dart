@@ -81,11 +81,12 @@ class NewGroupController extends State<NewGroup> {
     searchUsers();
   }
 
-  // Messenger: zuerst wählt man, wo die Gruppe lebt (Matrix oder ein Netz),
-  // dann nur Leute von dort. Ein Netz legt die Gruppe selbst an.
+  // Messenger: die Gruppe lebt in einem Kanal (Matrix oder ein Netz), die
+  // Wahl steht im Formular über dem Namen; Leute nur von dort. Ein Netz
+  // legt die Gruppe selbst an.
 
-  /// Gewählter Ort; null, solange die Auswahl offen ist.
-  GroupHome? home;
+  /// Gewählter Kanal, anfangs Matrix.
+  GroupHome? home = GroupHome.matrix;
 
   /// Matrix und die geladenen Netze, sortiert ([sortGroupHomes]).
   List<GroupHome> homes = const [GroupHome.matrix];
@@ -111,10 +112,6 @@ class NewGroupController extends State<NewGroup> {
       ? ChatNetwork.matrix
       : home?.network ?? ChatNetwork.matrix;
 
-  /// Die Netzwahl ist dran (nur bei Gruppen).
-  bool get choosingHome =>
-      createGroupType == CreateGroupType.group && home == null;
-
   /// Die Gruppe wird über eine Bridge im Netz angelegt.
   bool get bridged =>
       createGroupType == CreateGroupType.group &&
@@ -136,7 +133,18 @@ class NewGroupController extends State<NewGroup> {
     return max > 0 ? max : AppSettings.roomCreationMaxInvite.value;
   }
 
+  /// Netze, in denen sich eine Gruppe anlegen lässt; die anderen stehen
+  /// gar nicht erst zur Wahl.
+  List<GroupHome> get availableHomes => [
+    for (final h in homes)
+      if (h.available) h,
+  ];
+
+  /// Kanal gewechselt: Wer dort auch erreichbar ist, bleibt ausgewählt,
+  /// die anderen fallen raus (mit Hinweis).
   void selectHome(GroupHome selected) {
+    if (selected == home) return;
+    final before = selectedUsers.toList();
     setState(() {
       home = selected;
       accountId = preselectedAccount(
@@ -145,20 +153,27 @@ class NewGroupController extends State<NewGroup> {
       );
       groupType = selected.types.firstOrNull;
       disappearing = DisappearingPreset.off;
-      selectedUsers.clear();
       if (!avatarAllowed) {
         avatar = null;
         avatarUrl = null;
       }
     });
+    final result = keepReachable(before, _candidates());
+    setState(() => selectedUsers = result.kept);
+    if (result.dropped.isNotEmpty) {
+      final names = result.dropped.map((u) => u.name).join(', ');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Nicht bei ${selected.label}, daher entfernt: $names'),
+        ),
+      );
+    }
     if (selected.network == ChatNetwork.whatsapp) {
       // Adressbuch-Nummern, die bei WhatsApp sind, kommen dazu.
       unawaited(NetworkReach.scan(Matrix.of(context).client, _people));
     }
     searchUsers();
   }
-
-  void clearHome() => setState(() => home = null);
 
   void setAccount(String? id) => setState(() => accountId = id);
 
