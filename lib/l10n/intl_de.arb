@@ -1380,6 +1380,7 @@
     "shareTargetSearchHint": "Personen und Gruppen suchen",
     "shareTargetRecent": "Zuletzt",
     "shareTargetAllChats": "Personen und Gruppen",
+    "shareTargetContacts": "Kontakte",
     "sharePhotoCount": "{count, plural, =1{Ein Foto} other{{count} Fotos}}",
     "shareFileCount": "{count, plural, =1{Eine Datei} other{{count} Dateien}}",
     "shareMessageCount": "{count, plural, =1{Eine Nachricht} other{{count} Nachrichten}}",

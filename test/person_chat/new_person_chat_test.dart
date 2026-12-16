@@ -1,9 +1,11 @@
 // ignore_for_file: depend_on_referenced_packages, invalid_use_of_internal_member
 
+import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/contacts/contact_book.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/attachments/attachment_tray.dart';
 import 'package:fluffychat/person_chat/person_chat_page.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/person_chat/start_choices.dart';
@@ -161,6 +163,65 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(input(), 'https://example.org\nNoch was');
     expect(PendingShare.has(roomId), isFalse);
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+
+  testWidgets('Geteilt an jemanden ohne Chat: Datei, Text und Textnachricht', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    await AppSettings.init(loadWebConfigFile: false);
+    final client = await tester.runAsync(
+      () async => Client(
+        'share_to_new_person_test',
+        database: await MatrixSdkDatabase.init(
+          'share_to_new_person_test',
+          database: await databaseFactoryFfi.openDatabase(':memory:'),
+          sqfliteFactory: databaseFactoryFfi,
+        ),
+      ),
+    );
+    final anna = _anna();
+    final key = newChatKey(anna);
+    // So legt es die Auswahl „Teilen mit …“ ab (ShareContact.pendingKey).
+    PendingShare.put(personChatActiveId(key)!, [
+      FileShareItem(
+        XFile('/gibt/es/nicht/plan.pdf', mimeType: 'application/pdf'),
+      ),
+      TextShareItem('https://example.org'),
+      ContentShareItem({
+        'msgtype': MessageTypes.Text,
+        'body': 'Weitergeleitet',
+      }),
+      // Ohne Raum lässt sich ein Bild nicht weiterleiten: fällt weg.
+      ContentShareItem({'msgtype': MessageTypes.Image, 'body': 'bild.jpg'}),
+    ]);
+    await tester.pumpWidget(
+      Provider<MatrixState>.value(
+        value: _FakeMatrix(client!, store),
+        child: MaterialApp(
+          locale: const Locale('de'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: PersonChatPage(personKey: key, newPerson: anna),
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Noch keine Nachrichten mit Anna Adler.'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'https://example.org\nWeitergeleitet',
+    );
+    final tray = tester.widget<AttachmentTray>(find.byType(AttachmentTray));
+    expect(tray.files.map((f) => f.name), ['plan.pdf']);
+    expect(PendingShare.has(personChatActiveId(key)!), isFalse);
+    // Mit Text und Datei lässt sich senden (legt dabei den Chat an).
+    final send = find.byKey(const Key('person_chat_send_button'));
+    expect(tester.widget<IconButton>(send).onPressed, isNotNull);
     await tester.pump(const Duration(milliseconds: 500));
   });
 }

@@ -21,14 +21,20 @@ import 'package:matrix/matrix.dart';
 import 'package:mime/mime.dart';
 
 import 'person_chats.dart';
+import 'start_choices.dart';
 
 /// Messenger (Teilen): Wohin Geteiltes (aus einer anderen App) oder
 /// Weitergeleitetes geht: Personen und Gruppen wie in der Chatliste, nicht
-/// die einzelnen Räume der Bridges. Ein Tipp öffnet den Chat mit dem
-/// Geteilten in der Eingabe (Dateien in der Anhangsleiste, Text im Feld);
-/// gesendet wird dort. Weitergeleitete Nachrichten gehen ohne Rückfrage
-/// gleich in den Kanal, den die Zeile nennt (PersonChatPage._applyShare):
-/// der Tipp auf „Weiterleiten an …“ ist die Wahl.
+/// die einzelnen Räume der Bridges, darunter die Kontakte ohne Chat. Ein
+/// Tipp öffnet den Chat mit dem Geteilten in der Eingabe (Dateien in der
+/// Anhangsleiste, Text im Feld); gesendet wird dort. Weitergeleitete
+/// Nachrichten gehen ohne Rückfrage gleich in den Kanal, den die Zeile nennt
+/// (PersonChatPage._applyShare): der Tipp auf „Weiterleiten an …“ ist die
+/// Wahl. Bei jemandem ohne Chat öffnet sich sein Chatfenster wie bei „Neuer
+/// Chat“; den Kanal wählt man dort, der Chat entsteht mit dem Senden.
+/// Weiterleiten geht dorthin nur mit Textnachrichten ([forwardedText]): sie
+/// landen als Text in der Eingabe; Bilder, Dateien und Orte brauchen einen
+/// Raum, die Kontakte fehlen dann in der Auswahl.
 
 /// Ein Ziel: ein Eintrag der Chatliste und der Raum, in den das Geteilte
 /// geht.
@@ -92,6 +98,67 @@ bool shareTargetMatches(PersonChat chat, String lowerCaseFilter) =>
         ) ??
         false);
 
+/// Messenger (Teilen): jemand ohne Chat (aus dem Adressbuch oder ein
+/// Steam-Freund), Schlüssel [newChatKey]. Ein Tipp öffnet sein Chatfenster
+/// wie „Neuer Chat“.
+class ShareContact {
+  final String key;
+  final ContactPerson person;
+
+  const ShareContact(this.key, this.person);
+
+  String get route => '/rooms/person/$key';
+
+  /// Wo [PersonChatPage] das Geteilte abholt ([PendingShare]).
+  String get pendingKey => personChatActiveId(key)!;
+
+  /// Die Netze, in denen sich mit der Person ein Chat anlegen ließe (die
+  /// bekannten Adressen); in der Zeile blass, weil es noch keinen gibt.
+  List<ChatNetwork> get networks {
+    final known = {for (final c in personStartChoices(person)) c.network};
+    return ChatNetwork.values.where(known.contains).toList();
+  }
+}
+
+/// Die Kontakte ohne Chat, nach Namen sortiert. Jede Person nur einmal:
+/// wer unter demselben Namen schon als Chat in der Liste steht (oder
+/// doppelt im Adressbuch), fehlt hier.
+List<ShareContact> shareContacts(PersonChatIndex index) {
+  final names = {
+    for (final chat in index.byKey.values)
+      if (!chat.isRoomOnly) contactNameKey(chat.name),
+  }..remove('');
+  final contacts = <ShareContact>[];
+  for (final MapEntry(:key, value: person) in index.withoutChat.entries) {
+    if (person.name.trim().isEmpty) continue;
+    final name = contactNameKey(person.name);
+    if (name.isNotEmpty && !names.add(name)) continue;
+    contacts.add(ShareContact(key, person));
+  }
+  contacts.sort((a, b) => a.person.sortKey.compareTo(b.person.sortKey));
+  return contacts;
+}
+
+/// Suche bei den Kontakten: Name, Nummer und Mail-Adressen.
+bool shareContactMatches(ContactPerson person, String lowerCaseFilter) =>
+    person.matches(lowerCaseFilter) ||
+    (person.entry?.emails.any(
+          (e) => e.toLowerCase().contains(lowerCaseFilter),
+        ) ??
+        false);
+
+/// Der Text einer weitergeleiteten Textnachricht, sonst null (Bilder,
+/// Dateien, Orte …). Für jemanden ohne Chat kommt er in die Eingabe.
+String? forwardedText(ContentShareItem item) {
+  final content = item.value;
+  if (content['msgtype'] != MessageTypes.Text &&
+      content['msgtype'] != MessageTypes.Notice) {
+    return null;
+  }
+  final body = content['body'];
+  return body is String && body.trim().isNotEmpty ? body : null;
+}
+
 /// Zeigt die Auswahl: am Telefon als Blatt über die ganze Höhe, im breiten
 /// Fenster (Mac) als Karte in der Mitte. [index] nur für Tests, sonst der
 /// des aktiven Kontos.
@@ -136,6 +203,12 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
 
   bool get _forwarding => widget.items.any((i) => i is ContentShareItem);
 
+  /// Kontakte ohne Chat nur, wenn alles ohne Raum in die Eingabe passt:
+  /// Weitergeleitetes nur als Text ([forwardedText]).
+  bool get _contactsAllowed => widget.items.every(
+    (i) => i is! ContentShareItem || forwardedText(i) != null,
+  );
+
   @override
   void dispose() {
     _filter.dispose();
@@ -155,6 +228,21 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
       router.pop();
     }
     router.go(target.route, extra: widget.items);
+  }
+
+  /// Jemand ohne Chat: sein Chatfenster wie bei „Neuer Chat“, das Geteilte
+  /// holt es aus [PendingShare].
+  Future<void> _pickContact(ShareContact contact) async {
+    if (_picked != null) return;
+    setState(() => _picked = contact.key);
+    await Future<void>.delayed(Motion.of(context, Motion.medium));
+    if (!mounted) return;
+    final router = GoRouter.of(context);
+    while (router.canPop()) {
+      router.pop();
+    }
+    PendingShare.put(contact.pendingKey, widget.items);
+    router.go(contact.route, extra: contact.person);
   }
 
   @override
@@ -226,6 +314,12 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
     final recent = filter.isEmpty && all.length > _recentCount
         ? all.take(_recentCount).toList()
         : const <ShareTarget>[];
+    final contacts = _contactsAllowed
+        ? shareContacts(index)
+        : const <ShareContact>[];
+    final shownContacts = filter.isEmpty
+        ? contacts
+        : contacts.where((c) => shareContactMatches(c.person, filter)).toList();
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
@@ -252,9 +346,8 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
               ),
             ),
           ),
-          SliverToBoxAdapter(child: _SectionTitle(l10n.shareTargetAllChats)),
         ],
-        if (shown.isEmpty)
+        if (shown.isEmpty && shownContacts.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
             child: !index.ready && all.isEmpty
@@ -268,7 +361,10 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
                         : l10n.emptyStateNothingFound,
                   ),
           )
-        else
+        else ...[
+          if (shown.isNotEmpty &&
+              (recent.isNotEmpty || shownContacts.isNotEmpty))
+            SliverToBoxAdapter(child: _SectionTitle(l10n.shareTargetAllChats)),
           SliverList.builder(
             itemCount: shown.length,
             itemBuilder: (context, i) => _ShareTargetTile(
@@ -277,6 +373,18 @@ class _ShareTargetSheetState extends State<ShareTargetSheet> {
               onTap: () => _pick(shown[i]),
             ),
           ),
+          if (shownContacts.isNotEmpty) ...[
+            SliverToBoxAdapter(child: _SectionTitle(l10n.shareTargetContacts)),
+            SliverList.builder(
+              itemCount: shownContacts.length,
+              itemBuilder: (context, i) => _ShareContactTile(
+                shownContacts[i],
+                picked: _picked == shownContacts[i].key,
+                onTap: () => _pickContact(shownContacts[i]),
+              ),
+            ),
+          ],
+        ],
         SliverPadding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.paddingOf(context).bottom + 16,
@@ -321,8 +429,7 @@ Widget _avatarOf(ShareTarget target, {double size = Avatar.defaultSize}) {
 }
 
 /// Zeile der Liste: Bild, Name, Kanal (bei Gruppen die Teilnehmer) und die
-/// Logos der Netze wie in der Chatliste. Gewählt blendet die Zeile über und
-/// ein Haken klappt auf.
+/// Logos der Netze wie in der Chatliste.
 class _ShareTargetTile extends StatelessWidget {
   final ShareTarget target;
   final bool picked;
@@ -336,7 +443,6 @@ class _ShareTargetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l10n = L10n.of(context);
     final chat = target.chat;
     final room = target.room;
@@ -347,7 +453,72 @@ class _ShareTargetTile extends StatelessWidget {
                 (room.summary.mInvitedMemberCount ?? 0),
           )
         : l10n.shareTargetVia(network.displayName(l10n));
+    return _PickTile(
+      picked: picked,
+      onTap: onTap,
+      leading: _avatarOf(target),
+      title: chat.name,
+      subtitle: subtitle,
+      logos: (ring) => NetworkLogoStack(
+        networks: chat.networks,
+        faded: chat.pendingNetworks,
+        ringColor: ring,
+      ),
+    );
+  }
+}
+
+/// Zeile eines Kontakts ohne Chat: Bild und Name, rechts blass die Netze,
+/// in denen sich ein Chat anlegen ließe; keine Adressen oder Matrix-IDs.
+class _ShareContactTile extends StatelessWidget {
+  final ShareContact contact;
+  final bool picked;
+  final void Function() onTap;
+
+  const _ShareContactTile(
+    this.contact, {
+    required this.picked,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => _PickTile(
+    picked: picked,
+    onTap: onTap,
+    leading: PersonAvatar(contact.person),
+    title: contact.person.name,
+    logos: (ring) => NetworkLogoStack(
+      networks: const [],
+      faded: contact.networks,
+      ringColor: ring,
+    ),
+  );
+}
+
+/// Gemeinsame Form der Zeilen. Gewählt blendet die Zeile über und ein Haken
+/// klappt auf; [logos] bekommt die Farbe für die Ringe um die Logos.
+class _PickTile extends StatelessWidget {
+  final bool picked;
+  final void Function() onTap;
+  final Widget leading;
+  final String title;
+  final String? subtitle;
+  final Widget Function(Color ring) logos;
+
+  const _PickTile({
+    required this.picked,
+    required this.onTap,
+    required this.leading,
+    required this.title,
+    required this.logos,
+    this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final selected = theme.colorScheme.secondaryContainer;
+    final subtitle = this.subtitle;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: TweenAnimationBuilder<Color?>(
@@ -362,22 +533,18 @@ class _ShareTargetTile extends StatelessWidget {
         ),
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          // Zeilen ohne Untertitel (Kontakte) so hoch wie die mit.
+          minTileHeight: 72,
           onTap: onTap,
-          leading: _avatarOf(target),
-          title: Text(chat.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          leading: leading,
+          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: subtitle == null
+              ? null
+              : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              NetworkLogoStack(
-                networks: chat.networks,
-                faded: chat.pendingNetworks,
-                ringColor: picked ? selected : theme.scaffoldBackgroundColor,
-              ),
+              logos(picked ? selected : theme.scaffoldBackgroundColor),
               MotionReveal(
                 axis: Axis.horizontal,
                 alignment: Alignment.centerLeft,

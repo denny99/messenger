@@ -87,6 +87,7 @@ import 'scheduled_messages_bar.dart';
 import 'send_effect_overlay.dart';
 import 'send_effects.dart';
 import 'send_elsewhere.dart';
+import 'share_target_sheet.dart' show forwardedText;
 import 'start_choices.dart';
 // Messenger (Verlauf): Sprung, ungelesen, Statusgruppen, Tippen …
 import 'timeline_features.dart';
@@ -401,35 +402,47 @@ class _PersonChatPageState extends State<PersonChatPage>
   void didUpdateWidget(PersonChatPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     final roomId = widget.roomId;
-    if (roomId != null && PendingShare.has(roomId)) {
+    if ((roomId != null && PendingShare.has(roomId)) ||
+        PendingShare.has(_pendingShareKey)) {
       setState(() => _applyShare(withBody: false));
     }
   }
 
+  /// Messenger (Teilen): unter diesem Schlüssel legt die Auswahl „Teilen
+  /// mit …“ das Geteilte für jemanden ohne Chat ab (ShareContact).
+  String get _pendingShareKey => personChatActiveId(widget.personKey)!;
+
   /// Messenger: `?body=` und was beim Teilen/Weiterleiten mitkam
-  /// ([PendingShare], von der Umleitung `/rooms/<id>` abgelegt): Text ins
+  /// ([PendingShare], von der Umleitung `/rooms/<id>` abgelegt, für jemanden
+  /// ohne Chat von der Auswahl unter [_pendingShareKey]): Text ins
   /// Eingabefeld, Dateien in die Anhangsleiste, weitergeleitete Nachrichten
-  /// gehen wie im Einzelchat gleich in den Raum.
+  /// gehen wie im Einzelchat gleich in den Raum; ohne Raum kommt eine
+  /// Textnachricht als Text in die Eingabe ([forwardedText]).
   void _applyShare({bool withBody = true}) {
     final texts = <String>[];
     final body = widget.body;
     if (withBody && body != null && body.isNotEmpty) texts.add(body);
     final roomId = widget.roomId;
-    final items = roomId == null ? null : PendingShare.take(roomId);
-    if (items != null) {
-      final room = _client.getRoomById(RoomId(roomId!));
-      for (final item in items) {
-        if (item is TextShareItem) texts.add(item.value);
-        if (item is FileShareItem) _attachments.add(item.value);
-        if (item is ContentShareItem && room != null) {
-          unawaited(
-            room.sendEvent(item.value.copy()).catchError((Object e) {
-              Logs().w('Weitergeleitete Nachricht nicht gesendet', e);
-              return null;
-            }),
-          );
-        }
+    final items = [
+      ...?(roomId == null ? null : PendingShare.take(roomId)),
+      ...?PendingShare.take(_pendingShareKey),
+    ];
+    final room = roomId == null ? null : _client.getRoomById(RoomId(roomId));
+    for (final item in items) {
+      if (item is TextShareItem) texts.add(item.value);
+      if (item is FileShareItem) _attachments.add(item.value);
+      if (item is! ContentShareItem) continue;
+      if (room == null) {
+        final text = forwardedText(item);
+        if (text != null) texts.add(text);
+        continue;
       }
+      unawaited(
+        room.sendEvent(item.value.copy()).catchError((Object e) {
+          Logs().w('Weitergeleitete Nachricht nicht gesendet', e);
+          return null;
+        }),
+      );
     }
     // Ein Entwurf oder schon Getipptes bleibt stehen, das Neue kommt dahinter.
     final typed = _input.text.trim();

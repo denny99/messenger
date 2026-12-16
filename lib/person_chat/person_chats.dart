@@ -113,15 +113,17 @@ abstract class OpenPersonChat {
 
 /// Was beim Teilen/Weiterleiten in einen Raum mitkam (`extra` der Route
 /// `/rooms/<id>`). go_router verliert `extra` beim Umleiten auf den
-/// Personen-Chat, daher hier bis PersonChatPage es abholt.
+/// Personen-Chat, daher hier bis PersonChatPage es abholt. Schlüssel ist die
+/// Raum-ID, bei jemandem ohne Chat `person/<newChatKey>`
+/// ([personChatActiveId]; `extra` trägt dort die Person).
 abstract class PendingShare {
   static final _items = <String, List<Object>>{};
 
-  static void put(String roomId, List<Object> items) => _items[roomId] = items;
+  static void put(String key, List<Object> items) => _items[key] = items;
 
-  static bool has(String roomId) => _items.containsKey(roomId);
+  static bool has(String key) => _items.containsKey(key);
 
-  static List<Object>? take(String roomId) => _items.remove(roomId);
+  static List<Object>? take(String key) => _items.remove(key);
 }
 
 /// Wert für `activeChat` der Chatliste, solange ein Personen-Chat offen ist;

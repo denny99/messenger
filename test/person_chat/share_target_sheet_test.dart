@@ -77,10 +77,15 @@ void main() {
     return room;
   }
 
-  ContactPerson person(String name, List<Room> rooms, {String? email}) {
+  ContactPerson person(
+    String name,
+    List<Room> rooms, {
+    String? email,
+    String? id,
+  }) {
     final p = ContactPerson.fromEntry(
       ContactBookEntry(
-        id: name,
+        id: id ?? name,
         displayName: name,
         phones: const [],
         emails: [?email],
@@ -97,6 +102,7 @@ void main() {
   late Room group;
   late Room bernd;
   late PersonChatIndex index;
+  late ContactPerson carla;
 
   setUp(() {
     whatsapp = room('!wa:x', ['@whatsapp_4917:x'], ts: 1000);
@@ -108,10 +114,15 @@ void main() {
       name: 'Wandergruppe',
     );
     bernd = room('!bernd:x', ['@whatsapp_4930:x']);
+    carla = person('Carla Christ', [], email: 'carla@example.org');
     index = PersonChatIndex.of(
       ContactIndex([
         person('Anna Adler', [whatsapp, signal], email: 'anna@example.org'),
         person('Bernd Berg', [bernd]),
+        carla,
+        // Doppelt im Adressbuch, und Bernd hat schon einen Chat: je einmal.
+        person('Carla Christ', [], id: 'carla-2'),
+        person('Bernd Berg', [], id: 'bernd-2'),
       ], const []),
       rooms: [whatsapp, signal, group, bernd],
     );
@@ -132,6 +143,34 @@ void main() {
     // Suche auch über die Mail-Adresse aus dem Adressbuch.
     expect(shareTargetMatches(targets.first.chat, 'example.org'), isTrue);
     expect(shareTargetMatches(targets.first.chat, 'wander'), isFalse);
+  });
+
+  test('Kontakte ohne Chat: jede Person einmal, mit ihren Netzen', () {
+    final contacts = shareContacts(index);
+    expect(contacts.map((c) => c.person.name), ['Carla Christ']);
+    final contact = contacts.single;
+    expect(contact.person, same(carla));
+    expect(contact.key, newChatKey(carla));
+    expect(contact.route, '/rooms/person/${newChatKey(carla)}');
+    expect(contact.networks, [ChatNetwork.email]);
+    expect(shareContactMatches(carla, 'carla@'), isTrue);
+    expect(shareContactMatches(carla, 'christ'), isTrue);
+    expect(shareContactMatches(carla, 'anna'), isFalse);
+  });
+
+  test('Weitergeleitet ohne Raum: nur Textnachrichten als Text', () {
+    expect(
+      forwardedText(
+        ContentShareItem({'msgtype': MessageTypes.Text, 'body': 'Hallo'}),
+      ),
+      'Hallo',
+    );
+    expect(
+      forwardedText(
+        ContentShareItem({'msgtype': MessageTypes.Image, 'body': 'a.jpg'}),
+      ),
+      isNull,
+    );
   });
 
   Future<void> pumpSheet(
@@ -156,6 +195,15 @@ void main() {
               ),
             ),
           ),
+        ),
+        GoRoute(
+          path: '/rooms/person/:personKey',
+          builder: (context, state) {
+            routed
+              ..add(state.uri.toString())
+              ..add(state.extra);
+            return const Scaffold(body: Text('Neuer Chat'));
+          },
         ),
         GoRoute(
           path: '/rooms/:roomid',
@@ -205,11 +253,24 @@ void main() {
     expect(find.text('über Signal'), findsOneWidget);
     expect(find.text('Wandergruppe'), findsOneWidget);
     expect(find.text('Bernd Berg'), findsOneWidget);
+    // Darunter, wer noch keinen Chat hat; ohne Adresse oder Matrix-ID.
+    expect(find.text('Personen und Gruppen'), findsOneWidget);
+    expect(find.text('Kontakte'), findsOneWidget);
+    expect(find.text('Carla Christ'), findsOneWidget);
+    expect(find.text('carla@example.org'), findsNothing);
+    expect(find.textContaining('@'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'wander');
     await tester.pump();
     expect(find.text('Anna Adler'), findsNothing);
     expect(find.text('Wandergruppe'), findsOneWidget);
+    expect(find.text('Carla Christ'), findsNothing);
+    expect(find.text('Kontakte'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'carla@');
+    await tester.pump();
+    expect(find.text('Carla Christ'), findsOneWidget);
+    expect(find.text('Wandergruppe'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'anna@');
     await tester.pump();
@@ -247,5 +308,39 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(routed, ['/rooms/!gruppe:x?client=share_target_test', items]);
     expect(find.text('Chat'), findsOneWidget);
+  });
+
+  testWidgets('Teilen an jemanden ohne Chat: sein Chatfenster mit allem', (
+    tester,
+  ) async {
+    final items = <ShareItem>[TextShareItem('https://example.org')];
+    final routed = <Object?>[];
+    await pumpSheet(tester, items, routed);
+
+    await tester.tap(find.text('Carla Christ'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final key = newChatKey(carla);
+    expect(routed, ['/rooms/person/$key', carla]);
+    expect(PendingShare.take(personChatActiveId(key)!), items);
+    expect(find.text('Neuer Chat'), findsOneWidget);
+    expect(find.text('Teilen mit …'), findsNothing);
+  });
+
+  testWidgets('Weiterleiten: Kontakte nur bei Textnachrichten', (tester) async {
+    await pumpSheet(tester, [
+      ContentShareItem({'msgtype': MessageTypes.Text, 'body': 'Hallo'}),
+    ], []);
+    expect(find.text('Carla Christ'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await pumpSheet(tester, [
+      ContentShareItem({'msgtype': MessageTypes.Image, 'body': 'bild.jpg'}),
+    ], []);
+    expect(find.text('Weiterleiten an …'), findsOneWidget);
+    expect(find.text('Anna Adler'), findsOneWidget);
+    expect(find.text('Carla Christ'), findsNothing);
+    expect(find.text('Kontakte'), findsNothing);
   });
 }

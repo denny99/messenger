@@ -162,13 +162,18 @@ void main() {
 
     final people = <ContactPerson>[];
     final rooms = <Room>[];
-    void person(String name, List<String> ghosts, {int? picture}) {
+    void person(
+      String name,
+      List<String> ghosts, {
+      int? picture,
+      String? email,
+    }) {
       final p = ContactPerson.fromEntry(
         ContactBookEntry(
           id: name,
           displayName: name,
           phones: const [],
-          emails: const [],
+          emails: [?email],
           thumbnail: picture == null ? null : pngs[picture],
         ),
       );
@@ -204,13 +209,17 @@ void main() {
     person('Greta Graf', ['@whatsapp_4950:x'], picture: 4);
     person('Hannes Hahn', ['@signal_hannes:x']);
     person('Ida Igel', ['@email_ida:x']);
+    // Ohne Chat: unten unter „Kontakte“.
+    person('Jana Jung', [], picture: 1, email: 'jana@example.org');
+    person('Karl Kurz', []);
     final index = ValueNotifier(
       PersonChatIndex.of(ContactIndex(people, const []), rooms: rooms),
     );
 
     final items = <ShareItem>[for (final p in photos) FileShareItem(p)];
 
-    tester.view.physicalSize = const Size(420, 900);
+    // Hoch genug für die ganze Liste bis zu den Kontakten ohne Chat.
+    tester.view.physicalSize = const Size(420, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -248,7 +257,13 @@ void main() {
         for (final png in pngs) {
           await precacheImage(MemoryImage(png), context);
         }
-        for (final n in ['signal', 'whatsapp', 'telegram', 'discord']) {
+        for (final n in [
+          'signal',
+          'whatsapp',
+          'telegram',
+          'discord',
+          'email',
+        ]) {
           await precacheImage(AssetImage('assets/networks/$n.png'), context);
         }
       });
