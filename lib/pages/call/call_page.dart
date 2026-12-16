@@ -20,6 +20,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/view_model_builder.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:material_ui/material_ui.dart';
@@ -155,239 +156,260 @@ class CallPage extends StatelessWidget {
                   ],
                 ),
               ),
-              body: liveKitRoom == null
-                  ? Center(child: CircularProgressIndicator())
-                  : localVideoTrack != null
-                  ? Stack(
-                      children: [
-                        localVideoTrack.muted
-                            ? Center(
-                                child: Avatar(
-                                  mxContent: ownUser.avatarUrl,
-                                  name: ownUser.calcDisplayname(),
-                                  size: 128,
-                                ),
-                              )
-                            : VideoTrackRenderer(localVideoTrack, fit: .cover),
+              // Messenger: Laden, Vorschau und Anruf blenden über.
+              body: MotionCrossFade(
+                child: liveKitRoom == null
+                    ? Center(
+                        key: const ValueKey('loading'),
+                        child: CircularProgressIndicator(),
+                      )
+                    : localVideoTrack != null
+                    ? Stack(
+                        key: const ValueKey('preview'),
+                        children: [
+                          // Messenger: eigene Kamera an/aus blendet über.
+                          MotionCrossFade(
+                            child: localVideoTrack.muted
+                                ? Center(
+                                    key: const ValueKey('avatar'),
+                                    child: Avatar(
+                                      mxContent: ownUser.avatarUrl,
+                                      name: ownUser.calcDisplayname(),
+                                      size: 128,
+                                    ),
+                                  )
+                                : VideoTrackRenderer(
+                                    localVideoTrack,
+                                    fit: .cover,
+                                    key: const ValueKey('video'),
+                                  ),
+                          ),
 
-                        Align(
-                          alignment: .topCenter,
-                          child: SafeArea(
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: viewModel.value.error == null
-                                    ? theme.colorScheme.errorContainer
-                                          .withAlpha(230)
-                                    : theme.colorScheme.error.withAlpha(230),
-                                borderRadius: BorderRadius.circular(
-                                  AppConfig.borderRadius,
-                                ),
-                              ),
-                              margin: EdgeInsets.all(16.0),
-                              padding: EdgeInsets.all(16.0),
-                              child: Text(
-                                viewModel.value.error?.toLocalizedString(
-                                      context,
-                                    ) ??
-                                    L10n.of(context).videoCallsBetaWarning,
-                                textAlign: .center,
-                                style: TextStyle(
-                                  fontSize: 11,
+                          Align(
+                            alignment: .topCenter,
+                            child: SafeArea(
+                              child: Container(
+                                decoration: BoxDecoration(
                                   color: viewModel.value.error == null
-                                      ? theme.colorScheme.onErrorContainer
-                                      : theme.colorScheme.onError,
+                                      ? theme.colorScheme.errorContainer
+                                            .withAlpha(230)
+                                      : theme.colorScheme.error.withAlpha(230),
+                                  borderRadius: BorderRadius.circular(
+                                    AppConfig.borderRadius,
+                                  ),
+                                ),
+                                margin: EdgeInsets.all(16.0),
+                                padding: EdgeInsets.all(16.0),
+                                child: Text(
+                                  viewModel.value.error?.toLocalizedString(
+                                        context,
+                                      ) ??
+                                      L10n.of(context).videoCallsBetaWarning,
+                                  textAlign: .center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: viewModel.value.error == null
+                                        ? theme.colorScheme.onErrorContainer
+                                        : theme.colorScheme.onError,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    )
-                  : SafeArea(
-                      top: !mini,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final axis =
-                              constraints.maxWidth < constraints.maxHeight
-                              ? Axis.vertical
-                              : Axis.horizontal;
+                        ],
+                      )
+                    : SafeArea(
+                        key: const ValueKey('call'),
+                        top: !mini,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final axis =
+                                constraints.maxWidth < constraints.maxHeight
+                                ? Axis.vertical
+                                : Axis.horizontal;
 
-                          final tiles = liveKitRoom.getCallTiles(room);
+                            final tiles = liveKitRoom.getCallTiles(room);
 
-                          final focused =
-                              (viewModel.value.focusedTrack == null
-                                  ? null
-                                  : tiles.firstWhereOrNull(
-                                      (tile) =>
-                                          tile.id ==
-                                          viewModel.value.focusedTrack,
-                                    )) ??
-                              tiles.firstWhereOrNull(
-                                (tile) => tile.video?.isScreenShare == true,
-                              ) ??
-                              (tiles.length < 3 ? tiles.first : null);
+                            final focused =
+                                (viewModel.value.focusedTrack == null
+                                    ? null
+                                    : tiles.firstWhereOrNull(
+                                        (tile) =>
+                                            tile.id ==
+                                            viewModel.value.focusedTrack,
+                                      )) ??
+                                tiles.firstWhereOrNull(
+                                  (tile) => tile.video?.isScreenShare == true,
+                                ) ??
+                                (tiles.length < 3 ? tiles.first : null);
 
-                          if (mini) {
-                            final miniFocused =
-                                focused ??
-                                tiles.firstOrNull ??
-                                (
-                                  id: '${ownUser.id}_fallback_none',
-                                  user: ownUser,
-                                  video: null,
-                                  audio: null,
-                                  connected: false,
-                                  isSpeaking: false,
-                                );
-                            return SizedBox.expand(
-                              child: CallTile(
-                                key: ValueKey(miniFocused.id),
-                                user: miniFocused.user,
-                                video: miniFocused.video,
-                                audio: miniFocused.audio,
-                                connected: miniFocused.connected,
-                                margin: EdgeInsets.zero,
-                                handRaised: viewModel.participantRaisedHand(
-                                  miniFocused.user.id,
+                            if (mini) {
+                              final miniFocused =
+                                  focused ??
+                                  tiles.firstOrNull ??
+                                  (
+                                    id: '${ownUser.id}_fallback_none',
+                                    user: ownUser,
+                                    video: null,
+                                    audio: null,
+                                    connected: false,
+                                    isSpeaking: false,
+                                  );
+                              return SizedBox.expand(
+                                child: CallTile(
+                                  key: ValueKey(miniFocused.id),
+                                  user: miniFocused.user,
+                                  video: miniFocused.video,
+                                  audio: miniFocused.audio,
+                                  connected: miniFocused.connected,
+                                  margin: EdgeInsets.zero,
+                                  handRaised: viewModel.participantRaisedHand(
+                                    miniFocused.user.id,
+                                  ),
+                                  isSpeaking: miniFocused.isSpeaking,
+                                  onTap: null,
                                 ),
-                                isSpeaking: miniFocused.isSpeaking,
-                                onTap: null,
-                              ),
-                            );
-                          }
-                          tiles.remove(focused);
+                              );
+                            }
+                            tiles.remove(focused);
 
-                          return focused == null
-                              ? Padding(
-                                  padding: EdgeInsets.only(
-                                    bottom: 84.0,
-                                    left: 16.0,
-                                    right: 16.0,
-                                    top: 16.0,
-                                  ),
-                                  child: LayoutBuilder(
-                                    builder: (context, constraints) {
-                                      final rows = sqrt(tiles.length).ceil();
-                                      final columns = (tiles.length / rows)
-                                          .ceil();
+                            return focused == null
+                                ? Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: 84.0,
+                                      left: 16.0,
+                                      right: 16.0,
+                                      top: 16.0,
+                                    ),
+                                    child: LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        final rows = sqrt(tiles.length).ceil();
+                                        final columns = (tiles.length / rows)
+                                            .ceil();
 
-                                      final width =
-                                          (constraints.maxWidth / rows) -
-                                          (rows * 8);
-                                      final height =
-                                          (constraints.maxHeight / columns) -
-                                          (columns * 8);
-                                      return Center(
-                                        child: Wrap(
-                                          spacing: 16.0,
-                                          runSpacing: 16.0,
-                                          alignment: .center,
-                                          runAlignment: .center,
-                                          crossAxisAlignment: .center,
-                                          children: tiles
-                                              .map(
-                                                (tile) => CallTile(
-                                                  key: ValueKey(tile.id),
-                                                  user: tile.user,
-                                                  video: tile.video,
-                                                  audio: tile.audio,
-                                                  connected: tile.connected,
-                                                  width: width,
-                                                  height: height,
-                                                  isSpeaking: tile.isSpeaking,
-                                                  handRaised: viewModel
-                                                      .participantRaisedHand(
-                                                        tile.user.id,
-                                                      ),
-                                                  onTap: () => viewModel
-                                                      .setFocusedTrack(tile.id),
-                                                ),
-                                              )
-                                              .toList(),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                )
-                              : Padding(
-                                  padding: EdgeInsets.only(
-                                    bottom: 96.0,
-                                    left: 16.0,
-                                    right: 16.0,
-                                    top: 16.0,
-                                  ),
-                                  child: Flex(
-                                    direction: axis,
-                                    crossAxisAlignment: .stretch,
-                                    children: [
-                                      Expanded(
-                                        child: CallTile(
-                                          key: ValueKey(focused.id),
-                                          user: focused.user,
-                                          video: focused.video,
-                                          audio: focused.audio,
-                                          connected: focused.connected,
-                                          fit: .contain,
-                                          isSpeaking: focused.isSpeaking,
-                                          handRaised: viewModel
-                                              .participantRaisedHand(
-                                                focused.user.id,
-                                              ),
-                                          onTap: () => viewModel
-                                              .setFocusedTrack(focused.id),
-                                        ),
-                                      ),
-                                      if (tiles.isNotEmpty) ...[
-                                        SizedBox(width: 16, height: 16),
-                                        SizedBox(
-                                          height: axis == .horizontal
-                                              ? null
-                                              : tileSize,
-                                          width: axis == .vertical
-                                              ? null
-                                              : tileSize,
-                                          child: ListView.builder(
-                                            scrollDirection: axis == .horizontal
-                                                ? .vertical
-                                                : .horizontal,
-                                            itemCount: tiles.length,
-                                            itemBuilder: (context, i) =>
-                                                CallTile(
-                                                  key: ValueKey(tiles[i].id),
-                                                  user: tiles[i].user,
-                                                  video: tiles[i].video,
-                                                  audio: tiles[i].audio,
-                                                  connected: tiles[i].connected,
-                                                  width: tileSize,
-                                                  height: tileSize,
-                                                  isSpeaking:
-                                                      tiles[i].isSpeaking,
-                                                  handRaised: viewModel
-                                                      .participantRaisedHand(
-                                                        tiles[i].user.id,
-                                                      ),
-                                                  onTap: () =>
-                                                      viewModel.setFocusedTrack(
-                                                        tiles[i].id,
-                                                      ),
-                                                  margin: EdgeInsets.only(
-                                                    right: axis == .vertical
-                                                        ? 16
-                                                        : 0,
-                                                    bottom: axis == .horizontal
-                                                        ? 16
-                                                        : 0,
+                                        final width =
+                                            (constraints.maxWidth / rows) -
+                                            (rows * 8);
+                                        final height =
+                                            (constraints.maxHeight / columns) -
+                                            (columns * 8);
+                                        return Center(
+                                          child: Wrap(
+                                            spacing: 16.0,
+                                            runSpacing: 16.0,
+                                            alignment: .center,
+                                            runAlignment: .center,
+                                            crossAxisAlignment: .center,
+                                            children: tiles
+                                                .map(
+                                                  (tile) => CallTile(
+                                                    key: ValueKey(tile.id),
+                                                    user: tile.user,
+                                                    video: tile.video,
+                                                    audio: tile.audio,
+                                                    connected: tile.connected,
+                                                    width: width,
+                                                    height: height,
+                                                    isSpeaking: tile.isSpeaking,
+                                                    handRaised: viewModel
+                                                        .participantRaisedHand(
+                                                          tile.user.id,
+                                                        ),
+                                                    onTap: () => viewModel
+                                                        .setFocusedTrack(
+                                                          tile.id,
+                                                        ),
                                                   ),
+                                                )
+                                                .toList(),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  )
+                                : Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: 96.0,
+                                      left: 16.0,
+                                      right: 16.0,
+                                      top: 16.0,
+                                    ),
+                                    child: Flex(
+                                      direction: axis,
+                                      crossAxisAlignment: .stretch,
+                                      children: [
+                                        Expanded(
+                                          child: CallTile(
+                                            key: ValueKey(focused.id),
+                                            user: focused.user,
+                                            video: focused.video,
+                                            audio: focused.audio,
+                                            connected: focused.connected,
+                                            fit: .contain,
+                                            isSpeaking: focused.isSpeaking,
+                                            handRaised: viewModel
+                                                .participantRaisedHand(
+                                                  focused.user.id,
                                                 ),
+                                            onTap: () => viewModel
+                                                .setFocusedTrack(focused.id),
                                           ),
                                         ),
+                                        if (tiles.isNotEmpty) ...[
+                                          SizedBox(width: 16, height: 16),
+                                          SizedBox(
+                                            height: axis == .horizontal
+                                                ? null
+                                                : tileSize,
+                                            width: axis == .vertical
+                                                ? null
+                                                : tileSize,
+                                            child: ListView.builder(
+                                              scrollDirection:
+                                                  axis == .horizontal
+                                                  ? .vertical
+                                                  : .horizontal,
+                                              itemCount: tiles.length,
+                                              itemBuilder: (context, i) =>
+                                                  CallTile(
+                                                    key: ValueKey(tiles[i].id),
+                                                    user: tiles[i].user,
+                                                    video: tiles[i].video,
+                                                    audio: tiles[i].audio,
+                                                    connected:
+                                                        tiles[i].connected,
+                                                    width: tileSize,
+                                                    height: tileSize,
+                                                    isSpeaking:
+                                                        tiles[i].isSpeaking,
+                                                    handRaised: viewModel
+                                                        .participantRaisedHand(
+                                                          tiles[i].user.id,
+                                                        ),
+                                                    onTap: () => viewModel
+                                                        .setFocusedTrack(
+                                                          tiles[i].id,
+                                                        ),
+                                                    margin: EdgeInsets.only(
+                                                      right: axis == .vertical
+                                                          ? 16
+                                                          : 0,
+                                                      bottom:
+                                                          axis == .horizontal
+                                                          ? 16
+                                                          : 0,
+                                                    ),
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
                                       ],
-                                    ],
-                                  ),
-                                );
-                        },
+                                    ),
+                                  );
+                          },
+                        ),
                       ),
-                    ),
+              ),
               floatingActionButtonLocation: .centerFloat,
               floatingActionButton: Wrap(
                 alignment: .center,
@@ -400,7 +422,7 @@ class CallPage extends StatelessWidget {
                       onPressed: () => localParticipant.setMicrophoneEnabled(
                         !localParticipant.isMicrophoneEnabled(),
                       ),
-                      icon: Icon(
+                      icon: _switchIcon(
                         localParticipant.isMicrophoneEnabled()
                             ? Icons.mic_outlined
                             : Icons.mic_off_outlined,
@@ -412,7 +434,7 @@ class CallPage extends StatelessWidget {
                       onPressed: () => localParticipant.setCameraEnabled(
                         !localParticipant.isCameraEnabled(),
                       ),
-                      icon: Icon(
+                      icon: _switchIcon(
                         localParticipant.isCameraEnabled()
                             ? Icons.videocam_outlined
                             : Icons.videocam_off_outlined,
@@ -429,7 +451,7 @@ class CallPage extends StatelessWidget {
                         onPressed: () => localParticipant.setScreenShareEnabled(
                           !userIsScreensharing,
                         ),
-                        icon: Icon(
+                        icon: _switchIcon(
                           userIsScreensharing
                               ? Icons.stop_screen_share
                               : Icons.screen_share_outlined,
@@ -448,7 +470,7 @@ class CallPage extends StatelessWidget {
                             ? room.lowerHandInMatrixRtcCall(viewModel.timeline!)
                             : room.raiseHandInMatrixRtcCall(),
                       ),
-                      icon: Icon(
+                      icon: _switchIcon(
                         ownHandRaised
                             ? Icons.front_hand
                             : Icons.front_hand_outlined,
@@ -471,15 +493,23 @@ class CallPage extends StatelessWidget {
                               backgroundColor:
                                   iconButtonStyleActive.backgroundColor,
                             ),
-                            icon: viewModel.value.isLoading
-                                ? SizedBox.square(
-                                    dimension: 16,
-                                    child: CircularProgressIndicator(
-                                      color: theme.colorScheme.onInverseSurface,
-                                      strokeWidth: 2,
+                            // Messenger: Kreisel und Hörer blenden über.
+                            icon: MotionSwitcher(
+                              child: viewModel.value.isLoading
+                                  ? SizedBox.square(
+                                      key: const ValueKey('loading'),
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(
+                                        color:
+                                            theme.colorScheme.onInverseSurface,
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.call_outlined,
+                                      key: const ValueKey('call'),
                                     ),
-                                  )
-                                : Icon(Icons.call_outlined),
+                            ),
                             label: Text(
                               viewModel.value.isLoading
                                   ? L10n.of(context).loadingPleaseWait
@@ -497,7 +527,7 @@ class CallPage extends StatelessWidget {
                       onPressed: viewModel.value.isLoading
                           ? null
                           : viewModel.togglePreviewMic,
-                      icon: Icon(
+                      icon: _switchIcon(
                         (viewModel.value.startWithAudio)
                             ? Icons.mic_outlined
                             : Icons.mic_off_outlined,
@@ -511,7 +541,7 @@ class CallPage extends StatelessWidget {
                           : localVideoTrack != null
                           ? viewModel.togglePreviewCamera
                           : null,
-                      icon: Icon(
+                      icon: _switchIcon(
                         !(localVideoTrack?.muted ?? true)
                             ? Icons.videocam_outlined
                             : Icons.videocam_off_outlined,
@@ -537,3 +567,8 @@ class CallPage extends StatelessWidget {
     );
   }
 }
+
+/// Messenger: Symbol eines Schalters (Mikrofon, Kamera, Hand …), das beim
+/// Umschalten überblendet.
+Widget _switchIcon(IconData icon) =>
+    MotionSwitcher(child: Icon(icon, key: ValueKey(icon)));

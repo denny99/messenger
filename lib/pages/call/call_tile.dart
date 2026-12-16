@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/app_config.dart';
-import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -46,7 +46,9 @@ class CallTile extends StatelessWidget {
       height: height,
       child: AnimatedContainer(
         margin: margin,
-        duration: FluffyThemes.animationDuration,
+        // Messenger: Sprechrahmen weich, bei „Bewegung reduzieren“ sofort.
+        duration: Motion.of(context, Motion.medium),
+        curve: Motion.curve,
         decoration: BoxDecoration(
           color: theme.colorScheme.surfaceContainer,
           border: BoxBorder.all(
@@ -62,25 +64,35 @@ class CallTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppConfig.borderRadius),
           child: Stack(
             children: [
-              video != null && !video.muted
-                  ? lk.VideoTrackRenderer(video, fit: fit)
-                  : Center(
-                      child: Avatar(
-                        size: 64,
-                        mxContent: user.avatarUrl,
-                        name: user.calcDisplayname(),
+              // Messenger: Kamera an/aus blendet über.
+              MotionCrossFade(
+                child: video != null && !video.muted
+                    ? lk.VideoTrackRenderer(
+                        video,
+                        fit: fit,
+                        key: const ValueKey('video'),
+                      )
+                    : Center(
+                        key: const ValueKey('avatar'),
+                        child: Avatar(
+                          size: 64,
+                          mxContent: user.avatarUrl,
+                          name: user.calcDisplayname(),
+                        ),
                       ),
-                    ),
+              ),
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: onTap,
                 ),
               ),
-              if (handRaised)
-                Positioned(
-                  top: 8,
-                  right: 8,
+              // Messenger: Hand ploppt auf und verschwindet.
+              Positioned(
+                top: 8,
+                right: 8,
+                child: MotionPop(
+                  visible: handRaised,
                   child: Material(
                     borderRadius: BorderRadius.circular(32),
                     color: Theme.of(context).colorScheme.surface,
@@ -93,6 +105,7 @@ class CallTile extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
               Positioned(
                 bottom: 8,
                 left: 8,
@@ -103,30 +116,41 @@ class CallTile extends StatelessWidget {
                   color: Theme.of(
                     context,
                   ).colorScheme.surfaceBright.withAlpha(230),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4.0,
-                      vertical: 2.0,
-                    ),
-                    child: Row(
-                      mainAxisSize: .min,
-                      spacing: 4,
-                      children: [
-                        if (audio != null)
-                          Icon(
-                            audio?.muted == false ? Icons.mic : Icons.mic_off,
-                            size: 12,
+                  // Messenger: Breite folgt weich, wenn Symbole kommen/gehen.
+                  child: AnimatedSize(
+                    duration: Motion.of(context, Motion.fast),
+                    curve: Motion.curve,
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4.0,
+                        vertical: 2.0,
+                      ),
+                      child: Row(
+                        mainAxisSize: .min,
+                        spacing: 4,
+                        children: [
+                          if (audio != null)
+                            MotionSwitcher(
+                              child: Icon(
+                                audio?.muted == false
+                                    ? Icons.mic
+                                    : Icons.mic_off,
+                                key: ValueKey(audio?.muted == false),
+                                size: 12,
+                              ),
+                            ),
+                          if (this.video?.isScreenShare == true)
+                            Icon(Icons.screen_share_outlined, size: 12),
+                          Text(
+                            user.calcDisplayname(),
+                            maxLines: 1,
+                            style: TextStyle(fontSize: 12),
                           ),
-                        if (this.video?.isScreenShare == true)
-                          Icon(Icons.screen_share_outlined, size: 12),
-                        Text(
-                          user.calcDisplayname(),
-                          maxLines: 1,
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        if (!connected)
-                          Icon(Icons.portable_wifi_off_outlined, size: 12),
-                      ],
+                          if (!connected)
+                            Icon(Icons.portable_wifi_off_outlined, size: 12),
+                        ],
+                      ),
                     ),
                   ),
                 ),
