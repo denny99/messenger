@@ -1155,7 +1155,7 @@ index 0000000..8fe0609
 +	return string(b)
 +}
 diff --git a/pkg/connector/client.go b/pkg/connector/client.go
-index e47f09f..926ae25 100644
+index e47f09f..eb12492 100644
 --- a/pkg/connector/client.go
 +++ b/pkg/connector/client.go
 @@ -11,6 +11,7 @@ import (
@@ -1166,7 +1166,7 @@ index e47f09f..926ae25 100644
  	"maunium.net/go/mautrix/bridgev2/networkid"
  	"maunium.net/go/mautrix/bridgev2/status"
  	"maunium.net/go/mautrix/event"
-@@ -69,6 +70,16 @@ type EmailClient struct {
+@@ -69,6 +70,23 @@ type EmailClient struct {
  	// running (the poller's own ticker handles ongoing health).
  	GmailAPIInbound bool
  
@@ -1180,10 +1180,17 @@ index e47f09f..926ae25 100644
 +	// beim Ablegen von Entwürfen (mail_draft.go).
 +	draftOpsOverride draftOps
 +
++	// mailBatches (Patch "kontakte"): offene Sammelversände der App, die
++	// mehrere Dateien als eine Mail schickt (mail_batch.go).
++	mailBatches mailBatcher
++	// outboundHooks (Patch "kontakte", nur Tests): ersetzen Download,
++	// Hinweis im Raum und Fehlerstatus beim Senden (mail_batch.go).
++	outboundHooks *outboundTestHooks
++
  	// Sender drives outbound email (SMTP or Gmail API). Populated by
  	// LoadUserLogin via email.PickSender; consulted by HandleMatrixMessage.
  	Sender email.Sender
-@@ -102,6 +113,23 @@ type EmailClient struct {
+@@ -102,6 +120,23 @@ type EmailClient struct {
  	// Synchronization
  	historySyncMutex sync.Mutex
  	lastSyncTime     time.Time
@@ -1207,7 +1214,7 @@ index e47f09f..926ae25 100644
  }
  
  var (
-@@ -330,6 +358,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
+@@ -330,6 +365,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
  		return err
  	}
  	emailClient.GmailAPIInbound = true
@@ -1215,7 +1222,7 @@ index e47f09f..926ae25 100644
  	return nil
  }
  
-@@ -601,6 +630,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
+@@ -601,6 +637,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
  
  	// Start background loops now that IDLE is running and baseline/backfill are done
  	ec.startLoops()
@@ -1223,7 +1230,7 @@ index e47f09f..926ae25 100644
  
  	// Report successful IDLE startup - the coordinator will promote to CONNECTED
  	ec.stateCoordinator.ReportSimpleEvent("inbox", "idle_started", true, "", nil)
-@@ -871,15 +901,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
+@@ -871,15 +908,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
  // msgtypes that aren't declared here, so all four (image/file/video/audio)
  // must appear or media simply won't reach the connector.
  //
@@ -1244,7 +1251,7 @@ index e47f09f..926ae25 100644
  		Formatting: event.FormattingFeatureMap{
  			event.FmtBold:           event.CapLevelFullySupported,
  			event.FmtItalic:         event.CapLevelFullySupported,
-@@ -919,7 +951,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
+@@ -919,7 +958,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
  		},
  		Reply:           event.CapLevelFullySupported,
  		Edit:            event.CapLevelRejected,
@@ -1353,10 +1360,10 @@ index 512e80a..48c6339 100644
  		UserID:   userID,
 diff --git a/pkg/connector/client_contact.go b/pkg/connector/client_contact.go
 new file mode 100644
-index 0000000..1539254
+index 0000000..c1bc0b6
 --- /dev/null
 +++ b/pkg/connector/client_contact.go
-@@ -0,0 +1,651 @@
+@@ -0,0 +1,666 @@
 +// Kontakt-Räume (Patch "kontakte"): Mails verhalten sich wie Chat-Nachrichten
 +// je Kontakt statt ein Raum je Mail-Thread.
 +//
@@ -1798,32 +1805,44 @@ index 0000000..1539254
 +
 +// handleContactOutbound sends a Matrix message from a contact/group room as
 +// a new mail or as a reply (see file comment).
-+func (ec *EmailClient) handleContactOutbound(ctx context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
++//
++// x (Patch "kontakte", may be nil) adds what a batch send collected
++// (mail_batch.go): attachments, a pre-assigned Message-ID and the subject to
++// use when there is no text.
++func (ec *EmailClient) handleContactOutbound(ctx context.Context, msg *bridgev2.MatrixMessage, x *outboundExtras) (*bridgev2.MatrixMessageResponse, error) {
 +	parent := replyParent(msg)
 +	pm, _ := msg.Portal.Metadata.(*PortalMetadata)
-+	om, h, err := ec.composeContactMail(msg.Portal, msg.Content, parent)
++	fallbackSubject := ""
++	if x != nil {
++		fallbackSubject = x.fallbackSubject
++	}
++	om, h, err := ec.composeContactMailWithFallback(msg.Portal, msg.Content, parent, fallbackSubject)
 +	if err != nil {
 +		if errors.Is(err, errOnlyCollective) {
-+			_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Nicht gesendet",
-+				"Hier schreibt eine Sammeladresse (no-reply, Benachrichtigungen). Antworte direkt auf die Mail, um die es geht; die Antwort geht dann an deren Reply-To-Adresse.")
++			ec.noticeOnlyCollective(ctx, msg.Portal)
 +		}
 +		return nil, err
 +	}
++	if x != nil && x.messageID != "" {
++		om.MessageID = x.messageID
++	}
 +	to := om.To
 +	fromAddr := om.From.Address
-+	isMedia := msg.Content.URL != "" || msg.Content.File != nil
-+	if isMedia {
-+		att, attErr := ec.downloadMediaAsAttachment(ctx, msg.Content)
++	if isMediaContent(msg.Content) {
++		att, attErr := ec.fetchAttachment(ctx, msg.Content)
 +		if attErr != nil {
-+			_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", "Failed to download attachment: "+attErr.Error())
++			ec.postSendError(ctx, msg.Portal, "Send failed", "Failed to download attachment: "+attErr.Error())
 +			return nil, fmt.Errorf("download attachment: %w", attErr)
 +		}
 +		om.Attachments = append(om.Attachments, att)
 +	}
++	if x != nil {
++		om.Attachments = append(om.Attachments, x.attachments...)
++	}
 +
 +	mimeBytes, err := om.BuildMIME()
 +	if err != nil {
-+		_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", "Failed to build MIME message: "+err.Error())
++		ec.postSendError(ctx, msg.Portal, "Send failed", "Failed to build MIME message: "+err.Error())
 +		return nil, fmt.Errorf("build mime: %w", err)
 +	}
 +	recipientStrs := make([]string, 0, len(to))
@@ -1836,7 +1855,7 @@ index 0000000..1539254
 +	}
 +	serverID, err := ec.Sender.Send(ctx, mimeBytes, fromAddr, recipientStrs, gmailThreadID)
 +	if err != nil {
-+		_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", err.Error())
++		ec.postSendError(ctx, msg.Portal, "Send failed", err.Error())
 +		return nil, fmt.Errorf("send: %w", err)
 +	}
 +
@@ -1943,6 +1962,13 @@ index 0000000..1539254
 +// by sending and by drafts (mail_draft.go), so a draft looks exactly like
 +// the mail that sending the same text would produce.
 +func (ec *EmailClient) composeContactMail(portal *bridgev2.Portal, content *event.MessageEventContent, parent *email.MessageMetadata) (*email.OutgoingMessage, contactMailHeaders, error) {
++	return ec.composeContactMailWithFallback(portal, content, parent, "")
++}
++
++// composeContactMailWithFallback is composeContactMail with a subject for a
++// mail without text that is not media itself (Patch "kontakte": a batch
++// send, mail_batch.go, passes the first file name).
++func (ec *EmailClient) composeContactMailWithFallback(portal *bridgev2.Portal, content *event.MessageEventContent, parent *email.MessageMetadata, fallbackSubject string) (*email.OutgoingMessage, contactMailHeaders, error) {
 +	to, err := ec.contactRecipients(portal, parent)
 +	if err != nil {
 +		return nil, contactMailHeaders{}, err
@@ -1956,14 +1982,10 @@ index 0000000..1539254
 +	}
 +
 +	// Media: Body is the file name unless a caption was given.
-+	isMedia := content.URL != "" || content.File != nil
-+	bodyText := content.Body
-+	fallbackSubject := ""
++	isMedia := isMediaContent(content)
++	bodyText := outboundBodyText(content)
 +	if isMedia {
 +		fallbackSubject = content.GetFileName()
-+		if content.FileName == "" || content.FileName == content.Body {
-+			bodyText = ""
-+		}
 +	}
 +	h := buildContactHeaders(bodyText, fallbackSubject, parent, pendingSubject)
 +
@@ -2210,23 +2232,118 @@ index 0000000..71561ad
 +	}
 +}
 diff --git a/pkg/connector/client_send.go b/pkg/connector/client_send.go
-index 89309c8..fc69e25 100644
+index 89309c8..a2532fa 100644
 --- a/pkg/connector/client_send.go
 +++ b/pkg/connector/client_send.go
-@@ -59,6 +59,12 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+@@ -59,6 +59,47 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
  		}
  	}
  
++	// Patch "kontakte": mehrere Dateien aus einem Senden der App werden zu
++	// einer Mail gesammelt (mail_batch.go).
++	if marker, ok := parseMailBatch(msg.Event); ok {
++		return ec.handleBatchPart(ctx, msg, marker)
++	}
++	return ec.sendOutbound(ctx, msg, nil)
++}
++
++// outboundExtras (Patch "kontakte") ergänzt einen Versand um Teile, die
++// nicht im Matrix-Event selbst stehen: beim Sammelversand (mail_batch.go)
++// die schon geladenen Anhänge, die vorab vergebene Message-ID und den
++// Ersatz-Betreff, falls es keinen Text gibt. nil = ein normales Event.
++type outboundExtras struct {
++	attachments     []*email.EmailAttachment
++	messageID       string
++	fallbackSubject string
++}
++
++// sendOutbound sends one mail for msg (plus x) through the room's path.
++func (ec *EmailClient) sendOutbound(ctx context.Context, msg *bridgev2.MatrixMessage, x *outboundExtras) (*bridgev2.MatrixMessageResponse, error) {
 +	// Kontakt-/Gruppen-Räume: neue Mail oder Antwort je nach Matrix-Reply
 +	// (client_contact.go). Alte "thread:"-Räume laufen weiter wie upstream.
 +	if email.IsContactPortalID(msg.Portal.ID) {
-+		return ec.handleContactOutbound(ctx, msg)
++		return ec.handleContactOutbound(ctx, msg, x)
++	}
++	return ec.handleThreadOutbound(ctx, msg, x)
++}
++
++// handleThreadOutbound sends a message from a legacy "thread:" room.
++func (ec *EmailClient) handleThreadOutbound(ctx context.Context, msg *bridgev2.MatrixMessage, x *outboundExtras) (*bridgev2.MatrixMessageResponse, error) {
++	// Patch "kontakte": bei Dateien ist body der Dateiname, solange es keine
++	// Bildunterschrift gibt; der gehört nicht als Text in die Mail, nur
++	// ersatzweise in den Betreff.
++	bodyText := outboundBodyText(msg.Content)
++	fallbackSubject := ""
++	if isMediaContent(msg.Content) {
++		fallbackSubject = msg.Content.GetFileName()
++	} else if x != nil {
++		fallbackSubject = x.fallbackSubject
 +	}
 +
  	thread, err := ec.resolveThreadForPortalWithMetadata(msg.Portal)
  	if err != nil {
  		return nil, err
-@@ -389,7 +395,11 @@ func resolveReplyAllRecipients(thread *email.EmailThread, selves []string) ([]ne
+@@ -75,7 +116,11 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+ 		inReplyTo = ""
+ 		references = nil
+ 		if strings.TrimSpace(thread.Subject) == "" {
+-			thread.Subject = deriveSubjectFromBody(msg.Content.Body)
++			subjectSource := bodyText
++			if strings.TrimSpace(subjectSource) == "" {
++				subjectSource = fallbackSubject
++			}
++			thread.Subject = deriveSubjectFromBody(subjectSource)
+ 		}
+ 	} else {
+ 		inReplyTo, references = computeReplyChain(thread, msg.ReplyTo)
+@@ -113,7 +158,10 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+ 	// Pick From: the alias the most recent inbound was addressed to wins
+ 	// (when it's known and is one of our addresses); otherwise the primary.
+ 	fromAddr, fromName := pickFromAddressFromSlice(ec, thread, selves)
+-	om := buildOutgoingMessage(fromAddr, fromName, thread, msg, inReplyTo, references, to, cc)
++	om := buildOutgoingMessage(fromAddr, fromName, thread, msg.Content, bodyText, inReplyTo, references, to, cc)
++	if x != nil && x.messageID != "" {
++		om.MessageID = x.messageID
++	}
+ 	// Append the user's Gmail-side signature on NEW threads only, matching
+ 	// the Gmail web UI's "include signature on first message in thread"
+ 	// behavior. Signature is empty when the account isn't OAuth-Gmail or
+@@ -136,18 +184,21 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+ 	// Pull Matrix media (if any) into an EmailAttachment. Best-effort: a
+ 	// failure here aborts the send because the user clearly intended to
+ 	// attach something.
+-	if msg.Content.URL != "" || msg.Content.File != nil {
+-		att, attErr := ec.downloadMediaAsAttachment(ctx, msg.Content)
++	if isMediaContent(msg.Content) {
++		att, attErr := ec.fetchAttachment(ctx, msg.Content)
+ 		if attErr != nil {
+-			_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", "Failed to download attachment: "+attErr.Error())
++			ec.postSendError(ctx, msg.Portal, "Send failed", "Failed to download attachment: "+attErr.Error())
+ 			return nil, fmt.Errorf("download attachment: %w", attErr)
+ 		}
+ 		om.Attachments = append(om.Attachments, att)
+ 	}
++	if x != nil {
++		om.Attachments = append(om.Attachments, x.attachments...)
++	}
+ 
+ 	mimeBytes, err := om.BuildMIME()
+ 	if err != nil {
+-		_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", "Failed to build MIME message: "+err.Error())
++		ec.postSendError(ctx, msg.Portal, "Send failed", "Failed to build MIME message: "+err.Error())
+ 		return nil, fmt.Errorf("build mime: %w", err)
+ 	}
+ 
+@@ -164,7 +215,7 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+ 	// conversation in the sender's mailbox instead of starting a new one.
+ 	serverID, err := ec.Sender.Send(ctx, mimeBytes, fromAddr, recipientStrs, thread.GmailThreadID)
+ 	if err != nil {
+-		_ = postErrorToPortal(ctx, ec.UserLogin.Bridge, msg.Portal, "Send failed", err.Error())
++		ec.postSendError(ctx, msg.Portal, "Send failed", err.Error())
+ 		return nil, fmt.Errorf("send: %w", err)
+ 	}
+ 
+@@ -389,7 +440,11 @@ func resolveReplyAllRecipients(thread *email.EmailThread, selves []string) ([]ne
  		}
  	}
  	if len(to) == 0 && len(cc) == 0 {
@@ -2239,7 +2356,7 @@ index 89309c8..fc69e25 100644
  	}
  	return to, cc, nil
  }
-@@ -431,6 +441,11 @@ func parseAddrIfAllowed(raw string, selves, seen map[string]bool) (netmail.Addre
+@@ -431,6 +486,11 @@ func parseAddrIfAllowed(raw string, selves, seen map[string]bool) (netmail.Addre
  	if err != nil {
  		return netmail.Address{}, false
  	}
@@ -2251,6 +2368,41 @@ index 89309c8..fc69e25 100644
  	key := strings.ToLower(a.Address)
  	if selves[key] {
  		return netmail.Address{}, false
+@@ -474,7 +534,10 @@ func pickFromAddressFromSlice(ec *EmailClient, thread *email.EmailThread, selves
+ // buildOutgoingMessage assembles the OutgoingMessage from the Matrix event
+ // content and resolved threading metadata. Re: prefixing matches RFC 5322
+ // convention (case-insensitive check so we don't double-prefix).
+-func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread, msg *bridgev2.MatrixMessage, inReplyTo string, references []string, to, cc []netmail.Address) *email.OutgoingMessage {
++//
++// bodyText is the text of the mail (for media: the caption only, see
++// outboundBodyText); content supplies the HTML alternative.
++func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread, content *event.MessageEventContent, bodyText string, inReplyTo string, references []string, to, cc []netmail.Address) *email.OutgoingMessage {
+ 	domain := ""
+ 	if at := strings.LastIndex(fromAddr, "@"); at >= 0 {
+ 		domain = fromAddr[at+1:]
+@@ -493,10 +556,10 @@ func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread,
+ 		subject = email.NormalizeReplySubject(subject)
+ 	}
+ 
+-	textBody := msg.Content.Body
++	textBody := bodyText
+ 	htmlBody := ""
+-	if msg.Content.Format == event.FormatHTML {
+-		htmlBody = msg.Content.FormattedBody
++	if content.Format == event.FormatHTML && strings.TrimSpace(bodyText) != "" {
++		htmlBody = content.FormattedBody
+ 	}
+ 
+ 	// Gmail-style quote: when this is a reply and we know the parent's body,
+@@ -521,7 +584,7 @@ func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread,
+ 					// No HTML alternative from Matrix side, but the parent had
+ 					// HTML — promote the plain reply body to HTML so the
+ 					// recipient's client renders the gmail_quote properly.
+-					htmlBody = `<div dir="ltr">` + htmlEscapeOutbound(msg.Content.Body) + `</div><br>` + quoteHTML
++					htmlBody = `<div dir="ltr">` + htmlEscapeOutbound(bodyText) + `</div><br>` + quoteHTML
+ 				}
+ 			}
+ 		}
 diff --git a/pkg/connector/collective_test.go b/pkg/connector/collective_test.go
 new file mode 100644
 index 0000000..6d5faf2
@@ -3770,6 +3922,1041 @@ index 0000000..a7efc5f
 +	ops.trashErr = email.ErrGmailMailNotFound
 +	if err := remove(dbMsg("email:gone@x", "body", 1, "email:bob@example.org", nil)); err != nil {
 +		t.Fatalf("not found must not be an error: %v", err)
++	}
++}
+diff --git a/pkg/connector/mail_batch.go b/pkg/connector/mail_batch.go
+new file mode 100644
+index 0000000..c48c749
+--- /dev/null
++++ b/pkg/connector/mail_batch.go
+@@ -0,0 +1,555 @@
++// Sammelversand (Patch "kontakte"): Schickt man in der App mehrere Dateien
++// auf einmal in einen Mail-Chat, kommt jede Datei als eigenes Matrix-Event
++// an. Damit daraus EINE Mail mit allen Anhängen wird statt einer Mail je
++// Datei, setzt die App in jedes dieser Events den Merker
++//
++//	"com.deltastone.mail.batch": {"id": "<zufällig>", "index": 0, "count": 3}
++//
++// (gleiche id für alle Teile, index 0..count-1 in Sende-Reihenfolge). Der
++// getippte Text ist die Bildunterschrift der letzten Datei (MSC2530: body !=
++// filename); eine Matrix-Antwort steht am ersten Teil. Ein reiner Textteil
++// im Sammelversand wird ebenfalls angenommen. Events ohne Merker laufen wie
++// bisher.
++//
++// Ablauf:
++//
++//   - Jeder Teil lädt seine Datei sofort herunter, ein Fehler fällt so früh
++//     auf. Er bricht den ganzen Sammelversand ab (wie beim Einzelversand,
++//     der ohne die Datei nicht sendet): ein Hinweis im Raum, die schon
++//     bestätigten Teile bekommen einen Fehlerstatus, spätere Teile scheitern
++//     ohne weiteren Hinweis.
++//   - bridgev2 verarbeitet die Events eines Raums nacheinander; ein Handler
++//     darf also nicht auf spätere Teile warten. Frühere Teile werden sofort
++//     bestätigt. Ihre DB-Zeile bekommt die vorab vergebene Message-ID der
++//     Mail als ID ("email:<Message-ID>") und die PartID "att-batch-<index>"
++//     (ein Anhang-Teil: Löschen in Matrix lässt die Mail stehen, wie bei
++//     Anhängen eingehender Mails, imap_sync.go).
++//   - Der Teil, mit dem alles da ist, sendet die Mail über den normalen Weg
++//     (Kontakt- oder Thread-Raum, gleiche Empfänger, Betreff und
++//     Antwort-Logik) und bekommt die normale ID "email:<dedupKey>", die das
++//     Sent-Echo erkennt. Danach zeigen die Zeilen der früheren Teile auf
++//     dieselbe Mail (ID und Metadaten), auch wenn Gmail die Message-ID
++//     umgeschrieben hat; eine Antwort auf ein Bild trifft so die Mail.
++//   - Fehlen Teile mailBatchTimeout nach dem zuletzt eingegangenen (große
++//     Dateien brauchen beim Hochladen), geht raus, was da ist. Teile, die
++//     danach noch kommen, gehen einzeln.
++//   - Scheitert der gemeinsame Versand, kommt der Hinweis im Raum einmal
++//     (vom normalen Weg); die schon bestätigten Teile bekommen ihren
++//     Fehlerstatus nachgereicht (MessageStatus über bridgev2). Ihre
++//     DB-Zeilen bleiben stehen, die Mail ist aber nicht verschickt.
++//
++// Der Sammelstand liegt nur im Speicher: ein Neustart der Bridge mitten in
++// einem Sammelversand verliert die schon bestätigten Teile.
++package connector
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"sort"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++const (
++	// mailBatchContentKey ist der Merker im Event-Inhalt.
++	mailBatchContentKey = "com.deltastone.mail.batch"
++	// mailBatchTimeout: so lange nach dem letzten Teil wird auf den Rest
++	// gewartet.
++	mailBatchTimeout = 2 * time.Minute
++	// mailBatchMaxCount begrenzt, was ein Merker ankündigen darf.
++	mailBatchMaxCount = 100
++	// mailBatchClosedTTL: so lange merkt sich die Bridge abgeschlossene
++	// Sammelversände (für zu spät kommende Teile).
++	mailBatchClosedTTL = 30 * time.Minute
++	// mailBatchSendTimeout begrenzt den Versand nach Zeitablauf (der läuft
++	// ohne den Kontext eines Matrix-Events).
++	mailBatchSendTimeout = 5 * time.Minute
++)
++
++// mailBatchMarker ist der Inhalt des Merkers.
++type mailBatchMarker struct {
++	ID    string `json:"id"`
++	Index int    `json:"index"`
++	Count int    `json:"count"`
++}
++
++// parseMailBatch liest den Merker aus einem Matrix-Event. Nur ein Merker mit
++// id, count > 1 und gültigem index zählt.
++func parseMailBatch(evt *event.Event) (mailBatchMarker, bool) {
++	if evt == nil || evt.Content.Raw == nil {
++		return mailBatchMarker{}, false
++	}
++	raw, ok := evt.Content.Raw[mailBatchContentKey]
++	if !ok || raw == nil {
++		return mailBatchMarker{}, false
++	}
++	b, err := json.Marshal(raw)
++	if err != nil {
++		return mailBatchMarker{}, false
++	}
++	var m mailBatchMarker
++	if err := json.Unmarshal(b, &m); err != nil {
++		return mailBatchMarker{}, false
++	}
++	m.ID = strings.TrimSpace(m.ID)
++	if m.ID == "" || m.Count < 2 || m.Count > mailBatchMaxCount || m.Index < 0 || m.Index >= m.Count {
++		return mailBatchMarker{}, false
++	}
++	return m, true
++}
++
++// isMediaContent: das Event trägt eine Datei.
++func isMediaContent(content *event.MessageEventContent) bool {
++	return content != nil && (content.URL != "" || content.File != nil)
++}
++
++// outboundBodyText ist der Text, den ein Event zur Mail beiträgt: bei einer
++// Datei nur die Bildunterschrift (MSC2530: body != filename), nie der
++// Dateiname; sonst body.
++func outboundBodyText(content *event.MessageEventContent) string {
++	if content == nil {
++		return ""
++	}
++	if !isMediaContent(content) {
++		return content.Body
++	}
++	if content.FileName == "" || content.FileName == content.Body {
++		return ""
++	}
++	return content.Body
++}
++
++// batchPartID ist die PartID der DB-Zeile eines früheren Teils.
++func batchPartID(index int) networkid.PartID {
++	return networkid.PartID(fmt.Sprintf("att-batch-%d", index))
++}
++
++type mailBatchKey struct {
++	portal networkid.PortalKey
++	id     string
++}
++
++type mailBatchPart struct {
++	index int
++	msg   *bridgev2.MatrixMessage
++	att   *email.EmailAttachment // nil: Teil ohne Datei
++}
++
++type mailBatch struct {
++	key       mailBatchKey
++	count     int
++	messageID string // vorab vergebene Message-ID der Mail
++	parts     map[int]*mailBatchPart
++	gen       int // zählt die Teile; der Timer feuert nur für seinen Stand
++	stop      func() bool
++}
++
++// sortedParts gibt die Teile nach index geordnet zurück.
++func (b *mailBatch) sortedParts() []*mailBatchPart {
++	out := make([]*mailBatchPart, 0, len(b.parts))
++	for _, p := range b.parts {
++		out = append(out, p)
++	}
++	sort.Slice(out, func(i, j int) bool { return out[i].index < out[j].index })
++	return out
++}
++
++type closedBatch struct {
++	at  time.Time
++	err error // nil: gesendet; sonst abgebrochen
++}
++
++// mailBatcher hält die offenen Sammelversände eines Logins. Der Nullwert
++// ist brauchbar.
++type mailBatcher struct {
++	mu     sync.Mutex
++	open   map[mailBatchKey]*mailBatch
++	closed map[mailBatchKey]closedBatch
++
++	// timeout (0 = mailBatchTimeout) und afterFunc (nil = time.AfterFunc)
++	// sind für Tests austauschbar.
++	timeout   time.Duration
++	afterFunc func(d time.Duration, f func()) (stop func() bool)
++}
++
++func (b *mailBatcher) wait() time.Duration {
++	if b.timeout > 0 {
++		return b.timeout
++	}
++	return mailBatchTimeout
++}
++
++func (b *mailBatcher) schedule(f func()) func() bool {
++	if b.afterFunc != nil {
++		return b.afterFunc(b.wait(), f)
++	}
++	return time.AfterFunc(b.wait(), f).Stop
++}
++
++// isOpen meldet, ob für key schon Teile gesammelt werden.
++func (b *mailBatcher) isOpen(key mailBatchKey) bool {
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	return b.open[key] != nil
++}
++
++// closedState meldet, ob der Sammelversand key schon abgeschlossen ist, und
++// den Fehler, falls er abgebrochen wurde.
++func (b *mailBatcher) closedState(key mailBatchKey) (bool, error) {
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	c, ok := b.closed[key]
++	return ok, c.err
++}
++
++// markClosedLocked merkt sich einen abgeschlossenen Sammelversand und räumt
++// alte Einträge weg. b.mu muss gehalten sein.
++func (b *mailBatcher) markClosedLocked(key mailBatchKey, err error) {
++	now := time.Now()
++	if b.closed == nil {
++		b.closed = make(map[mailBatchKey]closedBatch)
++	}
++	for k, c := range b.closed {
++		if now.Sub(c.at) > mailBatchClosedTTL {
++			delete(b.closed, k)
++		}
++	}
++	b.closed[key] = closedBatch{at: now, err: err}
++}
++
++// add legt einen Teil ab. complete: alle Teile sind da, der Sammelversand
++// ist aus der Liste genommen und muss jetzt gesendet werden. Sonst läuft
++// der Timer neu an; onTimeout bekommt den Sammelversand und seinen Stand.
++func (b *mailBatcher) add(key mailBatchKey, m mailBatchMarker, part *mailBatchPart, newMessageID string, onTimeout func(*mailBatch, int)) (batch *mailBatch, complete bool) {
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	if b.open == nil {
++		b.open = make(map[mailBatchKey]*mailBatch)
++	}
++	batch = b.open[key]
++	if batch == nil {
++		batch = &mailBatch{key: key, count: m.Count, messageID: newMessageID, parts: make(map[int]*mailBatchPart)}
++		b.open[key] = batch
++	}
++	batch.parts[part.index] = part
++	batch.gen++
++	if batch.stop != nil {
++		batch.stop()
++		batch.stop = nil
++	}
++	if len(batch.parts) >= batch.count {
++		delete(b.open, key)
++		b.markClosedLocked(key, nil)
++		return batch, true
++	}
++	gen := batch.gen
++	batch.stop = b.schedule(func() { onTimeout(batch, gen) })
++	return batch, false
++}
++
++// takeExpired nimmt einen Sammelversand nach Zeitablauf aus der Liste, wenn
++// seit dem Start des Timers kein Teil mehr kam.
++func (b *mailBatcher) takeExpired(batch *mailBatch, gen int) bool {
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	if b.open[batch.key] != batch || batch.gen != gen {
++		return false
++	}
++	delete(b.open, batch.key)
++	b.markClosedLocked(batch.key, nil)
++	return true
++}
++
++// abort bricht einen Sammelversand ab und gibt die schon abgelegten Teile
++// zurück (nil, wenn noch keiner abgelegt war).
++func (b *mailBatcher) abort(key mailBatchKey, err error) []*mailBatchPart {
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	b.markClosedLocked(key, err)
++	batch := b.open[key]
++	if batch == nil {
++		return nil
++	}
++	delete(b.open, key)
++	if batch.stop != nil {
++		batch.stop()
++		batch.stop = nil
++	}
++	return batch.sortedParts()
++}
++
++// outboundTestHooks ersetzen in Tests, was eine echte Bridge braucht.
++type outboundTestHooks struct {
++	download   func(ctx context.Context, content *event.MessageEventContent) (*email.EmailAttachment, error)
++	notice     func(portal *bridgev2.Portal, title, details string)
++	failStatus func(evt *event.Event, err error)
++}
++
++// fetchAttachment lädt die Datei eines Events als Mail-Anhang.
++func (ec *EmailClient) fetchAttachment(ctx context.Context, content *event.MessageEventContent) (*email.EmailAttachment, error) {
++	if ec.outboundHooks != nil && ec.outboundHooks.download != nil {
++		return ec.outboundHooks.download(ctx, content)
++	}
++	return ec.downloadMediaAsAttachment(ctx, content)
++}
++
++// postSendError schreibt einen Hinweis in den Raum (best effort).
++func (ec *EmailClient) postSendError(ctx context.Context, portal *bridgev2.Portal, title, details string) {
++	if ec.outboundHooks != nil && ec.outboundHooks.notice != nil {
++		ec.outboundHooks.notice(portal, title, details)
++		return
++	}
++	var bridge *bridgev2.Bridge
++	if ec.UserLogin != nil {
++		bridge = ec.UserLogin.Bridge
++	}
++	_ = postErrorToPortal(ctx, bridge, portal, title, details)
++}
++
++// noticeOnlyCollective: der Hinweis, wenn in einem Raum nur eine
++// Sammeladresse schreibt.
++func (ec *EmailClient) noticeOnlyCollective(ctx context.Context, portal *bridgev2.Portal) {
++	ec.postSendError(ctx, portal, "Nicht gesendet",
++		"Hier schreibt eine Sammeladresse (no-reply, Benachrichtigungen). Antworte direkt auf die Mail, um die es geht; die Antwort geht dann an deren Reply-To-Adresse.")
++}
++
++// failBatchParts reicht für schon bestätigte Teile einen Fehlerstatus nach.
++func (ec *EmailClient) failBatchParts(ctx context.Context, parts []*mailBatchPart, err error) {
++	for _, p := range parts {
++		if p == nil || p.msg == nil || p.msg.Event == nil {
++			continue
++		}
++		if ec.outboundHooks != nil && ec.outboundHooks.failStatus != nil {
++			ec.outboundHooks.failStatus(p.msg.Event, err)
++			continue
++		}
++		if ec.UserLogin == nil || ec.UserLogin.Bridge == nil || ec.UserLogin.Bridge.Matrix == nil {
++			continue
++		}
++		st := bridgev2.WrapErrorInStatus(err).
++			WithStatus(event.MessageStatusFail).
++			WithErrorReason(event.MessageStatusGenericError).
++			WithIsCertain(true).
++			WithSendNotice(false)
++		ec.UserLogin.Bridge.Matrix.SendMessageStatus(ctx, &st, bridgev2.StatusEventInfoFromEvent(p.msg.Event))
++	}
++}
++
++// handleBatchPart nimmt einen Teil eines Sammelversands an (siehe
++// Dateikommentar).
++func (ec *EmailClient) handleBatchPart(ctx context.Context, msg *bridgev2.MatrixMessage, m mailBatchMarker) (*bridgev2.MatrixMessageResponse, error) {
++	log := zerolog.Ctx(ctx).With().Str("mail_batch", m.ID).Int("batch_index", m.Index).Int("batch_count", m.Count).Logger()
++	ctx = log.WithContext(ctx)
++	key := mailBatchKey{portal: msg.Portal.PortalKey, id: m.ID}
++	batcher := &ec.mailBatches
++
++	if done, err := batcher.closedState(key); done {
++		if err != nil {
++			log.Debug().Err(err).Msg("Part of an aborted mail batch")
++			return nil, err
++		}
++		log.Info().Msg("Part of a mail batch that was already sent, sending it on its own")
++		return ec.sendOutbound(ctx, msg, nil)
++	}
++
++	// Erster Teil in einem Raum, in dem nur eine Sammeladresse schreibt:
++	// gleich abbrechen statt erst Teile zu bestätigen.
++	if email.IsContactPortalID(msg.Portal.ID) && !batcher.isOpen(key) {
++		if _, err := ec.contactRecipients(msg.Portal, replyParent(msg)); errors.Is(err, errOnlyCollective) {
++			ec.noticeOnlyCollective(ctx, msg.Portal)
++			ec.failBatchParts(ctx, batcher.abort(key, err), err)
++			return nil, err
++		}
++	}
++
++	part := &mailBatchPart{index: m.Index, msg: msg}
++	if isMediaContent(msg.Content) {
++		att, err := ec.fetchAttachment(ctx, msg.Content)
++		if err != nil {
++			ec.postSendError(ctx, msg.Portal, "Send failed", "Failed to download attachment: "+err.Error())
++			err = fmt.Errorf("download attachment: %w", err)
++			ec.failBatchParts(ctx, batcher.abort(key, err), err)
++			return nil, err
++		}
++		part.att = att
++	}
++
++	domain := ""
++	if at := strings.LastIndex(ec.Email, "@"); at >= 0 {
++		domain = ec.Email[at+1:]
++	}
++	newID := strings.Trim(email.GenerateMessageID(domain), "<>")
++	batch, complete := batcher.add(key, m, part, newID, ec.batchTimedOut)
++	if !complete {
++		log.Debug().Msg("Mail batch part stored, waiting for the rest")
++		now := time.Now()
++		return &bridgev2.MatrixMessageResponse{
++			DB: &database.Message{
++				ID:        networkid.MessageID(messageIDPrefix + batch.messageID),
++				PartID:    batchPartID(m.Index),
++				SenderID:  MakeUserID(ec.Email),
++				Timestamp: now,
++				Metadata: &email.MessageMetadata{
++					MessageID: batch.messageID,
++					From:      strings.ToLower(ec.Email),
++					Date:      now,
++				},
++			},
++		}, nil
++	}
++	log.Debug().Msg("Mail batch complete, sending one mail")
++	return ec.flushBatch(ctx, batch, msg)
++}
++
++// batchTimedOut sendet nach Zeitablauf, was von einem Sammelversand da ist.
++func (ec *EmailClient) batchTimedOut(batch *mailBatch, gen int) {
++	if !ec.mailBatches.takeExpired(batch, gen) {
++		return
++	}
++	log := zerolog.Nop()
++	if ec.UserLogin != nil {
++		log = ec.UserLogin.Log
++	}
++	log = log.With().Str("mail_batch", batch.key.id).Str("portal_id", string(batch.key.portal.ID)).Logger()
++	ctx, cancel := context.WithTimeout(log.WithContext(context.Background()), mailBatchSendTimeout)
++	defer cancel()
++	log.Warn().Int("received", len(batch.parts)).Int("count", batch.count).
++		Msg("Mail batch incomplete after timeout, sending the parts that arrived")
++	if _, err := ec.flushBatch(ctx, batch, nil); err != nil {
++		log.Err(err).Msg("Sending the incomplete mail batch failed")
++	}
++}
++
++// flushBatch sendet die gesammelten Teile als eine Mail. responder ist das
++// Event, dessen Handler gerade läuft (bekommt die Antwort für bridgev2);
++// nil nach Zeitablauf, dann sind alle Teile schon bestätigt.
++func (ec *EmailClient) flushBatch(ctx context.Context, batch *mailBatch, responder *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
++	parts := batch.sortedParts()
++	if len(parts) == 0 {
++		return nil, errors.New("matrimail: empty mail batch")
++	}
++	base := responder
++	if base == nil {
++		base = parts[len(parts)-1].msg
++	}
++	msg, x := buildBatchMessage(parts, base)
++	x.messageID = batch.messageID
++
++	acked := make([]*mailBatchPart, 0, len(parts))
++	for _, p := range parts {
++		if p.msg != responder {
++			acked = append(acked, p)
++		}
++	}
++
++	resp, err := ec.sendOutbound(ctx, msg, x)
++	if err != nil {
++		// Der Hinweis im Raum kam schon vom normalen Weg.
++		ec.failBatchParts(ctx, acked, err)
++		return nil, err
++	}
++	mainIndex := -1
++	if responder == nil {
++		// Nach Zeitablauf speichert bridgev2 keine Zeile für die Mail; der
++		// letzte Teil wird ihr Hauptteil.
++		mainIndex = parts[len(parts)-1].index
++	}
++	if resp != nil {
++		ec.relinkBatchParts(ctx, batch, resp.DB, acked, mainIndex)
++	}
++	return resp, nil
++}
++
++// buildBatchMessage baut aus den Teilen das Matrix-Event, das der normale
++// Weg sendet: Text = die Texte der Teile (bei Dateien nur die
++// Bildunterschrift), Antwort-Bezug vom ersten Teil, der einen hat, Event
++// (Zeitpunkt, Entwurf, Dedup) von base. Die Anhänge kommen über x.
++func buildBatchMessage(parts []*mailBatchPart, base *bridgev2.MatrixMessage) (*bridgev2.MatrixMessage, *outboundExtras) {
++	x := &outboundExtras{}
++	var texts, htmls []string
++	hasHTML := false
++	var replyFrom *bridgev2.MatrixMessage
++	for _, p := range parts {
++		if replyFrom == nil && p.msg.ReplyTo != nil {
++			replyFrom = p.msg
++		}
++		if p.att != nil {
++			x.attachments = append(x.attachments, p.att)
++			if x.fallbackSubject == "" {
++				x.fallbackSubject = p.att.Filename
++			}
++		}
++		text := outboundBodyText(p.msg.Content)
++		if strings.TrimSpace(text) == "" {
++			continue
++		}
++		texts = append(texts, text)
++		if p.msg.Content.Format == event.FormatHTML && p.msg.Content.FormattedBody != "" {
++			htmls = append(htmls, p.msg.Content.FormattedBody)
++			hasHTML = true
++		} else {
++			htmls = append(htmls, htmlEscapeOutbound(text))
++		}
++	}
++	content := &event.MessageEventContent{MsgType: event.MsgText, Body: strings.Join(texts, "\n\n")}
++	if hasHTML {
++		content.Format = event.FormatHTML
++		content.FormattedBody = strings.Join(htmls, "<br><br>")
++	}
++	msg := &bridgev2.MatrixMessage{
++		MatrixEventBase: bridgev2.MatrixEventBase[*event.MessageEventContent]{
++			Event:              base.Event,
++			Content:            content,
++			OrigSender:         base.OrigSender,
++			Portal:             base.Portal,
++			InputTransactionID: base.InputTransactionID,
++		},
++		ThreadRoot: base.ThreadRoot,
++		ReplyTo:    base.ReplyTo,
++	}
++	if replyFrom != nil {
++		msg.ReplyTo = replyFrom.ReplyTo
++		msg.ThreadRoot = replyFrom.ThreadRoot
++	}
++	return msg, x
++}
++
++// relinkBatchParts lässt die DB-Zeilen der bestätigten Teile auf die
++// gesendete Mail zeigen (ID und Metadaten). mainIndex >= 0 macht diesen
++// Teil zum Hauptteil (PartID ""). Best effort.
++func (ec *EmailClient) relinkBatchParts(ctx context.Context, batch *mailBatch, sent *database.Message, parts []*mailBatchPart, mainIndex int) {
++	if sent == nil || len(parts) == 0 || ec.UserLogin == nil || ec.UserLogin.Bridge == nil || ec.UserLogin.Bridge.DB == nil {
++		return
++	}
++	log := zerolog.Ctx(ctx)
++	q := ec.UserLogin.Bridge.DB.Message
++	placeholder := networkid.MessageID(messageIDPrefix + batch.messageID)
++	for _, p := range parts {
++		row, err := q.GetPartByID(ctx, batch.key.portal.Receiver, placeholder, batchPartID(p.index))
++		if err != nil || row == nil {
++			log.Warn().Err(err).Int("batch_index", p.index).Msg("Mail batch part not found in the database, it keeps its preliminary ID")
++			continue
++		}
++		row.ID = sent.ID
++		if p.index == mainIndex {
++			row.PartID = ""
++		}
++		if sent.Metadata != nil {
++			row.Metadata = sent.Metadata
++		}
++		if err := q.Update(ctx, row); err != nil {
++			log.Warn().Err(err).Int("batch_index", p.index).Msg("Updating a mail batch part in the database failed")
++		}
++	}
++}
+diff --git a/pkg/connector/mail_batch_test.go b/pkg/connector/mail_batch_test.go
+new file mode 100644
+index 0000000..a7dfc7c
+--- /dev/null
++++ b/pkg/connector/mail_batch_test.go
+@@ -0,0 +1,468 @@
++package connector
++
++import (
++	"bytes"
++	"context"
++	"errors"
++	"fmt"
++	"io"
++	"path/filepath"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++
++	gomail "github.com/emersion/go-message/mail"
++	"github.com/rs/zerolog"
++	"go.mau.fi/util/dbutil"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++// batchSender zeichnet jede gesendete Mail auf.
++type batchSender struct {
++	mu       sync.Mutex
++	sent     [][]byte
++	err      error
++	serverID string // wie Gmail: vom Server vergebene Message-ID
++}
++
++func (s *batchSender) Send(_ context.Context, mimeBytes []byte, _ string, _ []string, _ string) (string, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.err != nil {
++		return "", s.err
++	}
++	s.sent = append(s.sent, append([]byte(nil), mimeBytes...))
++	return s.serverID, nil
++}
++func (s *batchSender) Provider() string { return "fake" }
++func (s *batchSender) Close() error     { return nil }
++
++func (s *batchSender) count() int {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return len(s.sent)
++}
++
++// batchEnv ist ein EmailClient ohne echte Bridge: Download, Hinweise und
++// Fehlerstatus laufen über outboundHooks.
++type batchEnv struct {
++	ec      *EmailClient
++	portal  *bridgev2.Portal
++	sender  *batchSender
++	mu      sync.Mutex
++	notices []string
++	failed  []id.EventID
++	timers  []func()
++}
++
++func newBatchEnv(t *testing.T, portalID networkid.PortalID, contacts []email.ContactParticipant) *batchEnv {
++	t.Helper()
++	env := &batchEnv{sender: &batchSender{}}
++	env.ec = &EmailClient{
++		Main:      &EmailConnector{},
++		UserLogin: &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "email:me@home.de"}, Log: zerolog.Nop()},
++		Email:     "me@home.de",
++		Sender:    env.sender,
++	}
++	env.ec.outboundHooks = &outboundTestHooks{
++		download: func(_ context.Context, c *event.MessageEventContent) (*email.EmailAttachment, error) {
++			if strings.Contains(string(c.URL), "broken") {
++				return nil, errors.New("404")
++			}
++			data := []byte("data of " + c.GetFileName())
++			return &email.EmailAttachment{Filename: c.GetFileName(), ContentType: "image/jpeg", Size: int64(len(data)), Data: data, Disposition: "attachment"}, nil
++		},
++		notice: func(_ *bridgev2.Portal, title, _ string) {
++			env.mu.Lock()
++			env.notices = append(env.notices, title)
++			env.mu.Unlock()
++		},
++		failStatus: func(evt *event.Event, _ error) {
++			env.mu.Lock()
++			env.failed = append(env.failed, evt.ID)
++			env.mu.Unlock()
++		},
++	}
++	// Timer von Hand auslösen statt zwei Minuten zu warten.
++	env.ec.mailBatches.afterFunc = func(_ time.Duration, f func()) func() bool {
++		env.mu.Lock()
++		env.timers = append(env.timers, f)
++		env.mu.Unlock()
++		return func() bool { return true }
++	}
++	env.portal = &bridgev2.Portal{Portal: &database.Portal{
++		PortalKey: networkid.PortalKey{ID: portalID, Receiver: "email:me@home.de"},
++		Metadata:  &PortalMetadata{Contacts: contacts},
++	}}
++	return env
++}
++
++func imageContent(name, caption string) *event.MessageEventContent {
++	c := &event.MessageEventContent{MsgType: event.MsgImage, Body: name, URL: id.ContentURIString("mxc://home.de/" + name),
++		Info: &event.FileInfo{MimeType: "image/jpeg"}}
++	if caption != "" {
++		c.Body, c.FileName = caption, name
++	}
++	return c
++}
++
++// message baut ein Matrix-Event; batchID == "" heißt ohne Merker.
++func (env *batchEnv) message(batchID string, index, count int, content *event.MessageEventContent) *bridgev2.MatrixMessage {
++	evt := &event.Event{
++		ID:        id.EventID(fmt.Sprintf("$%s-%d-%s", batchID, index, content.Body)),
++		Timestamp: time.Now().UnixMilli(),
++		Content:   event.Content{Parsed: content, Raw: map[string]any{}},
++	}
++	if batchID != "" {
++		evt.Content.Raw[mailBatchContentKey] = map[string]any{"id": batchID, "index": float64(index), "count": float64(count)}
++	}
++	return &bridgev2.MatrixMessage{MatrixEventBase: bridgev2.MatrixEventBase[*event.MessageEventContent]{
++		Event: evt, Content: content, Portal: env.portal,
++	}}
++}
++
++type parsedMail struct {
++	subject, inReplyTo, text string
++	attachments              []string
++}
++
++func parseSent(t *testing.T, raw []byte) parsedMail {
++	t.Helper()
++	r, err := gomail.CreateReader(bytes.NewReader(raw))
++	if err != nil {
++		t.Fatalf("parse mail: %v", err)
++	}
++	var out parsedMail
++	out.subject, _ = r.Header.Subject()
++	out.inReplyTo = r.Header.Get("In-Reply-To")
++	for {
++		p, err := r.NextPart()
++		if err == io.EOF {
++			break
++		}
++		if err != nil {
++			t.Fatalf("next part: %v", err)
++		}
++		switch h := p.Header.(type) {
++		case *gomail.AttachmentHeader:
++			name, _ := h.Filename()
++			out.attachments = append(out.attachments, name)
++		case *gomail.InlineHeader:
++			ct, _, _ := h.ContentType()
++			if ct == "text/plain" {
++				b, _ := io.ReadAll(p.Body)
++				out.text = strings.TrimSpace(string(b))
++			}
++		}
++	}
++	return out
++}
++
++var alice = []email.ContactParticipant{{Address: "alice@example.com", Name: "Alice"}}
++
++func TestMailBatch_FilesWithCaptionAreOneMail(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	ctx := context.Background()
++	first := env.message("b1", 0, 2, imageContent("a.jpg", ""))
++	first.ReplyTo = &database.Message{ID: "email:p@example.com", Room: env.portal.PortalKey,
++		Metadata: &email.MessageMetadata{MessageID: "p@example.com", Subject: "Fotos vom Grillen"}}
++	last := env.message("b1", 1, 2, imageContent("b.jpg", "Hier sind beide\nLiebe Grüße"))
++
++	r0, err := env.ec.HandleMatrixMessage(ctx, first)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if env.sender.count() != 0 {
++		t.Fatal("first part must not send yet")
++	}
++	r1, err := env.ec.HandleMatrixMessage(ctx, last)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if env.sender.count() != 1 {
++		t.Fatalf("sends = %d, want 1", env.sender.count())
++	}
++	m := parseSent(t, env.sender.sent[0])
++	if len(m.attachments) != 2 || m.attachments[0] != "a.jpg" || m.attachments[1] != "b.jpg" {
++		t.Errorf("attachments = %v", m.attachments)
++	}
++	if !strings.HasPrefix(m.text, "Hier sind beide") || strings.Contains(m.text, ".jpg") {
++		t.Errorf("text = %q (caption only, no file names)", m.text)
++	}
++	if m.subject != "Re: Fotos vom Grillen" || m.inReplyTo != "<p@example.com>" {
++		t.Errorf("reply from the first part lost: subject=%q in-reply-to=%q", m.subject, m.inReplyTo)
++	}
++	// Früherer Teil: Anhang-Teil der Mail; letzter Teil: die Mail selbst.
++	if r0.DB.PartID != "att-batch-0" || r1.DB.PartID != "" {
++		t.Errorf("part IDs = %q, %q", r0.DB.PartID, r1.DB.PartID)
++	}
++	if r0.DB.ID != r1.DB.ID || !strings.HasPrefix(string(r1.DB.ID), "email:") {
++		t.Errorf("IDs = %q, %q (same mail expected)", r0.DB.ID, r1.DB.ID)
++	}
++	if len(env.notices) != 0 || len(env.failed) != 0 {
++		t.Errorf("notices=%v failed=%v", env.notices, env.failed)
++	}
++}
++
++func TestMailBatch_TextPartJoinsMail(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	ctx := context.Background()
++	for i, c := range []*event.MessageEventContent{
++		imageContent("a.jpg", ""),
++		imageContent("b.jpg", ""),
++		{MsgType: event.MsgText, Body: "Urlaub\nSchöne Grüße aus Rom"},
++	} {
++		if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b2", i, 3, c)); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if env.sender.count() != 1 {
++		t.Fatalf("sends = %d, want 1", env.sender.count())
++	}
++	m := parseSent(t, env.sender.sent[0])
++	if len(m.attachments) != 2 || m.subject != "Urlaub" || m.text != "Schöne Grüße aus Rom" {
++		t.Errorf("got %+v", m)
++	}
++}
++
++func TestMailBatch_WithoutMarkerEachEventIsAMail(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	ctx := context.Background()
++	for _, c := range []*event.MessageEventContent{imageContent("a.jpg", ""), imageContent("b.jpg", "")} {
++		if _, err := env.ec.HandleMatrixMessage(ctx, env.message("", 0, 0, c)); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if env.sender.count() != 2 {
++		t.Fatalf("sends = %d, want 2", env.sender.count())
++	}
++	m := parseSent(t, env.sender.sent[0])
++	// Datei ohne Bildunterschrift: Dateiname nur als Betreff, nicht als Text.
++	if m.subject != "a.jpg" || m.text != "" || len(m.attachments) != 1 {
++		t.Errorf("got %+v", m)
++	}
++}
++
++func TestMailBatch_TimeoutSendsWhatArrived(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	ctx := context.Background()
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b3", 0, 3, imageContent("a.jpg", ""))); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b3", 1, 3, imageContent("b.jpg", ""))); err != nil {
++		t.Fatal(err)
++	}
++	if len(env.timers) != 2 || env.sender.count() != 0 {
++		t.Fatalf("timers=%d sends=%d", len(env.timers), env.sender.count())
++	}
++	env.timers[0]() // überholt vom zweiten Teil: tut nichts
++	if env.sender.count() != 0 {
++		t.Fatal("stale timer must not send")
++	}
++	env.timers[1]()
++	if env.sender.count() != 1 {
++		t.Fatalf("sends = %d, want 1 after timeout", env.sender.count())
++	}
++	m := parseSent(t, env.sender.sent[0])
++	if len(m.attachments) != 2 || m.subject != "a.jpg" || m.text != "" {
++		t.Errorf("got %+v", m)
++	}
++	// Der verspätete letzte Teil geht einzeln.
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b3", 2, 3, imageContent("c.jpg", "Nachzügler"))); err != nil {
++		t.Fatal(err)
++	}
++	if env.sender.count() != 2 {
++		t.Fatalf("sends = %d, want 2", env.sender.count())
++	}
++	if m := parseSent(t, env.sender.sent[1]); len(m.attachments) != 1 || m.text != "Nachzügler" {
++		t.Errorf("late part: %+v", m)
++	}
++}
++
++func TestMailBatch_CollectiveRoomOneNotice(t *testing.T) {
++	env := newBatchEnv(t, "contact:notifications@github.com",
++		[]email.ContactParticipant{{Address: "notifications@github.com", Collective: true}})
++	ctx := context.Background()
++	for i := 0; i < 3; i++ {
++		if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b4", i, 3, imageContent(fmt.Sprintf("%d.jpg", i), ""))); err == nil {
++			t.Errorf("part %d: want error", i)
++		}
++	}
++	if env.sender.count() != 0 {
++		t.Errorf("sends = %d", env.sender.count())
++	}
++	if len(env.notices) != 1 || env.notices[0] != "Nicht gesendet" {
++		t.Errorf("notices = %v, want one", env.notices)
++	}
++}
++
++func TestMailBatch_SendFailureMarksEarlierParts(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	env.sender.err = errors.New("smtp down")
++	ctx := context.Background()
++	first := env.message("b5", 0, 2, imageContent("a.jpg", ""))
++	if _, err := env.ec.HandleMatrixMessage(ctx, first); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b5", 1, 2, imageContent("b.jpg", "Text"))); err == nil {
++		t.Fatal("want error from the last part")
++	}
++	if len(env.notices) != 1 {
++		t.Errorf("notices = %v, want one", env.notices)
++	}
++	if len(env.failed) != 1 || env.failed[0] != first.Event.ID {
++		t.Errorf("failed statuses = %v, want the first part", env.failed)
++	}
++}
++
++func TestMailBatch_DownloadFailureAbortsBatch(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	ctx := context.Background()
++	first := env.message("b6", 0, 3, imageContent("a.jpg", ""))
++	if _, err := env.ec.HandleMatrixMessage(ctx, first); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b6", 1, 3, imageContent("broken.jpg", ""))); err == nil {
++		t.Fatal("want download error")
++	}
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b6", 2, 3, imageContent("c.jpg", "Text"))); err == nil {
++		t.Fatal("later part of an aborted batch must fail")
++	}
++	if env.sender.count() != 0 || len(env.notices) != 1 || len(env.failed) != 1 || env.failed[0] != first.Event.ID {
++		t.Errorf("sends=%d notices=%v failed=%v", env.sender.count(), env.notices, env.failed)
++	}
++}
++
++func TestParseMailBatch(t *testing.T) {
++	mk := func(v any) *event.Event {
++		return &event.Event{Content: event.Content{Raw: map[string]any{mailBatchContentKey: v}}}
++	}
++	if m, ok := parseMailBatch(mk(map[string]any{"id": "x", "index": float64(1), "count": float64(3)})); !ok || m.ID != "x" || m.Index != 1 || m.Count != 3 {
++		t.Errorf("valid marker: %+v %v", m, ok)
++	}
++	for _, bad := range []any{
++		map[string]any{"id": "", "index": 0, "count": 2},
++		map[string]any{"id": "x", "index": 0, "count": 1},
++		map[string]any{"id": "x", "index": 2, "count": 2},
++		map[string]any{"id": "x", "index": -1, "count": 2},
++		"kaputt",
++	} {
++		if _, ok := parseMailBatch(mk(bad)); ok {
++			t.Errorf("marker %v must be ignored", bad)
++		}
++	}
++	if _, ok := parseMailBatch(&event.Event{}); ok {
++		t.Error("event without marker")
++	}
++}
++
++// withBridgeDB gibt dem EmailClient eine echte bridgev2-Datenbank (SQLite).
++func (env *batchEnv) withBridgeDB(t *testing.T) *database.Database {
++	t.Helper()
++	raw, err := dbutil.NewWithDialect(filepath.Join(t.TempDir(), "bridge.db"), "sqlite3")
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = raw.Close() })
++	db := database.New("email", database.MetaTypes{
++		Portal:  func() any { return &PortalMetadata{} },
++		Message: func() any { return &email.MessageMetadata{} },
++	}, raw)
++	ctx := context.Background()
++	if err := db.Upgrade(ctx); err != nil {
++		t.Fatal(err)
++	}
++	if err := db.Portal.Insert(ctx, env.portal.Portal); err != nil {
++		t.Fatal(err)
++	}
++	if err := db.Ghost.Insert(ctx, &database.Ghost{ID: MakeUserID("me@home.de")}); err != nil {
++		t.Fatal(err)
++	}
++	env.ec.UserLogin.Bridge = &bridgev2.Bridge{DB: db}
++	return db
++}
++
++// save legt die Antwort ab, wie bridgev2 es nach dem Handler tut.
++func (env *batchEnv) save(t *testing.T, db *database.Database, msg *bridgev2.MatrixMessage, resp *bridgev2.MatrixMessageResponse) {
++	t.Helper()
++	row := resp.DB
++	row.MXID = msg.Event.ID
++	row.Room = env.portal.PortalKey
++	if err := db.Message.Insert(context.Background(), row); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestMailBatch_EarlierPartsPointAtSentMail(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	db := env.withBridgeDB(t)
++	env.sender.serverID = "<server-rewritten@mail.gmail.com>"
++	ctx := context.Background()
++
++	first := env.message("b7", 0, 2, imageContent("a.jpg", ""))
++	r0, err := env.ec.HandleMatrixMessage(ctx, first)
++	if err != nil {
++		t.Fatal(err)
++	}
++	env.save(t, db, first, r0)
++	last := env.message("b7", 1, 2, imageContent("b.jpg", "Grillfotos\nvon gestern"))
++	r1, err := env.ec.HandleMatrixMessage(ctx, last)
++	if err != nil {
++		t.Fatal(err)
++	}
++	env.save(t, db, last, r1)
++
++	if r1.DB.ID != "email:server-rewritten@mail.gmail.com" {
++		t.Fatalf("final ID = %q", r1.DB.ID)
++	}
++	parts, err := db.Message.GetAllPartsByID(ctx, env.portal.Receiver, r1.DB.ID)
++	if err != nil || len(parts) != 2 {
++		t.Fatalf("parts = %d, err = %v", len(parts), err)
++	}
++	row, err := db.Message.GetPartByMXID(ctx, first.Event.ID)
++	if err != nil || row == nil {
++		t.Fatalf("first part row: %v", err)
++	}
++	meta, _ := row.Metadata.(*email.MessageMetadata)
++	if row.ID != r1.DB.ID || row.PartID != "att-batch-0" || meta == nil || meta.Subject != "Grillfotos" {
++		t.Errorf("first part row = %s/%s meta=%+v", row.ID, row.PartID, meta)
++	}
++	if !isAttachmentPart(row.PartID) {
++		t.Error("redacting an earlier part must leave the mail alone")
++	}
++}
++
++func TestMailBatch_TimeoutMakesLastPartTheMail(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	db := env.withBridgeDB(t)
++	ctx := context.Background()
++	var msgs []*bridgev2.MatrixMessage
++	for i := 0; i < 2; i++ {
++		m := env.message("b8", i, 3, imageContent(fmt.Sprintf("%d.jpg", i), ""))
++		r, err := env.ec.HandleMatrixMessage(ctx, m)
++		if err != nil {
++			t.Fatal(err)
++		}
++		env.save(t, db, m, r)
++		msgs = append(msgs, m)
++	}
++	env.timers[len(env.timers)-1]()
++	if env.sender.count() != 1 {
++		t.Fatalf("sends = %d", env.sender.count())
++	}
++	main, err := db.Message.GetPartByMXID(ctx, msgs[1].Event.ID)
++	if err != nil || main == nil || main.PartID != "" {
++		t.Fatalf("last part must become the mail: %+v err=%v", main, err)
++	}
++	other, _ := db.Message.GetPartByMXID(ctx, msgs[0].Event.ID)
++	if other == nil || other.ID != main.ID || other.PartID != "att-batch-0" {
++		t.Errorf("first part = %+v", other)
 +	}
 +}
 diff --git a/pkg/connector/mail_draft.go b/pkg/connector/mail_draft.go
