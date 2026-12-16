@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/composer_widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,9 @@ void main() {
     var picked = false;
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
         home: Scaffold(
           body: SendOptionsPanel(
             deleteOnRead: false,
@@ -21,6 +25,7 @@ void main() {
         ),
       ),
     );
+    await _loadL10n(tester);
 
     expect(find.text('Sendeoptionen'), findsOneWidget);
     await tester.tap(find.text('Nach dem Lesen löschen'));
@@ -36,6 +41,9 @@ void main() {
   testWidgets('ohne Planen nur der Schalter', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
         home: Scaffold(
           body: SendOptionsPanel(
             deleteOnRead: true,
@@ -44,10 +52,18 @@ void main() {
         ),
       ),
     );
+    await _loadL10n(tester);
     expect(find.text('Später senden …'), findsNothing);
     expect(
       tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
       isTrue,
     );
   });
+}
+
+/// Die Übersetzungen laden asynchron.
+Future<void> _loadL10n(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }

@@ -191,7 +191,7 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                         null || Duration.zero => 'Selbstlöschende Nachrichten',
                         final timer =>
                           'Selbstlöschende Nachrichten '
-                              '(${disappearingShortLabel(timer)})',
+                              '(${disappearingShortLabel(L10n.of(context), timer)})',
                       }),
                     ),
                   ],

@@ -2,6 +2,7 @@
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/person_chat/message_actions.dart';
 import 'package:fluffychat/person_chat/message_context_menu.dart';
@@ -257,6 +258,8 @@ void main() {
     final event = message();
     void noop() {}
     final labels = messageMenuEntries(
+      // Synchron: lookupL10n hängt nach testWidgets in dieser Datei.
+      l10n: L10nDe(),
       event: event,
       actions: const SelectionActions(copy: true, info: true, delete: true),
       onReply: noop,

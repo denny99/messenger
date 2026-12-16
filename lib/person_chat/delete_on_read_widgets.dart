@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -24,7 +25,9 @@ class DeleteOnReadToggle extends StatelessWidget {
       icon: const Icon(Icons.local_fire_department_outlined),
       selectedIcon: const Icon(Icons.local_fire_department),
       color: value ? theme.colorScheme.error : null,
-      tooltip: value ? 'Nach dem Lesen löschen (an)' : 'Nach dem Lesen löschen',
+      tooltip: value
+          ? L10n.of(context).deleteOnReadToggleOn
+          : L10n.of(context).deleteOnReadToggle,
       onPressed: () => onChanged(!value),
     );
   }
@@ -42,16 +45,19 @@ class DeleteOnReadMark extends StatelessWidget {
       !event.redacted && isDeleteOnReadContent(event.content);
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 3),
-    child: Tooltip(
-      message: 'Wird nach dem Lesen gelöscht',
-      child: Icon(
-        Icons.local_fire_department,
-        size: 14,
-        color: color ?? Theme.of(context).colorScheme.error,
-        semanticLabel: 'Wird nach dem Lesen gelöscht',
+  Widget build(BuildContext context) {
+    final label = L10n.of(context).deleteOnReadMark;
+    return Padding(
+      padding: const EdgeInsets.only(left: 3),
+      child: Tooltip(
+        message: label,
+        child: Icon(
+          Icons.local_fire_department,
+          size: 14,
+          color: color ?? Theme.of(context).colorScheme.error,
+          semanticLabel: label,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

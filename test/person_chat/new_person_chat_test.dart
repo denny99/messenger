@@ -75,6 +75,7 @@ void main() {
       Provider<MatrixState>.value(
         value: _FakeMatrix(client!, store),
         child: MaterialApp(
+          locale: const Locale('de'),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: PersonChatPage(personKey: newChatKey(anna), newPerson: anna),

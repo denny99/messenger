@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -145,23 +146,23 @@ class ShortcutHint {
   });
 
   /// „⇧⌘U“ am Mac und iPad, sonst „Strg+Umschalt+U“; null, wenn es das
-  /// Kürzel auf der Plattform nicht gibt.
-  String? label({bool? apple}) {
+  /// Kürzel auf der Plattform nicht gibt. [l10n] benennt die Tasten.
+  String? label(L10n l10n, {bool? apple}) {
     if (apple ?? usesCommandKey) {
       return '${control ? '⌃' : ''}${option ? '⌥' : ''}'
           '${shift ? '⇧' : ''}${primary ? '⌘' : ''}$key';
     }
     if (option) return null;
     final name = switch (key) {
-      '⌫' => 'Rücktaste',
+      '⌫' => l10n.chatShortcutKeyBackspace,
       '↩' => 'Enter',
       'esc' => 'Esc',
       _ => key,
     };
     return [
-      if (primary) 'Strg',
+      if (primary) l10n.chatShortcutKeyCtrl,
       if (control) 'Alt',
-      if (shift) 'Umschalt',
+      if (shift) l10n.chatShortcutKeyShift,
       name,
     ].join('+');
   }
@@ -183,8 +184,8 @@ const chatShortcutHints = <ChatShortcut, ShortcutHint>{
 
 /// Das Kürzel für [shortcut] zum Anzeigen, nur wo es eine Tastatur gibt (am
 /// Handy null).
-String? shortcutLabelOf(ChatShortcut shortcut) =>
-    hasShortcutKeyboard ? chatShortcutHints[shortcut]?.label() : null;
+String? shortcutLabelOf(L10n l10n, ChatShortcut shortcut) =>
+    hasShortcutKeyboard ? chatShortcutHints[shortcut]?.label(l10n) : null;
 
 /// Ob Kürzel angezeigt werden: am Desktop (Mac, Linux, Windows) und im Web.
 bool get hasShortcutKeyboard =>

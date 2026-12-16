@@ -621,7 +621,8 @@ class ChatListController extends State<ChatList>
                         : L10n.of(context).unmuteChat,
                   ),
                 ),
-                if (shortcutLabelOf(ChatShortcut.mute) case final label?)
+                if (shortcutLabelOf(L10n.of(context), ChatShortcut.mute)
+                    case final label?)
                   ShortcutLabel(label),
               ],
             ),
@@ -643,7 +644,8 @@ class ChatListController extends State<ChatList>
                         : L10n.of(context).markAsUnread,
                   ),
                 ),
-                if (shortcutLabelOf(ChatShortcut.toggleRead) case final label?)
+                if (shortcutLabelOf(L10n.of(context), ChatShortcut.toggleRead)
+                    case final label?)
                   ShortcutLabel(label),
               ],
             ),
@@ -679,7 +681,8 @@ class ChatListController extends State<ChatList>
                     archived ? 'Aus dem Archiv holen' : 'Archivieren',
                   ),
                 ),
-                if (shortcutLabelOf(ChatShortcut.archive) case final label?)
+                if (shortcutLabelOf(L10n.of(context), ChatShortcut.archive)
+                    case final label?)
                   ShortcutLabel(label),
               ],
             ),
@@ -787,7 +790,8 @@ class ChatListController extends State<ChatList>
                     ),
                   ),
                 ),
-                if (shortcutLabelOf(ChatShortcut.deleteChat) case final label?)
+                if (shortcutLabelOf(L10n.of(context), ChatShortcut.deleteChat)
+                    case final label?)
                   ShortcutLabel(label),
               ],
             ),

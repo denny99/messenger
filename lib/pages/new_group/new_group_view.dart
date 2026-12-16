@@ -238,7 +238,10 @@ class NewGroupView extends StatelessWidget {
               onChanged: controller.loading ? null : controller.setDisappearing,
               items: [
                 for (final p in disappearingCap.presets)
-                  DropdownMenuItem(value: p, child: Text(p.label)),
+                  DropdownMenuItem(
+                    value: p,
+                    child: Text(p.label(L10n.of(context))),
+                  ),
               ],
             ),
           ),

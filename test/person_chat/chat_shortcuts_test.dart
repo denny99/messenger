@@ -1,7 +1,9 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/chat_shortcuts.dart';
 import 'package:fluffychat/person_chat/chat_shortcuts_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -124,8 +126,12 @@ void main() {
   });
 
   group('Anzeige', () {
+    late L10n l10n;
+    setUpAll(() async => l10n = await lookupL10n(const Locale('de')));
+
     test('Mac-Zeichen in der Reihenfolge ⌃⌥⇧⌘', () {
-      String? mac(ChatShortcut s) => chatShortcutHints[s]!.label(apple: true);
+      String? mac(ChatShortcut s) =>
+          chatShortcutHints[s]!.label(l10n, apple: true);
       expect(mac(ChatShortcut.deleteChat), '⌘⌫');
       expect(mac(ChatShortcut.toggleRead), '⇧⌘U');
       expect(mac(ChatShortcut.archive), '⌃⌘A');
@@ -134,7 +140,7 @@ void main() {
 
     test('sonst mit Strg, ohne ⌥-Kürzel', () {
       String? other(ChatShortcut s) =>
-          chatShortcutHints[s]!.label(apple: false);
+          chatShortcutHints[s]!.label(l10n, apple: false);
       expect(other(ChatShortcut.toggleRead), 'Strg+Umschalt+U');
       expect(other(ChatShortcut.archive), 'Strg+Alt+A');
       expect(other(ChatShortcut.deleteChat), 'Strg+Rücktaste');
@@ -150,14 +156,14 @@ void main() {
     test('nur am Desktop sichtbar', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      expect(shortcutLabelOf(ChatShortcut.toggleRead), isNull);
+      expect(shortcutLabelOf(l10n, ChatShortcut.toggleRead), isNull);
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      expect(shortcutLabelOf(ChatShortcut.toggleRead), '⇧⌘U');
+      expect(shortcutLabelOf(l10n, ChatShortcut.toggleRead), '⇧⌘U');
     });
 
     test('Übersicht: ↩ nur, wenn Enter sendet', () {
       List<String> meanings(bool send) => [
-        for (final section in chatShortcutSections(sendOnEnter: send))
+        for (final section in chatShortcutSections(l10n, sendOnEnter: send))
           for (final (_, meaning) in section.rows) meaning,
       ];
       expect(meanings(true), contains('Senden'));

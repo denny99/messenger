@@ -554,7 +554,9 @@ class _PersonChatPageState extends State<PersonChatPage>
     final messenger = ScaffoldMessenger.of(context);
     if (choice == null) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Für ${person.name} ist kein Kanal bekannt.')),
+        SnackBar(
+          content: Text(L10n.of(context).personChatNoChannelKnown(person.name)),
+        ),
       );
       return;
     }
@@ -574,8 +576,10 @@ class _PersonChatPageState extends State<PersonChatPage>
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            'Chat über ${choice.network.label} ließ sich nicht anlegen: '
-            '${e.toLocalizedString(context)}',
+            L10n.of(context).personChatCreateFailed(
+              choice.network.label,
+              e.toLocalizedString(context),
+            ),
           ),
         ),
       );
@@ -1035,10 +1039,11 @@ class _PersonChatPageState extends State<PersonChatPage>
     if (room == null || _pendingEmailRoomId != null) return;
     if (composerBlockedReason(context, room) != null) return;
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = L10n.of(context);
     // Messenger: eine Mail trägt keine Sticker.
     if (_channel?.network == ChatNetwork.email) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Sticker gehen nicht als Mail.')),
+        SnackBar(content: Text(l10n.personChatStickerNotByMail)),
       );
       return;
     }
@@ -1047,7 +1052,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     } catch (e, s) {
       Logs().w('Tastatur-Sticker nicht gesendet', e, s);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Sticker konnte nicht gesendet werden')),
+        SnackBar(content: Text(l10n.personChatStickerSendFailed)),
       );
     }
   }
@@ -1337,48 +1342,49 @@ class _PersonChatPageState extends State<PersonChatPage>
     if (rooms.isEmpty || widget.archived != null) return const [];
     final unread = rooms.any((r) => r.isUnread);
     final archived = allArchived(rooms);
+    final l10n = L10n.of(context);
     return [
       ChatMenuAction(
         unread
             ? Icons.mark_chat_read_outlined
             : Icons.mark_chat_unread_outlined,
-        unread ? 'Als gelesen markieren' : 'Als ungelesen markieren',
+        unread ? l10n.personChatMarkRead : l10n.markAsUnread,
         () => _toggleReadByShortcut(chat),
-        shortcut: shortcutLabelOf(ChatShortcut.toggleRead),
+        shortcut: shortcutLabelOf(l10n, ChatShortcut.toggleRead),
       ),
       ChatMenuAction(
         archived ? Icons.unarchive_outlined : Icons.archive_outlined,
-        archived ? 'Aus dem Archiv holen' : 'Archivieren',
+        archived ? l10n.personChatUnarchive : l10n.personChatArchive,
         () => _toggleArchiveByShortcut(chat),
-        shortcut: shortcutLabelOf(ChatShortcut.archive),
+        shortcut: shortcutLabelOf(l10n, ChatShortcut.archive),
       ),
       ChatMenuAction(
         chat.isMuted
             ? Icons.notifications_outlined
             : Icons.notifications_off_outlined,
-        chat.isMuted ? 'Wieder laut' : 'Stumm schalten',
+        chat.isMuted ? l10n.personChatUnmute : l10n.personChatMute,
         () => _toggleMuteByShortcut(chat),
-        shortcut: shortcutLabelOf(ChatShortcut.mute),
+        shortcut: shortcutLabelOf(l10n, ChatShortcut.mute),
       ),
       // Messenger (Trennen): falsch zugeordnete Chats aus der Person lösen.
       if (chat.person case final person? when canSplitPerson(person))
         ChatMenuAction(
           Icons.link_off_outlined,
-          'Trennen …',
+          l10n.personChatSplit,
           () => showSplitPersonSheet(context, person),
         ),
       if (hasShortcutKeyboard)
         ChatMenuAction(
           Icons.keyboard_outlined,
-          'Tastenkürzel …',
+          l10n.personChatShortcutsMenu,
           () => showChatShortcutsDialog(context),
         ),
       if (!_isPlainGroup(chat))
         ChatMenuAction(
           Icons.delete_outlined,
-          'Chat löschen',
+          l10n.personChatDelete,
           () => deleteChats(context, chat.rooms, name: chat.name),
-          shortcut: shortcutLabelOf(ChatShortcut.deleteChat),
+          shortcut: shortcutLabelOf(l10n, ChatShortcut.deleteChat),
           destructive: true,
         ),
     ];
@@ -1424,7 +1430,13 @@ class _PersonChatPageState extends State<PersonChatPage>
     );
     if (result.isError || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(mute ? 'Chat ist stumm' : 'Chat ist wieder laut')),
+      SnackBar(
+        content: Text(
+          mute
+              ? L10n.of(context).personChatMuted
+              : L10n.of(context).personChatUnmuted,
+        ),
+      ),
     );
   }
 
@@ -1550,10 +1562,10 @@ class _PersonChatPageState extends State<PersonChatPage>
         ),
         body: Center(
           child: _personChats.index.value.ready
-              ? const Padding(
-                  padding: EdgeInsets.all(32),
+              ? Padding(
+                  padding: const EdgeInsets.all(32),
                   child: Text(
-                    'Diesen Chat gibt es nicht mehr.',
+                    L10n.of(context).personChatGone,
                     textAlign: TextAlign.center,
                   ),
                 )
@@ -1591,15 +1603,14 @@ class _PersonChatPageState extends State<PersonChatPage>
     final choices = personStartChoices(person);
     final choice = _newChoiceOf(choices);
     final asking = personStartChoicesAsking(person);
+    final l10n = L10n.of(context);
     final String hint;
     if (choice != null) {
-      hint = 'Noch keine Nachrichten mit ${person.name}.';
+      hint = l10n.personChatNoMessagesWith(person.name);
     } else if (asking) {
-      hint = 'Ich frage die Netze nach der Nummer …';
+      hint = l10n.personChatAskingNetworks;
     } else {
-      hint =
-          'Für ${person.name} ist kein Kanal bekannt: keine Nummer bei '
-          'WhatsApp, Signal oder Telegram und keine Mail-Adresse.';
+      hint = l10n.personChatNoChannelDetail(person.name);
     }
     return Scaffold(
       appBar: AppBar(
@@ -1659,6 +1670,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     PersonStartChoice? choice,
   ) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final busy = _creatingChat || _newRoomId != null;
     final ready = choice != null && !busy;
     final canSend =
@@ -1711,13 +1723,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: busy
-                            ? 'Chat über ${choice?.network.label ?? ''} wird '
-                                  'angelegt …'
+                            ? l10n.personChatCreatingVia(
+                                choice?.network.label ?? '',
+                              )
                             : choice == null
-                            ? 'Kein Kanal'
+                            ? l10n.personChatNoChannel
                             : mail
-                            ? 'Neue Mail: erste Zeile ist der Betreff'
-                            : 'Nachricht über ${choice.network.label}',
+                            ? l10n.personChatNewMailHint
+                            : l10n.personChatMessageVia(choice.network.label),
                         hintMaxLines: 1,
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
@@ -1734,7 +1747,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                         height: _controlHeight,
                         child: Center(
                           child: IconButton(
-                            tooltip: 'Anhängen',
+                            tooltip: l10n.personChatAttach,
                             icon: const Icon(Icons.add_circle_outline),
                             color: theme.colorScheme.onPrimaryContainer,
                             onPressed: ready
@@ -1762,8 +1775,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                           child: Center(
                             child: IconButton(
                               tooltip: mail
-                                  ? L10n.of(context).emojis
-                                  : 'Sticker und GIFs',
+                                  ? l10n.emojis
+                                  : l10n.personChatStickersGifs,
                               icon: Icon(
                                 mail
                                     ? Icons.emoji_emotions_outlined
@@ -2018,7 +2031,7 @@ class _PersonChatPageState extends State<PersonChatPage>
         // Anruf und SMS über das Telefon, wie im Kopf des Einzelchats.
         PopupMenuButton<Uri>(
           icon: const Icon(Icons.phone_forwarded_outlined),
-          tooltip: 'Über Telefon anrufen',
+          tooltip: L10n.of(context).personChatCallByPhone,
           onSelected: launchUrl,
           itemBuilder: (_) => [
             for (final (label, number) in numbers) ...[
@@ -2026,7 +2039,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                 value: Uri(scheme: 'tel', path: number),
                 child: ListTile(
                   leading: const Icon(Icons.call_outlined),
-                  title: const Text('Anrufen'),
+                  title: Text(L10n.of(context).startCall),
                   subtitle: Text(label.isEmpty ? number : '$label · $number'),
                 ),
               ),
@@ -2047,13 +2060,15 @@ class _PersonChatPageState extends State<PersonChatPage>
       else if (chat.chats.length == 1)
         IconButton(
           icon: const Icon(Icons.info_outlined),
-          tooltip: 'Chat-Details (${chat.chats.first.network.label})',
+          tooltip: L10n.of(
+            context,
+          ).personChatDetailsVia(chat.chats.first.network.label),
           onPressed: () => _openDetails(chat.chats.first.room.id),
         )
       else
         PopupMenuButton<String>(
           icon: const Icon(Icons.info_outlined),
-          tooltip: 'Chat-Details',
+          tooltip: L10n.of(context).personChatDetails,
           onSelected: _openDetails,
           itemBuilder: (context) => [
             for (final c in chat.chats)
@@ -2061,7 +2076,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                 value: c.room.id,
                 child: PersonRoomTile(
                   c,
-                  title: 'Chat-Details (${c.network.label})',
+                  title: L10n.of(context).personChatDetailsVia(c.network.label),
                 ),
               ),
           ],
@@ -2238,7 +2253,7 @@ class _PersonChatPageState extends State<PersonChatPage>
             : TextButton.icon(
                 onPressed: () => _requestHistory(force: true),
                 icon: const Icon(Icons.arrow_upward_outlined),
-                label: const Text('Ältere Nachrichten laden'),
+                label: Text(L10n.of(context).personChatLoadOlder),
               ),
       ),
     );
@@ -2370,7 +2385,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                           _replyBar(
                             context,
                             editing,
-                            label: 'Bearbeiten',
+                            label: L10n.of(context).edit,
                             // Messenger (Aktionen): mit Rückfrage bei Änderungen.
                             onClose: _cancelEdit,
                           )
@@ -2400,7 +2415,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                             // Messenger (Eingabe): Kanalwahl als Fenster
                             // über der Eingabe, wie die Emoji-Auswahl.
                             final channelPicker = Tooltip(
-                              message: 'Kanal wählen',
+                              message: L10n.of(context).personChatChooseChannel,
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(
                                   _controlHeight / 2,
@@ -2449,7 +2464,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 // Messenger (Eingabe): Anhängen als Raster
                                 // über der Eingabe, wie bei WhatsApp/Signal.
                                 child: IconButton(
-                                  tooltip: 'Anhängen',
+                                  tooltip: L10n.of(context).personChatAttach,
                                   icon: Icon(
                                     _panel == ComposerPanel.attach
                                         ? _panelOpenIcon
@@ -2477,8 +2492,10 @@ class _PersonChatPageState extends State<PersonChatPage>
                                   tooltip: mail
                                       ? L10n.of(context).emojis
                                       : composerShowsEmojiTab
-                                      ? 'Emojis, Sticker und GIFs'
-                                      : 'Sticker und GIFs',
+                                      ? L10n.of(
+                                          context,
+                                        ).personChatEmojisStickersGifs
+                                      : L10n.of(context).personChatStickersGifs,
                                   icon: Icon(
                                     _panel == ComposerPanel.emojis
                                         ? _panelOpenIcon
@@ -2554,11 +2571,19 @@ class _PersonChatPageState extends State<PersonChatPage>
                                     hintText:
                                         blocked ??
                                         (pendingEmail
-                                            ? 'Mail-Chat wird angelegt …'
+                                            ? L10n.of(
+                                                context,
+                                              ).personChatCreatingMailChat
                                             : channel.network ==
                                                   ChatNetwork.email
-                                            ? 'Neue Mail: erste Zeile ist der Betreff'
-                                            : 'Nachricht über ${channel.network.label}'),
+                                            ? L10n.of(
+                                                context,
+                                              ).personChatNewMailHint
+                                            : L10n.of(
+                                                context,
+                                              ).personChatMessageVia(
+                                                channel.network.label,
+                                              )),
                                     hintMaxLines: blocked == null ? 1 : 3,
                                     border: InputBorder.none,
                                     enabledBorder: InputBorder.none,
@@ -2721,7 +2746,10 @@ class _PersonChatPageState extends State<PersonChatPage>
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Text('Senden über', style: theme.textTheme.titleSmall),
+            child: Text(
+              L10n.of(context).personChatSendVia,
+              style: theme.textTheme.titleSmall,
+            ),
           ),
           ..._channelPanelItems(chat, channel),
         ],
@@ -2816,7 +2844,9 @@ class _PersonChatPageState extends State<PersonChatPage>
             ),
           Expanded(
             child: Text(
-              label == null ? 'Antwort an $sender: $body' : '$label: $body',
+              label == null
+                  ? L10n.of(context).personChatReplyTo(sender, body)
+                  : '$label: $body',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall,
@@ -2886,7 +2916,7 @@ class _NewChatChannelButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final selected = this.selected;
     return PopupMenuButton<PersonStartChoice>(
-      tooltip: 'Kanal wählen',
+      tooltip: L10n.of(context).personChatChooseChannel,
       enabled: !busy && choices.isNotEmpty,
       position: PopupMenuPosition.over,
       onSelected: onSelected,

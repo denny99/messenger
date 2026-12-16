@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/emoji_picker_dialog.dart';
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
@@ -115,6 +116,7 @@ class MessageMenuEntry {
 /// Die Einträge für [event] in der Reihenfolge des Menüs; was nicht geht,
 /// fehlt ([SelectionActions]).
 List<MessageMenuEntry> messageMenuEntries({
+  required L10n l10n,
   required Event event,
   required SelectionActions actions,
   required VoidCallback onReply,
@@ -138,7 +140,7 @@ List<MessageMenuEntry> messageMenuEntries({
       Icons.reply,
       'Antworten',
       onReply,
-      shortcut: shortcutLabelOf(ChatShortcut.replyToHovered),
+      shortcut: shortcutLabelOf(l10n, ChatShortcut.replyToHovered),
     ),
   if (actions.reply &&
       onReplyInThread != null &&
@@ -153,14 +155,14 @@ List<MessageMenuEntry> messageMenuEntries({
       Icons.copy_outlined,
       'Kopieren',
       onCopy,
-      shortcut: shortcutLabelOf(ChatShortcut.copyHovered),
+      shortcut: shortcutLabelOf(l10n, ChatShortcut.copyHovered),
     ),
   if (actions.forward)
     MessageMenuEntry(
       Icons.forward_outlined,
       'Weiterleiten',
       onForward,
-      shortcut: shortcutLabelOf(ChatShortcut.forwardHovered),
+      shortcut: shortcutLabelOf(l10n, ChatShortcut.forwardHovered),
     ),
   if (!event.redacted)
     MessageMenuEntry(Icons.auto_awesome_outlined, 'An Claude', onClaude),
@@ -182,7 +184,7 @@ List<MessageMenuEntry> messageMenuEntries({
       'Löschen',
       onDelete,
       destructive: true,
-      shortcut: shortcutLabelOf(ChatShortcut.deleteHovered),
+      shortcut: shortcutLabelOf(l10n, ChatShortcut.deleteHovered),
     ),
 ];
 
@@ -239,6 +241,7 @@ Future<void> openMessageMenu(
   final entries = reactionsOnly
       ? const <MessageMenuEntry>[]
       : messageMenuEntries(
+          l10n: L10n.of(context),
           event: event,
           actions: actions,
           onReply: () => onReply(event),

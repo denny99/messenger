@@ -1,6 +1,8 @@
 // ignore_for_file: depend_on_referenced_packages
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/disappearing_timer.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -115,6 +117,9 @@ void main() {
   });
 
   group('Vorauswahl und Texte', () {
+    late L10n l10n;
+    setUpAll(() async => l10n = await lookupL10n(const Locale('de')));
+
     const all = DisappearingPreset.values;
 
     test('Standard, solange aus; sonst der eingestellte Wert', () {
@@ -162,42 +167,62 @@ void main() {
       expect(DisappearingPreset.hours24.days, 1);
     });
 
+    test('Beschriftungen der Vorgaben, deutsch und englisch', () async {
+      expect(
+        [for (final p in DisappearingPreset.values) p.label(l10n)],
+        ['Aus', '24 Stunden', '7 Tage', '90 Tage'],
+      );
+      expect(
+        [for (final p in DisappearingPreset.values) p.afterLabel(l10n)],
+        ['Aus', '24 Stunden', '7 Tagen', '90 Tagen'],
+      );
+      final en = await lookupL10n(const Locale('en'));
+      expect(DisappearingPreset.days7.label(en), '7 days');
+      expect(
+        disappearingTooltip(en, const Duration(hours: 1)),
+        'Messages disappear after 1 hour',
+      );
+    });
+
     test('Kurzform', () {
-      expect(disappearingShortLabel(const Duration(days: 90)), '90 Tage');
-      expect(disappearingShortLabel(const Duration(days: 7)), '7 Tage');
-      expect(disappearingShortLabel(const Duration(hours: 24)), '24 Std');
-      expect(disappearingShortLabel(const Duration(minutes: 30)), '30 Min');
-      expect(disappearingShortLabel(const Duration(seconds: 10)), '10 s');
+      expect(disappearingShortLabel(l10n, const Duration(days: 90)), '90 Tage');
+      expect(disappearingShortLabel(l10n, const Duration(days: 7)), '7 Tage');
+      expect(disappearingShortLabel(l10n, const Duration(hours: 24)), '24 Std');
+      expect(
+        disappearingShortLabel(l10n, const Duration(minutes: 30)),
+        '30 Min',
+      );
+      expect(disappearingShortLabel(l10n, const Duration(seconds: 10)), '10 s');
     });
 
     test('Tooltip im Chatkopf', () {
       expect(
-        disappearingTooltip(const Duration(days: 90)),
+        disappearingTooltip(l10n, const Duration(days: 90)),
         'Nachrichten verschwinden nach 90 Tagen',
       );
       expect(
-        disappearingTooltip(const Duration(hours: 24)),
+        disappearingTooltip(l10n, const Duration(hours: 24)),
         'Nachrichten verschwinden nach 24 Stunden',
       );
       expect(
-        disappearingTooltip(const Duration(hours: 1)),
+        disappearingTooltip(l10n, const Duration(hours: 1)),
         'Nachrichten verschwinden nach 1 Stunde',
       );
       expect(
-        disappearingTooltip(const Duration(minutes: 30)),
+        disappearingTooltip(l10n, const Duration(minutes: 30)),
         'Nachrichten verschwinden nach 30 Minuten',
       );
       expect(
-        disappearingTooltip(const Duration(seconds: 10)),
+        disappearingTooltip(l10n, const Duration(seconds: 10)),
         'Nachrichten verschwinden nach 10 Sekunden',
       );
     });
 
     test('mehrere Netze: Liste, gemeinsame Dauern, gemeinsamer Timer', () {
-      expect(joinGermanList(['WhatsApp']), 'WhatsApp');
-      expect(joinGermanList(['WhatsApp', 'Signal']), 'WhatsApp und Signal');
+      expect(joinAndList(l10n, ['WhatsApp']), 'WhatsApp');
+      expect(joinAndList(l10n, ['WhatsApp', 'Signal']), 'WhatsApp und Signal');
       expect(
-        joinGermanList(['WhatsApp', 'Signal', 'Telegram']),
+        joinAndList(l10n, ['WhatsApp', 'Signal', 'Telegram']),
         'WhatsApp, Signal und Telegram',
       );
       final wa = DisappearingCapability.fromRoomFeatures({
@@ -222,8 +247,9 @@ void main() {
       expect(commonDisappearingTimer([null, Duration.zero]), Duration.zero);
       expect(commonDisappearingTimer([const Duration(days: 90), null]), isNull);
       final both = disappearingConfirmText(
+        l10n,
         name: 'Marvin',
-        network: joinGermanList(['WhatsApp', 'Signal']),
+        network: joinAndList(l10n, ['WhatsApp', 'Signal']),
         isDirect: true,
         choice: DisappearingPreset.days90,
       );
@@ -232,6 +258,7 @@ void main() {
 
     test('Rückfrage sagt, dass der Kontakt es sieht', () {
       final on = disappearingConfirmText(
+        l10n,
         name: 'Anna',
         network: 'WhatsApp',
         isDirect: true,
@@ -241,6 +268,7 @@ void main() {
       expect(on, contains('selbstlöschende Nachrichten eingeschaltet hast'));
       expect(on, contains('nach 90 Tagen'));
       final off = disappearingConfirmText(
+        l10n,
         name: 'Familie',
         network: 'Signal',
         isDirect: false,

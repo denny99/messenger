@@ -50,12 +50,13 @@ Future<void> showDisappearingTimerDialog(
   final currentPreset = current == null
       ? null
       : DisappearingPreset.ofDuration(current) ?? DisappearingPreset.off;
+  final l10n = L10n.of(context);
   final choice = await showDialog<DisappearingPreset>(
     context: context,
     useRootNavigator: true,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: const Text('Selbstlöschende Nachrichten'),
+        title: Text(l10n.disappearingTitle),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -65,8 +66,8 @@ Future<void> showDisappearingTimerDialog(
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Gilt für ${joinGermanList([for (final t in targets) _networkOf(t.$1)])}.'
-                    '${current == null ? ' Bisher ist es unterschiedlich eingestellt.' : ''}',
+                    '${l10n.disappearingAppliesTo(joinAndList(l10n, [for (final t in targets) _networkOf(l10n, t.$1)]))}'
+                    '${current == null ? ' ${l10n.disappearingMixed}' : ''}',
                   ),
                 ),
               RadioGroup<DisappearingPreset>(
@@ -78,9 +79,9 @@ Future<void> showDisappearingTimerDialog(
                     for (final p in presets)
                       RadioListTile<DisappearingPreset>.adaptive(
                         value: p,
-                        title: Text(p.label),
+                        title: Text(p.label(l10n)),
                         subtitle: p == currentPreset
-                            ? const Text('Aktuell')
+                            ? Text(l10n.disappearingCurrent)
                             : null,
                       ),
                   ],
@@ -92,11 +93,11 @@ Future<void> showDisappearingTimerDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(L10n.of(context).cancel),
+            child: Text(l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(selected),
-            child: const Text('Übernehmen'),
+            child: Text(l10n.disappearingApply),
           ),
         ],
       ),
@@ -113,16 +114,21 @@ Future<void> showDisappearingTimerDialog(
   final confirmed = await showOkCancelAlertDialog(
     context: context,
     title: choice == DisappearingPreset.off
-        ? 'Selbstlöschende Nachrichten ausschalten?'
-        : 'Selbstlöschende Nachrichten einschalten?',
+        ? l10n.disappearingTurnOffTitle
+        : l10n.disappearingTurnOnTitle,
     message: disappearingConfirmText(
-      name: first.getLocalizedDisplayname(MatrixLocals(L10n.of(context))),
-      network: joinGermanList([for (final t in changing) _networkOf(t.$1)]),
+      l10n,
+      name: first.getLocalizedDisplayname(MatrixLocals(l10n)),
+      network: joinAndList(l10n, [
+        for (final t in changing) _networkOf(l10n, t.$1),
+      ]),
       isDirect: changing.every((t) => t.$2.isDirect),
       choice: choice,
     ),
-    okLabel: choice == DisappearingPreset.off ? 'Ausschalten' : 'Einschalten',
-    cancelLabel: L10n.of(context).cancel,
+    okLabel: choice == DisappearingPreset.off
+        ? l10n.disappearingTurnOff
+        : l10n.disappearingTurnOn,
+    cancelLabel: l10n.cancel,
   );
   if (confirmed != OkCancelResult.ok || !context.mounted) return;
   await showFutureLoadingDialog(
@@ -139,8 +145,9 @@ Future<void> showDisappearingTimerDialog(
   );
 }
 
-String _networkOf(Room room) =>
-    ContactChat.fromRoom(room)?.network.label ?? 'dem Netz';
+String _networkOf(L10n l10n, Room room) =>
+    ContactChat.fromRoom(room)?.network.label ??
+    l10n.disappearingNetworkFallback;
 
 /// Kleiner Hinweis „⏱ 90 T“, solange im Raum ein Timer läuft.
 class DisappearingTimerHint extends StatefulWidget {
@@ -197,8 +204,9 @@ class _DisappearingTimerHintState extends State<DisappearingTimerHint> {
     final timer = disappearingTimerOf(widget.room);
     if (timer == null) return const SizedBox.shrink();
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    final l10n = L10n.of(context);
     return Tooltip(
-      message: disappearingTooltip(timer),
+      message: disappearingTooltip(l10n, timer),
       child: Padding(
         padding: const EdgeInsets.only(right: 4),
         child: Row(
@@ -207,7 +215,7 @@ class _DisappearingTimerHintState extends State<DisappearingTimerHint> {
             Icon(Icons.timer_outlined, size: widget.size + 2, color: color),
             const SizedBox(width: 2),
             Text(
-              disappearingShortLabel(timer),
+              disappearingShortLabel(l10n, timer),
               style: TextStyle(fontSize: widget.size, color: color),
             ),
           ],

@@ -2921,5 +2921,500 @@
     "@basedOnFluffyChat": {
         "type": "String",
         "placeholders": {}
+    },
+    "personChatNoChannelKnown": "No channel known for {name}.",
+    "@personChatNoChannelKnown": {
+        "description": "Snackbar when a new chat cannot be created because the person has no channel",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatCreateFailed": "Couldn't create the chat via {network}: {error}",
+    "@personChatCreateFailed": {
+        "description": "Snackbar when creating a chat over a network failed",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            },
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatStickerNotByMail": "Stickers can't be sent by mail.",
+    "@personChatStickerNotByMail": {
+        "description": "Snackbar when a sticker is sent in a mail chat"
+    },
+    "personChatStickerSendFailed": "Couldn't send the sticker",
+    "@personChatStickerSendFailed": {
+        "description": "Snackbar when sending a keyboard sticker failed"
+    },
+    "personChatMarkRead": "Mark as read",
+    "@personChatMarkRead": {
+        "description": "Chat menu action"
+    },
+    "personChatUnarchive": "Unarchive",
+    "@personChatUnarchive": {
+        "description": "Chat menu action"
+    },
+    "personChatArchive": "Archive",
+    "@personChatArchive": {
+        "description": "Chat menu action"
+    },
+    "personChatUnmute": "Unmute",
+    "@personChatUnmute": {
+        "description": "Chat menu action"
+    },
+    "personChatMute": "Mute",
+    "@personChatMute": {
+        "description": "Chat menu action"
+    },
+    "personChatSplit": "Unlink …",
+    "@personChatSplit": {
+        "description": "Chat menu action: detach wrongly linked chats from a person"
+    },
+    "personChatShortcutsMenu": "Keyboard shortcuts …",
+    "@personChatShortcutsMenu": {
+        "description": "Chat menu action opening the shortcut overview"
+    },
+    "personChatDelete": "Delete chat",
+    "@personChatDelete": {
+        "description": "Chat menu action and shortcut overview row"
+    },
+    "personChatMuted": "Chat muted",
+    "@personChatMuted": {
+        "description": "Snackbar after muting by shortcut"
+    },
+    "personChatUnmuted": "Chat unmuted",
+    "@personChatUnmuted": {
+        "description": "Snackbar after unmuting by shortcut"
+    },
+    "personChatGone": "This chat no longer exists.",
+    "@personChatGone": {
+        "description": "Shown when the opened person chat no longer exists"
+    },
+    "personChatNoMessagesWith": "No messages with {name} yet.",
+    "@personChatNoMessagesWith": {
+        "description": "Empty state of a new person chat",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatAskingNetworks": "Asking the networks for the number …",
+    "@personChatAskingNetworks": {
+        "description": "New chat: still looking up the person on the networks"
+    },
+    "personChatNoChannelDetail": "No channel known for {name}: no number on WhatsApp, Signal or Telegram and no email address.",
+    "@personChatNoChannelDetail": {
+        "description": "New chat: the person cannot be reached",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatCreatingVia": "Creating chat via {network} …",
+    "@personChatCreatingVia": {
+        "description": "Input hint while a new chat is being created",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatNoChannel": "No channel",
+    "@personChatNoChannel": {
+        "description": "Input hint when no channel is available"
+    },
+    "personChatNewMailHint": "New mail: first line is the subject",
+    "@personChatNewMailHint": {
+        "description": "Input hint in a mail chat"
+    },
+    "personChatMessageVia": "Message via {network}",
+    "@personChatMessageVia": {
+        "description": "Input hint naming the selected network",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatAttach": "Attach",
+    "@personChatAttach": {
+        "description": "Tooltip of the attach button"
+    },
+    "personChatStickersGifs": "Stickers and GIFs",
+    "@personChatStickersGifs": {
+        "description": "Tooltip of the sticker button"
+    },
+    "personChatEmojisStickersGifs": "Emojis, stickers and GIFs",
+    "@personChatEmojisStickersGifs": {
+        "description": "Tooltip of the emoji/sticker button on desktop"
+    },
+    "personChatCallByPhone": "Call by phone",
+    "@personChatCallByPhone": {
+        "description": "Tooltip of the phone menu in the chat header"
+    },
+    "personChatDetailsVia": "Chat details ({network})",
+    "@personChatDetailsVia": {
+        "description": "Tooltip/menu item opening the details of one network chat",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatDetails": "Chat details",
+    "@personChatDetails": {
+        "description": "Tooltip of the details menu"
+    },
+    "personChatLoadOlder": "Load older messages",
+    "@personChatLoadOlder": {
+        "description": "Button at the top of the timeline"
+    },
+    "personChatChooseChannel": "Choose channel",
+    "@personChatChooseChannel": {
+        "description": "Tooltip of the channel picker"
+    },
+    "personChatCreatingMailChat": "Creating mail chat …",
+    "@personChatCreatingMailChat": {
+        "description": "Input hint while the mail chat is created"
+    },
+    "personChatSendVia": "Send via",
+    "@personChatSendVia": {
+        "description": "Heading of the channel panel"
+    },
+    "personChatReplyTo": "Reply to {sender}: {body}",
+    "@personChatReplyTo": {
+        "description": "Reply bar above the input",
+        "type": "String",
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "body": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatListAnd": "{items} and {last}",
+    "@personChatListAnd": {
+        "description": "Joins a list of names: all but the last comma-separated in items",
+        "type": "String",
+        "placeholders": {
+            "items": {
+                "type": "String"
+            },
+            "last": {
+                "type": "String"
+            }
+        }
+    },
+    "chatShortcutKeyCtrl": "Ctrl",
+    "@chatShortcutKeyCtrl": {
+        "description": "Name of the Control key in shortcut labels (Windows/Linux)"
+    },
+    "chatShortcutKeyShift": "Shift",
+    "@chatShortcutKeyShift": {
+        "description": "Name of the Shift key in shortcut labels (Windows/Linux)"
+    },
+    "chatShortcutKeyBackspace": "Backspace",
+    "@chatShortcutKeyBackspace": {
+        "description": "Name of the Backspace key in shortcut labels (Windows/Linux)"
+    },
+    "chatShortcutsTitle": "Keyboard shortcuts",
+    "@chatShortcutsTitle": {
+        "description": "Title of the shortcut overview dialog"
+    },
+    "chatShortcutSectionWriting": "Writing",
+    "@chatShortcutSectionWriting": {
+        "description": "Shortcut overview section"
+    },
+    "chatShortcutNewLine": "New line",
+    "@chatShortcutNewLine": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutBold": "Bold",
+    "@chatShortcutBold": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutItalic": "Italic",
+    "@chatShortcutItalic": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutEmojiPanel": "Emoji, stickers and GIFs",
+    "@chatShortcutEmojiPanel": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutEditLast": "Edit your last message",
+    "@chatShortcutEditLast": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutReplyOlder": "Reply to the previous message",
+    "@chatShortcutReplyOlder": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutReplyNewer": "Reply to the next message",
+    "@chatShortcutReplyNewer": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutEndMode": "End reply, edit or selection",
+    "@chatShortcutEndMode": {
+        "description": "Shortcut overview row (Esc)"
+    },
+    "chatShortcutSectionHovered": "Message under the pointer",
+    "@chatShortcutSectionHovered": {
+        "description": "Shortcut overview section"
+    },
+    "chatShortcutSectionSelected": "Selected messages",
+    "@chatShortcutSectionSelected": {
+        "description": "Shortcut overview section"
+    },
+    "chatShortcutSectionOpenChat": "Open chat",
+    "@chatShortcutSectionOpenChat": {
+        "description": "Shortcut overview section: the chat that is open"
+    },
+    "chatShortcutToggleRead": "Read / unread",
+    "@chatShortcutToggleRead": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutToggleArchive": "Archive / unarchive",
+    "@chatShortcutToggleArchive": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutToggleMute": "Mute / unmute",
+    "@chatShortcutToggleMute": {
+        "description": "Shortcut overview row"
+    },
+    "chatShortcutDeleteChatEmptyInput": "Delete chat (when the input is empty)",
+    "@chatShortcutDeleteChatEmptyInput": {
+        "description": "Shortcut overview row"
+    },
+    "disappearingOff": "Off",
+    "@disappearingOff": {
+        "description": "Disappearing messages preset: off"
+    },
+    "disappearingHours": "{count, plural, =1{1 hour} other{{count} hours}}",
+    "@disappearingHours": {
+        "description": "Disappearing messages duration in hours (also after 'after')",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "disappearingDays": "{count, plural, =1{1 day} other{{count} days}}",
+    "@disappearingDays": {
+        "description": "Disappearing messages duration in days (nominative)",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "disappearingAfterDays": "{count, plural, =1{1 day} other{{count} days}}",
+    "@disappearingAfterDays": {
+        "description": "Duration in days after 'after' (German dative)",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "disappearingMinutes": "{count, plural, =1{1 minute} other{{count} minutes}}",
+    "@disappearingMinutes": {
+        "description": "Disappearing messages duration in minutes",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "disappearingSeconds": "{count, plural, =1{1 second} other{{count} seconds}}",
+    "@disappearingSeconds": {
+        "description": "Disappearing messages duration in seconds",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "disappearingShortHours": "{count} h",
+    "@disappearingShortHours": {
+        "description": "Short timer label in the chat header",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "disappearingShortMinutes": "{count} min",
+    "@disappearingShortMinutes": {
+        "description": "Short timer label in the chat header",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "disappearingShortSeconds": "{count} s",
+    "@disappearingShortSeconds": {
+        "description": "Short timer label in the chat header",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "disappearingAfter": "Messages disappear after {after}",
+    "@disappearingAfter": {
+        "description": "Tooltip of the timer hint in the chat header; after is a duration",
+        "type": "String",
+        "placeholders": {
+            "after": {
+                "type": "String"
+            }
+        }
+    },
+    "disappearingConfirmOffDirect": "{name} will see in {network} that you turned off disappearing messages. New messages will be kept again.",
+    "@disappearingConfirmOffDirect": {
+        "description": "Confirmation before turning off disappearing messages in a direct chat",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            },
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "disappearingConfirmOffGroup": "Everyone in “{name}” will see in {network} that you turned off disappearing messages. New messages will be kept again.",
+    "@disappearingConfirmOffGroup": {
+        "description": "Confirmation before turning off disappearing messages in a group",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            },
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "disappearingConfirmOnDirect": "{name} will see in {network} that you turned on disappearing messages ({duration}). New messages will then disappear after {after}, for {name} too.",
+    "@disappearingConfirmOnDirect": {
+        "description": "Confirmation before turning on disappearing messages in a direct chat",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            },
+            "network": {
+                "type": "String"
+            },
+            "duration": {
+                "type": "String"
+            },
+            "after": {
+                "type": "String"
+            }
+        }
+    },
+    "disappearingConfirmOnGroup": "Everyone in “{name}” will see in {network} that you turned on disappearing messages ({duration}). New messages will then disappear after {after}, for the others too.",
+    "@disappearingConfirmOnGroup": {
+        "description": "Confirmation before turning on disappearing messages in a group",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            },
+            "network": {
+                "type": "String"
+            },
+            "duration": {
+                "type": "String"
+            },
+            "after": {
+                "type": "String"
+            }
+        }
+    },
+    "disappearingTitle": "Disappearing messages",
+    "@disappearingTitle": {
+        "description": "Title of the disappearing messages dialog"
+    },
+    "disappearingAppliesTo": "Applies to {networks}.",
+    "@disappearingAppliesTo": {
+        "description": "Disappearing dialog: the networks it changes",
+        "type": "String",
+        "placeholders": {
+            "networks": {
+                "type": "String"
+            }
+        }
+    },
+    "disappearingMixed": "So far it is set differently.",
+    "@disappearingMixed": {
+        "description": "Disappearing dialog: the chats currently have different timers"
+    },
+    "disappearingCurrent": "Current",
+    "@disappearingCurrent": {
+        "description": "Disappearing dialog: marks the current setting"
+    },
+    "disappearingApply": "Apply",
+    "@disappearingApply": {
+        "description": "Disappearing dialog: confirm button"
+    },
+    "disappearingTurnOffTitle": "Turn off disappearing messages?",
+    "@disappearingTurnOffTitle": {
+        "description": "Confirmation dialog title"
+    },
+    "disappearingTurnOnTitle": "Turn on disappearing messages?",
+    "@disappearingTurnOnTitle": {
+        "description": "Confirmation dialog title"
+    },
+    "disappearingTurnOff": "Turn off",
+    "@disappearingTurnOff": {
+        "description": "Confirmation dialog button"
+    },
+    "disappearingTurnOn": "Turn on",
+    "@disappearingTurnOn": {
+        "description": "Confirmation dialog button"
+    },
+    "disappearingNetworkFallback": "the network",
+    "@disappearingNetworkFallback": {
+        "description": "Used as {network} in the disappearing confirmation when the network is unknown (German dative)"
+    },
+    "deleteOnReadToggle": "Delete after reading",
+    "@deleteOnReadToggle": {
+        "description": "Tooltip of the delete-after-reading toggle"
+    },
+    "deleteOnReadToggleOn": "Delete after reading (on)",
+    "@deleteOnReadToggleOn": {
+        "description": "Tooltip of the delete-after-reading toggle when on"
+    },
+    "deleteOnReadMark": "Deleted once read",
+    "@deleteOnReadMark": {
+        "description": "Tooltip of the flame on an own delete-after-reading message"
     }
 }

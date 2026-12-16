@@ -10,6 +10,7 @@
 // - Signal: `after_read`, jeder Wert.
 // - Mail, Steam, TeamSpeak, Zuhause: nichts (kein Eintrag).
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:matrix/matrix.dart';
 
 const disappearingTimerStateType = 'com.beeper.disappearing_timer';
@@ -20,18 +21,25 @@ const _afterRead = 'after_read';
 
 /// Die Werte, die die App anbietet (wie WhatsApp).
 enum DisappearingPreset {
-  off(Duration.zero, 'Aus'),
-  hours24(Duration(hours: 24), '24 Stunden'),
-  days7(Duration(days: 7), '7 Tage'),
-  days90(Duration(days: 90), '90 Tage');
+  off(Duration.zero),
+  hours24(Duration(hours: 24)),
+  days7(Duration(days: 7)),
+  days90(Duration(days: 90));
 
   final Duration duration;
-  final String label;
 
-  const DisappearingPreset(this.duration, this.label);
+  const DisappearingPreset(this.duration);
+
+  /// „Aus“, „24 Stunden“, „7 Tage“, „90 Tage“.
+  String label(L10n l10n) => switch (this) {
+    off => l10n.disappearingOff,
+    hours24 => l10n.disappearingHours(duration.inHours),
+    _ => l10n.disappearingDays(days),
+  };
 
   /// „nach …“: 24 Stunden, 7 Tagen, 90 Tagen.
-  String get dativeLabel => days >= 2 ? '${label}n' : label;
+  String afterLabel(L10n l10n) =>
+      days >= 2 ? l10n.disappearingAfterDays(days) : label(l10n);
 
   /// Für die Einstellung: Tage, 24 Stunden = 1, aus = 0.
   int get days => duration.inDays;
@@ -167,59 +175,62 @@ DisappearingPreset disappearingPreselection(
 
 /// Kurzform für den Hinweis im Chatkopf: „90 Tage“, „24 Std“, „30 Min“.
 /// Tage ausgeschrieben, „90 T“ war nicht zu verstehen.
-String disappearingShortLabel(Duration timer) {
+String disappearingShortLabel(L10n l10n, Duration timer) {
   if (timer.inDays >= 2 && timer.inHours % 24 == 0) {
-    return '${timer.inDays} Tage';
+    return l10n.disappearingDays(timer.inDays);
   }
   if (timer.inHours >= 1 && timer.inMinutes % 60 == 0) {
-    return '${timer.inHours} Std';
+    return l10n.disappearingShortHours(timer.inHours);
   }
   if (timer.inMinutes >= 1 && timer.inSeconds % 60 == 0) {
-    return '${timer.inMinutes} Min';
+    return l10n.disappearingShortMinutes(timer.inMinutes);
   }
-  return '${timer.inSeconds} s';
+  return l10n.disappearingShortSeconds(timer.inSeconds);
 }
 
 /// Tooltip zum Hinweis im Chatkopf: „Nachrichten verschwinden nach 90 Tagen“.
-String disappearingTooltip(Duration timer) {
-  String unit(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+String disappearingTooltip(L10n l10n, Duration timer) {
   final String after;
   if (timer.inDays >= 2 && timer.inHours % 24 == 0) {
-    after = unit(timer.inDays, 'Tag', 'Tagen');
+    after = l10n.disappearingAfterDays(timer.inDays);
   } else if (timer.inHours >= 1 && timer.inMinutes % 60 == 0) {
-    after = unit(timer.inHours, 'Stunde', 'Stunden');
+    after = l10n.disappearingHours(timer.inHours);
   } else if (timer.inMinutes >= 1 && timer.inSeconds % 60 == 0) {
-    after = unit(timer.inMinutes, 'Minute', 'Minuten');
+    after = l10n.disappearingMinutes(timer.inMinutes);
   } else {
-    after = unit(timer.inSeconds, 'Sekunde', 'Sekunden');
+    after = l10n.disappearingSeconds(timer.inSeconds);
   }
-  return 'Nachrichten verschwinden nach $after';
+  return l10n.disappearingAfter(after);
 }
 
 /// Text der Rückfrage vor dem Umstellen: der Kontakt sieht die Änderung im Netz.
-String disappearingConfirmText({
+String disappearingConfirmText(
+  L10n l10n, {
   required String name,
   required String network,
   required bool isDirect,
   required DisappearingPreset choice,
 }) {
-  final who = isDirect ? name : 'Alle in „$name“';
-  final sees = isDirect ? 'sieht' : 'sehen';
   if (choice == DisappearingPreset.off) {
-    return '$who $sees in $network, dass du selbstlöschende Nachrichten '
-        'ausgeschaltet hast. Neue Nachrichten bleiben dann wieder erhalten.';
+    return isDirect
+        ? l10n.disappearingConfirmOffDirect(name, network)
+        : l10n.disappearingConfirmOffGroup(name, network);
   }
-  return '$who $sees in $network, dass du selbstlöschende Nachrichten '
-      'eingeschaltet hast (${choice.label}). Neue Nachrichten verschwinden '
-      'dann nach ${choice.dativeLabel} – auch bei '
-      '${isDirect ? name : 'den anderen'}.';
+  final duration = choice.label(l10n);
+  final after = choice.afterLabel(l10n);
+  return isDirect
+      ? l10n.disappearingConfirmOnDirect(name, network, duration, after)
+      : l10n.disappearingConfirmOnGroup(name, network, duration, after);
 }
 
 /// „WhatsApp“, „WhatsApp und Signal“, „WhatsApp, Signal und Telegram“.
-String joinGermanList(List<String> items) => switch (items) {
+String joinAndList(L10n l10n, List<String> items) => switch (items) {
   [] => '',
   [final one] => one,
-  _ => '${items.sublist(0, items.length - 1).join(', ')} und ${items.last}',
+  _ => l10n.personChatListAnd(
+    items.sublist(0, items.length - 1).join(', '),
+    items.last,
+  ),
 };
 
 /// Die Dauern, die jeder der Kanäle kann (Reihenfolge wie [DisappearingPreset]).

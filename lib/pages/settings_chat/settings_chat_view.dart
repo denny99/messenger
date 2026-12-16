@@ -146,7 +146,7 @@ class SettingsChatView extends StatelessWidget {
                 trailing: Text(
                   DisappearingPreset.ofDays(
                     AppSettings.disappearingTimerDefaultDays.value,
-                  ).label,
+                  ).label(L10n.of(context)),
                 ),
                 onTap: () => _pickDisappearingDefault(context),
               ),
@@ -195,7 +195,7 @@ class SettingsChatView extends StatelessWidget {
                 for (final p in DisappearingPreset.values)
                   RadioListTile<DisappearingPreset>.adaptive(
                     value: p,
-                    title: Text(p.label),
+                    title: Text(p.label(L10n.of(context))),
                   ),
               ],
             ),

@@ -1,4 +1,5 @@
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_shortcuts.dart';
@@ -31,59 +32,56 @@ typedef ShortcutSection = ({String title, List<(ShortcutHint, String)> rows});
 
 /// Alle Kürzel des Personen-Chats für die Übersicht, in der Reihenfolge, in
 /// der man sie braucht. [sendOnEnter]: ↩ sendet (Einstellung).
-List<ShortcutSection> chatShortcutSections({required bool sendOnEnter}) {
+List<ShortcutSection> chatShortcutSections(
+  L10n l10n, {
+  required bool sendOnEnter,
+}) {
   ShortcutHint hint(ChatShortcut s) => chatShortcutHints[s]!;
   return [
     (
-      title: 'Schreiben',
+      title: l10n.chatShortcutSectionWriting,
       rows: [
         if (sendOnEnter) ...[
-          (const ShortcutHint('↩', primary: false), 'Senden'),
-          (const ShortcutHint('↩', primary: false, shift: true), 'Neue Zeile'),
+          (const ShortcutHint('↩', primary: false), l10n.send),
+          (
+            const ShortcutHint('↩', primary: false, shift: true),
+            l10n.chatShortcutNewLine,
+          ),
         ],
-        (const ShortcutHint('B'), 'Fett'),
-        (const ShortcutHint('I'), 'Kursiv'),
-        (const ShortcutHint('E'), 'Emoji, Sticker und GIFs'),
-        (
-          const ShortcutHint('↑', primary: false),
-          'Letzte eigene Nachricht bearbeiten',
-        ),
-        (hint(ChatShortcut.replyOlder), 'Auf die vorige Nachricht antworten'),
-        (hint(ChatShortcut.replyNewer), 'Auf die nächste Nachricht antworten'),
-        (
-          const ShortcutHint('esc', primary: false),
-          'Antwort, Bearbeiten oder Auswahl beenden',
-        ),
+        (const ShortcutHint('B'), l10n.chatShortcutBold),
+        (const ShortcutHint('I'), l10n.chatShortcutItalic),
+        (const ShortcutHint('E'), l10n.chatShortcutEmojiPanel),
+        (const ShortcutHint('↑', primary: false), l10n.chatShortcutEditLast),
+        (hint(ChatShortcut.replyOlder), l10n.chatShortcutReplyOlder),
+        (hint(ChatShortcut.replyNewer), l10n.chatShortcutReplyNewer),
+        (const ShortcutHint('esc', primary: false), l10n.chatShortcutEndMode),
       ],
     ),
     (
-      title: 'Nachricht unter dem Mauszeiger',
+      title: l10n.chatShortcutSectionHovered,
       rows: [
-        (hint(ChatShortcut.replyToHovered), 'Antworten'),
-        (hint(ChatShortcut.copyHovered), 'Kopieren'),
-        (hint(ChatShortcut.forwardHovered), 'Weiterleiten'),
-        (hint(ChatShortcut.deleteHovered), 'Löschen'),
+        (hint(ChatShortcut.replyToHovered), l10n.reply),
+        (hint(ChatShortcut.copyHovered), l10n.copy),
+        (hint(ChatShortcut.forwardHovered), l10n.forward),
+        (hint(ChatShortcut.deleteHovered), l10n.delete),
       ],
     ),
     (
-      title: 'Ausgewählte Nachrichten',
+      title: l10n.chatShortcutSectionSelected,
       rows: [
-        (const ShortcutHint('C'), 'Kopieren'),
-        (const ShortcutHint('F', shift: true), 'Weiterleiten'),
-        (const ShortcutHint('⌫', primary: false), 'Löschen'),
+        (const ShortcutHint('C'), l10n.copy),
+        (const ShortcutHint('F', shift: true), l10n.forward),
+        (const ShortcutHint('⌫', primary: false), l10n.delete),
       ],
     ),
     (
-      title: 'Offener Chat',
+      title: l10n.chatShortcutSectionOpenChat,
       rows: [
-        (hint(ChatShortcut.toggleRead), 'Gelesen / ungelesen'),
-        (hint(ChatShortcut.archive), 'Archivieren / zurückholen'),
-        (hint(ChatShortcut.mute), 'Stumm / wieder laut'),
-        (
-          hint(ChatShortcut.deleteChat),
-          'Chat löschen (bei leerem Eingabefeld)',
-        ),
-        (const ShortcutHint('⌫', shift: true), 'Chat löschen'),
+        (hint(ChatShortcut.toggleRead), l10n.chatShortcutToggleRead),
+        (hint(ChatShortcut.archive), l10n.chatShortcutToggleArchive),
+        (hint(ChatShortcut.mute), l10n.chatShortcutToggleMute),
+        (hint(ChatShortcut.deleteChat), l10n.chatShortcutDeleteChatEmptyInput),
+        (const ShortcutHint('⌫', shift: true), l10n.personChatDelete),
       ],
     ),
   ];
@@ -94,11 +92,13 @@ Future<void> showChatShortcutsDialog(BuildContext context) => showDialog(
   context: context,
   builder: (context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final sections = chatShortcutSections(
+      l10n,
       sendOnEnter: AppSettings.sendOnEnter.value,
     );
     return AlertDialog(
-      title: const Text('Tastenkürzel'),
+      title: Text(l10n.chatShortcutsTitle),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -117,7 +117,7 @@ Future<void> showChatShortcutsDialog(BuildContext context) => showDialog(
                   ),
                 ),
                 for (final (hint, meaning) in section.rows)
-                  if (hint.label() case final label?)
+                  if (hint.label(l10n) case final label?)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 3),
                       child: Row(
@@ -135,7 +135,7 @@ Future<void> showChatShortcutsDialog(BuildContext context) => showDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Schließen'),
+          child: Text(l10n.close),
         ),
       ],
     );
