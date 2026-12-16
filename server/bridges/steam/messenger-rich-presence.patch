@@ -1,0 +1,54 @@
+diff --git a/SteamBridge/Services/RichPresenceLocalizationService.cs b/SteamBridge/Services/RichPresenceLocalizationService.cs
+index f1ed077..a059c86 100644
+--- a/SteamBridge/Services/RichPresenceLocalizationService.cs
++++ b/SteamBridge/Services/RichPresenceLocalizationService.cs
+@@ -21,7 +21,10 @@ public class RichPresenceLocalizationService
+     private static readonly Regex NestedTokenPattern = new(@"\{#([A-Za-z0-9_]+)\}", RegexOptions.Compiled);
+ 
+     // %VariableName% - a placeholder substituted from sibling raw rich-presence key/value pairs.
+-    private static readonly Regex VariablePattern = new(@"%([A-Za-z0-9_]+)%", RegexOptions.Compiled);
++    // Messenger-Patch: Counter-Strike 2 names its keys "game:mode", "game:map", "game:score"; with
++    // only [A-Za-z0-9_] none of them matched and the whole template stayed raw
++    // ("{#gamemode_%game:mode%} - {#gamemap_%game:map%} %game:score%").
++    private static readonly Regex VariablePattern = new(@"%([A-Za-z0-9_:.\-]+)%", RegexOptions.Compiled);
+ 
+     private readonly ILogger<RichPresenceLocalizationService> _logger;
+ 
+@@ -83,7 +86,21 @@ public class RichPresenceLocalizationService
+                 return null;
+             }
+ 
+-            return ResolveToken(statusValue, tokenMap, rawTokensCI, _logger);
++            var resolved = ResolveToken(statusValue, tokenMap, rawTokensCI, _logger);
++
++            // Messenger-Patch: If steam_display could not be resolved, some games (Counter-Strike 2)
++            // also send a ready-made plain-text "status" ("Competitive Dust II [ 7 : 12 ]"). Use that.
++            if (resolved == null &&
++                rawTokensCI.TryGetValue("status", out var plainStatus) &&
++                !string.IsNullOrWhiteSpace(plainStatus) &&
++                !plainStatus.StartsWith('#') &&
++                !plainStatus.Contains("{#") &&
++                !VariablePattern.IsMatch(plainStatus))
++            {
++                return plainStatus.Trim();
++            }
++
++            return resolved;
+         }
+         catch (Exception ex)
+         {
+@@ -232,6 +249,14 @@ public class RichPresenceLocalizationService
+         // needs its own pass here rather than being left as literal "%profit_loss%" forever.
+         template = VariablePattern.Replace(template, m => SubstituteVariable(m, rawTokensCI, rawValue, logger));
+ 
++        // Messenger-Patch: Anything still unresolved is template syntax, not text for people. Show no
++        // status text then (the bridge falls back to the game name) instead of "{#gamemode_…}".
++        if (NestedTokenPattern.IsMatch(template) || template.Contains("{#") || VariablePattern.IsMatch(template))
++        {
++            logger.LogDebug("Rich presence template stayed unresolved: '{Template}' (from rawValue='{RawValue}')", template, rawValue);
++            return null;
++        }
++
+         return string.IsNullOrWhiteSpace(template) ? null : template;
+     }
+ 
