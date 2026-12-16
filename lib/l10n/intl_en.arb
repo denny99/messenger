@@ -3308,6 +3308,67 @@
     "@personChatNewMailHint": {
         "description": "Input hint in a mail chat"
     },
+    "personChatNewMailFromHint": "New mail from {mailbox}: first line is the subject",
+    "@personChatNewMailFromHint": {
+        "description": "Input hint in a mail chat, naming the own mailbox the new mail is sent from",
+        "type": "String",
+        "placeholders": {
+            "mailbox": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatMailReplyHint": "Reply from {mailbox}",
+    "@personChatMailReplyHint": {
+        "description": "Input hint in a mail chat while replying to a mail; the reply needs no subject and is sent from this own mailbox",
+        "type": "String",
+        "placeholders": {
+            "mailbox": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatMailReplyHintNoMailbox": "Reply, no subject needed",
+    "@personChatMailReplyHintNoMailbox": {
+        "description": "Input hint in a mail chat while replying to a mail, when the own mailbox is unknown"
+    },
+    "personChatMailRoomSubtitle": "{room} · {mailbox}",
+    "@personChatMailRoomSubtitle": {
+        "description": "Subtitle of a mail chat in the channel lists: room name and the own mailbox the chat belongs to",
+        "type": "String",
+        "placeholders": {
+            "room": {
+                "type": "String"
+            },
+            "mailbox": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatMailbox": "Mailbox",
+    "@personChatMailbox": {
+        "description": "Label of the mailbox button in a mail chat when the chat's own mailbox is unknown"
+    },
+    "personChatMailboxTooltip": "Sending from {mailbox}",
+    "@personChatMailboxTooltip": {
+        "description": "Tooltip of the mailbox button in a mail chat; tapping it picks another own mailbox",
+        "type": "String",
+        "placeholders": {
+            "mailbox": {
+                "type": "String"
+            }
+        }
+    },
+    "personChatMailboxReplyTooltip": "The reply goes from {mailbox}, where the mail arrived",
+    "@personChatMailboxReplyTooltip": {
+        "description": "Tooltip of the locked mailbox button while replying to a mail",
+        "type": "String",
+        "placeholders": {
+            "mailbox": {
+                "type": "String"
+            }
+        }
+    },
     "personChatMessageVia": "Message via {network}",
     "@personChatMessageVia": {
         "description": "Input hint naming the selected network",

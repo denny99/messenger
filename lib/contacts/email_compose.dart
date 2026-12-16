@@ -1,4 +1,6 @@
+import 'package:fluffychat/networks/network_accounts.dart';
 import 'package:fluffychat/networks/networks_page.dart';
+import 'package:fluffychat/networks/provisioning.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
@@ -43,6 +45,64 @@ String? preferredEmailLogin(List<String> logins, String userId) {
 /// Die bei der Mail-Bridge angemeldeten Konten.
 Future<List<String>> emailLogins(Client client) async =>
     emailLoginIds(await bridgeCommandReply(client, emailBot, 'list-logins'));
+
+const _bridgeInfoTypes = ['m.bridge', 'uk.half-shot.bridge'];
+
+/// Ein Feld aus `channel` der Bridge-Info (`m.bridge`, sonst
+/// `uk.half-shot.bridge`) von [room], wenn es mit [prefix] beginnt; ohne
+/// das Präfix.
+String? _bridgeChannelField(Room room, String field, String prefix) {
+  for (final type in _bridgeInfoTypes) {
+    for (final state in room.states[type]?.values ?? const <StrippedStateEvent>[]) {
+      final channel = state.content['channel'];
+      if (channel is! Map) continue;
+      final value = channel[field];
+      if (value is! String || !value.startsWith(prefix)) continue;
+      final rest = value.substring(prefix.length).trim();
+      if (rest.isNotEmpty) return rest;
+    }
+  }
+  return null;
+}
+
+/// Messenger: das eigene Postfach, zu dem der Mail-Raum [room] gehört. Die
+/// Mail-Bridge (bridgev2) schreibt das Konto als `fi.mau.receiver`
+/// (`email:<Adresse>`) in die Bridge-Info. Null, wenn es dort fehlt.
+String? mailboxOfRoom(Room room) =>
+    _bridgeChannelField(room, 'fi.mau.receiver', 'email:');
+
+/// Messenger: die Adresse des Gegenübers eines Mail-Raums für eine Person
+/// (Portal `contact:<Adresse>` in `channel.id`); null bei Gruppen und
+/// anderen Räumen.
+String? mailContactOfRoom(Room room) =>
+    _bridgeChannelField(room, 'id', 'contact:');
+
+/// Die Postfächer (Adressen ohne `email:`) aus den Konten von `whoami`.
+@visibleForTesting
+List<String> mailboxesOfLogins(Iterable<ProvisioningLogin> logins) {
+  String? mailbox(ProvisioningLogin login) => login.id.startsWith('email:')
+      ? login.id.substring('email:'.length)
+      : login.email ?? (login.name.contains('@') ? login.name : null);
+  return {for (final login in logins) ?mailbox(login)}.toList();
+}
+
+/// Messenger: die eigenen Postfächer bei der Mail-Bridge (Adressen ohne
+/// `email:`). Erst über die Provisioning-API (`whoami`), ist die nicht zu
+/// erreichen, über den Bot (`list-logins`).
+Future<List<String>> ownMailboxes(Client client) async {
+  final api = provisioningFor(client, mailNetworkSpec);
+  try {
+    return mailboxesOfLogins((await api.whoami()).logins);
+  } catch (e) {
+    Logs().i('Mail-Bridge: Postfächer über den Bot ($e)');
+  } finally {
+    api.close();
+  }
+  return [
+    for (final login in await emailLogins(client))
+      login.substring('email:'.length),
+  ];
+}
 
 /// Legt den Raum für eine neue Mail an [address] an und gibt seine ID zurück,
 /// sobald man drin ist.

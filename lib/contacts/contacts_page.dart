@@ -6,6 +6,7 @@ import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/person_status.dart';
 import 'package:fluffychat/pages/chat_list/messenger_bottom_bar.dart';
+import 'package:fluffychat/person_chat/mailbox_choice.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -1077,8 +1078,9 @@ class _PersonSheet extends StatelessWidget {
               ListTile(
                 leading: NetworkLogo(chat.network, size: 32),
                 title: Text(chat.network.displayName(l10n)),
+                // Messenger (Mail-Chat): mit dem eigenen Postfach.
                 subtitle: Text(
-                  chat.name,
+                  roomSubtitleWithMailbox(l10n, chat.room, chat.name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

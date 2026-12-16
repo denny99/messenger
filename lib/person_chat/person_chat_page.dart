@@ -12,6 +12,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/contacts/contacts_page.dart'
     show showPersonCardForRoom;
+import 'package:fluffychat/contacts/email_compose.dart';
 import 'package:fluffychat/contacts/network_reach.dart';
 import 'package:fluffychat/contacts/split_person.dart';
 import 'package:fluffychat/contacts/write_email.dart';
@@ -43,6 +44,7 @@ import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/empty_state.dart';
@@ -75,6 +77,7 @@ import 'delete_on_read_watcher.dart';
 import 'deleted_chats.dart';
 import 'disappearing_timer_view.dart';
 import 'keyboard_stickers.dart';
+import 'mailbox_choice.dart';
 import 'message_actions.dart';
 import 'message_context_menu.dart';
 import 'message_selection_bar.dart';
@@ -203,6 +206,11 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// Was nach dem Anlegen weiterläuft (Senden, Fenster öffnen …).
   VoidCallback? _afterCreate;
   Event? _replyTo;
+
+  /// Messenger (Mail-Chat): die eigenen Postfächer, einmal je Seite geladen,
+  /// sobald ein Mail-Kanal gewählt ist; null = noch nicht geladen.
+  List<String>? _mailboxes;
+  bool _mailboxesLoading = false;
 
   /// Die eigene Nachricht, die gerade bearbeitet wird; Senden ersetzt sie.
   Event? _editing;
@@ -992,6 +1000,85 @@ class _PersonChatPageState extends State<PersonChatPage>
   Future<void> _startEmail(String address) async {
     final roomId = await createEmailChat(context, address);
     if (roomId == null || !mounted) return;
+    _switchToNewRoom(roomId);
+  }
+
+  /// Messenger (Mail-Chat): lädt die eigenen Postfächer für den
+  /// Postfach-Knopf, einmal je Seite.
+  Future<void> _loadMailboxes() async {
+    if (_mailboxes != null || _mailboxesLoading) return;
+    _mailboxesLoading = true;
+    List<String> mailboxes;
+    try {
+      mailboxes = await ownMailboxes(_client);
+    } catch (e, s) {
+      Logs().w('Postfächer nicht geladen', e, s);
+      mailboxes = const [];
+    }
+    if (mounted) setState(() => _mailboxes = mailboxes);
+  }
+
+  /// Messenger (Mail-Chat): Postfach-Knopf getippt. Ein anderes Postfach
+  /// wechselt in den Mail-Chat der Person bei diesem Postfach oder legt ihn
+  /// an (an die Adresse des jetzigen Mail-Chats). Der Text bleibt in der
+  /// Eingabe, sein Entwurf zieht mit.
+  Future<void> _pickMailbox(
+    PersonChat chat,
+    ContactChat channel,
+    MailboxChoice choice,
+  ) async {
+    _setPanel(null);
+    final l10n = L10n.of(context);
+    final picked = await showModalActionPopup<String>(
+      context: context,
+      title: l10n.contactsEmailSendFrom,
+      cancelLabel: l10n.cancel,
+      actions: [
+        for (final mailbox in choice.mailboxes)
+          AdaptiveModalAction(
+            label: mailbox,
+            value: mailbox,
+            icon: Icon(
+              choice.isCurrent(mailbox) ? Icons.check : Icons.mail_outline,
+            ),
+            isDefaultAction: choice.isCurrent(mailbox),
+          ),
+      ],
+    );
+    if (picked == null || !mounted || choice.isCurrent(picked)) return;
+    final from = channel.room;
+    final contact = mailContactOfRoom(from);
+    final existing = mailRoomForMailbox(
+      [for (final c in chat.chats) c.room],
+      picked,
+      contact: contact,
+    );
+    final text = _input.text;
+    if (existing != null) {
+      _selectChannel(existing.id);
+      if (text.trim().isNotEmpty) {
+        _mailDrafts[from.id]?.update('');
+        _mailDrafts
+            .putIfAbsent(existing.id, () => MailDraftSync(existing))
+            .update(text);
+      }
+      return;
+    }
+    final address =
+        contact ??
+        emailOfGhost(channel.userId) ??
+        chat.person?.entry?.emails.firstOrNull;
+    if (address == null) {
+      Logs().w('Mail-Chat beim Postfach $picked: keine Adresse bekannt');
+      return;
+    }
+    final roomId = await createEmailChat(
+      context,
+      address,
+      login: 'email:$picked',
+    );
+    if (roomId == null || !mounted) return;
+    if (text.trim().isNotEmpty) _mailDrafts[from.id]?.update('');
     _switchToNewRoom(roomId);
   }
 
@@ -2889,6 +2976,17 @@ class _PersonChatPageState extends State<PersonChatPage>
                             // GIFs; am Handy bleibt dann nichts (Emojis
                             // bringt die Tastatur), am Desktop nur Emojis.
                             final mail = channel.network == ChatNetwork.email;
+                            // Messenger (Mail-Chat): Postfach-Knopf neben dem
+                            // Kanal, wenn es mehrere Postfächer gibt.
+                            if (mail) unawaited(_loadMailboxes());
+                            final mailboxChoice = pendingEmail
+                                ? null
+                                : mailboxChoiceFor(
+                                    room: channel.room,
+                                    mail: mail,
+                                    replyTo: replyTo,
+                                    mailboxes: _mailboxes,
+                                  );
                             final emojiButton = SizedBox(
                               width: 48,
                               height: _controlHeight,
@@ -2974,7 +3072,9 @@ class _PersonChatPageState extends State<PersonChatPage>
                                     ),
                                     counter: const SizedBox.shrink(),
                                     // Im Mail-Chat wird jede Nachricht eine neue
-                                    // Mail (vgl. ChatInputRow).
+                                    // Mail (vgl. ChatInputRow), eine Antwort
+                                    // braucht keinen Betreff; beides nennt das
+                                    // Postfach.
                                     // Messenger (Eingabe): gesperrter Kanal.
                                     hintText:
                                         blocked ??
@@ -2982,11 +3082,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                                             ? L10n.of(
                                                 context,
                                               ).personChatCreatingMailChat
-                                            : channel.network ==
-                                                  ChatNetwork.email
-                                            ? L10n.of(
-                                                context,
-                                              ).personChatNewMailHint
+                                            : mail
+                                            ? mailComposerHint(
+                                                L10n.of(context),
+                                                mailbox: mailboxOfRoom(
+                                                  replyTo?.room ?? channel.room,
+                                                ),
+                                                reply: replyTo != null,
+                                              )
                                             : L10n.of(
                                                 context,
                                               ).personChatMessageVia(
@@ -3059,11 +3162,30 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 Row(
                                   children: [
                                     const SizedBox(width: 4),
-                                    addButton,
-                                    channelPicker,
-                                    if (!mail || composerShowsEmojiTab)
-                                      emojiButton,
-                                    const Spacer(),
+                                    // Links die Knöpfe; der Postfach-Knopf
+                                    // kürzt seinen Text, wenn es eng wird.
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          addButton,
+                                          channelPicker,
+                                          if (mailboxChoice != null)
+                                            Flexible(
+                                              child: MailboxButton(
+                                                choice: mailboxChoice,
+                                                height: _controlHeight,
+                                                onPressed: () => _pickMailbox(
+                                                  chat,
+                                                  channel,
+                                                  mailboxChoice,
+                                                ),
+                                              ),
+                                            ),
+                                          if (!mail || composerShowsEmojiTab)
+                                            emojiButton,
+                                        ],
+                                      ),
+                                    ),
                                     if (PlatformInfos.isMobile &&
                                         blocked == null &&
                                         !pendingEmail)

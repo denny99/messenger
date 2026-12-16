@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'mailbox_choice.dart';
 import 'person_chats.dart';
 
 /// Eintrag der Chatliste für eine zusammengeführte Person: ein Eintrag statt
@@ -317,8 +318,8 @@ class _UnreadCount extends StatelessWidget {
   }
 }
 
-/// Ein Raum der Person mit Logo, Netz und Raumname; für die Menüs im
-/// Personen-Chat (Kanal, Chat-Details).
+/// Ein Raum der Person mit Logo, Netz und Raumname (bei Mail mit dem eigenen
+/// Postfach); für die Menüs im Personen-Chat (Kanal, Chat-Details).
 class PersonRoomTile extends StatelessWidget {
   final ContactChat chat;
   final void Function()? onTap;
@@ -342,8 +343,13 @@ class PersonRoomTile extends StatelessWidget {
     return ListTile(
       leading: NetworkLogo(chat.network, size: 28),
       title: Text(title ?? chat.network.displayName(L10n.of(context))),
+      // Messenger (Mail-Chat): mit dem eigenen Postfach.
       subtitle: Text(
-        room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
+        roomSubtitleWithMailbox(
+          L10n.of(context),
+          room,
+          room.getDisplayNameWithoutBots(MatrixLocals(L10n.of(context))),
+        ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
