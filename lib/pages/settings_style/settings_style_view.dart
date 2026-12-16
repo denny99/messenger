@@ -12,6 +12,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/state_message.dart';
 import 'package:fluffychat/seasons/season_calendar.dart';
+import 'package:fluffychat/seasons/season_icon.dart';
 import 'package:fluffychat/seasons/season_look.dart';
 import 'package:fluffychat/seasons/season_scene_view.dart';
 import 'package:fluffychat/utils/account_config.dart';
@@ -20,6 +21,7 @@ import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -381,6 +383,12 @@ class _SeasonLookSettings extends StatelessWidget {
           value: enabled,
           onChanged: controller.setSeasonLook,
         ),
+        if (SeasonIcon.supported)
+          _SeasonIconTile(
+            season: seasonFor(now),
+            lookOn: enabled,
+            onChanged: controller.setSeasonIcon,
+          ),
         if (enabled) ...[
           ListTile(
             title: Text(l10n.seasonLookScene),
@@ -426,6 +434,52 @@ class _SeasonLookSettings extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Schalter „App-Symbol nach Saison“ mit dem Symbol der Saison des Kalenders; aus, solange der Saison-Look aus ist.
+class _SeasonIconTile extends StatelessWidget {
+  final Season season;
+  final bool lookOn;
+  final ValueChanged<bool> onChanged;
+
+  const _SeasonIconTile({
+    required this.season,
+    required this.lookOn,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    const size = 40.0;
+    return SwitchListTile.adaptive(
+      secondary: Semantics(
+        label: l10n.seasonIconPreview(seasonLabel(l10n, season)),
+        image: true,
+        child: Opacity(
+          opacity: lookOn ? 1 : 0.5,
+          child: ClipRRect(
+            // Ecken wie beim App-Symbol am iPhone (etwa 22 % der Kante).
+            borderRadius: BorderRadius.circular(size * 0.225),
+            child: Image.asset(
+              'assets/logo/seasons/png/${season.name}.png',
+              width: size,
+              height: size,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+      ),
+      title: Text(l10n.seasonIcon),
+      subtitle: Text(
+        defaultTargetPlatform == TargetPlatform.macOS
+            ? l10n.seasonIconHintMac
+            : l10n.seasonIconHint,
+      ),
+      value: SeasonIcon.enabled,
+      onChanged: lookOn ? onChanged : null,
     );
   }
 }

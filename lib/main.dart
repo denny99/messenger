@@ -9,6 +9,7 @@ import 'dart:ui';
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/seasons/season_icon.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/notifications/background_push.dart';
@@ -115,6 +116,9 @@ void main(List<String> args) => runZonedGuarded(() async {
 
 /// Fetch the pincode for the applock and start the flutter engine.
 Future<void> startGui(List<Client> clients, SharedPreferences store) async {
+  // Messenger: App-Symbol nach Saison (iPhone, Dock am Mac).
+  SeasonIcon.start();
+
   // Fetch the pin for the applock if existing for mobile applications.
   String? pin;
   var useBiometrics = false;

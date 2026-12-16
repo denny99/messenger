@@ -57,10 +57,64 @@ import webview_flutter_wkwebview
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KeyboardSticker") {
       KeyboardStickerBridge.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SeasonIcon") {
+      SeasonIconPlugin.register(with: registrar)
+    }
     
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
     // Messenger: über NotificationCenterDelegate, der an self weitergibt.
     setNotificationDelegate()
+  }
+}
+
+/// Saison-Symbol (lib/seasons/season_icon.dart): wechselt das App-Symbol mit
+/// der öffentlichen API `setAlternateIconName`. Die Symbole liegen als
+/// `AppIcon-<saison>` im Asset-Katalog und stehen in den Build-Einstellungen
+/// des Runner-Targets (ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES); Xcode
+/// trägt sie damit selbst unter CFBundleAlternateIcons ins Info.plist ein.
+/// `setSeasonIcon` mit dem Namen einer Saison oder nil (Standardsymbol).
+///
+/// iOS zeigt nach jedem Wechsel einen Hinweis. Gewechselt wird deshalb nur,
+/// wenn das Ziel vom aktuellen Symbol abweicht und die App aktiv ist. Antwort
+/// `true`: das Symbol ist jetzt das gewünschte; `false`: gerade nicht möglich,
+/// die App versucht es beim nächsten Wechsel in den Vordergrund wieder.
+class SeasonIconPlugin: NSObject, FlutterPlugin {
+  private static let seasons: Set<String> = [
+    "newyear", "winter", "spring", "easter", "summer", "autumn", "halloween", "christmas",
+  ]
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.deltastone.chat/app_icon", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(SeasonIconPlugin(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "setSeasonIcon" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    let season = call.arguments as? String
+    if let season, !Self.seasons.contains(season) {
+      result(FlutterError(code: "unknown_season", message: season, details: nil))
+      return
+    }
+    let app = UIApplication.shared
+    let target = season.map { "AppIcon-\($0)" }
+    if app.alternateIconName == target {
+      result(true)
+      return
+    }
+    guard app.supportsAlternateIcons, app.applicationState == .active else {
+      result(false)
+      return
+    }
+    app.setAlternateIconName(target) { error in
+      if let error {
+        NSLog("SeasonIcon: %@", error.localizedDescription)
+      }
+      DispatchQueue.main.async { result(error == nil) }
+    }
   }
 }
 

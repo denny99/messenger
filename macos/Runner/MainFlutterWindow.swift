@@ -23,6 +23,7 @@ class MainFlutterWindow: NSWindow {
     registerContactsChannel(messenger: flutterViewController.engine.binaryMessenger)
     MessengerLinks.shared.register(messenger: flutterViewController.engine.binaryMessenger)
     AppIconMenu.shared.register(messenger: flutterViewController.engine.binaryMessenger)
+    registerSeasonIconChannel(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
@@ -38,6 +39,37 @@ class MainFlutterWindow: NSWindow {
       NSApp.hide(nil)
     }
     return false
+  }
+}
+
+/// Saison-Symbol (lib/seasons/season_icon.dart) im Dock: `setSeasonIcon` mit
+/// dem Namen einer Saison setzt `NSApp.applicationIconImage` auf das Bild
+/// `SeasonIcon-<saison>` aus dem Asset-Katalog (in der Mac-Form des AppIcon,
+/// erzeugt von assets/logo/seasons/gen.py); nil stellt das normale Symbol her.
+///
+/// Grenze: Das wirkt nur, solange die App läuft. Ist sie beendet, zeigen Dock
+/// und Finder wieder das Symbol aus dem Bundle. Das Bundle bleibt bewusst
+/// unverändert: `NSWorkspace.setIcon` schriebe in die App und bräche ihre
+/// Code-Signatur.
+func registerSeasonIconChannel(messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(
+    name: "com.deltastone.chat/app_icon", binaryMessenger: messenger)
+  channel.setMethodCallHandler { call, result in
+    guard call.method == "setSeasonIcon" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    guard let season = call.arguments as? String else {
+      NSApp.applicationIconImage = nil
+      result(true)
+      return
+    }
+    guard let image = NSImage(named: "SeasonIcon-\(season)") else {
+      result(FlutterError(code: "unknown_season", message: season, details: nil))
+      return
+    }
+    NSApp.applicationIconImage = image
+    result(true)
   }
 }
 

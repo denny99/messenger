@@ -2371,6 +2371,34 @@
         "description": "Accessibility label of the small live preview of the seasonal scene.",
         "placeholders": {}
     },
+    "seasonIcon": "App icon follows the season",
+    "@seasonIcon": {
+        "type": "String",
+        "description": "Switch in the style settings: the app icon on the home screen (iPhone) or in the Dock (Mac) shows the current season's variant.",
+        "placeholders": {}
+    },
+    "seasonIconHint": "Shows the seasonal variant of the app icon. iOS confirms each change with a short notice.",
+    "@seasonIconHint": {
+        "type": "String",
+        "description": "Subtitle of the switch seasonIcon on the iPhone.",
+        "placeholders": {}
+    },
+    "seasonIconHintMac": "Shows the seasonal variant in the Dock while the app is running.",
+    "@seasonIconHintMac": {
+        "type": "String",
+        "description": "Subtitle of the switch seasonIcon on the Mac: the Dock icon only changes while the app runs.",
+        "placeholders": {}
+    },
+    "seasonIconPreview": "App icon for {season}",
+    "@seasonIconPreview": {
+        "type": "String",
+        "description": "Accessibility label of the small app icon preview next to the switch seasonIcon.",
+        "placeholders": {
+            "season": {
+                "type": "String"
+            }
+        }
+    },
     "seasonNewyear": "New Year's Eve",
     "@seasonNewyear": {
         "type": "String",

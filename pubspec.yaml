@@ -136,6 +136,8 @@ flutter:
     - assets/seasons/halloween/
     - assets/seasons/christmas/
     - assets/sounds/
+    # Messenger: Vorschau der Saison-App-Symbole (aus assets/logo/seasons/gen.py) in den Design-Einstellungen.
+    - assets/logo/seasons/png/
     # Messenger: mitgelieferte Sticker-Pakete (je Paket ein Ordner).
     - assets/stickers/cats/
     - assets/stickers/claude/

@@ -103,7 +103,10 @@ enum AppSettings<T> {
   // Messenger: animierte Saison-Szene als Chat-Hintergrund (lib/seasons/).
   seasonLook<bool>('chat.omnigram.season_look', false),
   // Messenger: `auto` (nach dem Kalender) oder der Name einer `Season`.
-  seasonPreview<String>('chat.omnigram.season_preview', 'auto');
+  seasonPreview<String>('chat.omnigram.season_preview', 'auto'),
+  // Messenger: App-Symbol (iPhone) bzw. Dock-Symbol (Mac) folgt der Saison,
+  // nur solange der Saison-Look an ist (lib/seasons/season_icon.dart).
+  seasonIcon<bool>('chat.omnigram.season_icon', true);
 
   final String key;
   final T _defaultValue;
