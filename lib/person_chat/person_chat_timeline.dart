@@ -437,16 +437,20 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
     fit: StackFit.expand,
     children: [
       list,
-      if (_showUnreadBanner)
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: UnreadBanner(
-            onJump: _jumpToFirstUnread,
-            onClose: _closeUnreadBanner,
-          ),
+      // Messenger (Bewegung): Leiste und Knopf erscheinen und gehen sanft.
+      Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: MotionReveal(
+          child: _showUnreadBanner
+              ? UnreadBanner(
+                  onJump: _jumpToFirstUnread,
+                  onClose: _closeUnreadBanner,
+                )
+              : null,
         ),
+      ),
       if (_jumping)
         const Positioned(
           top: 16,
@@ -454,15 +458,18 @@ mixin _PersonChatTimeline on State<PersonChatPage> {
           right: 0,
           child: Center(child: CircularProgressIndicator.adaptive()),
         ),
-      if (_page._scrolledUp || _inJumpMode)
-        Positioned(
-          right: 16,
-          bottom: 16,
+      Positioned(
+        right: 16,
+        bottom: 16,
+        child: MotionPop(
+          visible: _page._scrolledUp || _inJumpMode,
+          alignment: Alignment.bottomCenter,
           child: ScrollDownButton(
             unread: _unreadCount,
             onPressed: _scrollToBottom,
           ),
         ),
+      ),
     ],
   );
 

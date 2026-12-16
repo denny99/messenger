@@ -1884,18 +1884,22 @@ class _PersonChatPageState extends State<PersonChatPage>
     final stateRoom = (_channel ?? chat.newestChat).room;
     final banner = roomStateBannerOf(stateRoom);
     final page = Scaffold(
-      appBar: _selectedEvents.isNotEmpty
-          ? MessageSelectionBar(
-              events: List.of(_selectedEvents),
-              myUserId: _client.userID,
-              timelineOf: (roomId) => _timelines[roomId],
-              onDone: () {
-                if (!mounted) return;
-                setState(_selectedEvents.clear);
-                if (!PlatformInfos.isMobile) _focus.requestFocus();
-              },
-            )
-          : _appBar(context, chat),
+      // Messenger (Bewegung): die Auswahlleiste gleitet herein.
+      appBar: MotionAppBarSwitcher(
+        mode: _selectedEvents.isNotEmpty,
+        child: _selectedEvents.isNotEmpty
+            ? MessageSelectionBar(
+                events: List.of(_selectedEvents),
+                myUserId: _client.userID,
+                timelineOf: (roomId) => _timelines[roomId],
+                onDone: () {
+                  if (!mounted) return;
+                  setState(_selectedEvents.clear);
+                  if (!PlatformInfos.isMobile) _focus.requestFocus();
+                },
+              )
+            : _appBar(context, chat),
+      ),
       body: DropTarget(
         onDragDone: (details) {
           setState(() => _dragging = false);
@@ -1909,7 +1913,11 @@ class _PersonChatPageState extends State<PersonChatPage>
               children: [
                 // Messenger (Raum): Thread-Leiste, Einladungskarte statt
                 // Verlauf, Zustandsleiste statt oder über dem Eingabefeld.
-                if (_thread != null) PersonChatThreadBar(onClose: _closeThread),
+                MotionReveal(
+                  child: _thread == null
+                      ? null
+                      : PersonChatThreadBar(onClose: _closeThread),
+                ),
                 // Messenger (Aktionen): angeheftete Nachrichten des Kanals.
                 if (pinnedRoom != null && banner == RoomStateBanner.none)
                   PinnedEventsBar(room: pinnedRoom, onJump: _jumpToEvent),
@@ -2440,35 +2448,51 @@ class _PersonChatPageState extends State<PersonChatPage>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (editing != null)
-                          _replyBar(
-                            context,
-                            editing,
-                            label: L10n.of(context).edit,
-                            // Messenger (Aktionen): mit Rückfrage bei Änderungen.
-                            onClose: _cancelEdit,
-                          )
-                        else if (replyTo != null)
-                          _replyBar(context, replyTo),
-                        if (_attachments.isNotEmpty)
-                          AttachmentTray(
-                            files: _attachments,
-                            onRemove: (file) =>
-                                setState(() => _attachments.remove(file)),
-                          ),
-                        // Messenger (Eingabe): laufende Aufnahme über dem Feld.
-                        if (recording.isRecording)
-                          RecordingInputRow(
-                            state: recording,
-                            onSend: (path, duration, waveform, fileName) =>
-                                _sendVoice(
-                                  channel.room,
-                                  path,
-                                  duration,
-                                  waveform,
-                                  fileName,
+                        // Messenger (Bewegung): Antwort, Anhänge und Aufnahme
+                        // klappen über dem Feld auf und zu.
+                        MotionReveal(
+                          alignment: Alignment.bottomCenter,
+                          child: editing != null
+                              ? _replyBar(
+                                  context,
+                                  editing,
+                                  label: L10n.of(context).edit,
+                                  // Messenger (Aktionen): mit Rückfrage bei
+                                  // Änderungen.
+                                  onClose: _cancelEdit,
+                                )
+                              : replyTo != null
+                              ? _replyBar(context, replyTo)
+                              : null,
+                        ),
+                        MotionReveal(
+                          alignment: Alignment.bottomCenter,
+                          child: _attachments.isEmpty
+                              ? null
+                              : AttachmentTray(
+                                  files: _attachments,
+                                  onRemove: (file) =>
+                                      setState(() => _attachments.remove(file)),
                                 ),
-                          ),
+                        ),
+                        // Messenger (Eingabe): laufende Aufnahme über dem Feld.
+                        MotionReveal(
+                          alignment: Alignment.bottomCenter,
+                          child: !recording.isRecording
+                              ? null
+                              : RecordingInputRow(
+                                  state: recording,
+                                  onSend:
+                                      (path, duration, waveform, fileName) =>
+                                          _sendVoice(
+                                            channel.room,
+                                            path,
+                                            duration,
+                                            waveform,
+                                            fileName,
+                                          ),
+                                ),
+                        ),
                         Builder(
                           builder: (context) {
                             // Messenger (Eingabe): Kanalwahl als Fenster

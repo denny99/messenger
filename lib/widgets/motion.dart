@@ -293,3 +293,42 @@ class _PressScaleState extends State<PressScale> {
     ),
   );
 }
+
+/// Wechselt die Kopfleiste einer Seite (etwa zur Auswahlleiste) mit Blenden
+/// und kurzem Gleiten von oben. [mode] sagt, welche Leiste gerade gilt;
+/// gewechselt wird, wenn er sich ändert.
+class MotionAppBarSwitcher extends StatelessWidget
+    implements PreferredSizeWidget {
+  final Object mode;
+  final PreferredSizeWidget child;
+
+  const MotionAppBarSwitcher({
+    required this.mode,
+    required this.child,
+    super.key,
+  });
+
+  @override
+  Size get preferredSize => child.preferredSize;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: Motion.of(context, Motion.medium),
+    reverseDuration: Motion.of(context, Motion.exit),
+    switchInCurve: Motion.curve,
+    switchOutCurve: Motion.curve,
+    layoutBuilder: (current, previous) =>
+        Stack(fit: StackFit.passthrough, children: [...previous, ?current]),
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, -0.25),
+          end: Offset.zero,
+        ).animate(animation),
+        child: child,
+      ),
+    ),
+    child: KeyedSubtree(key: ValueKey(mode), child: child),
+  );
+}

@@ -2,6 +2,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -59,10 +60,14 @@ class PinnedEventsBar extends StatelessWidget {
     if (eventId != null) onJump(room.id, eventId);
   }
 
+  /// Messenger (Bewegung): die Leiste klappt auf und zu, statt zu springen.
   @override
   Widget build(BuildContext context) {
     final ids = room.pinnedEventIds;
-    if (ids.isEmpty) return const SizedBox.shrink();
+    return MotionReveal(child: ids.isEmpty ? null : _bar(context, ids));
+  }
+
+  Widget _bar(BuildContext context, List<EventId> ids) {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
     final lastId = ids.last;

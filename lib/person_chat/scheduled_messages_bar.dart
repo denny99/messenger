@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -341,9 +342,12 @@ class _ScheduledMessagesBarState extends State<ScheduledMessagesBar> {
     }
   }
 
+  /// Messenger (Bewegung): die Leiste klappt auf und zu, statt zu springen.
   @override
-  Widget build(BuildContext context) {
-    if (_messages.isEmpty) return const SizedBox.shrink();
+  Widget build(BuildContext context) =>
+      MotionReveal(child: _messages.isEmpty ? null : _bar(context));
+
+  Widget _bar(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
     final count = _messages.length;
