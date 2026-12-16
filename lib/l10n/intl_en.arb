@@ -6399,6 +6399,14 @@
             }
         }
     },
+    "appMenuOpenWindow": "Open window",
+    "@appMenuOpenWindow": {
+        "description": "Tray menu entry on Linux: show the app window again after it was closed to the tray"
+    },
+    "appMenuQuit": "Quit",
+    "@appMenuQuit": {
+        "description": "Tray menu entry on Linux: quit the app (closing the window only hides it)"
+    },
     "chatMenuDisappearingWithTimer": "Disappearing messages ({timer})",
     "@chatMenuDisappearingWithTimer": {
         "description": "Chat menu entry for disappearing messages with the current timer, e.g. '1 day'",

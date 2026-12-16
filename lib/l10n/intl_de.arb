@@ -3485,6 +3485,8 @@
     "appMenuUnreadChats": "{count, plural, =1{1 ungelesener Chat} other{{count} ungelesene Chats}}",
     "appMenuUnreadCount": "{count} ungelesen",
     "appMenuMoreChats": "{count, plural, =1{… und 1 weiterer} other{… und {count} weitere}}",
+    "appMenuOpenWindow": "Fenster öffnen",
+    "appMenuQuit": "Beenden",
     "chatMenuDisappearingWithTimer": "Selbstlöschende Nachrichten ({timer})",
     "panelClearSearch": "Suche leeren",
     "mcpStatusRunning": "Läuft auf {address}",
