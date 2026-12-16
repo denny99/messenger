@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' show Logs;
 import 'package:webview_flutter/webview_flutter.dart';
 
-import 'safari_user_agent.dart';
+import 'browser_user_agent.dart';
 
 /// Ob [url] die Umleitung einer OAuth-Anmeldung auf den eigenen Rechner ist
 /// (Desktop-Client mit Loopback-Adresse, so bei der Mail-Bridge für Gmail).
@@ -39,7 +39,7 @@ class _OAuthRedirectPageState extends State<OAuthRedirectPage> {
       _controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         // Google lehnt die eingebettete Webansicht sonst gern ab.
-        ..setUserAgent(safariUserAgent)
+        ..setUserAgent(browserUserAgent)
         ..setNavigationDelegate(
           NavigationDelegate(
             onNavigationRequest: (request) {

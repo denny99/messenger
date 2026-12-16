@@ -1,0 +1,25 @@
+# ntfy: Push für Android (UnifiedPush). Kopieren nach ntfy.yml und base-url anpassen. Anleitung: README, Abschnitt 4.
+# Synapse schickt die Pushes direkt an ntfy (ntfy ist zugleich Matrix-Push-Gateway), Sygnal ist nur fürs iPhone.
+
+# Genau die Adresse, unter der Handys und Synapse ntfy erreichen, ohne Schrägstrich am Ende. Stimmt sie nicht, lehnt
+# ntfy die Pushes ab, und Synapse löscht die Anmeldung des Handys.
+base-url: "https://ntfy.example.org"
+listen-http: ":80"
+behind-proxy: true
+
+# Zugestellt wird auch, wenn das Handy kurz offline war.
+cache-file: "/var/lib/ntfy/cache.db"
+cache-duration: "12h"
+
+# Nur UnifiedPush: Themen, die mit "up" anfangen (lange Zufallsnamen), für alle, sonst nichts. So braucht die App auf
+# dem Handy kein Konto, und niemand nutzt den Server für anderes.
+auth-file: "/var/lib/ntfy/auth.db"
+auth-default-access: "deny-all"
+auth-access:
+  - "*:up*:rw"
+web-root: "disable"
+
+# Alle Pushes kommen von einer Adresse (Synapse); die Vorgabe (60, dann einer alle 5 s) bremst schon ein paar rege
+# Gruppen.
+visitor-request-limit-burst: 1000
+visitor-request-limit-replenish: "1s"

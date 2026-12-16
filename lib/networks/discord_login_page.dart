@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import 'safari_user_agent.dart';
+import 'browser_user_agent.dart';
 import 'web_cookies.dart';
 
 /// Hängt sich in die Anfragen der Discord-Web-App und meldet den Wert des
@@ -80,7 +80,7 @@ class _DiscordLoginPageState extends State<DiscordLoginPage> {
     }
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(safariUserAgent)
+      ..setUserAgent(browserUserAgent)
       ..addJavaScriptChannel(
         'DsToken',
         onMessageReceived: (message) => _onToken(message.message),

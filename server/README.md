@@ -3,7 +3,7 @@
 Der Messenger ist ein Matrix-Client. Alles, was er aus WhatsApp, Signal, Telegram, Discord, Google Chat, Steam,
 Mail und TeamSpeak zeigt, kommt über **Bridges** auf einem eigenen Matrix-Server; dazu optional **Zuhause**
 (Home Assistant und der KI-Agent Hermes). Diese Anleitung baut den Server dafür auf:
-Synapse, Postgres, die Bridges, Push fürs iPhone. Am Ende meldest du dich in der App an und verbindest die
+Synapse, Postgres, die Bridges, Push für iPhone und Android. Am Ende meldest du dich in der App an und verbindest die
 Netze unter *Einstellungen → Netze verbinden*.
 
 Was du brauchst:
@@ -13,6 +13,7 @@ Was du brauchst:
 - eine eigene Domain, unter der der Server von außen per HTTPS erreichbar ist (Reverse Proxy mit Zertifikat,
   z. B. Caddy, nginx, Traefik oder ein Tunnel wie Pangolin/Cloudflare, wenn du zu Hause keine öffentliche IP hast);
 - für Push auf iPhone/Mac: einen Apple-Developer-Account (eigene App-Kennung, App Group, eigene Push-Zertifikate);
+- für Push auf Android: die App [ntfy](https://ntfy.sh) auf dem Handy, sonst nichts (siehe [Android](#android-ntfy));
 - zum Bauen der App: Flutter, Xcode und für das iPhone **Rust** (siehe [5.](#5-die-app-für-deinen-server-bauen));
 - für Zuhause: ein Home Assistant, den der Server erreicht (siehe [bridges/zuhause/README.md](bridges/zuhause/README.md)).
 
@@ -23,6 +24,7 @@ In diesem Ordner:
 | `docker-compose.example.yml` | Alle Dienste. Nimm nur die Bridges, die du brauchst |
 | `doublepuppet.example.yaml` | Registrierung für Double Puppeting (eine für alle Bridges) |
 | `sygnal.example.yaml` | Push-Gateway für Apple Push |
+| `ntfy.example.yml` | Push-Server für Android (optional) |
 | `bridges/<bridge>/` | Eigene Images: Dockerfile plus Patch auf eine gepinnte Upstream-Version, siehe [Patches](#patches) |
 | `bridges/provision/nginx.conf` | Kleiner Proxy, über den die App die Bridges von außen erreicht, siehe [Provisioning von außen](#provisioning-von-außen) |
 | `bridges/teamspeak/`, `bridges/zuhause/` | Eigene Bridges (Go, Quelltext hier), je mit README |
@@ -203,7 +205,11 @@ mit dem Bot, sondern mit der Provisioning-API der Bridge; über sie legt die App
 Prüfen: `https://example.org/_matrix/provision/whatsapp/v3/capabilities` ohne Token antwortet die Bridge mit
 `M_MISSING_TOKEN` (401), nicht Synapse mit `M_UNRECOGNIZED` (404).
 
-## 4. Push fürs iPhone und den Mac
+## 4. Push
+
+iPhone und Android gehen getrennte Wege. Richte nur ein, was du brauchst.
+
+### iPhone (Sygnal)
 
 Die App schickt Push über ein eigenes Gateway, das Synapse intern aufruft (nie das Gerät):
 
@@ -221,6 +227,76 @@ Schlüssel selbst vom Server (`/sync` ab dem Stand der App, ohne ihn zu überneh
 dem Geräteschlüssel; die App bekommt dieselben Schlüssel danach wie gewohnt. Dafür linkt die Extension eine
 kleine Rust-Bibliothek (`ios/NotificationCrypto/`, vodozemac), die Xcode beim Bauen selbst übersetzt.
 
+### Android (ntfy)
+
+Android bekommt Push über [UnifiedPush](https://unifiedpush.org), ohne Firebase und ohne Google-Konto. Auf dem Handy
+hält die App **ntfy** die Verbindung und weckt Omnigram. Synapse schickt die Pushes direkt an den ntfy-Server, Sygnal
+braucht es dafür nicht. Auch hier gehen nur Raum- und Event-ID hinaus, den Text holt und entschlüsselt die App selbst.
+
+Den ntfy-Server kannst du dir aussuchen:
+
+- **ntfy.sh**, der öffentliche Server: nichts einzurichten, aber mit Tageslimit und nicht in deiner Hand. Zum
+  Ausprobieren gut, weiter bei [Auf dem Handy](#auf-dem-handy).
+- **Eigener Server**: ein kleiner Container (rund 25 MB Arbeitsspeicher) mit eigener Adresse, zum Beispiel
+  `https://ntfy.example.org`.
+
+#### Eigener ntfy-Server
+
+1. `cp ntfy.example.yml ntfy.yml` und `base-url` auf deine Adresse setzen, **ohne Schrägstrich am Ende**.
+2. `mkdir -p data/ntfy && docker compose up -d ntfy`.
+3. Im Reverse Proxy `https://ntfy.example.org` an `127.0.0.1:8010` geben, mit WebSockets und **ohne vorgeschaltete
+   Anmeldung** (bei Pangolin, Authelia und Ähnlichem für diese Adresse ausschalten): Synapse und das Handy können
+   sich dort nicht anmelden. Offen sind nur Themen, die mit `up` anfangen; alles andere lehnt ntfy ab.
+4. Synapse muss die Adresse auch erreichen. Zeigt sie bei dir zu Hause auf eine interne IP (eigener DNS-Server),
+   gehört diese IP in `ip_range_whitelist` der `homeserver.yaml`; danach Synapse neu starten.
+
+Prüfen:
+
+```bash
+curl https://ntfy.example.org/_matrix/push/v1/notify
+```
+
+Die Antwort muss `{"unifiedpush":{"gateway":"matrix"}}` sein. Kommt eine Anmeldeseite, ist Schritt 3 noch offen. Ohne
+diese Antwort nimmt die App das öffentliche Gateway `matrix.gateway.unifiedpush.org`.
+
+#### Auf dem Handy
+
+Die Reihenfolge zählt, weil Omnigram sich beim Start bei ntfy anmeldet:
+
+1. **ntfy** installieren (Play Store oder F-Droid) und Mitteilungen erlauben.
+2. Mit eigenem Server: in ntfy unter *Einstellungen → Standard-Server* deine Adresse eintragen. Ein Konto braucht es
+   nicht.
+3. ntfy vom Akkusparen ausnehmen: *Android-Einstellungen → Apps → ntfy → Akku → Nicht eingeschränkt*. Samsung,
+   Xiaomi und andere beenden die App sonst, und Nachrichten kommen spät oder gar nicht. Bei Samsung ntfy zusätzlich
+   aus „Apps im Standby“ heraushalten.
+4. Omnigram öffnen (beim ersten Mal anmelden). Es fragt nacheinander nach Kontakten und Mitteilungen, die Mitteilungen
+   braucht es. War es schon offen: ganz schließen und neu starten.
+5. ntfy schlägt dann oben in seiner Liste WebSockets vor (*Switching to WebSockets …*). Mit *Jetzt aktivieren* spart das
+   Akku; der Reverse Proxy muss WebSockets durchlassen. Geht danach nichts mehr, in den ntfy-Einstellungen
+   zurückstellen.
+
+In ntfy steht danach ein Abo, dessen Name mit `up` anfängt; nicht löschen. In Omnigram nennen die *Einstellungen →
+Benachrichtigungen* den Verteiler `io.heckel.ntfy`. Der Hinweis, dieser Build unterstütze kein Firebase, ist normal.
+
+Zum Testen Omnigram schließen und dir von jemand anderem schreiben lassen. Kommt nichts an:
+
+| Was du siehst | Woran es liegt |
+|---|---|
+| In ntfy fehlt das `up…`-Abo | Omnigram hat sich nicht angemeldet: neu starten, ntfy muss vorher installiert sein |
+| Das Abo zeigt auf ntfy.sh statt auf deinen Server | Standard-Server zu spät eingetragen: Abo in ntfy löschen, Omnigram neu starten |
+| Nachrichten kommen erst, wenn man das Handy entsperrt | Akkusparen, siehe Punkt 3 |
+| Im Abo in ntfy kommen Einträge an, aber Omnigram zeigt nichts | Mitteilungen für Omnigram nicht erlaubt: *Android-Einstellungen → Apps → Omnigram → Benachrichtigungen* |
+| Gar nichts, Abo ist richtig | Synapse erreicht ntfy nicht (Schritt 4 oben) oder `base-url` stimmt nicht genau mit der Adresse überein |
+
+Was Synapse eingetragen hat, zeigt:
+
+```bash
+docker compose exec matrix-postgres psql -U synapse -d synapse -c "select app_id, pushkey, failing_since from pushers"
+```
+
+Beim Android-Gerät steht als `pushkey` die Adresse `https://ntfy.example.org/up…`; `failing_since` ist leer, solange
+alles ankommt.
+
 ## 5. Die App für deinen Server bauen
 
 In diesem Repo anpassen:
@@ -235,7 +311,7 @@ In diesem Repo anpassen:
 
 Fürs iPhone braucht es einmalig Rust mit den iOS-Zielen. Xcode ruft beim Bauen der Notification Service
 Extension `ios/NotificationCrypto/build.sh` auf (Schritt „Build NotificationCrypto“); fehlt Rust, schlägt der
-iPhone-Build fehl. Für Mac und Android braucht es kein Rust.
+iPhone-Build fehl. Für den Mac braucht es kein Rust.
 
 ```bash
 brew install rustup && rustup default stable && rustup target add aarch64-apple-ios aarch64-apple-ios-sim
@@ -247,6 +323,16 @@ Bauen mit Flutter (die Versionen stehen in `pubspec.yaml`):
 flutter pub get
 flutter run --release            # oder in Xcode/Android Studio bauen und aufs Gerät installieren
 ```
+
+Für Android reicht eine APK, die du aufs Handy kopierst (braucht Android SDK, JDK 17 oder 21 und Rust über rustup):
+
+```bash
+flutter build apk --debug --target-platform android-arm64
+```
+
+Sie liegt danach unter `build/app/outputs/flutter-apk/app-debug.apk`. An der Push-Adresse und der App-Kennung musst
+du für Android nichts ändern. Für einen Release-Build brauchst du einen eigenen Signaturschlüssel in
+`android/key.properties`.
 
 Die Rust-Bibliothek allein prüfen: `cd ios/NotificationCrypto && cargo test`.
 

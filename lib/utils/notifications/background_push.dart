@@ -21,6 +21,7 @@ import 'package:fluffychat/utils/notification_reply.dart';
 import 'package:fluffychat/utils/notifications/fcm.dart';
 import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
+import 'package:fluffychat/utils/permission_queue.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -193,7 +194,18 @@ class BackgroundPush {
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
-      androidPlugin?.requestNotificationsPermission();
+      // Messenger: nacheinander mit dem Adressbuch, sonst verwirft Android
+      // diese Frage. Ohne Warten, der Pusher braucht die Antwort nicht.
+      unawaited(
+        permissionQueue
+            .synchronized(
+              () async => androidPlugin?.requestNotificationsPermission(),
+            )
+            .catchError((Object e, StackTrace s) {
+              Logs().w('[Push] Mitteilungen nicht angefragt', e, s);
+              return null;
+            }),
+      );
       // Remove legacy per-room channels, which were never posted to:
       for (final groupId in ['directChats', 'groupChats']) {
         androidPlugin?.deleteNotificationChannelGroup(groupId: groupId);

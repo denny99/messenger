@@ -15,17 +15,21 @@ class WebCookie {
   });
 }
 
-/// Zugriff auf die Cookies der Webansicht (WKWebsiteDataStore.default()).
+/// Zugriff auf die Cookies der Webansicht (WKWebsiteDataStore.default(), unter
+/// Android CookieManager).
 ///
 /// Die Anmelde-Cookies von Google sind HttpOnly und per JavaScript nicht lesbar,
-/// daher ein eigener Kanal: macos/Runner/MainFlutterWindow.swift und
-/// ios/Runner/AppDelegate.swift. Auf anderen Plattformen wirft er
-/// [MissingPluginException].
+/// daher ein eigener Kanal: macos/Runner/MainFlutterWindow.swift,
+/// ios/Runner/AppDelegate.swift und WebCookiesChannel.kt. Auf anderen
+/// Plattformen wirft er [MissingPluginException].
 abstract final class WebCookies {
   static const _channel = MethodChannel('com.deltastone.chat/web_cookies');
 
-  static Future<List<WebCookie>> all() async {
-    final list = await _channel.invokeListMethod<Map>('getAll') ?? const [];
+  /// Die Cookies der Webansicht. Android nennt nur die, die an [url] gehen,
+  /// mit deren Host als Domain; iPhone und Mac nennen alle.
+  static Future<List<WebCookie>> all(String url) async {
+    final list =
+        await _channel.invokeListMethod<Map>('getAll', url) ?? const [];
     return [
       for (final map in list)
         WebCookie(

@@ -41,24 +41,28 @@ Future<void> openClaudeApp() async {
   }
 }
 
-/// Ob es Telefon und Nachrichten als Abkürzung gibt: auf dem Mac und dem
-/// iPhone.
+/// Ob es Telefon und Nachrichten als Abkürzung gibt: auf dem Mac, dem iPhone
+/// und unter Android.
 bool get hasPhoneShortcuts =>
+    _isPhone || !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+bool get _isPhone =>
     !kIsWeb &&
-    {TargetPlatform.macOS, TargetPlatform.iOS}.contains(defaultTargetPlatform);
+    {
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }.contains(defaultTargetPlatform);
 
-bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-
-/// Telefon. macOS: die App (phoneapp://). iPhone: erst die Person wählen,
+/// Telefon. macOS: die App (phoneapp://). iPhone und Android: erst die Person wählen,
 /// dann anrufen (siehe [showPhonePicker]); ohne Nummer öffnet iOS die App
 /// für andere Apps nicht.
-Future<void> openPhoneApp(BuildContext context) => _isIOS
+Future<void> openPhoneApp(BuildContext context) => _isPhone
     ? showPhonePicker(context, PhoneAction.call)
     : _openFirst(context, L10n.of(context).networkPhoneApp, ['phoneapp://']);
 
 /// Nachrichten. macOS: die App bei der Liste der Gespräche (messages://).
-/// iPhone: erst die Person wählen, dann öffnet sms:+… das Gespräch mit ihr.
-Future<void> openMessagesApp(BuildContext context) => _isIOS
+/// iPhone und Android: erst die Person wählen, dann öffnet sms:+… das Gespräch mit ihr.
+Future<void> openMessagesApp(BuildContext context) => _isPhone
     ? showPhonePicker(context, PhoneAction.sms)
     : _openFirst(context, L10n.of(context).messages, ['messages://', 'sms:']);
 

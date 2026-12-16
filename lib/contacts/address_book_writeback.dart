@@ -1,5 +1,4 @@
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/motion.dart';
@@ -215,7 +214,7 @@ Future<bool> writePersonToAddressBook(
               ? l10n.addressBookCreated(label)
               : l10n.addressBookUpdated(label),
         ),
-        action: PlatformInfos.isMacOS && openId != null
+        action: ContactBook.canOpen && openId != null
             ? SnackBarAction(
                 label: l10n.addressBookOpenInContacts,
                 onPressed: () => ContactBook.openContact(openId),

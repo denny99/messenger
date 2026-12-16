@@ -8,6 +8,7 @@ import io.flutter.embedding.engine.dart.DartExecutor.DartEntrypoint
 import android.content.Context
 import android.os.Build
 import android.view.WindowManager
+import androidx.activity.result.contract.ActivityResultContracts
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
@@ -15,6 +16,16 @@ class MainActivity : FlutterFragmentActivity() {
     // Upstream-PR #3063: App-Umschalter-Schutz (lib/utils/app_switcher_privacy.dart).
     private var appSwitcherPrivacyEnabled = false
     private var appSwitcherPrivacyForeground = true
+
+    // Adressbuch (ContactsChannel): die Systemabfrage braucht die Activity.
+    private var contacts: ContactsChannel? = null
+    private var contactsAnswer: ((Boolean) -> Unit)? = null
+    private val contactsPermission = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+        contactsAnswer?.invoke(granted.isNotEmpty() && granted.values.all { it })
+        contactsAnswer = null
+    }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -42,6 +53,20 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        WebCookiesChannel.register(messenger, applicationContext)
+        contacts?.dispose()
+        contacts = ContactsChannel(messenger, applicationContext) { answer ->
+            contactsAnswer?.invoke(false)
+            contactsAnswer = answer
+            contactsPermission.launch(ContactsChannel.PERMISSIONS)
+        }
+    }
+
+    override fun onDestroy() {
+        contacts?.dispose()
+        contacts = null
+        super.onDestroy()
     }
 
     private fun applyAppSwitcherPrivacy() {

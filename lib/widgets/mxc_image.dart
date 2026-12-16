@@ -106,7 +106,8 @@ class _MxcImageState extends State<MxcImage> {
         isThumbnail: widget.isThumbnail,
         animated: widget.animated,
       );
-      if (!mounted) return;
+      // Inzwischen zeigt das Widget ein anderes Bild.
+      if (!mounted || widget.uri != uri) return;
       setState(() {
         _imageData = remoteData;
       });
@@ -125,7 +126,10 @@ class _MxcImageState extends State<MxcImage> {
         getThumbnail: useThumbnail,
       );
       if (data.detectFileType is MatrixImageFile) {
-        if (!mounted) return;
+        if (!mounted ||
+            widget.event?.attachmentMxcUrl != event.attachmentMxcUrl) {
+          return;
+        }
         setState(() {
           _imageData = data.bytes;
         });
@@ -152,6 +156,33 @@ class _MxcImageState extends State<MxcImage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tryLoad());
+  }
+
+  /// Messenger: Nach dem Senden wechselt der [MxcImage.cacheKey] von der
+  /// Transaktion zur Event-ID, das Bild bleibt dasselbe. Ohne das hier stand
+  /// danach nur noch der Kreisel da, bis man den Chat neu öffnete.
+  @override
+  void didUpdateWidget(MxcImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final sameImage =
+        widget.uri == oldWidget.uri &&
+        widget.event?.attachmentMxcUrl == oldWidget.event?.attachmentMxcUrl;
+    if (sameImage &&
+        widget.cacheKey == oldWidget.cacheKey &&
+        widget.cacheName == oldWidget.cacheName) {
+      return;
+    }
+    final oldKey = oldWidget.cacheKey;
+    final oldData = oldKey == null
+        ? _imageDataNoCache
+        : _imageDataCaches[oldWidget.cacheName ?? '']?[oldKey];
+    if (!sameImage) _imageDataNoCache = null;
+    if (_imageData != null) return;
+    if (sameImage && oldData != null) {
+      _imageData = oldData;
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _tryLoad());
   }
 
