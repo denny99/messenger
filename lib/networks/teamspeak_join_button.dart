@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:matrix/matrix.dart';
@@ -53,9 +54,10 @@ class TeamSpeakJoinButton extends StatelessWidget {
     builder: (context, _) {
       final uri = teamspeakJoinUri(room);
       if (uri == null) return const SizedBox.shrink();
+      final l10n = L10n.of(context);
       final label = _isChannel(room)
-          ? 'Sprachkanal betreten'
-          : 'TeamSpeak öffnen';
+          ? l10n.networkTeamspeakJoinChannel
+          : l10n.networkTeamspeakOpen;
       return IconButton(
         icon: const Icon(Icons.headset_mic_outlined),
         tooltip: label,
@@ -66,6 +68,7 @@ class TeamSpeakJoinButton extends StatelessWidget {
 
   Future<void> _open(BuildContext context, Uri uri) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final l10n = L10n.of(context);
     var ok = false;
     try {
       ok =
@@ -76,12 +79,7 @@ class TeamSpeakJoinButton extends StatelessWidget {
     }
     if (!ok) {
       messenger?.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'TeamSpeak ließ sich nicht öffnen. Ist der TeamSpeak-Client '
-            'installiert?',
-          ),
-        ),
+        SnackBar(content: Text(l10n.networkTeamspeakOpenFailed)),
       );
     }
   }

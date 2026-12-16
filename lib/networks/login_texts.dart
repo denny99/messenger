@@ -573,6 +573,7 @@ String loginErrorText(L10n l10n, Object error) {
       if (text.contains(part)) return own;
     }
   }
+  if (error is LocalizedError) return error.message(l10n);
   return '$error';
 }
 

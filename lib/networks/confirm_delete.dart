@@ -17,13 +17,11 @@ Future<bool> confirmDeleteMessages(
   final String title;
   final String message;
   if (mail) {
-    title = count == 1 ? 'Mail löschen?' : '$count Mails löschen?';
-    message = count == 1
-        ? 'Die Mail wird im Postfach in den Papierkorb verschoben.'
-        : 'Die Mails werden im Postfach in den Papierkorb verschoben.';
+    title = l10n.mailDeleteTitle(count);
+    message = l10n.mailDeleteMessage(count);
   } else {
-    title = count == 1 ? 'Nachricht löschen?' : '$count Nachrichten löschen?';
-    message = 'Sie wird für alle im Chat gelöscht.';
+    title = l10n.messageDeleteTitle(count);
+    message = l10n.messageDeleteForEveryone;
   }
   final result = await showOkCancelAlertDialog(
     context: context,

@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/email_compose.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/bridge_status.dart';
 import 'package:fluffychat/networks/network_accounts.dart';
 import 'package:fluffychat/networks/provisioning.dart';
@@ -108,6 +109,7 @@ ChatNetwork? chatNetworkOf(NetworkSpec spec) => ChatNetwork.values
 /// verbunden). Verbundene Netze, die keine Gruppe anlegen können, kommen mit
 /// einem kurzen Grund ([GroupHome.unavailableReason]).
 GroupHome? groupHomeOf(
+  L10n l10n,
   NetworkOverview overview, {
   ProvisioningCapabilities? capabilities,
   Object? capabilitiesError,
@@ -118,7 +120,7 @@ GroupHome? groupHomeOf(
   if (!overview.connected) {
     // Ohne Konto keine Gruppe. Ein Fehler beim Laden heißt aber nicht „nicht
     // verbunden“: dann grau mit dem Fehler.
-    final error = overview.error;
+    final error = overview.errorText(l10n);
     if (error == null) return null;
     return GroupHome(network: network, spec: spec, unavailableReason: error);
   }
@@ -152,6 +154,7 @@ GroupHome? groupHomeOf(
 /// Lädt Stand und Fähigkeiten der Bridge [spec]; null wie bei [groupHomeOf]
 /// oder wenn schon das Laden scheitert.
 Future<GroupHome?> loadGroupHome(
+  L10n l10n,
   Client client,
   SharedPreferences store,
   NetworkSpec spec,
@@ -166,14 +169,14 @@ Future<GroupHome?> loadGroupHome(
   if (!overview.connected ||
       !spec.usesProvisioning ||
       overview.provisioningUnavailable) {
-    return groupHomeOf(overview);
+    return groupHomeOf(l10n, overview);
   }
   final api = provisioningFor(client, spec);
   try {
-    return groupHomeOf(overview, capabilities: await api.capabilities());
+    return groupHomeOf(l10n, overview, capabilities: await api.capabilities());
   } catch (e) {
     Logs().w('Neue Gruppe: Fähigkeiten von ${spec.label}', e);
-    return groupHomeOf(overview, capabilitiesError: e);
+    return groupHomeOf(l10n, overview, capabilitiesError: e);
   } finally {
     api.close();
   }

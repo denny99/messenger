@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:http/http.dart' as http;
 
 /// Client für die Provisioning-API der bridgev2-Bridges
@@ -341,8 +342,14 @@ class CreatedGroup {
   }
 }
 
+/// Ein Fehler mit Text für die Oberfläche; übersetzt wird erst beim Anzeigen
+/// (`toLocalizedString` kennt ihn).
+abstract interface class LocalizedError implements Exception {
+  String message(L10n l10n);
+}
+
 /// Ein Fehler der Provisioning-API.
-class ProvisioningException implements Exception {
+class ProvisioningException implements LocalizedError {
   final int statusCode;
   final String? errcode;
   final String? error;
@@ -368,15 +375,26 @@ class ProvisioningException implements Exception {
       statusCode == 503 ||
       statusCode == 504;
 
+  /// Der Text für die Oberfläche.
   @override
-  String toString() {
-    if (unavailable) return 'Bridge von hier aus nicht erreichbar';
+  String message(L10n l10n) {
+    if (unavailable) return l10n.bridgeApiUnreachable;
     if (errcode == 'M_UNKNOWN_TOKEN' || errcode == 'M_MISSING_TOKEN') {
-      return 'Bridge hat die Anmeldung der App abgelehnt';
+      return l10n.bridgeRejectedAppLogin;
     }
-    if (errcode == 'M_FORBIDDEN') return 'Keine Berechtigung bei der Bridge';
-    return error ?? 'Fehler $statusCode${errcode == null ? '' : ' ($errcode)'}';
+    if (errcode == 'M_FORBIDDEN') return l10n.bridgeNoPermission;
+    final code = errcode;
+    return error ??
+        (code == null
+            ? l10n.bridgeErrorStatus('$statusCode')
+            : l10n.bridgeErrorStatusCode('$statusCode', code));
   }
+
+  @override
+  String toString() =>
+      'ProvisioningException: HTTP $statusCode'
+      '${errcode == null ? '' : ' ($errcode)'}'
+      '${error == null ? '' : ': $error'}';
 }
 
 /// Ein Anmeldeweg einer Bridge.
@@ -543,11 +561,13 @@ class BridgeLoginField {
 
   /// Prüft [value] gegen das Muster der Bridge; null, wenn es passt (oder
   /// das Muster in Dart nicht lesbar ist: dann entscheidet die Bridge).
-  String? validate(String value) {
+  String? validate(L10n l10n, String value) {
     final p = pattern;
     if (p == null || value.isEmpty) return null;
     try {
-      if (!RegExp('^(?:$p)\$').hasMatch(value)) return 'Format stimmt nicht';
+      if (!RegExp('^(?:$p)\$').hasMatch(value)) {
+        return l10n.networkLoginFieldFormatInvalid;
+      }
     } on FormatException {
       return null;
     }

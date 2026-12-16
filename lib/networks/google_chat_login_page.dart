@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' show Logs;
@@ -39,7 +40,9 @@ class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
   Timer? _timer;
   bool _done = false;
   bool _checking = false;
-  String? _error;
+
+  /// Kein Anmeldefenster auf diesem Gerät.
+  bool _unsupported = false;
 
   @override
   void initState() {
@@ -52,11 +55,7 @@ class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
       // Frisch anfangen wie in einem privaten Fenster.
       await WebCookies.clear();
     } on MissingPluginException {
-      setState(
-        () => _error =
-            'Das Anmeldefenster gibt es auf diesem Gerät noch nicht '
-            '(nur Mac und iPhone).',
-      );
+      setState(() => _unsupported = true);
       return;
     }
     final controller = WebViewController()
@@ -114,16 +113,17 @@ class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
   void dispose() {
     _timer?.cancel();
     // Abgebrochen: keine halbe Sitzung liegen lassen.
-    if (!_done && _error == null) WebCookies.clear();
+    if (!_done && !_unsupported) WebCookies.clear();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    final error = _error;
+    final l10n = L10n.of(context);
+    final error = _unsupported ? l10n.networkLoginWindowUnsupported : null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Bei Google Chat anmelden')),
+      appBar: AppBar(title: Text(l10n.networkLoginGoogleChatTitle)),
       body: error != null
           ? Center(
               child: Padding(

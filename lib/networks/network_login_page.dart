@@ -182,11 +182,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
     final url = redirect.trim();
     if (!url.startsWith('http://127.0.0.1') &&
         !url.startsWith('http://localhost')) {
-      setState(
-        () => _error =
-            'Das ist nicht die Adresse nach dem Zulassen (sie beginnt mit '
-            'http://127.0.0.1).',
-      );
+      setState(() => _error = L10n.of(context).networkLoginNotRedirectAddress);
       return;
     }
     setState(() {
@@ -210,11 +206,12 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final step = _step;
     return Scaffold(
       appBar: AppBar(
         leading: const CloseButton(),
-        title: Text('${widget.spec.label} verbinden'),
+        title: Text(l10n.networkLoginTitle(widget.spec.displayName(l10n))),
       ),
       body: SafeArea(
         child: Center(
@@ -241,12 +238,12 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
                       child: FilledButton.tonalIcon(
                         onPressed: _busy ? null : _start,
                         icon: const Icon(Icons.refresh_outlined),
-                        label: const Text('Neu beginnen'),
+                        label: Text(l10n.networkLoginRestart),
                       ),
                     ),
                 ],
                 if (step == null && _error == null)
-                  const _Progress('Startet …'),
+                  _Progress(l10n.networkLoginStarting),
                 if (step != null) ..._stepContent(theme, step),
               ],
             ),
@@ -257,11 +254,12 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
   }
 
   List<Widget> _stepContent(ThemeData theme, BridgeLoginStep step) {
+    final l10n = L10n.of(context);
     final text = loginStepText(
-      L10n.of(context),
+      l10n,
       widget.spec.slug,
       step,
-      qrHint: widget.spec.qrHint,
+      qrHint: widget.spec.qrHint(l10n),
     );
     switch (step.type) {
       case LoginStepType.userInput:
@@ -303,13 +301,13 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
           Icon(Icons.check_circle_outline, size: 64, color: Colors.green),
           const SizedBox(height: 12),
           Text(
-            '${widget.spec.label} ist verbunden.',
+            l10n.networkLoginConnected(widget.spec.displayName(l10n)),
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
           Text(
-            'Die Chats erscheinen nach und nach in der Chatliste.',
+            l10n.networkLoginChatsAppear,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
@@ -317,18 +315,14 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
           Center(
             child: FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Fertig'),
+              child: Text(l10n.networkLoginDone),
             ),
           ),
         ];
       case LoginStepType.cookies:
       case LoginStepType.unknown:
         return [
-          _ErrorBox(
-            message:
-                'Diesen Anmeldeschritt („${step.type.wire}“) kann die App '
-                'noch nicht. Bitte einen anderen Anmeldeweg wählen.',
-          ),
+          _ErrorBox(message: l10n.networkLoginStepUnsupported(step.type.wire)),
         ];
     }
   }
@@ -339,6 +333,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
     LoginStepText text,
   ) {
     final data = step.displayData ?? '';
+    final l10n = L10n.of(context);
     return [
       if (step.displaysUrl && text.lead.isNotEmpty) ...[
         _MarkdownText(text.lead, style: theme.textTheme.bodyLarge),
@@ -369,25 +364,20 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
         FilledButton.icon(
           onPressed: _busy ? null : () => _openOAuth(data),
           icon: const Icon(Icons.login_outlined),
-          label: const Text('Bei Google anmelden'),
+          label: Text(l10n.networkLoginWithGoogle),
         ),
         const SizedBox(height: 12),
-        Text(
-          'Klappt das Fenster nicht, die Anmeldung im Browser öffnen und '
-          'nach dem Zulassen die Adresse der nicht ladenden Seite '
-          '(http://127.0.0.1…) hier einfügen.',
-          style: theme.textTheme.bodySmall,
-        ),
+        Text(l10n.networkLoginOAuthFallback, style: theme.textTheme.bodySmall),
         TextButton.icon(
           onPressed: () =>
               launchUrl(Uri.parse(data), mode: LaunchMode.externalApplication),
           icon: const Icon(Icons.open_in_browser_outlined),
-          label: const Text('Im Browser öffnen'),
+          label: Text(l10n.networkLoginOpenInBrowser),
         ),
         TextField(
           controller: _pastedUrl,
           decoration: InputDecoration(
-            labelText: 'Adresse nach dem Zulassen',
+            labelText: l10n.networkLoginRedirectAddress,
             suffixIcon: IconButton(
               icon: const Icon(Icons.send_outlined),
               onPressed: _busy ? null : () => _pasteRedirect(_pastedUrl.text),
@@ -413,7 +403,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
               TextButton.icon(
                 onPressed: () => Clipboard.setData(ClipboardData(text: data)),
                 icon: const Icon(Icons.copy_outlined),
-                label: const Text('Kopieren'),
+                label: Text(l10n.copy),
               ),
             ],
           ),
@@ -423,8 +413,8 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
       if (_error == null)
         _Progress(
           step.displayType == LoginDisplayType.qr
-              ? 'Wartet aufs Scannen …'
-              : 'Wartet …',
+              ? l10n.networkLoginWaitingForScan
+              : l10n.networkLoginWaiting,
         ),
     ];
   }
@@ -472,7 +462,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
         helperMaxLines: 3,
         border: const OutlineInputBorder(),
       ),
-      validator: (v) => f.validate(v?.trim() ?? ''),
+      validator: (v) => f.validate(L10n.of(context), v?.trim() ?? ''),
       onFieldSubmitted: (_) => _submit(),
     );
   }

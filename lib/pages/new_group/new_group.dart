@@ -213,10 +213,11 @@ class NewGroupController extends State<NewGroup> {
     final matrix = Matrix.of(context);
     final client = matrix.client;
     final store = matrix.store;
+    final l10n = L10n.of(context);
     var loaded = <GroupHome>[GroupHome.matrix];
     await Future.wait([
       for (final spec in networkSpecs)
-        loadGroupHome(client, store, spec).then((home) {
+        loadGroupHome(l10n, client, store, spec).then((home) {
           if (home == null || !mounted) return;
           loaded = sortGroupHomes([...loaded, home]);
           setState(() => homes = loaded);

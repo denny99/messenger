@@ -3,6 +3,7 @@ import 'package:fluffychat/contacts/contact_book.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,14 +15,19 @@ import 'package:url_launcher/url_launcher.dart';
 /// leere Rückfrage, sms: legt eine neue SMS an). Also erst die Person wählen,
 /// dann ruft tel:+… an und sms:+… öffnet das Gespräch mit ihr.
 enum PhoneAction {
-  call('tel', 'Anrufen', Icons.call_outlined),
-  sms('sms', 'SMS', Icons.sms_outlined);
+  call('tel', Icons.call_outlined),
+  sms('sms', Icons.sms_outlined);
 
   final String scheme;
-  final String title;
   final IconData icon;
 
-  const PhoneAction(this.scheme, this.title, this.icon);
+  const PhoneAction(this.scheme, this.icon);
+
+  /// „SMS“ heißt in beiden Sprachen so.
+  String title(L10n l10n) => switch (this) {
+    call => l10n.networkPhoneCall,
+    sms => 'SMS',
+  };
 }
 
 Future<void> showPhonePicker(BuildContext context, PhoneAction action) =>
@@ -107,6 +113,7 @@ class _PhonePickerState extends State<_PhonePicker> {
   Future<void> _pick(_Number n) async {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = L10n.of(context);
     final recent = [n.key, ..._recent.where((k) => k != n.key)];
     await AppSettings.store.setStringList(
       _recentKey,
@@ -123,7 +130,7 @@ class _PhonePickerState extends State<_PhonePicker> {
       navigator.pop();
     } else {
       messenger.showSnackBar(
-        SnackBar(content: Text('${n.number} ließ sich nicht öffnen')),
+        SnackBar(content: Text(l10n.networkCouldNotOpen(n.number))),
       );
     }
   }
@@ -141,6 +148,7 @@ class _PhonePickerState extends State<_PhonePicker> {
   Widget build(BuildContext context) {
     final numbers = _numbers;
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final List<_Number> recent;
     final List<_Number> all;
     if (numbers == null) {
@@ -154,7 +162,7 @@ class _PhonePickerState extends State<_PhonePicker> {
     return Scaffold(
       appBar: AppBar(
         leading: const CloseButton(),
-        title: Text(widget.action.title),
+        title: Text(widget.action.title(l10n)),
       ),
       body: Column(
         children: [
@@ -164,7 +172,7 @@ class _PhonePickerState extends State<_PhonePicker> {
               autofocus: false,
               onChanged: (v) => setState(() => _query = v),
               decoration: InputDecoration(
-                hintText: 'Name oder Nummer',
+                hintText: l10n.networkPhoneSearchHint,
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 border: OutlineInputBorder(
@@ -186,15 +194,15 @@ class _PhonePickerState extends State<_PhonePicker> {
                           child: Text(_hint!),
                         ),
                       if (recent.isNotEmpty) ...[
-                        _header(theme, 'Zuletzt'),
+                        _header(theme, l10n.stickerRecent),
                         for (final n in recent) _tile(n),
-                        _header(theme, 'Alle'),
+                        _header(theme, l10n.all),
                       ],
                       for (final n in all) _tile(n),
                       if (all.isEmpty && _hint == null)
-                        const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Text('Keine Nummer gefunden.'),
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(l10n.networkPhoneNoNumber),
                         ),
                     ],
                   ),

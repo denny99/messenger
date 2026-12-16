@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/networks/bridge_status.dart';
 import 'package:fluffychat/networks/network_accounts.dart';
 import 'package:fluffychat/networks/oauth_redirect_page.dart';
@@ -44,6 +45,7 @@ const _whoami = {
 };
 
 void main() {
+  final l10n = L10nDe();
   group('whoami', () {
     test('Konten, Zustände und Anmeldewege', () {
       final w = ProvisioningWhoami.fromJson(_whoami);
@@ -68,15 +70,15 @@ void main() {
       final first = o.accounts[0];
       expect(first.title, 'Denny');
       expect(first.detail, '+4915112345678');
-      expect(first.statusText, 'verbunden');
+      expect(first.statusText(l10n), 'verbunden');
       expect(first.health, BridgeHealth.ok);
       final second = o.accounts[1];
       expect(second.title, '+4917000000000');
       expect(second.detail, isNull);
-      expect(second.statusText, 'Anmeldung abgelaufen');
+      expect(second.statusText(l10n), 'Anmeldung abgelaufen');
       expect(second.problem, 'wa-logged-out');
       expect(o.health, BridgeHealth.error);
-      expect(o.summary, '2 Konten, 1 mit Problem');
+      expect(o.summary(l10n), '2 Konten, 1 mit Problem');
       expect(o.canConnect, isTrue);
     });
 
@@ -92,7 +94,7 @@ void main() {
         DateTime(2026, 12, 15),
       );
       expect(o.accounts, isEmpty);
-      expect(o.summary, 'Nicht verbunden');
+      expect(o.summary(l10n), 'Nicht verbunden');
       expect(o.health, BridgeHealth.unknown);
     });
 
@@ -107,7 +109,7 @@ void main() {
       );
       expect(a.title, 'denny@example.org');
       expect(a.detail, isNull);
-      expect(a.statusText, 'nicht erreichbar');
+      expect(a.statusText(l10n), 'nicht erreichbar');
       expect(a.problem, 'IMAP');
     });
   });
@@ -122,9 +124,9 @@ void main() {
       );
       final o = NetworkOverview.fromCheck(discord, check);
       expect(o.accounts.single.title, 'denny (123)');
-      expect(o.accounts.single.statusText, 'angemeldet');
+      expect(o.accounts.single.statusText(l10n), 'angemeldet');
       expect(o.source, NetworkSource.botChat);
-      expect(o.summary, 'Verbunden');
+      expect(o.summary(l10n), 'Verbunden');
       expect(o.canConnect, isTrue);
     });
 
@@ -133,12 +135,12 @@ void main() {
         discord,
         BridgeCheck(
           checkedAt: DateTime(2026, 12, 15),
-          error: 'auf dem Server nicht eingerichtet',
+          failure: BridgeCheckFailure.notConfigured,
         ),
       );
       expect(o.notConfigured, isTrue);
       expect(o.canConnect, isFalse);
-      expect(o.summary, 'Auf dem Server nicht eingerichtet');
+      expect(o.summary(l10n), 'Auf dem Server nicht eingerichtet');
     });
 
     test('bridgev2 ohne erreichbare API: kein Anmelden', () {
@@ -150,13 +152,16 @@ void main() {
         ),
         provisioningUnavailable: true,
       );
-      expect(o.accounts.single.statusText, 'verbunden');
+      expect(o.accounts.single.statusText(l10n), 'verbunden');
       expect(o.canConnect, isFalse);
     });
 
     test('logout-Antwort', () {
-      expect(parseLogoutReply('Logged out\n<p>Logged out</p>'), isNull);
-      expect(parseLogoutReply('Login `x` not found\n'), 'Login `x` not found');
+      expect(parseLogoutReply(l10n, 'Logged out\n<p>Logged out</p>'), isNull);
+      expect(
+        parseLogoutReply(l10n, 'Login `x` not found\n'),
+        'Login `x` not found',
+      );
     });
   });
 
@@ -195,8 +200,8 @@ void main() {
       });
       expect(step.fields.map((f) => f.id), ['email', 'password', 'phone']);
       expect(step.fields[1].secret, isTrue);
-      expect(step.fields[2].validate('+4915112345678'), isNull);
-      expect(step.fields[2].validate('015112345678'), isNotNull);
+      expect(step.fields[2].validate(l10n, '+4915112345678'), isNull);
+      expect(step.fields[2].validate(l10n, '015112345678'), isNotNull);
     });
 
     test('Gmail: Code ist eine Adresse', () {
@@ -367,7 +372,7 @@ void main() {
           .then<Object?>((_) => null, onError: (Object e) => e);
       expect(e, isA<ProvisioningException>());
       expect((e as ProvisioningException).unavailable, isFalse);
-      expect('$e', 'Keine Berechtigung bei der Bridge');
+      expect(e.message(l10n), 'Keine Berechtigung bei der Bridge');
     });
   });
 }

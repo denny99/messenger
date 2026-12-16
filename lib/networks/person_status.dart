@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
@@ -131,6 +132,7 @@ class _PersonStatusState extends State<PersonStatus> {
   @override
   Widget build(BuildContext context) {
     final text = personStatusText(
+      l10n: L10n.of(context),
       presences: _presences.values.toList(),
       games: [
         for (final room in widget.rooms)
@@ -184,6 +186,7 @@ const _onlineFresh = Duration(minutes: 10);
 /// Die Statuszeile aus den Meldungen der Bridges, null wenn nichts bekannt.
 @visibleForTesting
 String? personStatusText({
+  required L10n l10n,
   required List<CachedPresence> presences,
   required List<String> games,
   required DateTime now,
@@ -217,9 +220,9 @@ String? personStatusText({
     if (game != null)
       '🎮 $game'
     else if (online)
-      'online'
+      l10n.networkPresenceOnline
     else if (lastSeen != null)
-      'zuletzt online ${formatLastSeen(lastSeen, now)}',
+      l10n.networkLastSeen(formatLastSeen(l10n, lastSeen, now)),
   ];
   return parts.isEmpty ? null : parts.join(' · ');
 }
@@ -232,18 +235,21 @@ bool _tracksActivity(String userId) =>
 /// „gerade eben“, „vor 5 Min.“, „heute 21:40“, „gestern 21:40“,
 /// „12.12. 21:40“, „12.12.2025“.
 @visibleForTesting
-String formatLastSeen(DateTime seen, DateTime now) {
+String formatLastSeen(L10n l10n, DateTime seen, DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');
   final diff = now.difference(seen);
-  if (diff < const Duration(minutes: 1)) return 'gerade eben';
-  if (diff < const Duration(hours: 1)) return 'vor ${diff.inMinutes} Min.';
+  if (diff < const Duration(minutes: 1)) return l10n.networkLastSeenJustNow;
+  if (diff < const Duration(hours: 1)) {
+    return l10n.networkLastSeenMinutesAgo(diff.inMinutes);
+  }
   final time = '${two(seen.hour)}:${two(seen.minute)}';
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(seen.year, seen.month, seen.day);
-  if (day == today) return 'heute $time';
-  if (day == today.subtract(const Duration(days: 1))) return 'gestern $time';
-  if (seen.year == now.year) {
-    return '${two(seen.day)}.${two(seen.month)}. $time';
+  if (day == today) return l10n.networkLastSeenToday(time);
+  if (day == today.subtract(const Duration(days: 1))) {
+    return l10n.networkLastSeenYesterday(time);
   }
-  return '${two(seen.day)}.${two(seen.month)}.${seen.year}';
+  final (d, m) = (two(seen.day), two(seen.month));
+  if (seen.year == now.year) return l10n.networkLastSeenDate(d, m, time);
+  return l10n.networkLastSeenDateWithYear(d, m, '${seen.year}');
 }

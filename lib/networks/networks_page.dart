@@ -103,9 +103,15 @@ class _NetworksPageState extends State<NetworksPage> {
     if (mounted) {
       await _load(spec);
       if (connected == true && mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('${spec.label} verbunden')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              L10n.of(
+                context,
+              ).networkConnectedSnack(spec.displayName(L10n.of(context))),
+            ),
+          ),
+        );
       }
     }
   }
@@ -123,7 +129,9 @@ class _NetworksPageState extends State<NetworksPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              '${spec.label}: wie anmelden?',
+              L10n.of(
+                context,
+              ).networkHowToSignIn(spec.displayName(L10n.of(context))),
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
@@ -153,27 +161,25 @@ class _NetworksPageState extends State<NetworksPage> {
     NetworkAccount account,
   ) async {
     final spec = overview.spec;
+    final l10n = L10n.of(context);
     final answer = await showOkCancelAlertDialog(
       context: context,
-      title: '${account.title} trennen?',
-      message:
-          'Die Bridge meldet das Konto bei ${spec.label} ab. Die Chats bleiben '
-          'stehen, neue Nachrichten kommen aber erst wieder, wenn du es neu '
-          'verbindest.',
-      okLabel: 'Trennen',
-      cancelLabel: 'Abbrechen',
+      title: l10n.networkDisconnectTitle(account.title),
+      message: l10n.networkDisconnectMessage(spec.displayName(l10n)),
+      okLabel: l10n.networkDisconnect,
+      cancelLabel: l10n.cancel,
       isDestructive: true,
     );
     if (answer != OkCancelResult.ok || !mounted) return;
     final result = await showFutureLoadingDialog(
       context: context,
-      future: () => disconnectAccount(_client, overview, account),
+      future: () => disconnectAccount(l10n, _client, overview, account),
     );
     if (!mounted) return;
     if (result.error == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('${account.title} getrennt')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.networkDisconnected(account.title))),
+      );
     }
     await _load(spec, viaBotChat: overview.source == NetworkSource.botChat);
   }
@@ -181,15 +187,16 @@ class _NetworksPageState extends State<NetworksPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     return Scaffold(
       appBar: AppBar(
         leading: Center(
           child: BackButton(onPressed: () => context.go('/rooms/settings')),
         ),
-        title: const Text('Netze verbinden'),
+        title: Text(l10n.networkPageTitle),
         actions: [
           IconButton(
-            tooltip: 'Alle prüfen',
+            tooltip: l10n.networkCheckAll,
             icon: const Icon(Icons.refresh_outlined),
             onPressed: _loading.isEmpty
                 ? () => _loadAll(viaBotChat: true)
@@ -212,11 +219,7 @@ class _NetworksPageState extends State<NetworksPage> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              'Die App fragt die Bridges direkt; Bot-Chats braucht es dafür '
-              'nicht. Discord und Google Chat können das nicht: Für sie '
-              'schickt „Alle prüfen“ (oben) je einen stummen Befehl an ihren '
-              'Bot. Trennen meldet ein Konto nur in der Bridge ab, die Chats '
-              'bleiben erhalten.',
+              l10n.networkPageFooter,
               style: theme.textTheme.bodySmall,
             ),
           ),
@@ -244,24 +247,25 @@ class _NetworkSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final o = overview;
     final subtitle = o == null
-        ? 'Lädt …'
+        ? l10n.networkLoading
         : [
-            o.summary,
+            o.summary(l10n),
             if (o.provisioningUnavailable)
               o.checkedAt == null
-                  ? 'Bridge-API von hier aus nicht erreichbar'
-                  : 'Bridge-API von hier aus nicht erreichbar, Stand aus dem Bot-Chat',
+                  ? l10n.networkApiUnreachable
+                  : l10n.networkApiUnreachableBotChat,
             if (o.source == NetworkSource.botChat && o.checkedAt != null)
-              'Geprüft ${_when(o.checkedAt!)}',
+              _checkedText(l10n, o.checkedAt!),
           ].join('\n');
     final connected = o?.connected ?? false;
     final connectLabel = switch (spec.botLocalpart) {
-      'teamspeakbot' when connected => 'Neu verbinden',
-      'discordbot' || 'googlechatbot' when connected => 'Neu anmelden',
-      _ when connected => 'Weiteres Konto verbinden',
-      _ => 'Verbinden',
+      'teamspeakbot' when connected => l10n.networkReconnect,
+      'discordbot' || 'googlechatbot' when connected => l10n.networkSignInAgain,
+      _ when connected => l10n.networkConnectAnother,
+      _ => l10n.networkConnect,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -270,7 +274,7 @@ class _NetworkSection extends StatelessWidget {
           leading: CircleAvatar(
             backgroundImage: AssetImage('assets/networks/${spec.asset}.png'),
           ),
-          title: Text(spec.label),
+          title: Text(spec.displayName(l10n)),
           subtitle: Text(subtitle),
           isThreeLine: subtitle.contains('\n'),
           trailing: loading
@@ -292,12 +296,12 @@ class _NetworkSection extends StatelessWidget {
               subtitle: Text(
                 [
                   ?account.detail,
-                  account.statusText,
+                  account.statusText(l10n),
                   ?account.problem,
                 ].join(' · '),
               ),
               trailing: IconButton(
-                tooltip: 'Trennen',
+                tooltip: l10n.networkDisconnect,
                 icon: const Icon(Icons.link_off_outlined),
                 onPressed: loading ? null : () => onDisconnect(o, account),
               ),
@@ -321,7 +325,7 @@ class _NetworkSection extends StatelessWidget {
                   ? Padding(
                       padding: const EdgeInsets.fromLTRB(8, 0, 16, 4),
                       child: Text(
-                        'Anmelden geht nur über die Bridge-API.',
+                        l10n.networkSignInOnlyViaApi,
                         style: theme.textTheme.bodySmall,
                       ),
                     )
@@ -348,15 +352,18 @@ Widget healthIcon(ThemeData theme, BridgeHealth health, {double? size}) {
   return Icon(icon, color: color, size: size);
 }
 
-String _when(DateTime t) {
+/// „Geprüft heute 21:40“, „Geprüft am 12.12. 21:40“ …
+String _checkedText(L10n l10n, DateTime t) {
   String two(int n) => n.toString().padLeft(2, '0');
   final now = DateTime.now();
   final time = '${two(t.hour)}:${two(t.minute)}';
   if (t.year == now.year && t.month == now.month && t.day == now.day) {
-    return 'heute $time';
+    return l10n.networkCheckedToday(time);
   }
-  final year = t.year == now.year ? '' : '${t.year}';
-  return 'am ${two(t.day)}.${two(t.month)}.$year $time';
+  final (day, month) = (two(t.day), two(t.month));
+  return t.year == now.year
+      ? l10n.networkCheckedOn(day, month, time)
+      : l10n.networkCheckedOnWithYear(day, month, '${t.year}', time);
 }
 
 /// Öffnet das Anmeldefenster und gibt die Cookies stumm an @googlechatbot.
@@ -477,7 +484,7 @@ Future<String> bridgeCommandReply(
       parseMarkdown: false,
       parseCommands: false,
     );
-    if (eventId == null) throw Exception('Befehl an $botId nicht gesendet');
+    if (eventId == null) throw BridgeBotException(botId);
     final own = await client.getOneRoomEvent(room.id, EventId(eventId));
     commandAt = own.originServerTs;
     candidates.forEach(consider);
@@ -616,10 +623,7 @@ Future<Room> _botDirectChat(Client client, String botId) async {
     // Ohne Bridge auf dem Server gäbe es den Bot nicht; dann keinen Raum mit
     // einem Nutzer anlegen, den es nicht gibt.
     if (!await bridgeBotExists(client, botId)) {
-      throw Exception(
-        'Die Bridge für ${botId.localpart} ist auf dem Server nicht '
-        'eingerichtet.',
-      );
+      throw BridgeBotException(botId, notConfigured: true);
     }
     final roomId = await client.startDirectChat(UserId(botId));
     room = client.getRoomById(roomId)!;
@@ -633,6 +637,25 @@ Future<Room> _botDirectChat(Client client, String botId) async {
         .timeout(const Duration(seconds: 30));
   }
   return r;
+}
+
+/// Ein Befehl an den Bot einer Bridge ging nicht raus: Der Bot fehlt auf dem
+/// Server ([notConfigured]) oder der Befehl wurde nicht gesendet.
+class BridgeBotException implements LocalizedError {
+  final String botId;
+  final bool notConfigured;
+
+  const BridgeBotException(this.botId, {this.notConfigured = false});
+
+  @override
+  String message(L10n l10n) => notConfigured
+      ? l10n.bridgeNotConfiguredFor(botId.localpart ?? botId)
+      : l10n.bridgeCommandNotSent(botId);
+
+  @override
+  String toString() => notConfigured
+      ? 'BridgeBotException: $botId not set up on the server'
+      : 'BridgeBotException: command to $botId not sent';
 }
 
 /// Schickt [commands] nacheinander in den Direktchat mit dem Bot einer Bridge

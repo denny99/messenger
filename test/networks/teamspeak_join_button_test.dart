@@ -1,5 +1,6 @@
 // ignore_for_file: depend_on_referenced_packages, invalid_use_of_internal_member
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/teamspeak_join_button.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,11 +54,20 @@ void main() {
     expect(teamspeakJoinUri(room(url: 'ts3server://?port=1')), isNull);
   });
 
-  Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(appBar: AppBar(actions: [child])),
-    ),
-  );
+  Future<void> pump(WidgetTester tester, Widget child) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Scaffold(appBar: AppBar(actions: [child])),
+      ),
+    );
+    // Die Übersetzungen laden asynchron.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
 
   testWidgets('ohne Link nichts zu sehen', (tester) async {
     await pump(tester, TeamSpeakJoinButton(room: room()));

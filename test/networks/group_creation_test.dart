@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:fluffychat/contacts/contact_book.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/networks/network_accounts.dart';
 import 'package:fluffychat/networks/provisioning.dart';
 import 'package:fluffychat/pages/new_group/group_home.dart';
@@ -86,6 +87,7 @@ const _connected = NetworkAccount(
 );
 
 void main() {
+  final l10n = L10nDe();
   group('Capabilities', () {
     test('WhatsApp: Gruppe mit Name ≤100, Selbstlöschen, ≥1 Teilnehmer', () {
       final caps = ProvisioningCapabilities.fromJson(_whatsappCaps);
@@ -137,6 +139,7 @@ void main() {
 
     test('WhatsApp verbunden und mit Gruppentyp: wählbar', () {
       final home = groupHomeOf(
+        l10n,
         NetworkOverview(
           spec: _spec('whatsapp'),
           accounts: const [_connected],
@@ -152,6 +155,7 @@ void main() {
 
     test('Mail verbunden, aber ohne Gruppen: grau mit Grund', () {
       final home = groupHomeOf(
+        l10n,
         NetworkOverview(
           spec: _spec('email'),
           accounts: const [NetworkAccount(id: 'a', title: 'a@x.de')],
@@ -166,6 +170,7 @@ void main() {
 
     test('Mail mit Gruppentyp: wählbar wie jedes Netz', () {
       final home = groupHomeOf(
+        l10n,
         NetworkOverview(
           spec: _spec('email'),
           accounts: const [
@@ -226,18 +231,23 @@ void main() {
     test('nicht verbunden oder nicht eingerichtet: nicht in der Auswahl', () {
       expect(
         groupHomeOf(
+          l10n,
           NetworkOverview(spec: _spec('signal'), checkedAt: DateTime(2026)),
         ),
         isNull,
       );
       expect(
-        groupHomeOf(NetworkOverview(spec: _spec('steam'), notConfigured: true)),
+        groupHomeOf(
+          l10n,
+          NetworkOverview(spec: _spec('steam'), notConfigured: true),
+        ),
         isNull,
       );
     });
 
     test('Discord (alte Bridge ohne API): grau', () {
       final home = groupHomeOf(
+        l10n,
         NetworkOverview(
           spec: _spec('discord'),
           accounts: const [NetworkAccount(id: 'd', title: 'denny')],
@@ -252,6 +262,7 @@ void main() {
       final spec = _spec('whatsapp');
       expect(
         groupHomeOf(
+          l10n,
           NetworkOverview(
             spec: spec,
             accounts: const [_connected],
@@ -261,6 +272,7 @@ void main() {
         'Bridge von hier aus nicht erreichbar',
       );
       final loggedOut = groupHomeOf(
+        l10n,
         NetworkOverview(
           spec: spec,
           accounts: const [
@@ -273,6 +285,7 @@ void main() {
       expect(loggedOut.accounts, isEmpty);
       expect(
         groupHomeOf(
+          l10n,
           NetworkOverview(spec: spec, accounts: const [_connected]),
           capabilitiesError: 'Zeitüberschreitung',
         )!.unavailableReason,

@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/phone_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,13 +54,13 @@ bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 /// für andere Apps nicht.
 Future<void> openPhoneApp(BuildContext context) => _isIOS
     ? showPhonePicker(context, PhoneAction.call)
-    : _openFirst(context, 'Telefon', ['phoneapp://']);
+    : _openFirst(context, L10n.of(context).networkPhoneApp, ['phoneapp://']);
 
 /// Nachrichten. macOS: die App bei der Liste der Gespräche (messages://).
 /// iPhone: erst die Person wählen, dann öffnet sms:+… das Gespräch mit ihr.
 Future<void> openMessagesApp(BuildContext context) => _isIOS
     ? showPhonePicker(context, PhoneAction.sms)
-    : _openFirst(context, 'Nachrichten', ['messages://', 'sms:']);
+    : _openFirst(context, L10n.of(context).messages, ['messages://', 'sms:']);
 
 Future<void> _openFirst(
   BuildContext context,
@@ -67,6 +68,7 @@ Future<void> _openFirst(
   List<String> urls,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
+  final l10n = L10n.of(context);
   for (final url in urls) {
     try {
       if (await launchUrl(Uri.parse(url))) {
@@ -78,6 +80,6 @@ Future<void> _openFirst(
     }
   }
   messenger.showSnackBar(
-    SnackBar(content: Text('$app ließ sich nicht öffnen')),
+    SnackBar(content: Text(l10n.networkCouldNotOpen(app))),
   );
 }

@@ -23,12 +23,22 @@ class NetworkSpec {
   /// Pfadstück unter `/_matrix/provision/<slug>/`, null bei alten Bridges.
   final String? slug;
 
-  /// Wo man in der App des Netzes den QR-Code scannt.
-  final String? qrHint;
+  const NetworkSpec(this.bridge, {this.slug});
 
-  const NetworkSpec(this.bridge, {this.slug, this.qrHint});
-
+  /// Fester Name des Netzes (Logs); in der Oberfläche [displayName].
   String get label => bridge.label;
+
+  /// Name in der Sprache der App.
+  String displayName(L10n l10n) => bridge.displayName(l10n);
+
+  /// Wo man in der App des Netzes den QR-Code scannt.
+  String? qrHint(L10n l10n) => switch (slug) {
+    'whatsapp' => l10n.networkQrHintWhatsapp,
+    'signal' => l10n.networkQrHintSignal,
+    'telegram' => l10n.networkQrHintTelegram,
+    'steam' => l10n.networkQrHintSteam,
+    _ => null,
+  };
   String get asset => bridge.asset;
   String get botLocalpart => bridge.botLocalpart;
   bool get usesProvisioning => slug != null;
@@ -38,30 +48,18 @@ const networkSpecs = [
   NetworkSpec(
     BridgeSpec('WhatsApp', 'whatsapp', 'whatsappbot', 'list-logins'),
     slug: 'whatsapp',
-    qrHint:
-        'In WhatsApp: Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, '
-        'dann diesen Code scannen.',
   ),
   NetworkSpec(
     BridgeSpec('Signal', 'signal', 'signalbot', 'list-logins'),
     slug: 'signal',
-    qrHint:
-        'In Signal: Einstellungen → Verknüpfte Geräte → Neues Gerät '
-        'verknüpfen, dann diesen Code scannen.',
   ),
   NetworkSpec(
     BridgeSpec('Telegram', 'telegram', 'telegrambot', 'list-logins'),
     slug: 'telegram',
-    qrHint:
-        'In Telegram: Einstellungen → Geräte → Desktop-Gerät verbinden, dann '
-        'diesen Code scannen.',
   ),
   NetworkSpec(
     BridgeSpec('Steam', 'steam', 'steambot', 'list-logins'),
     slug: 'steam',
-    qrHint:
-        'In der Steam-App: Steam Guard (Schild unten) → QR-Code scannen, '
-        'dann diesen Code scannen.',
   ),
   NetworkSpec(
     BridgeSpec('E-Mail', 'email', 'emailbot', 'list-logins'),
@@ -135,11 +133,12 @@ class NetworkAccount {
   );
 
   BridgeHealth get health =>
-      state.isEmpty ? BridgeHealth.ok : describeBridgeState(state).health;
+      state.isEmpty ? BridgeHealth.ok : bridgeStateHealth(state);
 
   /// „verbunden“, „abgemeldet“, „Fehler“ …; ohne Zustand „angemeldet“.
-  String get statusText =>
-      state.isEmpty ? 'angemeldet' : describeBridgeState(state).text;
+  String statusText(L10n l10n) => state.isEmpty
+      ? l10n.networkAccountSignedIn
+      : bridgeStateText(l10n, state);
 }
 
 /// IDs, die nur die Bridge versteht (UUIDs, lange Ziffernfolgen von Steam
@@ -160,8 +159,12 @@ class NetworkOverview {
   /// Auf dem Server gibt es die Bridge nicht (kein Bot).
   final bool notConfigured;
 
-  /// Laden gescheitert; [accounts] ist dann leer oder ein alter Stand.
-  final String? error;
+  /// Laden gescheitert ([BridgeCheckFailure], Ausnahme oder Fehlertext);
+  /// [accounts] ist dann leer oder ein alter Stand. Text: [errorText].
+  final Object? error;
+
+  /// Antwort des Bots, die der Parser nicht verstand (gekürzt).
+  final String? unreadReply;
 
   /// Die Provisioning-API ist von hier aus nicht erreichbar.
   final bool provisioningUnavailable;
@@ -178,6 +181,7 @@ class NetworkOverview {
     this.flows = const [],
     this.notConfigured = false,
     this.error,
+    this.unreadReply,
     this.provisioningUnavailable = false,
     this.source = NetworkSource.provisioning,
     this.checkedAt,
@@ -203,10 +207,9 @@ class NetworkOverview {
   }) => NetworkOverview(
     spec: spec,
     accounts: check.logins.map(NetworkAccount.fromBridgeLogin).toList(),
-    error:
-        check.error ??
-        (check.raw != null ? 'Antwort nicht verstanden: ${check.raw}' : null),
-    notConfigured: check.error == 'auf dem Server nicht eingerichtet',
+    error: check.failure ?? check.error,
+    unreadReply: check.raw,
+    notConfigured: check.failure == BridgeCheckFailure.notConfigured,
     provisioningUnavailable: provisioningUnavailable,
     source: NetworkSource.botChat,
     checkedAt: check.checkedAt,
@@ -218,35 +221,46 @@ class NetworkOverview {
   /// Schlechtester Zustand aller Konten.
   BridgeHealth get health {
     if (notConfigured) return BridgeHealth.unknown;
-    if (error != null && accounts.isEmpty) return BridgeHealth.error;
+    if ((error != null || unreadReply != null) && accounts.isEmpty) {
+      return BridgeHealth.error;
+    }
     if (accounts.isEmpty) return BridgeHealth.unknown;
     return accounts
         .map((a) => a.health)
         .reduce((a, b) => a.index >= b.index ? a : b);
   }
 
+  /// [error] oder die unverstandene Antwort zur Anzeige, null ohne Fehler.
+  String? errorText(L10n l10n) => switch (error) {
+    null => switch (unreadReply) {
+      null => null,
+      final raw => l10n.networkReplyNotUnderstood(raw),
+    },
+    final BridgeCheckFailure f => f.text(l10n),
+    final LocalizedError e => e.message(l10n),
+    final e => '$e',
+  };
+
   /// Eine Zeile unter dem Netz: „2 Konten, alle verbunden“ …
-  String get summary {
-    if (notConfigured) return 'Auf dem Server nicht eingerichtet';
+  String summary(L10n l10n) {
+    if (notConfigured) return l10n.networkNotConfigured;
     if (accounts.isEmpty) {
-      if (error != null) return error!;
-      if (checkedAt == null) return 'Noch nicht geprüft';
-      if (loginUnknown) {
-        return 'Unbekannt: kein Bot-Chat. „Alle prüfen“ fragt nach';
-      }
-      return 'Nicht verbunden';
+      final error = errorText(l10n);
+      if (error != null) return error;
+      if (checkedAt == null) return l10n.networkNotChecked;
+      if (loginUnknown) return l10n.networkLoginUnknown;
+      return l10n.networkNotConnected;
     }
     final problems = accounts
         .where((a) => a.health.index >= BridgeHealth.warning.index)
         .length;
-    final count = accounts.length == 1
-        ? '1 Konto'
-        : '${accounts.length} Konten';
     if (problems == 0) {
-      return accounts.length == 1 ? 'Verbunden' : '$count, alle verbunden';
+      return accounts.length == 1
+          ? l10n.networkConnected
+          : l10n.networkAccountsAllConnected(accounts.length);
     }
-    if (accounts.length == 1) return accounts.single.statusText;
-    return '$count, $problems mit Problem';
+    if (accounts.length == 1) return accounts.single.statusText(l10n);
+    return l10n.networkAccountsWithProblems(accounts.length, problems);
   }
 
   /// Ob man hier ein (weiteres) Konto verbinden kann.
@@ -258,12 +272,12 @@ class NetworkOverview {
 
 /// Liest die Antwort einer bridgev2-Bridge auf `logout <id>` im Bot-Chat.
 /// Null bei Erfolg, sonst der Text der Bridge.
-String? parseLogoutReply(String reply) {
+String? parseLogoutReply(L10n l10n, String reply) {
   final text = reply.split('\n').first.trim();
   if (RegExp(r'logged out|abgemeldet', caseSensitive: false).hasMatch(text)) {
     return null;
   }
-  return text.isEmpty ? 'Keine Antwort verstanden' : text;
+  return text.isEmpty ? l10n.networkLogoutNoReply : text;
 }
 
 /// Der Provisioning-Client der App für [spec], angemeldet mit dem
@@ -311,7 +325,7 @@ Future<NetworkOverview> loadNetworkOverview(
     } catch (e) {
       if (!_isUnavailable(e)) {
         Logs().w('Provisioning ${spec.label}', e);
-        return NetworkOverview(spec: spec, error: '$e');
+        return NetworkOverview(spec: spec, error: e);
       }
       Logs().i('Provisioning ${spec.label} nicht erreichbar: $e');
       unavailable = true;
@@ -350,6 +364,7 @@ Future<NetworkOverview> loadNetworkOverview(
 /// Trennt das Konto [account]: bridgev2 über die API (sonst `logout <id>`
 /// stumm im Bot-Chat), Discord und Google Chat mit `logout`.
 Future<void> disconnectAccount(
+  L10n l10n,
   Client client,
   NetworkOverview overview,
   NetworkAccount account,
@@ -370,7 +385,7 @@ Future<void> disconnectAccount(
     spec.usesProvisioning ? 'logout ${account.id}' : 'logout',
   );
   if (spec.usesProvisioning) {
-    final problem = parseLogoutReply(reply);
+    final problem = parseLogoutReply(l10n, reply);
     if (problem != null) throw Exception(problem);
   }
 }

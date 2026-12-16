@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/provisioning.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart';
@@ -42,6 +43,13 @@ extension LocalizedExceptionExtension on Object {
     }
     if (this is OtherPartyCanNotReceiveMessages) {
       return L10n.of(context).otherPartyNotLoggedIn;
+    }
+    // Messenger: eigene Fehler (Bridges) mit Text in der Sprache der App.
+    if (this is LocalizedError) {
+      final l10n = L10n.of(context);
+      return l10n.unexpectedErrorOccurded(
+        (this as LocalizedError).message(l10n),
+      );
     }
     if (this is MatrixException) {
       switch ((this as MatrixException).error) {

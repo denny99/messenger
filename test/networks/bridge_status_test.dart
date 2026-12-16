@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/networks/bridge_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  final l10n = L10nDe();
   final at = DateTime(2026, 12, 15, 14);
 
   group('list-logins', () {
@@ -135,7 +137,7 @@ void main() {
       );
       expect(check.notLoggedIn, isFalse);
       expect(check.logins.single.state, 'TRANSIENT_DISCONNECT');
-      expect(check.logins.single.summary, 'Konto – getrennt');
+      expect(check.logins.single.summary(l10n), 'Konto – getrennt');
       expect(check.health, BridgeHealth.warning);
     });
 
@@ -182,7 +184,11 @@ void main() {
         at,
       );
       expect(check.notLoggedIn, isFalse);
-      expect(check.error, isNotNull);
+      expect(check.failure, BridgeCheckFailure.notManagementRoom);
+      expect(
+        check.errorText(l10n),
+        'Bot-Chat ist nicht der Verwaltungsraum der Bridge',
+      );
       expect(check.health, BridgeHealth.error);
     });
   });
@@ -193,7 +199,7 @@ void main() {
         () => Completer<BridgeCheck>().future,
         timeout: const Duration(milliseconds: 10),
       );
-      expect(check.error, 'keine Antwort vom Bot');
+      expect(check.errorText(l10n), 'keine Antwort vom Bot');
       expect(check.health, BridgeHealth.error);
     });
 
@@ -242,7 +248,7 @@ void main() {
       expect(notice.error, 'wa-logged-out');
       expect(notice.message, 'You were logged out from another device');
       expect(notice.account, '+4915112345678');
-      expect(describeBridgeState(notice.state).health, BridgeHealth.error);
+      expect(bridgeStateHealth(notice.state), BridgeHealth.error);
     });
 
     test('nur Text, ohne JSON', () {
@@ -271,6 +277,6 @@ void main() {
     final check = parseListLoginsReply('* `a` (A) - `CONNECTED`', at);
     final back = BridgeCheck.fromJson(check.toJson());
     expect(back.checkedAt, at);
-    expect(back.logins.single.summary, 'A (a) – verbunden');
+    expect(back.logins.single.summary(l10n), 'A (a) – verbunden');
   });
 }

@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' show Logs;
 import 'package:webview_flutter/webview_flutter.dart';
@@ -26,7 +27,9 @@ class OAuthRedirectPage extends StatefulWidget {
 
 class _OAuthRedirectPageState extends State<OAuthRedirectPage> {
   WebViewController? _controller;
-  String? _error;
+
+  /// Kein Anmeldefenster auf diesem Gerät.
+  bool _unsupported = false;
   bool _done = false;
 
   @override
@@ -54,9 +57,7 @@ class _OAuthRedirectPageState extends State<OAuthRedirectPage> {
         ..loadRequest(Uri.parse(widget.url));
     } catch (e) {
       Logs().w('Webansicht für die Anmeldung nicht verfügbar', e);
-      _error =
-          'Das Anmeldefenster gibt es auf diesem Gerät nicht. Bitte „Im '
-          'Browser öffnen“ nehmen.';
+      _unsupported = true;
     }
   }
 
@@ -66,13 +67,18 @@ class _OAuthRedirectPageState extends State<OAuthRedirectPage> {
     return Scaffold(
       appBar: AppBar(
         leading: const CloseButton(),
-        title: const Text('Anmelden'),
+        title: Text(L10n.of(context).signIn),
       ),
       body: controller == null
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(_error ?? '', textAlign: TextAlign.center),
+                child: Text(
+                  _unsupported
+                      ? L10n.of(context).networkLoginWindowUseBrowser
+                      : '',
+                  textAlign: TextAlign.center,
+                ),
               ),
             )
           : WebViewWidget(controller: controller),

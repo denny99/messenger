@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/networks_page.dart';
 import 'package:matrix/matrix.dart';
 
@@ -30,36 +31,63 @@ class BridgeSpec {
 
   const BridgeSpec(this.label, this.asset, this.botLocalpart, this.command);
 
+  /// Name in der Oberfläche: übersetzt, wo er kein Eigenname ist. [label]
+  /// bleibt der feste Name (Logs).
+  String displayName(L10n l10n) => switch (asset) {
+    'email' => l10n.networkEmail,
+    'zuhause' => l10n.networkHome,
+    _ => label,
+  };
+
   bool get isLegacy => command == 'ping';
 }
 
 /// Wie gut es einer Bridge geht, für Symbol und Farbe.
 enum BridgeHealth { ok, pending, warning, error, unknown }
 
-/// Deutscher Text und Gesundheit zu einem bridgev2-Zustand
-/// (`status.BridgeStateEvent`).
-({String text, BridgeHealth health}) describeBridgeState(
-  String state,
-) => switch (state) {
-  'CONNECTED' => (text: 'verbunden', health: BridgeHealth.ok),
-  'RUNNING' => (text: 'läuft', health: BridgeHealth.ok),
-  'CONNECTING' ||
-  'STARTING' ||
-  'BACKFILLING' => (text: 'verbindet', health: BridgeHealth.pending),
-  'TRANSIENT_DISCONNECT' => (text: 'getrennt', health: BridgeHealth.warning),
-  'BAD_CREDENTIALS' => (
-    text: 'Anmeldung abgelaufen',
-    health: BridgeHealth.error,
-  ),
-  'LOGGED_OUT' => (text: 'abgemeldet', health: BridgeHealth.error),
-  'UNKNOWN_ERROR' => (text: 'Fehler', health: BridgeHealth.error),
-  'BRIDGE_UNREACHABLE' => (
-    text: 'nicht erreichbar',
-    health: BridgeHealth.error,
-  ),
-  'UNCONFIGURED' => (text: 'nicht eingerichtet', health: BridgeHealth.error),
-  _ => (text: state, health: BridgeHealth.unknown),
+/// Gesundheit zu einem bridgev2-Zustand (`status.BridgeStateEvent`).
+BridgeHealth bridgeStateHealth(String state) => switch (state) {
+  'CONNECTED' || 'RUNNING' => BridgeHealth.ok,
+  'CONNECTING' || 'STARTING' || 'BACKFILLING' => BridgeHealth.pending,
+  'TRANSIENT_DISCONNECT' => BridgeHealth.warning,
+  'BAD_CREDENTIALS' ||
+  'LOGGED_OUT' ||
+  'UNKNOWN_ERROR' ||
+  'BRIDGE_UNREACHABLE' ||
+  'UNCONFIGURED' => BridgeHealth.error,
+  _ => BridgeHealth.unknown,
 };
+
+/// Text zu einem bridgev2-Zustand in der Sprache der App; unbekannte
+/// Zustände so, wie die Bridge sie nennt.
+String bridgeStateText(L10n l10n, String state) => switch (state) {
+  'CONNECTED' => l10n.bridgeStateConnected,
+  'RUNNING' => l10n.bridgeStateRunning,
+  'CONNECTING' || 'STARTING' || 'BACKFILLING' => l10n.bridgeStateConnecting,
+  'TRANSIENT_DISCONNECT' => l10n.bridgeStateDisconnected,
+  'BAD_CREDENTIALS' => l10n.bridgeStateBadCredentials,
+  'LOGGED_OUT' => l10n.bridgeStateLoggedOut,
+  'UNKNOWN_ERROR' => l10n.bridgeStateError,
+  'BRIDGE_UNREACHABLE' => l10n.bridgeStateUnreachable,
+  'UNCONFIGURED' => l10n.bridgeStateUnconfigured,
+  _ => state,
+};
+
+/// Warum eine Prüfung kein Ergebnis hat. Gespeichert wird die Art, der Text
+/// kommt erst in der Anzeige ([text]).
+enum BridgeCheckFailure {
+  noReply,
+  notConfigured,
+  notManagementRoom,
+  commandNotSent;
+
+  String text(L10n l10n) => switch (this) {
+    noReply => l10n.bridgeCheckNoReply,
+    notConfigured => l10n.bridgeCheckNotConfigured,
+    notManagementRoom => l10n.bridgeCheckNotManagementRoom,
+    commandNotSent => l10n.bridgeCheckCommandNotSent,
+  };
+}
 
 /// Ein Konto in einer Bridge, aus der Antwort auf `list-logins` oder `ping`.
 class BridgeLogin {
@@ -80,14 +108,14 @@ class BridgeLogin {
   );
 
   /// „Denny (+49…) – verbunden“
-  String get summary {
+  String summary(L10n l10n) {
     final who = id.isEmpty
-        ? 'Konto'
+        ? l10n.account
         : name.isEmpty || name == id
         ? id
         : '$name ($id)';
     if (state.isEmpty) return who;
-    return '$who – ${describeBridgeState(state).text}';
+    return '$who – ${bridgeStateText(l10n, state)}';
   }
 }
 
@@ -99,7 +127,10 @@ class BridgeCheck {
   /// Die Bridge hat geantwortet, dass niemand angemeldet ist.
   final bool notLoggedIn;
 
-  /// Keine Antwort, kein Bot, Befehl gescheitert …
+  /// Keine Antwort, kein Bot, Befehl nicht gesendet …
+  final BridgeCheckFailure? failure;
+
+  /// Text einer anderen Ausnahme (`'$e'`), zur Anzeige wie er ist.
   final String? error;
 
   /// Man ist in keinem Bot-Chat der Bridge (etwa verlassen): Es gab nichts
@@ -113,13 +144,30 @@ class BridgeCheck {
     required this.checkedAt,
     this.logins = const [],
     this.notLoggedIn = false,
+    this.failure,
     this.error,
     this.noBotChat = false,
     this.raw,
   });
 
+  /// Aus einer Ausnahme beim Prüfen: bekannte Fälle als [failure].
+  factory BridgeCheck.failed(Object e) => BridgeCheck(
+    checkedAt: DateTime.now(),
+    failure: switch (e) {
+      TimeoutException() => BridgeCheckFailure.noReply,
+      BridgeBotException(notConfigured: true) =>
+        BridgeCheckFailure.notConfigured,
+      BridgeBotException() => BridgeCheckFailure.commandNotSent,
+      _ => null,
+    },
+    error: e is TimeoutException || e is BridgeBotException ? null : '$e',
+  );
+
+  /// [failure] oder [error] zur Anzeige, null ohne Fehler.
+  String? errorText(L10n l10n) => failure?.text(l10n) ?? error;
+
   BridgeHealth get health {
-    if (error != null) return BridgeHealth.error;
+    if (failure != null || error != null) return BridgeHealth.error;
     if (noBotChat) return BridgeHealth.unknown;
     if (notLoggedIn) return BridgeHealth.warning;
     if (logins.isEmpty) return BridgeHealth.unknown;
@@ -127,7 +175,7 @@ class BridgeCheck {
     for (final login in logins) {
       final h = login.state.isEmpty
           ? BridgeHealth.ok
-          : describeBridgeState(login.state).health;
+          : bridgeStateHealth(login.state);
       if (h.index > worst.index) worst = h;
     }
     return worst;
@@ -137,6 +185,7 @@ class BridgeCheck {
     'checkedAt': checkedAt.millisecondsSinceEpoch,
     'logins': logins.map((l) => l.toJson()).toList(),
     'notLoggedIn': notLoggedIn,
+    'failure': failure?.name,
     'error': error,
     'noBotChat': noBotChat,
     'raw': raw,
@@ -151,6 +200,7 @@ class BridgeCheck {
         if (l is Map) BridgeLogin.fromJson(l.cast<String, Object?>()),
     ],
     notLoggedIn: json['notLoggedIn'] == true,
+    failure: BridgeCheckFailure.values.asNameMap()[json['failure']],
     error: json['error'] as String?,
     noBotChat: json['noBotChat'] == true,
     raw: json['raw'] as String?,
@@ -243,7 +293,7 @@ BridgeCheck parsePingReply(String reply, DateTime at) {
   if (_managementOnly.hasMatch(text)) {
     return BridgeCheck(
       checkedAt: at,
-      error: 'Bot-Chat ist nicht der Verwaltungsraum der Bridge',
+      failure: BridgeCheckFailure.notManagementRoom,
     );
   }
   if (_loggedInButDead.hasMatch(text)) {
@@ -398,13 +448,8 @@ Future<BridgeCheck> checkBridgeGuarded(
 }) async {
   try {
     return await check().timeout(timeout);
-  } on TimeoutException {
-    return BridgeCheck(
-      checkedAt: DateTime.now(),
-      error: 'keine Antwort vom Bot',
-    );
   } catch (e) {
-    return BridgeCheck(checkedAt: DateTime.now(), error: '$e');
+    return BridgeCheck.failed(e);
   }
 }
 
@@ -429,7 +474,7 @@ Future<BridgeCheck> checkBridge(
   if (!await bridgeBotExists(client, botId)) {
     return BridgeCheck(
       checkedAt: now,
-      error: 'auf dem Server nicht eingerichtet',
+      failure: BridgeCheckFailure.notConfigured,
     );
   }
   // Ohne Bot-Chat (nie angelegt oder verlassen) gibt es nichts zu fragen;
@@ -451,9 +496,6 @@ Future<BridgeCheck> checkBridge(
         : parseListLoginsReply(reply, at);
   } catch (e) {
     Logs().w('Zustand von ${spec.label} nicht geprüft', e);
-    return BridgeCheck(
-      checkedAt: DateTime.now(),
-      error: e is TimeoutException ? 'keine Antwort vom Bot' : '$e',
-    );
+    return BridgeCheck.failed(e);
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -60,7 +61,9 @@ class _DiscordLoginPageState extends State<DiscordLoginPage> {
   WebViewController? _controller;
   Timer? _timer;
   bool _done = false;
-  String? _error;
+
+  /// Kein Anmeldefenster auf diesem Gerät.
+  bool _unsupported = false;
 
   @override
   void initState() {
@@ -72,11 +75,7 @@ class _DiscordLoginPageState extends State<DiscordLoginPage> {
     try {
       await WebCookies.clear();
     } on MissingPluginException {
-      setState(
-        () => _error =
-            'Das Anmeldefenster gibt es auf diesem Gerät noch nicht '
-            '(nur Mac und iPhone).',
-      );
+      setState(() => _unsupported = true);
       return;
     }
     final controller = WebViewController()
@@ -134,16 +133,17 @@ class _DiscordLoginPageState extends State<DiscordLoginPage> {
   @override
   void dispose() {
     _timer?.cancel();
-    if (!_done && _error == null) WebCookies.clear();
+    if (!_done && !_unsupported) WebCookies.clear();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    final error = _error;
+    final l10n = L10n.of(context);
+    final error = _unsupported ? l10n.networkLoginWindowUnsupported : null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Bei Discord anmelden')),
+      appBar: AppBar(title: Text(l10n.networkLoginDiscordTitle)),
       body: error != null
           ? Center(
               child: Padding(

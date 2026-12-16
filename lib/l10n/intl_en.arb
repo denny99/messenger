@@ -4299,5 +4299,586 @@
     "networkLoginErrorNoMailServer": "No connection to the mail server.",
     "@networkLoginErrorNoMailServer": {
         "description": "Bridge login error"
+    },
+    "bridgeStateConnected": "connected",
+    "@bridgeStateConnected": {
+        "description": "State of a bridge account (CONNECTED)"
+    },
+    "bridgeStateRunning": "running",
+    "@bridgeStateRunning": {
+        "description": "State of a bridge account (RUNNING)"
+    },
+    "bridgeStateConnecting": "connecting",
+    "@bridgeStateConnecting": {
+        "description": "State of a bridge account (CONNECTING/STARTING/BACKFILLING)"
+    },
+    "bridgeStateDisconnected": "disconnected",
+    "@bridgeStateDisconnected": {
+        "description": "State of a bridge account (TRANSIENT_DISCONNECT)"
+    },
+    "bridgeStateBadCredentials": "sign-in expired",
+    "@bridgeStateBadCredentials": {
+        "description": "State of a bridge account (BAD_CREDENTIALS)"
+    },
+    "bridgeStateLoggedOut": "signed out",
+    "@bridgeStateLoggedOut": {
+        "description": "State of a bridge account (LOGGED_OUT)"
+    },
+    "bridgeStateError": "error",
+    "@bridgeStateError": {
+        "description": "State of a bridge account (UNKNOWN_ERROR)"
+    },
+    "bridgeStateUnreachable": "unreachable",
+    "@bridgeStateUnreachable": {
+        "description": "State of a bridge account (BRIDGE_UNREACHABLE)"
+    },
+    "bridgeStateUnconfigured": "not set up",
+    "@bridgeStateUnconfigured": {
+        "description": "State of a bridge account (UNCONFIGURED)"
+    },
+    "bridgeCheckNoReply": "no reply from the bot",
+    "@bridgeCheckNoReply": {
+        "description": "Bridge check failed: the bot did not answer"
+    },
+    "bridgeCheckNotConfigured": "not set up on the server",
+    "@bridgeCheckNotConfigured": {
+        "description": "Bridge check failed: the bridge bot does not exist on the server"
+    },
+    "bridgeCheckNotManagementRoom": "Bot chat is not the bridge's management room",
+    "@bridgeCheckNotManagementRoom": {
+        "description": "Bridge check failed: command sent outside the management room"
+    },
+    "bridgeCheckCommandNotSent": "Command to the bot not sent",
+    "@bridgeCheckCommandNotSent": {
+        "description": "Bridge check failed: the command could not be sent"
+    },
+    "bridgeApiUnreachable": "Bridge not reachable from here",
+    "@bridgeApiUnreachable": {
+        "description": "Provisioning API error: not reachable"
+    },
+    "bridgeRejectedAppLogin": "The bridge rejected the app's sign-in",
+    "@bridgeRejectedAppLogin": {
+        "description": "Provisioning API error: token rejected"
+    },
+    "bridgeNoPermission": "No permission at the bridge",
+    "@bridgeNoPermission": {
+        "description": "Provisioning API error: forbidden"
+    },
+    "bridgeErrorStatus": "Error {status}",
+    "@bridgeErrorStatus": {
+        "description": "Provisioning API error with HTTP status",
+        "type": "String",
+        "placeholders": {
+            "status": {
+                "type": "String"
+            }
+        }
+    },
+    "bridgeErrorStatusCode": "Error {status} ({errcode})",
+    "@bridgeErrorStatusCode": {
+        "description": "Provisioning API error with HTTP status and Matrix error code",
+        "type": "String",
+        "placeholders": {
+            "status": {
+                "type": "String"
+            },
+            "errcode": {
+                "type": "String"
+            }
+        }
+    },
+    "bridgeCommandNotSent": "Command to {bot} not sent",
+    "@bridgeCommandNotSent": {
+        "description": "Error: a command to a bridge bot could not be sent",
+        "type": "String",
+        "placeholders": {
+            "bot": {
+                "type": "String"
+            }
+        }
+    },
+    "bridgeNotConfiguredFor": "The bridge for {bot} is not set up on the server.",
+    "@bridgeNotConfiguredFor": {
+        "description": "Error: the bridge bot does not exist on the server",
+        "type": "String",
+        "placeholders": {
+            "bot": {
+                "type": "String"
+            }
+        }
+    },
+    "networkEmail": "Email",
+    "@networkEmail": {
+        "description": "Name of the e-mail network on the networks page"
+    },
+    "networkHome": "Home",
+    "@networkHome": {
+        "description": "Name of the Home Assistant network (bridge 'zuhause') on the networks page"
+    },
+    "networkQrHintWhatsapp": "In WhatsApp: Settings → Linked devices → Link a device, then scan this code.",
+    "@networkQrHintWhatsapp": {
+        "description": "Where to scan the QR code in WhatsApp"
+    },
+    "networkQrHintSignal": "In Signal: Settings → Linked devices → Link new device, then scan this code.",
+    "@networkQrHintSignal": {
+        "description": "Where to scan the QR code in Signal"
+    },
+    "networkQrHintTelegram": "In Telegram: Settings → Devices → Link Desktop Device, then scan this code.",
+    "@networkQrHintTelegram": {
+        "description": "Where to scan the QR code in Telegram"
+    },
+    "networkQrHintSteam": "In the Steam app: Steam Guard (shield at the bottom) → Scan a QR code, then scan this code.",
+    "@networkQrHintSteam": {
+        "description": "Where to scan the QR code in the Steam app"
+    },
+    "networkAccountSignedIn": "signed in",
+    "@networkAccountSignedIn": {
+        "description": "Status of a network account when the bridge names no state"
+    },
+    "networkReplyNotUnderstood": "Reply not understood: {reply}",
+    "@networkReplyNotUnderstood": {
+        "description": "Networks page: the bot's reply could not be parsed",
+        "type": "String",
+        "placeholders": {
+            "reply": {
+                "type": "String"
+            }
+        }
+    },
+    "networkNotConfigured": "Not set up on the server",
+    "@networkNotConfigured": {
+        "description": "Networks page: the bridge does not exist on the server"
+    },
+    "networkNotChecked": "Not checked yet",
+    "@networkNotChecked": {
+        "description": "Networks page: no status yet"
+    },
+    "networkLoginUnknown": "Unknown: no bot chat. “Check all” asks",
+    "@networkLoginUnknown": {
+        "description": "Networks page: sign-in state unknown because there is no bot chat"
+    },
+    "networkNotConnected": "Not connected",
+    "@networkNotConnected": {
+        "description": "Networks page: no account connected"
+    },
+    "networkConnected": "Connected",
+    "@networkConnected": {
+        "description": "Networks page: the one account is connected"
+    },
+    "networkAccountsAllConnected": "{count, plural, =1{1 account, all connected} other{{count} accounts, all connected}}",
+    "@networkAccountsAllConnected": {
+        "description": "Networks page: several accounts, all connected",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "networkAccountsWithProblems": "{count, plural, =1{1 account, problems: {problems}} other{{count} accounts, problems: {problems}}}",
+    "@networkAccountsWithProblems": {
+        "description": "Networks page: several accounts, some with problems",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            },
+            "problems": {
+                "type": "int"
+            }
+        }
+    },
+    "networkLogoutNoReply": "No reply understood",
+    "@networkLogoutNoReply": {
+        "description": "Disconnecting an account: the bot's reply was empty"
+    },
+    "networkConnectedSnack": "{network} connected",
+    "@networkConnectedSnack": {
+        "description": "Snack bar after connecting a network",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "networkHowToSignIn": "{network}: how to sign in?",
+    "@networkHowToSignIn": {
+        "description": "Title of the sign-in method picker",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "networkDisconnectTitle": "Disconnect {account}?",
+    "@networkDisconnectTitle": {
+        "description": "Dialog title before disconnecting an account",
+        "type": "String",
+        "placeholders": {
+            "account": {
+                "type": "String"
+            }
+        }
+    },
+    "networkDisconnectMessage": "The bridge signs the account out of {network}. The chats stay, but new messages only arrive again once you reconnect it.",
+    "@networkDisconnectMessage": {
+        "description": "Dialog text before disconnecting an account",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "networkDisconnect": "Disconnect",
+    "@networkDisconnect": {
+        "description": "Button/tooltip that disconnects a network account"
+    },
+    "networkDisconnected": "{account} disconnected",
+    "@networkDisconnected": {
+        "description": "Snack bar after disconnecting an account",
+        "type": "String",
+        "placeholders": {
+            "account": {
+                "type": "String"
+            }
+        }
+    },
+    "networkPageTitle": "Connect networks",
+    "@networkPageTitle": {
+        "description": "Title of the networks page"
+    },
+    "networkCheckAll": "Check all",
+    "@networkCheckAll": {
+        "description": "Tooltip: check all bridges"
+    },
+    "networkPageFooter": "The app asks the bridges directly; no bot chats are needed for that. Discord and Google Chat can't do this: for them, “Check all” (above) sends one silent command to their bot. Disconnecting only signs an account out of the bridge; the chats are kept.",
+    "@networkPageFooter": {
+        "description": "Explanation at the bottom of the networks page"
+    },
+    "networkLoading": "Loading …",
+    "@networkLoading": {
+        "description": "Networks page: status is loading"
+    },
+    "networkApiUnreachable": "Bridge API not reachable from here",
+    "@networkApiUnreachable": {
+        "description": "Networks page: provisioning API unreachable"
+    },
+    "networkApiUnreachableBotChat": "Bridge API not reachable from here, status from the bot chat",
+    "@networkApiUnreachableBotChat": {
+        "description": "Networks page: provisioning API unreachable, status taken from the bot chat"
+    },
+    "networkCheckedToday": "Checked today {time}",
+    "@networkCheckedToday": {
+        "description": "Networks page: when the status was checked (today)",
+        "type": "String",
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "networkCheckedOn": "Checked {month}/{day} {time}",
+    "@networkCheckedOn": {
+        "description": "Networks page: when the status was checked (this year)",
+        "type": "String",
+        "placeholders": {
+            "day": {
+                "type": "String"
+            },
+            "month": {
+                "type": "String"
+            },
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "networkCheckedOnWithYear": "Checked {month}/{day}/{year} {time}",
+    "@networkCheckedOnWithYear": {
+        "description": "Networks page: when the status was checked (other year)",
+        "type": "String",
+        "placeholders": {
+            "day": {
+                "type": "String"
+            },
+            "month": {
+                "type": "String"
+            },
+            "year": {
+                "type": "String"
+            },
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "networkReconnect": "Reconnect",
+    "@networkReconnect": {
+        "description": "Networks page: reconnect button (TeamSpeak)"
+    },
+    "networkSignInAgain": "Sign in again",
+    "@networkSignInAgain": {
+        "description": "Networks page: sign in again (Discord, Google Chat)"
+    },
+    "networkConnectAnother": "Connect another account",
+    "@networkConnectAnother": {
+        "description": "Networks page: connect another account"
+    },
+    "networkConnect": "Connect",
+    "@networkConnect": {
+        "description": "Networks page: connect button"
+    },
+    "networkSignInOnlyViaApi": "Signing in only works via the bridge API.",
+    "@networkSignInOnlyViaApi": {
+        "description": "Networks page: sign-in needs the provisioning API"
+    },
+    "networkLoginNotRedirectAddress": "That's not the address after allowing access (it starts with http://127.0.0.1).",
+    "@networkLoginNotRedirectAddress": {
+        "description": "Bridge login: pasted OAuth redirect address is wrong"
+    },
+    "networkLoginTitle": "Connect {network}",
+    "@networkLoginTitle": {
+        "description": "Title of the bridge login page",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "networkLoginRestart": "Start over",
+    "@networkLoginRestart": {
+        "description": "Bridge login: restart button after an error"
+    },
+    "networkLoginStarting": "Starting …",
+    "@networkLoginStarting": {
+        "description": "Bridge login: progress while starting"
+    },
+    "networkLoginConnected": "{network} is connected.",
+    "@networkLoginConnected": {
+        "description": "Bridge login: success",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "networkLoginChatsAppear": "The chats will appear in the chat list bit by bit.",
+    "@networkLoginChatsAppear": {
+        "description": "Bridge login: success hint"
+    },
+    "networkLoginDone": "Done",
+    "@networkLoginDone": {
+        "description": "Bridge login: closes the page after success"
+    },
+    "networkLoginStepUnsupported": "The app can't handle this sign-in step (“{step}”) yet. Please choose another sign-in method.",
+    "@networkLoginStepUnsupported": {
+        "description": "Bridge login: unsupported step type",
+        "type": "String",
+        "placeholders": {
+            "step": {
+                "type": "String"
+            }
+        }
+    },
+    "networkLoginWithGoogle": "Sign in with Google",
+    "@networkLoginWithGoogle": {
+        "description": "Bridge login: button that opens the Google OAuth window"
+    },
+    "networkLoginOAuthFallback": "If the window doesn't work, open the sign-in in the browser and, after allowing access, paste the address of the page that doesn't load (http://127.0.0.1…) here.",
+    "@networkLoginOAuthFallback": {
+        "description": "Bridge login: OAuth fallback hint"
+    },
+    "networkLoginOpenInBrowser": "Open in browser",
+    "@networkLoginOpenInBrowser": {
+        "description": "Bridge login: open the OAuth sign-in in the browser"
+    },
+    "networkLoginRedirectAddress": "Address after allowing access",
+    "@networkLoginRedirectAddress": {
+        "description": "Bridge login: field for the pasted OAuth redirect address"
+    },
+    "networkLoginWaitingForScan": "Waiting for scan …",
+    "@networkLoginWaitingForScan": {
+        "description": "Bridge login: waiting for the QR code to be scanned"
+    },
+    "networkLoginWaiting": "Waiting …",
+    "@networkLoginWaiting": {
+        "description": "Bridge login: waiting for the bridge"
+    },
+    "networkLoginFieldFormatInvalid": "Invalid format",
+    "@networkLoginFieldFormatInvalid": {
+        "description": "Bridge login: input does not match the bridge's pattern"
+    },
+    "networkLoginWindowUnsupported": "The sign-in window isn't available on this device yet (Mac and iPhone only).",
+    "@networkLoginWindowUnsupported": {
+        "description": "Discord/Google Chat login: web view not available"
+    },
+    "networkLoginWindowUseBrowser": "The sign-in window isn't available on this device. Please use “Open in browser”.",
+    "@networkLoginWindowUseBrowser": {
+        "description": "OAuth login: web view not available"
+    },
+    "networkLoginDiscordTitle": "Sign in to Discord",
+    "@networkLoginDiscordTitle": {
+        "description": "Title of the Discord login page"
+    },
+    "networkLoginGoogleChatTitle": "Sign in to Google Chat",
+    "@networkLoginGoogleChatTitle": {
+        "description": "Title of the Google Chat login page"
+    },
+    "networkPhoneCall": "Call",
+    "@networkPhoneCall": {
+        "description": "Phone picker: call a person by phone"
+    },
+    "networkCouldNotOpen": "Couldn't open {name}",
+    "@networkCouldNotOpen": {
+        "description": "An app or phone number could not be opened",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "networkPhoneSearchHint": "Name or number",
+    "@networkPhoneSearchHint": {
+        "description": "Phone picker: search field hint"
+    },
+    "networkPhoneNoNumber": "No number found.",
+    "@networkPhoneNoNumber": {
+        "description": "Phone picker: no match"
+    },
+    "networkPhoneApp": "Phone",
+    "@networkPhoneApp": {
+        "description": "Name of the system Phone app (shortcut)"
+    },
+    "networkPresenceOnline": "online",
+    "@networkPresenceOnline": {
+        "description": "Person status: online"
+    },
+    "networkLastSeen": "last seen {time}",
+    "@networkLastSeen": {
+        "description": "Person status: last seen, time from networkLastSeen… texts",
+        "type": "String",
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "networkLastSeenJustNow": "just now",
+    "@networkLastSeenJustNow": {
+        "description": "Person status: last seen less than a minute ago"
+    },
+    "networkLastSeenMinutesAgo": "{minutes} min ago",
+    "@networkLastSeenMinutesAgo": {
+        "description": "Person status: last seen minutes ago",
+        "type": "String",
+        "placeholders": {
+            "minutes": {
+                "type": "int"
+            }
+        }
+    },
+    "networkLastSeenToday": "today {time}",
+    "@networkLastSeenToday": {
+        "description": "Person status: last seen today",
+        "type": "String",
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "networkLastSeenYesterday": "yesterday {time}",
+    "@networkLastSeenYesterday": {
+        "description": "Person status: last seen yesterday",
+        "type": "String",
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "networkLastSeenDate": "{month}/{day} {time}",
+    "@networkLastSeenDate": {
+        "description": "Person status: last seen this year",
+        "type": "String",
+        "placeholders": {
+            "day": {
+                "type": "String"
+            },
+            "month": {
+                "type": "String"
+            },
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "networkLastSeenDateWithYear": "{month}/{day}/{year}",
+    "@networkLastSeenDateWithYear": {
+        "description": "Person status: last seen in another year",
+        "type": "String",
+        "placeholders": {
+            "day": {
+                "type": "String"
+            },
+            "month": {
+                "type": "String"
+            },
+            "year": {
+                "type": "String"
+            }
+        }
+    },
+    "mailDeleteTitle": "{count, plural, =1{Delete mail?} other{Delete {count} mails?}}",
+    "@mailDeleteTitle": {
+        "description": "Confirm deleting mails in a mail chat",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "mailDeleteMessage": "{count, plural, =1{The mail will be moved to the trash in the mailbox.} other{The mails will be moved to the trash in the mailbox.}}",
+    "@mailDeleteMessage": {
+        "description": "Confirm deleting mails: what the bridge does",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "messageDeleteTitle": "{count, plural, =1{Delete message?} other{Delete {count} messages?}}",
+    "@messageDeleteTitle": {
+        "description": "Confirm deleting messages",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "messageDeleteForEveryone": "It will be deleted for everyone in the chat.",
+    "@messageDeleteForEveryone": {
+        "description": "Confirm deleting messages: deleted for everyone"
+    },
+    "networkTeamspeakJoinChannel": "Join voice channel",
+    "@networkTeamspeakJoinChannel": {
+        "description": "Tooltip: join the TeamSpeak voice channel"
+    },
+    "networkTeamspeakOpen": "Open TeamSpeak",
+    "@networkTeamspeakOpen": {
+        "description": "Tooltip: open TeamSpeak"
+    },
+    "networkTeamspeakOpenFailed": "Couldn't open TeamSpeak. Is the TeamSpeak client installed?",
+    "@networkTeamspeakOpenFailed": {
+        "description": "TeamSpeak could not be opened"
     }
 }
