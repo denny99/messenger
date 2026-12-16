@@ -2383,6 +2383,52 @@
         "description": "Subtitle of the switch channelStripes.",
         "placeholders": {}
     },
+    "chatBackground": "Background for this chat",
+    "@chatBackground": {
+        "type": "String",
+        "description": "Entry in the chat menu and title of the sheet that chooses a background for this one chat (instead of the background of all chats).",
+        "placeholders": {}
+    },
+    "chatBackgroundDefault": "Default",
+    "@chatBackgroundDefault": {
+        "type": "String",
+        "description": "Option in the chat background sheet: follow the background set for all chats.",
+        "placeholders": {}
+    },
+    "chatBackgroundNone": "None",
+    "@chatBackgroundNone": {
+        "type": "String",
+        "description": "Option in the chat background sheet: no background in this chat, even if all chats have one.",
+        "placeholders": {}
+    },
+    "chatBackgroundImage": "Own picture",
+    "@chatBackgroundImage": {
+        "type": "String",
+        "description": "Option in the chat background sheet: pick a picture from the device as background of this chat.",
+        "placeholders": {}
+    },
+    "chatBackgroundCurrentSeason": "Current season",
+    "@chatBackgroundCurrentSeason": {
+        "type": "String",
+        "description": "Option in the chat background sheet: the animated scene of whatever season it is now.",
+        "placeholders": {}
+    },
+    "chatBackgroundGradient": "Colour gradient",
+    "@chatBackgroundGradient": {
+        "type": "String",
+        "description": "Section header in the chat background sheet: gradients made from the app's colours.",
+        "placeholders": {}
+    },
+    "chatBackgroundGradientNumber": "Gradient {number}",
+    "@chatBackgroundGradientNumber": {
+        "type": "String",
+        "description": "Accessibility label of one gradient swatch in the chat background sheet.",
+        "placeholders": {
+            "number": {
+                "type": "int"
+            }
+        }
+    },
     "seasonIcon": "App icon follows the season",
     "@seasonIcon": {
         "type": "String",

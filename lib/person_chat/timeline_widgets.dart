@@ -6,6 +6,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/seasons/season_calendar.dart';
 import 'package:fluffychat/seasons/season_look.dart';
 import 'package:fluffychat/seasons/season_scene_view.dart';
 import 'package:fluffychat/utils/account_config.dart';
@@ -15,6 +16,8 @@ import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/typing_animation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+
+import 'chat_background.dart';
 
 /// Widgets des gemischten Verlaufs im Personen-Chat, nachgebaut aus dem
 /// Einzelchat (lib/pages/chat/), der wegfällt.
@@ -137,14 +140,29 @@ class _TypingRow extends StatelessWidget {
 /// Hintergrund hinter Verlauf und Eingabe ([TimelineBackdropArea]): die Saison-Szene, wenn der Saison-Look an ist,
 /// sonst das Hintergrundbild des Kontos. Zeichnet neu, sobald sich die Einstellung ändert, nach Mitternacht und beim
 /// Zurückkehren in die App (dann kann eine andere Saison gelten).
+///
+/// Messenger (Hintergrund je Chat): hat der Chat mit den Einzelchats [chatIds] einen eigenen Hintergrund
+/// ([ChatBackgrounds]), gilt der statt des allgemeinen.
 class TimelineBackdrop extends StatefulWidget {
   final Client client;
 
-  const TimelineBackdrop(this.client, {super.key});
+  /// IDs der Einzelchats des offenen Chats ([ContactChat.userId]), leer für keinen eigenen Hintergrund.
+  final List<String> chatIds;
+
+  const TimelineBackdrop(this.client, {this.chatIds = const [], super.key});
 
   /// Liegt etwas hinter dem Verlauf? Dann zeigen die Blasen sich wie über einem Hintergrundbild (`wallpaperMode`).
-  static bool isSet(Client client) =>
-      SeasonLook.enabled || TimelineWallpaper.isSet(client);
+  static bool isSet(Client client, {List<String> chatIds = const []}) =>
+      switch (ChatBackgrounds.of(client, chatIds)) {
+        final own? => own.kind != ChatBackgroundKind.none,
+        null => SeasonLook.enabled || TimelineWallpaper.isSet(client),
+      };
+
+  /// Ändert sich der Saison-Look oder ein eigener Hintergrund, ändert sich womöglich [isSet].
+  static final Listenable changes = Listenable.merge([
+    SeasonLook.changes,
+    ChatBackgrounds.changes,
+  ]);
 
   @override
   State<TimelineBackdrop> createState() => _TimelineBackdropState();
@@ -153,18 +171,32 @@ class TimelineBackdrop extends StatefulWidget {
 class _TimelineBackdropState extends State<TimelineBackdrop>
     with WidgetsBindingObserver {
   Timer? _midnight;
+  StreamSubscription? _accountData;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SeasonLook.changes.addListener(_refresh);
+    ChatBackgrounds.changes.addListener(_refresh);
+    // Messenger (Hintergrund je Chat): auf einem anderen Gerät geändert.
+    _accountData = widget.client.onSync.stream
+        .where(
+          (s) =>
+              s.accountData?.any(
+                (e) => e.type == chatBackgroundsAccountDataType,
+              ) ??
+              false,
+        )
+        .listen((_) => ChatBackgrounds.notifyChanged());
     _scheduleMidnight();
   }
 
   @override
   void dispose() {
     _midnight?.cancel();
+    _accountData?.cancel();
+    ChatBackgrounds.changes.removeListener(_refresh);
     SeasonLook.changes.removeListener(_refresh);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -198,7 +230,14 @@ class _TimelineBackdropState extends State<TimelineBackdrop>
   Widget build(BuildContext context) {
     final Object look;
     final Widget backdrop;
-    if (SeasonLook.enabled) {
+    final own = ChatBackgrounds.of(widget.client, widget.chatIds);
+    if (own != null) {
+      // Messenger (Hintergrund je Chat): eigener Hintergrund; die Szene
+      // „gerade geltende Saison“ wechselt mit der Saison.
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      look = (own, own.season ?? seasonFor(DateTime.now()), dark);
+      backdrop = ChatBackgroundView(widget.client, own);
+    } else if (SeasonLook.enabled) {
       final season = SeasonLook.seasonAt(DateTime.now());
       final dark = Theme.of(context).brightness == Brightness.dark;
       look = (season, dark);
@@ -223,6 +262,9 @@ class _TimelineBackdropState extends State<TimelineBackdrop>
 class TimelineBackdropArea extends StatelessWidget {
   final Client client;
 
+  /// Einzelchats des offenen Chats, für seinen eigenen Hintergrund ([TimelineBackdrop.chatIds]).
+  final List<String> chatIds;
+
   /// Aus, wenn statt des Verlaufs etwas anderes steht (Einladung).
   final bool enabled;
   final Widget child;
@@ -231,6 +273,7 @@ class TimelineBackdropArea extends StatelessWidget {
     required this.client,
     required this.child,
     this.enabled = true,
+    this.chatIds = const [],
     super.key,
   });
 
@@ -245,7 +288,11 @@ class TimelineBackdropArea extends StatelessWidget {
           scale: 1,
           duration: Motion.medium,
           child: enabled
-              ? TimelineBackdrop(client, key: const ValueKey('backdrop'))
+              ? TimelineBackdrop(
+                  client,
+                  chatIds: chatIds,
+                  key: const ValueKey('backdrop'),
+                )
               : const SizedBox.shrink(key: ValueKey('no-backdrop')),
         ),
       ),
@@ -258,7 +305,11 @@ class TimelineBackdropArea extends StatelessWidget {
 class TimelineWallpaper extends StatelessWidget {
   final Client client;
 
-  const TimelineWallpaper(this.client, {super.key});
+  /// Messenger (Hintergrund je Chat): ein anderes Bild als das des Kontos,
+  /// mit derselben Deckkraft und Unschärfe.
+  final Uri? url;
+
+  const TimelineWallpaper(this.client, {this.url, super.key});
 
   static bool isSet(Client client) =>
       client.applicationAccountConfig.wallpaperUrl != null;
@@ -266,7 +317,7 @@ class TimelineWallpaper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final config = client.applicationAccountConfig;
-    final url = config.wallpaperUrl;
+    final url = this.url ?? config.wallpaperUrl;
     if (url == null) return const SizedBox.shrink();
     final blur = config.wallpaperBlur ?? 0.0;
     return Opacity(

@@ -34,7 +34,6 @@ import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/pages/chat/seen_by_row.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
-import 'package:fluffychat/seasons/season_look.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -65,6 +64,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'attach_panel.dart';
 import 'channel_colors.dart';
+import 'chat_background_sheet.dart';
 import 'chat_shortcuts.dart';
 import 'chat_shortcuts_view.dart';
 import 'composer_actions.dart';
@@ -1351,6 +1351,11 @@ class _PersonChatPageState extends State<PersonChatPage>
 
   /// Messenger (Kürzel): die Einträge für den ganzen Chat im Menü oben, mit
   /// den Kürzeln aus chat_shortcuts.dart.
+  /// Messenger (Hintergrund je Chat): Schlüssel des eigenen Hintergrunds.
+  List<String> _chatIds(PersonChat chat) => [
+    for (final c in chat.chats) c.userId,
+  ];
+
   List<ChatMenuAction> _chatMenuActions(PersonChat chat) {
     final rooms = joinedRooms(chat.rooms);
     if (rooms.isEmpty || widget.archived != null) return const [];
@@ -1379,6 +1384,16 @@ class _PersonChatPageState extends State<PersonChatPage>
         chat.isMuted ? l10n.personChatUnmute : l10n.personChatMute,
         () => _toggleMuteByShortcut(chat),
         shortcut: shortcutLabelOf(l10n, ChatShortcut.mute),
+      ),
+      // Messenger (Hintergrund je Chat).
+      ChatMenuAction(
+        Icons.wallpaper_outlined,
+        l10n.chatBackground,
+        () => showChatBackgroundSheet(
+          context,
+          client: _client,
+          chatIds: _chatIds(chat),
+        ),
       ),
       // Messenger (Trennen): falsch zugeordnete Chats aus der Person lösen.
       if (chat.person case final person? when canSplitPerson(person))
@@ -1969,6 +1984,8 @@ class _PersonChatPageState extends State<PersonChatPage>
                 Expanded(
                   child: TimelineBackdropArea(
                     client: _client,
+                    // Messenger (Hintergrund je Chat).
+                    chatIds: _chatIds(chat),
                     enabled: banner != RoomStateBanner.invite,
                     child: Column(
                       children: [
@@ -1990,7 +2007,7 @@ class _PersonChatPageState extends State<PersonChatPage>
                                 // Hintergrund-Stil).
                                 : ListenableBuilder(
                                     key: const ValueKey('timeline'),
-                                    listenable: SeasonLook.changes,
+                                    listenable: TimelineBackdrop.changes,
                                     builder: (context, _) => _timelineOverlays(
                                       _timeline(context, chat),
                                     ),
@@ -2288,7 +2305,10 @@ class _PersonChatPageState extends State<PersonChatPage>
     // Messenger (Verlauf): Linie „ungelesen“, „gesehen von“, Hintergrundbild.
     final readMarkerIndex = _readMarkerIndex();
     final latestOwn = _latestOwnEventIds();
-    final hasWallpaper = TimelineBackdrop.isSet(_client);
+    final hasWallpaper = TimelineBackdrop.isSet(
+      _client,
+      chatIds: _chatIds(chat),
+    );
     // Messenger (Leere Seiten): ganz ohne Nachrichten das Logo.
     final empty =
         items.isEmpty &&
