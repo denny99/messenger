@@ -12,6 +12,7 @@ import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
@@ -670,5 +671,5 @@ String messageText(Event event, MatrixLocalizations i18n) {
       return '[$label] ${event.body}';
     }
   }
-  return event.calcLocalizedBody(i18n, hideReply: true, plaintextBody: true);
+  return event.calcLocalizedPlainText(i18n, hideReply: true);
 }

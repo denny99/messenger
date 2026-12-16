@@ -8,6 +8,7 @@ import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_search/search_footer.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
@@ -129,8 +130,7 @@ class _MessageSearchResultListTile extends StatelessWidget {
         ),
         onOpen: (url) => UrlLauncher(context, url.url).launchUrl(),
         text: event
-            .calcLocalizedBody(
-              plaintextBody: true,
+            .calcLocalizedPlainText(
               removeMarkdown: true,
               MatrixLocals(L10n.of(context)),
             )

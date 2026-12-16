@@ -5,6 +5,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:flutter/foundation.dart';
@@ -59,11 +60,10 @@ class PersonChatListItem extends StatelessWidget {
         ? theme.colorScheme.secondaryContainer
         : null;
 
-    var body = lastEvent?.calcLocalizedBody(
+    var body = lastEvent?.calcLocalizedPlainText(
       MatrixLocals(l10n),
       hideReply: true,
       hideEdit: true,
-      plaintextBody: true,
       removeMarkdown: true,
     );
     if (StaleLastEvents.isHiddenPreview(lastEvent)) {

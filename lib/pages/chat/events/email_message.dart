@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
@@ -72,15 +73,15 @@ String decodeQuotedPrintableIfNeeded(String text) {
   return utf8.decode(bytes, allowMalformed: true);
 }
 
-/// Der Text einer HTML-Mail ohne Layout: ohne head, style und script, Leerraum
-/// zusammengezogen, höchstens [max] Zeichen (an einer Wortgrenze gekürzt).
-/// Steht der Betreff [subject] am Anfang, fällt er weg, er steht schon darüber.
+/// Der Text einer HTML-Mail ohne Layout: ohne head, style, script und
+/// Kommentare ([removeHtmlDocumentParts], wie in allen Textfassungen der App),
+/// Leerraum zusammengezogen, höchstens [max] Zeichen (an einer Wortgrenze
+/// gekürzt). Steht der Betreff [subject] am Anfang, fällt er weg, er steht
+/// schon darüber.
 @visibleForTesting
 String emailPreviewText(String html, {String? subject, int max = 350}) {
   final doc = html_parser.parse(decodeQuotedPrintableIfNeeded(html));
-  for (final el in doc.querySelectorAll('head, style, script, title')) {
-    el.remove();
-  }
+  removeHtmlDocumentParts(doc);
   // Zeilenumbrüche und Zellen trennen Wörter; sonst kleben sie aneinander.
   for (final el in doc.querySelectorAll('br, p, div, td, tr, li, h1, h2, h3')) {
     el.append(dom.Text(' '));

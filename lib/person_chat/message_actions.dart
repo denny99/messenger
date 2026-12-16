@@ -4,6 +4,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/confirm_delete.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
@@ -168,10 +169,9 @@ TextEditingValue insertMention(TextEditingValue value, String mention) {
 
 String _plainBody(BuildContext context, Event event, Timeline? timeline) =>
     (timeline == null ? event : event.getDisplayEvent(timeline))
-        .calcLocalizedBody(
+        .calcLocalizedPlainText(
           MatrixLocals(L10n.of(context)),
           hideReply: true,
-          plaintextBody: true,
           removeMarkdown: true,
         );
 

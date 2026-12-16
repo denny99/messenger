@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -80,10 +81,9 @@ class ReplyContent extends StatelessWidget {
                 ),
                 Text(
                   displayEvent
-                      .calcLocalizedBody(
+                      .calcLocalizedPlainText(
                         MatrixLocals(L10n.of(context)),
                         hideReply: true,
-                        plaintextBody: true,
                       )
                       .trim()
                       .replaceAll('\n', ' '),

@@ -12,6 +12,7 @@ import 'package:fluffychat/pages/chat_list/active_call_indicator.dart';
 import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/room_status_extension.dart';
 import 'package:fluffychat/utils/stale_last_events.dart';
@@ -333,11 +334,10 @@ class ChatListItem extends StatelessWidget {
                                   ? lastEvent.fetchSenderUser()
                                   : null,
                               builder: (context, snapshot) {
-                                var body = lastEvent?.calcLocalizedBody(
+                                var body = lastEvent?.calcLocalizedPlainText(
                                   MatrixLocals(L10n.of(context)),
                                   hideReply: true,
                                   hideEdit: true,
-                                  plaintextBody: true,
                                   removeMarkdown: true,
                                 );
                                 // Messenger: veraltete oder verdeckte Vorschauen.

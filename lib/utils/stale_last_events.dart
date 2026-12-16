@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:matrix/matrix.dart';
 
@@ -18,6 +19,8 @@ import 'package:matrix/matrix.dart';
 ///   dann mit der Zeit des Abgleichs oben. Vorschau wird die neueste Nachricht,
 ///   die keine Bearbeitung ist; ist das die bearbeitete, mit deren neuem Inhalt.
 /// - Versteckte Ereignisse: „Chat geöffnet“ (`com.deltastone.viewing_chat`)
+///   und alte technische Hinweise der Mail-Bridge
+///   ([IsStateExtension.isHiddenBridgeNotice])
 ///   ist verschlüsselt und zählt für das SDK deshalb als Nachricht. Vorschau
 ///   wird die Nachricht davor. Ebenso alles, was entschlüsselt keine Nachricht
 ///   ist (Reaktionen, Lesebestätigungen des Double-Puppets …): Kommt der
@@ -82,7 +85,8 @@ class StaleLastEvents {
     if (isPlaceholder(event)) return PreviewKind.placeholder;
     if (event.type == EventTypes.Encrypted) return PreviewKind.undecryptable;
     if (hiddenPreviewTypes.contains(event.type) ||
-        !previewTypes.contains(event.type)) {
+        !previewTypes.contains(event.type) ||
+        event.isHiddenBridgeNotice) {
       return PreviewKind.hidden;
     }
     return PreviewKind.readable;

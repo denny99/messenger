@@ -7,11 +7,13 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/notification_reply.dart';
 import 'package:fluffychat/utils/notifications/notification_avatar_extension.dart';
 import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
 import 'package:fluffychat/utils/notifications/push_helper.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
 import 'package:fluffychat/widgets/incoming_call_dialog.dart';
@@ -53,6 +55,9 @@ Future<void> showLocalNotification(
     return;
   }
 
+  // Messenger: alte technische Hinweise der Mail-Bridge.
+  if (event.isHiddenBridgeNotice) return;
+
   final l10n = L10n.of(context);
   final client = event.room.client;
   final roomId = event.room.id;
@@ -65,9 +70,8 @@ Future<void> showLocalNotification(
 
   // Messenger: Raumname ohne Bridge-Bots.
   final title = event.room.getDisplayNameWithoutBots(MatrixLocals(l10n));
-  var body = event.calcLocalizedBody(
+  var body = event.calcLocalizedPlainText(
     MatrixLocals(l10n),
-    plaintextBody: true,
     hideReply: true,
     hideEdit: true,
     removeMarkdown: true,

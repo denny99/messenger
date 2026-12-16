@@ -40,6 +40,7 @@ import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
@@ -2870,10 +2871,9 @@ class _PersonChatPageState extends State<PersonChatPage>
     final network = _chat?.chatOf(event.room.id)?.network;
     final timeline = _timelines[event.room.id];
     final body = (timeline == null ? event : event.getDisplayEvent(timeline))
-        .calcLocalizedBody(
+        .calcLocalizedPlainText(
           MatrixLocals(L10n.of(context)),
           hideReply: true,
-          plaintextBody: true,
           removeMarkdown: true,
         );
     final sender = event.senderId == _client.userID

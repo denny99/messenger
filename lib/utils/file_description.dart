@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:matrix/matrix.dart';
 
 extension FileDescriptionExtension on Event {
@@ -17,7 +18,7 @@ extension FileDescriptionExtension on Event {
       return null;
     }
     final filename = content.tryGet<String>('filename');
-    final body = calcUnlocalizedBody(hideReply: true, plaintextBody: true);
+    final body = calcUnlocalizedPlainText(hideReply: true);
 
     if (filename != body &&
         filename != null &&

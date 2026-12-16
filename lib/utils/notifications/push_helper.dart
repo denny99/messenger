@@ -15,11 +15,13 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/notifications/call_kit_params.dart';
 import 'package:fluffychat/utils/notifications/cancel_notifications_on_sync.dart';
 import 'package:fluffychat/utils/notifications/notification_avatar_extension.dart';
 import 'package:fluffychat/utils/notifications/notification_background_handler.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
@@ -101,9 +103,9 @@ Future<void> pushHelper(
             AppConfig.pushNotificationsChannelId,
             l10n.incomingMessages,
             number: notification.counts?.unread,
-            ticker: l10n.unreadChatsInApp(
+            ticker: l10n.notificationUnreadChatsTicker(
               AppConfig.appName,
-              (notification.counts?.unread ?? 0).toString(),
+              notification.counts?.unread ?? 0,
             ),
             importance: Importance.high,
             priority: Priority.max,
@@ -192,6 +194,9 @@ Future<void> _tryPushHelper(
 
   Logs().v('Push helper got notification event of type ${event.type}.');
 
+  // Messenger: alte technische Hinweise der Mail-Bridge.
+  if (event.isHiddenBridgeNotice) return;
+
   // Upstream-PR #3160: in verschlüsselten Räumen auf „nur Erwähnungen“ weckt
   // die Regel `encrypted_wakeup.<raum>` das Gerät für jede Nachricht; gezeigt
   // wird nur, was nach dem Entschlüsseln hervorgehoben ist (Erwähnung,
@@ -226,9 +231,8 @@ Future<void> _tryPushHelper(
   // Calculate the body
   final body = event.type == EventTypes.Encrypted
       ? l10n.newMessageInFluffyChat
-      : event.calcLocalizedBody(
+      : event.calcLocalizedPlainText(
           matrixLocals,
-          plaintextBody: true,
           hideReply: true,
           hideEdit: true,
           removeMarkdown: true,

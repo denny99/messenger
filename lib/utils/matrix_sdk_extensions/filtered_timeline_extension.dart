@@ -38,6 +38,8 @@ extension IsStateExtension on Event {
       // Messenger: was Bridge und Server von selbst erzeugen (Chat erstellt,
       // Einladung angenommen …), immer, siehe system_noise.dart.
       !isSystemNoise &&
+      // Messenger: technische Hinweise der Mail-Bridge
+      !isHiddenBridgeNotice &&
       // event types to hide: redaction and reaction events
       // if a reaction has been redacted we also want it to be hidden in the timeline
       !{EventTypes.Reaction, EventTypes.Redaction}.contains(type) &&
@@ -64,4 +66,21 @@ extension IsStateExtension on Event {
         'com.deltastone.viewing_chat',
       }.contains(type) ||
       type.startsWith('m.key.verification.');
+
+  /// Messenger: technische Hinweise der Mail-Bridge zu HTML-Mails, die sie
+  /// bis 16.12.2026 als eigene `m.notice` schickte. Neue kommen nicht mehr,
+  /// die alten stehen noch im Verlauf. Verlauf, Vorschau in der Chatliste
+  /// (`StaleLastEvents`) und Mitteilungen übergehen sie.
+  bool get isHiddenBridgeNotice =>
+      type == EventTypes.Message &&
+      messageType == MessageTypes.Notice &&
+      _hiddenBridgeNotice.hasMatch(text.trim());
 }
+
+/// Die Texte der Mail-Bridge (matrimail) zu eingebetteten Bildern einer
+/// HTML-Mail; fest im Code, weil es Ausgaben einer Bridge sind.
+final _hiddenBridgeNotice = RegExp(
+  r'^(?:Optimized inline resources: moved \d+ embedded data URLs? to media\.'
+  r'|Some embedded data URLs? (?:was|were) too large or invalid and (?:was|were) '
+  r'omitted \(\d+\)\.)$',
+);
