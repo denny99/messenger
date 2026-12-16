@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 /// Messenger (Eingabe): die Fenster, die über der Eingabe schweben, eins zur
 /// Zeit: Emojis/Sticker/GIFs, Anhängen (⊕), die Kanalwahl und die
 /// Sendeoptionen am Senden-Knopf.
-enum ComposerPanel { emojis, attach, channel, send }
+enum ComposerPanel { emojis, attach, channel, mailbox, send }
 
 /// Ein Eintrag im Fenster „Anhängen“. [color] wählt die Symbolfarbe aus
 /// [AppColors]; ohne sie ist das Symbol `onSurface`.

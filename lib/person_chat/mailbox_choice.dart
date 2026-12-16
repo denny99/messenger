@@ -10,6 +10,7 @@
 import 'package:collection/collection.dart';
 import 'package:fluffychat/contacts/email_compose.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -131,10 +132,14 @@ class MailboxButton extends StatelessWidget {
   final double height;
   final VoidCallback onPressed;
 
+  /// Das Fenster mit den Postfächern ist offen (▴ statt ▾).
+  final bool open;
+
   const MailboxButton({
     required this.choice,
     required this.height,
     required this.onPressed,
+    this.open = false,
     super.key,
   });
 
@@ -158,7 +163,7 @@ class MailboxButton extends StatelessWidget {
               children: [
                 Icon(
                   locked ? Icons.reply : Icons.alternate_email,
-                  size: 18,
+                  size: 22,
                   color: color,
                 ),
                 const SizedBox(width: 4),
@@ -170,7 +175,14 @@ class MailboxButton extends StatelessWidget {
                     style: theme.textTheme.labelLarge?.copyWith(color: color),
                   ),
                 ),
-                if (!locked) const Icon(Icons.arrow_drop_down, size: 18),
+                // ▾ zu, ▴ offen: dreht sich wie am Kanal-Knopf.
+                if (!locked)
+                  AnimatedRotation(
+                    turns: open ? 0.5 : 0,
+                    duration: Motion.of(context, Motion.fast),
+                    curve: Motion.curve,
+                    child: const Icon(Icons.arrow_drop_down, size: 18),
+                  ),
               ],
             ),
           ),

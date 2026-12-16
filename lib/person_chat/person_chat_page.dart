@@ -44,7 +44,6 @@ import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/empty_state.dart';
@@ -1018,34 +1017,19 @@ class _PersonChatPageState extends State<PersonChatPage>
     if (mounted) setState(() => _mailboxes = mailboxes);
   }
 
-  /// Messenger (Mail-Chat): Postfach-Knopf getippt. Ein anderes Postfach
-  /// wechselt in den Mail-Chat der Person bei diesem Postfach oder legt ihn
-  /// an (an die Adresse des jetzigen Mail-Chats). Der Text bleibt in der
-  /// Eingabe, sein Entwurf zieht mit.
-  Future<void> _pickMailbox(
+  /// Messenger (Mail-Chat): Postfach im Fenster über der Eingabe gewählt
+  /// ([ComposerPanel.mailbox]). Ein anderes Postfach wechselt in den
+  /// Mail-Chat der Person bei diesem Postfach oder legt ihn an (an die
+  /// Adresse des jetzigen Mail-Chats). Der Text bleibt in der Eingabe, sein
+  /// Entwurf zieht mit.
+  Future<void> _switchMailbox(
     PersonChat chat,
     ContactChat channel,
     MailboxChoice choice,
+    String picked,
   ) async {
     _setPanel(null);
-    final l10n = L10n.of(context);
-    final picked = await showModalActionPopup<String>(
-      context: context,
-      title: l10n.contactsEmailSendFrom,
-      cancelLabel: l10n.cancel,
-      actions: [
-        for (final mailbox in choice.mailboxes)
-          AdaptiveModalAction(
-            label: mailbox,
-            value: mailbox,
-            icon: Icon(
-              choice.isCurrent(mailbox) ? Icons.check : Icons.mail_outline,
-            ),
-            isDefaultAction: choice.isCurrent(mailbox),
-          ),
-      ],
-    );
-    if (picked == null || !mounted || choice.isCurrent(picked)) return;
+    if (!mounted || choice.isCurrent(picked)) return;
     final from = channel.room;
     final contact = mailContactOfRoom(from);
     final existing = mailRoomForMailbox(
@@ -3171,10 +3155,11 @@ class _PersonChatPageState extends State<PersonChatPage>
                                               child: MailboxButton(
                                                 choice: mailboxChoice,
                                                 height: _controlHeight,
-                                                onPressed: () => _pickMailbox(
-                                                  chat,
-                                                  channel,
-                                                  mailboxChoice,
+                                                open:
+                                                    _panel ==
+                                                    ComposerPanel.mailbox,
+                                                onPressed: () => _togglePanel(
+                                                  ComposerPanel.mailbox,
                                                 ),
                                               ),
                                             ),
@@ -3269,6 +3254,16 @@ class _PersonChatPageState extends State<PersonChatPage>
   ) {
     final schedule = _scheduleFor(channel);
     final deleteOnRead = _deleteOnReadFor(channel);
+    final mailboxChoice = mailboxChoiceFor(
+      room: channel.room,
+      mail: channel.network == ChatNetwork.email,
+      replyTo: _replyTo,
+      mailboxes: _mailboxes,
+    );
+    if (panel == ComposerPanel.mailbox &&
+        (mailboxChoice == null || mailboxChoice.locked)) {
+      return null;
+    }
     // Sendeoptionen gibt es nur, solange etwas rausgehen kann.
     if (panel == ComposerPanel.send &&
         (!canSend || (schedule == null && deleteOnRead == null))) {
@@ -3284,6 +3279,7 @@ class _PersonChatPageState extends State<PersonChatPage>
             ComposerPanel.emojis => 440.0,
             ComposerPanel.attach => 380.0,
             ComposerPanel.channel => 420.0,
+            ComposerPanel.mailbox => 380.0,
             ComposerPanel.send => 320.0,
           });
     final height = (screen.height * (phone ? 0.5 : 0.55)).clamp(240.0, 460.0);
@@ -3318,6 +3314,32 @@ class _PersonChatPageState extends State<PersonChatPage>
             ),
           ),
           ..._channelPanelItems(chat, channel),
+        ],
+      ),
+      // Messenger (Mail-Chat): Postfächer im selben Fenster wie die Kanäle.
+      ComposerPanel.mailbox => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              L10n.of(context).contactsEmailSendFrom,
+              style: theme.textTheme.titleSmall,
+            ),
+          ),
+          for (final mailbox in mailboxChoice!.mailboxes)
+            ListTile(
+              selected: mailboxChoice.isCurrent(mailbox),
+              leading: const Icon(Icons.alternate_email),
+              title: Text(
+                mailbox,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () =>
+                  _switchMailbox(chat, channel, mailboxChoice, mailbox),
+            ),
         ],
       ),
       ComposerPanel.send => SendOptionsPanel(
