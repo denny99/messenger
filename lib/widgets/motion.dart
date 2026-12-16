@@ -484,3 +484,77 @@ class _MotionShakeState extends State<MotionShake>
     },
   );
 }
+
+/// Überblendet größere Inhalte ohne Skalieren: Laden → Inhalt, Schritte
+/// einer Anmeldung, ein Text, der sich ändert. Die Größe gleitet mit, statt
+/// zu springen. Gewechselt wird, sobald sich Typ oder Key von [child]
+/// ändern: Aufrufer geben dem Kind daher einen Key.
+class MotionFade extends StatelessWidget {
+  final Widget child;
+
+  /// Wo alter und neuer Inhalt während des Wechsels übereinander liegen und
+  /// woran die Größe hängt.
+  final AlignmentGeometry alignment;
+
+  /// Größe mitgleiten lassen. Aus für Inhalte, die ohnehin den ganzen Platz
+  /// nehmen (Listen als Seiteninhalt).
+  final bool animateSize;
+
+  /// Aus: der alte Inhalt verschwindet sofort, nur der neue blendet ein.
+  /// Für Inhalte, die nicht zweimal im Baum stehen dürfen (Formulare mit
+  /// `GlobalKey`, Eingabefelder mit Controllern, die beim Wechsel
+  /// weggeworfen werden).
+  final bool crossFade;
+
+  const MotionFade({
+    required this.child,
+    this.alignment = AlignmentDirectional.topStart,
+    this.animateSize = true,
+    this.crossFade = true,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final switcher = AnimatedSwitcher(
+      duration: Motion.of(context, Motion.medium),
+      reverseDuration: Motion.of(context, Motion.exit),
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.curve,
+      layoutBuilder: (current, previous) => crossFade
+          ? Stack(alignment: alignment, children: [...previous, ?current])
+          : current ?? const SizedBox.shrink(),
+      child: child,
+    );
+    if (!animateSize) return switcher;
+    return MotionSize(alignment: alignment, child: switcher);
+  }
+}
+
+/// Lässt die Größe von [child] gleiten, wenn sein Inhalt wächst oder
+/// schrumpft. Bei „Bewegung reduzieren“ springt sie: ein `AnimatedSize` mit
+/// Dauer null stößt mitten im Layout ein neues Layout an.
+class MotionSize extends StatelessWidget {
+  final Widget child;
+  final AlignmentGeometry alignment;
+  final Duration duration;
+
+  const MotionSize({
+    required this.child,
+    this.alignment = Alignment.topCenter,
+    this.duration = Motion.medium,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = Motion.of(context, this.duration);
+    if (duration == Duration.zero) return child;
+    return AnimatedSize(
+      duration: duration,
+      curve: Motion.curve,
+      alignment: alignment,
+      child: child,
+    );
+  }
+}
