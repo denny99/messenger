@@ -139,7 +139,10 @@ class NewGroupController extends State<NewGroup> {
   void selectHome(GroupHome selected) {
     setState(() {
       home = selected;
-      accountId = selected.accounts.firstOrNull?.id;
+      accountId = preselectedAccount(
+        selected,
+        Matrix.of(context).client.userID!,
+      );
       groupType = selected.types.firstOrNull;
       disappearing = DisappearingPreset.off;
       selectedUsers.clear();
@@ -274,6 +277,7 @@ class NewGroupController extends State<NewGroup> {
         ownUserId: Matrix.of(context).client.userID!,
         directory: directory,
         whatsAppDigits: NetworkReach.whatsAppWithoutChat,
+        typedAddress: searchController.text,
       );
 
   Future<void> searchUsers() async {
@@ -429,13 +433,17 @@ class NewGroupController extends State<NewGroup> {
 
       // Messenger: Regeln der Bridge vor dem Anlegen prüfen.
       if (bridged) {
-        final problem = groupInputProblem(
-          groupType!,
-          participants: selectedUsers.length,
-          name: nameController.text,
-          topic: topicController.text,
-          username: usernameController.text,
-        );
+        final problem = accountId == null
+            ? home!.isMail
+                  ? 'Wähle das Postfach, von dem die Mails gehen.'
+                  : 'Wähle das Konto.'
+            : groupInputProblem(
+                groupType!,
+                participants: selectedUsers.length,
+                name: nameController.text,
+                topic: topicController.text,
+                username: usernameController.text,
+              );
         if (problem != null) {
           ScaffoldMessenger.of(
             context,

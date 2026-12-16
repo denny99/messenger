@@ -82,10 +82,20 @@ class GroupHomeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     leading: NetworkLogo(home.network, size: 32),
-    title: Text(home.isMatrix ? 'Gruppe in Matrix' : 'Gruppe in ${home.label}'),
+    title: Text(
+      home.isMatrix
+          ? 'Gruppe in Matrix'
+          : home.isMail
+          ? 'Mail-Gruppe'
+          : 'Gruppe in ${home.label}',
+    ),
     subtitle: home.isMatrix
         ? null
-        : Text('Wird in ${home.label} angelegt, nur Leute von dort'),
+        : Text(
+            home.isMail
+                ? mailGroupHint
+                : 'Wird in ${home.label} angelegt, nur Leute von dort',
+          ),
     trailing: TextButton(onPressed: onChange, child: const Text('Ändern')),
   );
 }

@@ -58,7 +58,19 @@ const _signalCaps = {
   },
 };
 
-// matrimail: keine Gruppen.
+// matrimail mit Gruppen (erfunden, so wie die Bridge es melden soll: eine
+// Gruppe je Menge von Adressen, Name optional, mindestens eine Adresse).
+const _mailGroupCaps = {
+  'group_creation': {
+    'group': {
+      'type_description': 'an email thread with several addresses',
+      'name': {'allowed': true, 'max_length': 200},
+      'participants': {'allowed': true, 'required': true, 'min_length': 1},
+    },
+  },
+};
+
+// matrimail heute: keine Gruppen.
 const _mailCaps = {
   'resolve_identifier': {'create_dm': true, 'lookup_email': true},
   'group_creation': null,
@@ -150,6 +162,65 @@ void main() {
       expect(home.network, ChatNetwork.email);
       expect(home.available, isFalse);
       expect(home.unavailableReason, 'Die Bridge kann keine Gruppen anlegen');
+    });
+
+    test('Mail mit Gruppentyp: wählbar wie jedes Netz', () {
+      final home = groupHomeOf(
+        NetworkOverview(
+          spec: _spec('email'),
+          accounts: const [
+            NetworkAccount(id: 'email:denny@example.org', title: 'denny@x'),
+          ],
+          checkedAt: DateTime(2026),
+        ),
+        capabilities: ProvisioningCapabilities.fromJson(_mailGroupCaps),
+      )!;
+      expect(home.available, isTrue);
+      expect(home.isMail, isTrue);
+      expect(home.subtitle, 'Mails an mehrere Adressen · denny@x');
+    });
+
+    test('Postfach wie bei einer neuen Einzel-Mail', () {
+      GroupHome mail(List<NetworkAccount> accounts) => GroupHome(
+        network: ChatNetwork.email,
+        spec: _spec('email'),
+        accounts: accounts,
+      );
+      const me = '@denny:family-price.de';
+      const privat = NetworkAccount(
+        id: 'email:denny@example.org',
+        title: 'denny@example.org',
+      );
+      const arbeit = NetworkAccount(
+        id: 'email:d.preis@firma.de',
+        title: 'd.preis@firma.de',
+      );
+      const familie = NetworkAccount(
+        id: 'email:familie@example.org',
+        title: 'familie@example.org',
+      );
+      expect(preselectedAccount(mail([arbeit]), me), arbeit.id);
+      expect(preselectedAccount(mail([arbeit, privat]), me), privat.id);
+      // Zwei passen nicht eindeutig oder keins: selbst wählen.
+      expect(preselectedAccount(mail([arbeit, familie]), me), isNull);
+      // Login-ID ohne `email:` (UUID): die Adresse steht im Titel.
+      const uuid = NetworkAccount(
+        id: '6f1c2a3b-0000-4000-8000-000000000000',
+        title: 'denny@example.org',
+      );
+      expect(preselectedAccount(mail([arbeit, uuid]), me), uuid.id);
+      // Andere Netze: das erste Konto.
+      expect(
+        preselectedAccount(
+          GroupHome(
+            network: ChatNetwork.whatsapp,
+            spec: _spec('whatsapp'),
+            accounts: const [_connected, privat],
+          ),
+          me,
+        ),
+        _connected.id,
+      );
     });
 
     test('nicht verbunden oder nicht eingerichtet: nicht in der Auswahl', () {
@@ -388,6 +459,153 @@ void main() {
         ),
         isEmpty,
       );
+    });
+  });
+
+  group('Mail: Adressen als Teilnehmer', () {
+    const me = '@denny:family-price.de';
+    const annaGhost = '@email_email=3aanna=40x.de:family-price.de';
+
+    late Client client;
+    setUpAll(() async {
+      client = Client(
+        'group_creation_mail_test',
+        database: await MatrixSdkDatabase.init(
+          'group_creation_mail_test',
+          database: await databaseFactoryFfi.openDatabase(':memory:'),
+          sqfliteFactory: databaseFactoryFfi,
+        ),
+      );
+    });
+
+    test('Mail-Ghosts, Adressen aus den Kontakten und eine von Hand', () {
+      final room = Room(
+        id: RoomId('!mail-anna:x'),
+        client: client,
+        membership: Membership.join,
+        summary: RoomSummary.fromJson({
+          'm.heroes': [annaGhost],
+          'm.joined_member_count': 2,
+        }),
+      );
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join', 'displayname': 'Anna'},
+          senderId: UserId(annaGhost),
+          stateKey: annaGhost,
+        ),
+      );
+      client.rooms.add(room);
+      addTearDown(() => client.rooms.remove(room));
+      final people = buildContactIndex(client, const [
+        ContactBookEntry(
+          id: '1',
+          displayName: 'Anna Adler',
+          phones: [],
+          // Die erste hat schon einen Mail-Chat, die zweite noch nicht.
+          emails: ['anna@x.de', 'Anna.Arbeit@Firma.de'],
+        ),
+        ContactBookEntry(
+          id: '2',
+          displayName: 'Bert',
+          phones: [],
+          emails: ['bert@y.de'],
+        ),
+      ]).people;
+
+      final list = groupCandidates(
+        ChatNetwork.email,
+        people,
+        ownUserId: me,
+        directory: [
+          // Derselbe Ghost noch einmal aus dem Verzeichnis: zählt nicht doppelt.
+          Profile(userId: UserId(annaGhost), displayName: 'Anna'),
+          Profile(userId: UserId('@whatsapp_4915:family-price.de')),
+        ],
+        typedAddress: ' Neu@Example.org ',
+      );
+      expect(list.map((c) => c.userId), [
+        annaGhost,
+        'anna.arbeit@firma.de',
+        'bert@y.de',
+        'neu@example.org',
+      ]);
+      expect(list[0].name, 'Anna Adler');
+      expect(list[0].detail, 'anna@x.de');
+      expect(list[1].name, 'Anna Adler');
+      expect(list[1].detail, 'anna.arbeit@firma.de');
+      expect(list.last.name, 'neu@example.org');
+
+      // Die getippte Adresse gibt es schon: nicht doppelt.
+      expect(
+        groupCandidates(
+          ChatNetwork.email,
+          people,
+          ownUserId: me,
+          typedAddress: 'bert@y.de',
+        ).where((c) => c.userId == 'bert@y.de'),
+        hasLength(1),
+      );
+      // Keine Adresse: kein Eintrag; Adressen zählen nur bei Mail.
+      expect(
+        groupCandidates(
+          ChatNetwork.email,
+          const [],
+          ownUserId: me,
+          typedAddress: 'bert',
+        ),
+        isEmpty,
+      );
+      expect(
+        groupCandidates(
+          ChatNetwork.whatsapp,
+          people,
+          ownUserId: me,
+          typedAddress: 'neu@example.org',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('Adressen gehen roh an create_group, Absage findet den Namen', () {
+      final type = ProvisioningCapabilities.fromJson(
+        _mailGroupCaps,
+      ).groupTypes.single;
+      expect(
+        groupInputProblem(type, participants: 0),
+        'Wähle mindestens eine Person aus.',
+      );
+      expect(
+        createGroupBody(
+          type,
+          participants: [annaGhost, 'neu@example.org'],
+          name: 'Ausflug',
+        ),
+        {
+          'participants': [annaGhost, 'neu@example.org'],
+          'name': {'name': 'Ausflug'},
+        },
+      );
+      // Die Bridge meldet den Ghost der Adresse zurück, gewählt war sie roh.
+      expect(
+        failedParticipantName(
+          const FailedGroupParticipant(
+            networkUserId: 'email:neu@example.org',
+            userId: '@email_email=3aneu=40example.org:family-price.de',
+          ),
+          names: {'neu@example.org': 'Neu'},
+        ),
+        'Neu',
+      );
+    });
+
+    test('Mail-Adresse erkennen', () {
+      expect(isEmailAddress('a@b.de'), isTrue);
+      expect(isEmailAddress(' a.b+c@sub.example.org '), isTrue);
+      expect(isEmailAddress('a@b'), isFalse);
+      expect(isEmailAddress('@denny:family-price.de'), isFalse);
+      expect(isEmailAddress('Anna <a@b.de>'), isFalse);
     });
   });
 

@@ -118,7 +118,9 @@ class NewGroupView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: DropdownButtonFormField<String>(
               initialValue: controller.accountId,
-              decoration: const InputDecoration(labelText: 'Konto'),
+              decoration: InputDecoration(
+                labelText: home.isMail ? 'Senden von' : 'Konto',
+              ),
               items: [
                 for (final account in home.accounts)
                   DropdownMenuItem(
@@ -334,7 +336,10 @@ class NewGroupView extends StatelessWidget {
                 borderSide: BorderSide.none,
                 borderRadius: BorderRadius.circular(99),
               ),
-              hintText: L10n.of(context).searchForUsers,
+              // Messenger: bei Mail auch Adressen von Hand.
+              hintText: controller.network == ChatNetwork.email
+                  ? 'Name oder Mail-Adresse'
+                  : L10n.of(context).searchForUsers,
               prefixIcon: Icon(Icons.search_outlined),
               suffixIcon: controller.isSearching
                   ? CircularProgressIndicator.adaptive()
@@ -376,8 +381,11 @@ class NewGroupView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              'Noch niemand aus ${controller.network.label}. Gesucht '
-              'wird unter deinen Chats und Kontakten dort.',
+              controller.network == ChatNetwork.email
+                  ? 'Noch niemand. Tippe eine Mail-Adresse ins Suchfeld oder '
+                        'such nach einem Namen aus den Kontakten.'
+                  : 'Noch niemand aus ${controller.network.label}. Gesucht '
+                        'wird unter deinen Chats und Kontakten dort.',
               textAlign: TextAlign.center,
             ),
           ),

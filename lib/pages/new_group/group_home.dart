@@ -15,6 +15,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/email_compose.dart';
 import 'package:fluffychat/networks/bridge_status.dart';
 import 'package:fluffychat/networks/network_accounts.dart';
 import 'package:fluffychat/networks/provisioning.dart';
@@ -50,6 +51,7 @@ class GroupHome {
   static const matrix = GroupHome(network: ChatNetwork.matrix);
 
   bool get isMatrix => spec == null;
+  bool get isMail => network == ChatNetwork.email;
   bool get available => unavailableReason == null;
   String get label => spec?.label ?? 'Matrix';
 
@@ -59,10 +61,43 @@ class GroupHome {
     if (isMatrix) return 'Raum auf deinem Server, für Matrix-Nutzer';
     final account = accounts.length == 1
         ? ' · ${accounts.single.title}'
-        : ' · ${accounts.length} Konten';
+        : ' · ${accounts.length} ${isMail ? 'Postfächer' : 'Konten'}';
+    if (isMail) return 'Mails an mehrere Adressen$account';
     return 'Echte $label-Gruppe$account';
   }
 }
+
+/// Hinweis bei Mail-Gruppen: wie Antworten ankommen.
+const mailGroupHint =
+    'Jede Nachricht geht als Mail an alle. Antwortet jemand nur dir, '
+    'landet das im Einzelchat.';
+
+/// Das Konto, mit dem die Gruppe angelegt wird, bevor man wählt. Bei Mail wie
+/// bei einer neuen Einzel-Mail ([preferredEmailLogin]): das einzige Postfach
+/// oder das, das zum Matrix-Konto passt; sonst null, man muss wählen. Bei
+/// anderen Netzen das erste Konto.
+String? preselectedAccount(GroupHome home, String ownUserId) {
+  if (home.accounts.isEmpty) return null;
+  if (!home.isMail) return home.accounts.first.id;
+  // Login-IDs von matrimail sind `email:<Adresse>`; sonst steht die Adresse
+  // im Titel (Profil der Bridge).
+  final byLogin = <String, String>{
+    for (final a in home.accounts)
+      a.id.startsWith('email:')
+              ? a.id
+              : 'email:${a.title.contains('@') ? a.title : a.id}':
+          a.id,
+  };
+  final login = preferredEmailLogin(byLogin.keys.toList(), ownUserId);
+  return login == null ? null : byLogin[login];
+}
+
+final _emailAddress = RegExp(
+  r'^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$',
+);
+
+/// Sieht aus wie eine Mail-Adresse (für die Eingabe von Hand).
+bool isEmailAddress(String value) => _emailAddress.hasMatch(value.trim());
 
 /// Das Netz, dessen Ghosts die Bridge [spec] anlegt (Präfix = slug).
 ChatNetwork? chatNetworkOf(NetworkSpec spec) => ChatNetwork.values
@@ -215,6 +250,7 @@ class GroupCandidate {
 }
 
 String? _detailOf(ChatNetwork network, String userId, {String? phoneDigits}) {
+  if (isEmailAddress(userId)) return null;
   if (network == ChatNetwork.matrix) return userId;
   final digits =
       phoneDigits ?? RegExp(r'^@whatsapp_(\d+):').firstMatch(userId)?.group(1);
@@ -228,29 +264,41 @@ String? _detailOf(ChatNetwork network, String userId, {String? phoneDigits}) {
 /// - Kontakte ohne Chat aus dem Netz (Steam-Freunde),
 /// - bei WhatsApp Adressbuch-Nummern, die dort sind ([whatsAppDigits], aus
 ///   `NetworkReach`): ihr Ghost heißt `@whatsapp_<Nummer>`,
+/// - bei Mail die Adressen aus dem Adressbuch ohne Mail-Chat und eine von
+///   Hand getippte Adresse ([typedAddress]): Sie gehen roh an die Bridge,
+///   die sie selbst prüft,
 /// - Treffer aus dem Nutzerverzeichnis ([directory]), die ins Netz gehören.
 ///
 /// Ghosts zählen nur vom eigenen Server (fremde gehören zu fremden Bridges);
-/// nie man selbst, nie Bridge-Bots, nie Claude-Code-Sitzungen.
+/// nie man selbst, nie Bridge-Bots, nie Claude-Code-Sitzungen. Bei Mail gilt
+/// jede Adresse nur einmal, ob als Ghost oder roh.
 List<GroupCandidate> groupCandidates(
   ChatNetwork network,
   List<ContactPerson> people, {
   required String ownUserId,
   Iterable<Profile> directory = const [],
   String? Function(ContactPerson person)? whatsAppDigits,
+  String typedAddress = '',
 }) {
   final domain = ownUserId.domain;
-  bool fits(String userId) =>
-      userId != ownUserId &&
-      !network.isSessionNetwork &&
-      !isBridgeBot(userId) &&
-      ChatNetwork.ofUserId(userId) == network &&
-      (network == ChatNetwork.matrix || userId.domain == domain);
+  final mail = network == ChatNetwork.email;
+  bool fits(String userId) {
+    if (mail && isEmailAddress(userId)) return true;
+    return userId != ownUserId &&
+        !network.isSessionNetwork &&
+        !isBridgeBot(userId) &&
+        ChatNetwork.ofUserId(userId) == network &&
+        (network == ChatNetwork.matrix || userId.domain == domain);
+  }
+
+  // Bei Mail ist die Adresse der Schlüssel, nicht die Matrix-ID.
+  String key(String userId) =>
+      mail ? (emailOfGhost(userId) ?? userId.trim().toLowerCase()) : userId;
 
   final seen = <String>{};
   final result = <GroupCandidate>[];
   void add(GroupCandidate candidate) {
-    if (fits(candidate.userId) && seen.add(candidate.userId)) {
+    if (fits(candidate.userId) && seen.add(key(candidate.userId))) {
       result.add(candidate);
     }
   }
@@ -281,6 +329,19 @@ List<GroupCandidate> groupCandidates(
         ),
       );
     }
+    if (mail) {
+      for (final address in person.emailsWithoutChat) {
+        add(
+          GroupCandidate(
+            userId: address,
+            name: person.name,
+            detail: address,
+            avatarUrl: person.avatarUrl,
+            person: person,
+          ),
+        );
+      }
+    }
     if (network == ChatNetwork.whatsapp && domain != null) {
       final digits = whatsAppDigits?.call(person);
       if (digits != null) {
@@ -307,6 +368,10 @@ List<GroupCandidate> groupCandidates(
         avatarUrl: profile.avatarUrl,
       ),
     );
+  }
+  final typed = typedAddress.trim().toLowerCase();
+  if (mail && isEmailAddress(typed)) {
+    add(GroupCandidate(userId: typed, name: typed));
   }
   return result;
 }
@@ -390,6 +455,9 @@ String failedParticipantName(
 }) {
   final userId = failed.userId;
   if (userId != null && names[userId] != null) return names[userId]!;
+  // Mail: ausgewählt als rohe Adresse, zurück kommt der Ghost.
+  final address = userId == null ? null : emailOfGhost(userId);
+  if (address != null && names[address] != null) return names[address]!;
   final dm = failed.dmRoomId;
   final fromRoom = dm == null ? null : roomName?.call(dm);
   if (fromRoom != null && fromRoom.isNotEmpty) return fromRoom;
