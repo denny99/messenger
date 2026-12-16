@@ -86,6 +86,11 @@ content) to your Sygnal, and Sygnal forwards that to Apple.
 `ios/Runner/Runner.entitlements` has `aps-environment` set to `development`. For an App Store or TestFlight
 build, Xcode switches it to production when you archive.
 
+**Android** does not use Sygnal. It gets push through [UnifiedPush](https://unifiedpush.org): install the ntfy app on the
+phone and, if you want your own server, run ntfy next to Synapse. Nothing has to be changed in the app. The steps are in
+[`server/README.md`](../server/README.md#android-ntfy) (German), the server config in
+[`server/ntfy.example.yml`](../server/ntfy.example.yml).
+
 ## 5. Build
 
 ```bash
