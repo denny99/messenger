@@ -31,6 +31,14 @@ class ShareViewController: RSIShareViewController {
     // (oder einen alten Wert löschen); die App holt sie mit den Dateien ab
     // (`takeSharedConversation`, lib/utils/share_suggestions.dart).
     override func saveAndRedirect(message: String? = nil) {
+        // Messenger (Teilen): Beim automatischen Sprung ruft das Plugin das aus
+        // dem Rückruf von `loadItem` auf, also auf einem Hintergrund-Thread.
+        // `UIApplication.open` und `completeRequest` brauchen den Haupt-Thread,
+        // sonst öffnet sich die App nicht und das Teilen-Fenster hängt.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.saveAndRedirect(message: message) }
+            return
+        }
         SiriConversations.storeSharedConversation(suggestedConversation)
         super.saveAndRedirect(message: message)
     }
