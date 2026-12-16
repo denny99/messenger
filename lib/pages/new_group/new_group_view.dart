@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -102,57 +103,74 @@ class NewGroupView extends StatelessWidget {
         ),
         // Messenger: Kanal der Gruppe über dem Namen, dann Konto und
         // Gruppentyp (Wunsch von Denny, 16.12.2026).
-        if (controller.createGroupType == CreateGroupType.group && home != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: GroupChannelField(
-              homes: controller.availableHomes,
-              selected: home,
-              loading: controller.homesLoading,
-              onChanged: controller.loading ? null : controller.selectHome,
-            ),
-          ),
-        if (bridged && home!.accounts.length > 1)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: DropdownButtonFormField<String>(
-              initialValue: controller.accountId,
-              decoration: InputDecoration(
-                labelText: home.isMail
-                    ? L10n.of(context).contactsEmailSendFrom
-                    : L10n.of(context).account,
-              ),
-              items: [
-                for (final account in home.accounts)
-                  DropdownMenuItem(
-                    value: account.id,
-                    child: Text(
-                      account.detail == null
-                          ? account.title
-                          : '${account.title} (${account.detail})',
+        // Messenger: Felder, die vom Kanal abhängen, klappen auf und zu,
+        // statt zu springen.
+        MotionReveal(
+          child:
+              !(controller.createGroupType == CreateGroupType.group &&
+                  home != null)
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: GroupChannelField(
+                    homes: controller.availableHomes,
+                    selected: home,
+                    loading: controller.homesLoading,
+                    onChanged: controller.loading
+                        ? null
+                        : controller.selectHome,
+                  ),
+                ),
+        ),
+        MotionReveal(
+          child: !(bridged && home!.accounts.length > 1)
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: DropdownButtonFormField<String>(
+                    initialValue: controller.accountId,
+                    decoration: InputDecoration(
+                      labelText: home.isMail
+                          ? L10n.of(context).contactsEmailSendFrom
+                          : L10n.of(context).account,
                     ),
+                    items: [
+                      for (final account in home.accounts)
+                        DropdownMenuItem(
+                          value: account.id,
+                          child: Text(
+                            account.detail == null
+                                ? account.title
+                                : '${account.title} (${account.detail})',
+                          ),
+                        ),
+                    ],
+                    onChanged: controller.loading
+                        ? null
+                        : controller.setAccount,
                   ),
-              ],
-              onChanged: controller.loading ? null : controller.setAccount,
-            ),
-          ),
-        if (bridged && home!.types.length > 1)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: SegmentedButton<BridgeGroupType>(
-              selected: {type!},
-              onSelectionChanged: controller.loading
-                  ? null
-                  : (s) => controller.setGroupType(s.single),
-              segments: [
-                for (final t in home.types)
-                  ButtonSegment(
-                    value: t,
-                    label: Text(groupTypeLabel(L10n.of(context), t)),
+                ),
+        ),
+        MotionReveal(
+          child: !(bridged && home!.types.length > 1)
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: SegmentedButton<BridgeGroupType>(
+                    selected: {type!},
+                    onSelectionChanged: controller.loading
+                        ? null
+                        : (s) => controller.setGroupType(s.single),
+                    segments: [
+                      for (final t in home.types)
+                        ButtonSegment(
+                          value: t,
+                          label: Text(groupTypeLabel(L10n.of(context), t)),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ),
+                ),
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
           child: Row(
@@ -182,17 +200,24 @@ class NewGroupView extends StatelessWidget {
                   onTap: controller.loading ? null : controller.selectPhoto,
                   child: CircleAvatar(
                     radius: Avatar.defaultSize / 2,
-                    child: avatar == null
-                        ? const Icon(Icons.add_a_photo_outlined)
-                        : ClipRRect(
-                            borderRadius: BorderRadius.circular(90),
-                            child: Image.memory(
-                              avatar,
-                              width: Avatar.defaultSize,
-                              height: Avatar.defaultSize,
-                              fit: BoxFit.cover,
+                    // Messenger: Das gewählte Bild blendet über das Symbol.
+                    child: MotionSwitcher(
+                      child: avatar == null
+                          ? const Icon(
+                              Icons.add_a_photo_outlined,
+                              key: ValueKey('no-avatar'),
+                            )
+                          : ClipRRect(
+                              key: ObjectKey(avatar),
+                              borderRadius: BorderRadius.circular(90),
+                              child: Image.memory(
+                                avatar,
+                                width: Avatar.defaultSize,
+                                height: Avatar.defaultSize,
+                                fit: BoxFit.cover,
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                 ),
               ],
@@ -201,96 +226,122 @@ class NewGroupView extends StatelessWidget {
           ),
         ),
         // Messenger: weitere Felder laut Bridge.
-        if (bridged && (type!.topic.allowed || type.topic.required))
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: TextField(
-              controller: controller.topicController,
-              readOnly: controller.loading,
-              minLines: 1,
-              maxLines: 4,
-              maxLength: type.topic.maxLength > 0 ? type.topic.maxLength : null,
-              decoration: InputDecoration(
-                hintText: type.topic.required
-                    ? L10n.of(context).newGroupDescriptionRequired
-                    : L10n.of(context).newGroupFieldDescription,
-              ),
-            ),
-          ),
-        if (bridged && (type!.username.allowed || type.username.required))
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: TextField(
-              controller: controller.usernameController,
-              readOnly: controller.loading,
-              autocorrect: false,
-              maxLength: type.username.maxLength > 0
-                  ? type.username.maxLength
-                  : null,
-              decoration: InputDecoration(
-                hintText: type.username.required
-                    ? L10n.of(context).newGroupPublicNameRequired
-                    : L10n.of(context).newGroupPublicNameOptional,
-              ),
-            ),
-          ),
-        if (disappearingCap != null)
-          ListTile(
-            leading: const Icon(Icons.timer_outlined),
-            title: Text(L10n.of(context).disappearingTitle),
-            trailing: DropdownButton<DisappearingPreset>(
-              value: controller.disappearing,
-              onChanged: controller.loading ? null : controller.setDisappearing,
-              items: [
-                for (final p in disappearingCap.presets)
-                  DropdownMenuItem(
-                    value: p,
-                    child: Text(p.label(L10n.of(context))),
+        MotionReveal(
+          child: !(bridged && (type!.topic.allowed || type.topic.required))
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: TextField(
+                    controller: controller.topicController,
+                    readOnly: controller.loading,
+                    minLines: 1,
+                    maxLines: 4,
+                    maxLength: type.topic.maxLength > 0
+                        ? type.topic.maxLength
+                        : null,
+                    decoration: InputDecoration(
+                      hintText: type.topic.required
+                          ? L10n.of(context).newGroupDescriptionRequired
+                          : L10n.of(context).newGroupFieldDescription,
+                    ),
                   ),
-              ],
-            ),
-          ),
+                ),
+        ),
+        MotionReveal(
+          child:
+              !(bridged && (type!.username.allowed || type.username.required))
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: TextField(
+                    controller: controller.usernameController,
+                    readOnly: controller.loading,
+                    autocorrect: false,
+                    maxLength: type.username.maxLength > 0
+                        ? type.username.maxLength
+                        : null,
+                    decoration: InputDecoration(
+                      hintText: type.username.required
+                          ? L10n.of(context).newGroupPublicNameRequired
+                          : L10n.of(context).newGroupPublicNameOptional,
+                    ),
+                  ),
+                ),
+        ),
+        MotionReveal(
+          child: disappearingCap == null
+              ? null
+              : ListTile(
+                  leading: const Icon(Icons.timer_outlined),
+                  title: Text(L10n.of(context).disappearingTitle),
+                  trailing: DropdownButton<DisappearingPreset>(
+                    value: controller.disappearing,
+                    onChanged: controller.loading
+                        ? null
+                        : controller.setDisappearing,
+                    items: [
+                      for (final p in disappearingCap.presets)
+                        DropdownMenuItem(
+                          value: p,
+                          child: Text(p.label(L10n.of(context))),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
         const SizedBox(height: 16),
         // Messenger: Öffentlich und Verschlüsselung gibt es nur bei
         // Matrix; im Netz entscheidet die Bridge.
-        if (!bridged) ...[
-          SwitchListTile.adaptive(
-            title: Text(
-              controller.createGroupType == CreateGroupType.space
-                  ? L10n.of(context).spaceIsPublic
-                  : L10n.of(context).groupIsPublic,
-            ),
-            value: controller.publicGroup,
-            onChanged: controller.loading ? null : controller.setPublicGroup,
-          ),
-          AnimatedSize(
-            duration: FluffyThemes.animationDuration,
-            curve: FluffyThemes.animationCurve,
-            child: controller.publicGroup
-                ? SwitchListTile.adaptive(
-                    title: Text(L10n.of(context).groupCanBeFoundViaSearch),
-                    value: controller.groupCanBeFound,
-                    onChanged: controller.loading
-                        ? null
-                        : controller.setGroupCanBeFound,
-                  )
-                : const SizedBox.shrink(),
-          ),
-          AnimatedSize(
-            duration: FluffyThemes.animationDuration,
-            curve: FluffyThemes.animationCurve,
-            child: controller.createGroupType == CreateGroupType.space
-                ? const SizedBox.shrink()
-                : SwitchListTile.adaptive(
-                    title: Text(
-                      L10n.of(context).enableEncryption,
-                      style: TextStyle(color: theme.colorScheme.onSurface),
+        MotionReveal(
+          child: bridged
+              ? null
+              : Column(
+                  children: [
+                    SwitchListTile.adaptive(
+                      title: Text(
+                        controller.createGroupType == CreateGroupType.space
+                            ? L10n.of(context).spaceIsPublic
+                            : L10n.of(context).groupIsPublic,
+                      ),
+                      value: controller.publicGroup,
+                      onChanged: controller.loading
+                          ? null
+                          : controller.setPublicGroup,
                     ),
-                    value: !controller.publicGroup,
-                    onChanged: null,
-                  ),
-          ),
-        ],
+                    AnimatedSize(
+                      duration: FluffyThemes.animationDuration,
+                      curve: FluffyThemes.animationCurve,
+                      child: controller.publicGroup
+                          ? SwitchListTile.adaptive(
+                              title: Text(
+                                L10n.of(context).groupCanBeFoundViaSearch,
+                              ),
+                              value: controller.groupCanBeFound,
+                              onChanged: controller.loading
+                                  ? null
+                                  : controller.setGroupCanBeFound,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    AnimatedSize(
+                      duration: FluffyThemes.animationDuration,
+                      curve: FluffyThemes.animationCurve,
+                      child: controller.createGroupType == CreateGroupType.space
+                          ? const SizedBox.shrink()
+                          : SwitchListTile.adaptive(
+                              title: Text(
+                                L10n.of(context).enableEncryption,
+                                style: TextStyle(
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                              ),
+                              value: !controller.publicGroup,
+                              onChanged: null,
+                            ),
+                    ),
+                  ],
+                ),
+        ),
         AnimatedSize(
           duration: FluffyThemes.animationDuration,
           curve: FluffyThemes.animationCurve,

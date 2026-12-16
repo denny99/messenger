@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/device_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/encryption/utils/key_verification.dart';
 import 'package:matrix/matrix.dart';
@@ -138,10 +139,14 @@ class RestoreBootstrapView extends StatelessWidget {
           decoration: InputDecoration(
             hintText: L10n.of(context).passphraseOrKey,
             prefixIcon: IconButton(
-              icon: Icon(
-                viewModel.value.obscureText
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+              // Messenger: Auge, Kreisel und Knopf wechseln mit Blenden.
+              icon: MotionSwitcher(
+                child: Icon(
+                  viewModel.value.obscureText
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  key: ValueKey(viewModel.value.obscureText),
+                ),
               ),
               onPressed: viewModel.toggleObscureText,
             ),
@@ -149,30 +154,36 @@ class RestoreBootstrapView extends StatelessWidget {
               context,
             ),
             errorMaxLines: 4,
-            suffixIcon: viewModel.value.isLoading
-                ? SizedBox.square(
-                    dimension: 32,
-                    child: Center(
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    ),
-                  )
-                : TextButton(
-                    style: TextButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppConfig.borderRadius / 2,
+            suffixIcon: MotionSwitcher(
+              child: viewModel.value.isLoading
+                  ? SizedBox.square(
+                      key: const ValueKey('loading'),
+                      dimension: 32,
+                      child: Center(
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
                         ),
                       ),
+                    )
+                  : TextButton(
+                      key: const ValueKey('button'),
+                      style: TextButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppConfig.borderRadius / 2,
+                          ),
+                        ),
+                      ),
+                      onPressed: viewModel.value.passphraseOrRecoveryKeyEntered
+                          ? () => viewModel.unlock(context)
+                          : () => viewModel.openRecoveryKeyFile(context),
+                      child: Text(
+                        viewModel.value.passphraseOrRecoveryKeyEntered
+                            ? L10n.of(context).unlock
+                            : L10n.of(context).openFile,
+                      ),
                     ),
-                    onPressed: viewModel.value.passphraseOrRecoveryKeyEntered
-                        ? () => viewModel.unlock(context)
-                        : () => viewModel.openRecoveryKeyFile(context),
-                    child: Text(
-                      viewModel.value.passphraseOrRecoveryKeyEntered
-                          ? L10n.of(context).unlock
-                          : L10n.of(context).openFile,
-                    ),
-                  ),
+            ),
           ),
         ),
         const SizedBox(height: 16),

@@ -6,6 +6,7 @@
 import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/bootstrap/view_model/bootstrap_view_model.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 class NewPassphraseView extends StatelessWidget {
@@ -114,10 +115,14 @@ class _PassphraseCheckListTile extends StatelessWidget {
     return Row(
       spacing: 8.0,
       children: [
-        Icon(
-          checked ? Icons.check_circle_outlined : Icons.circle_outlined,
-          color: checked ? theme.appColors.success : theme.colorScheme.error,
-          size: 20,
+        // Messenger: Erfüllt blendet das Häkchen über den Kreis.
+        MotionSwitcher(
+          child: Icon(
+            checked ? Icons.check_circle_outlined : Icons.circle_outlined,
+            key: ValueKey(checked),
+            color: checked ? theme.appColors.success : theme.colorScheme.error,
+            size: 20,
+          ),
         ),
         Text(label, style: TextStyle(fontSize: 12)),
       ],

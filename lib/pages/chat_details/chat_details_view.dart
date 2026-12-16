@@ -18,6 +18,7 @@ import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -240,16 +241,30 @@ class ChatDetailsView extends StatelessWidget {
                               ),
                               label: Row(
                                 mainAxisSize: .min,
-                                spacing: 4,
                                 children: [
-                                  if (room.allUsersVerified)
-                                    Icon(
-                                      Icons.verified,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.primary,
-                                      size: 18,
+                                  // Messenger: Das Häkchen „alle
+                                  // verifiziert“ springt auf, der Name
+                                  // rückt sanft zur Seite.
+                                  MotionSize(
+                                    duration: Motion.fast,
+                                    alignment: Alignment.center,
+                                    child: MotionPop(
+                                      visible: room.allUsersVerified,
+                                      child: Padding(
+                                        padding:
+                                            const EdgeInsetsDirectional.only(
+                                              end: 4,
+                                            ),
+                                        child: Icon(
+                                          Icons.verified,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
+                                          size: 18,
+                                        ),
+                                      ),
                                     ),
+                                  ),
                                   Flexible(
                                     child: Text(
                                       displayname,
@@ -347,29 +362,33 @@ class ChatDetailsView extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16.0,
                             ),
-                            child: SelectableLinkify(
-                              text: room.topic.isEmpty
-                                  ? L10n.of(context).noChatDescriptionYet
-                                  : room.topic,
-                              textScaleFactor: MediaQuery.textScalerOf(
-                                context,
-                              ).scale(1),
-                              options: const LinkifyOptions(humanize: false),
-                              linkStyle: TextStyle(
-                                color: theme.colorScheme.primary,
-                                decorationColor: theme.colorScheme.primary,
+                            // Messenger: Eine neue Beschreibung blendet über.
+                            child: MotionFade(
+                              child: SelectableLinkify(
+                                key: ValueKey(room.topic),
+                                text: room.topic.isEmpty
+                                    ? L10n.of(context).noChatDescriptionYet
+                                    : room.topic,
+                                textScaleFactor: MediaQuery.textScalerOf(
+                                  context,
+                                ).scale(1),
+                                options: const LinkifyOptions(humanize: false),
+                                linkStyle: TextStyle(
+                                  color: theme.colorScheme.primary,
+                                  decorationColor: theme.colorScheme.primary,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontStyle: room.topic.isEmpty
+                                      ? FontStyle.italic
+                                      : FontStyle.normal,
+                                  color: theme.textTheme.bodyMedium!.color,
+                                  decorationColor:
+                                      theme.textTheme.bodyMedium!.color,
+                                ),
+                                onOpen: (url) =>
+                                    UrlLauncher(context, url.url).launchUrl(),
                               ),
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontStyle: room.topic.isEmpty
-                                    ? FontStyle.italic
-                                    : FontStyle.normal,
-                                color: theme.textTheme.bodyMedium!.color,
-                                decorationColor:
-                                    theme.textTheme.bodyMedium!.color,
-                              ),
-                              onOpen: (url) =>
-                                  UrlLauncher(context, url.url).launchUrl(),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -468,30 +487,47 @@ class _MainChatDetailsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-      child: InkWell(
-        onTap: onPressed,
+    // Messenger: gibt beim Drücken nach; Symbol und Text (etwa Stumm/Laut)
+    // wechseln mit Blenden.
+    return PressScale(
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          child: Column(
-            crossAxisAlignment: .center,
-            mainAxisSize: .min,
-            children: [
-              Icon(icon, color: theme.colorScheme.secondary),
-              SizedBox(
-                width: 64,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  textAlign: .center,
-                  style: TextStyle(color: theme.colorScheme.secondary),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 8.0,
+            ),
+            child: Column(
+              crossAxisAlignment: .center,
+              mainAxisSize: .min,
+              children: [
+                MotionSwitcher(
+                  child: Icon(
+                    icon,
+                    key: ValueKey(icon),
+                    color: theme.colorScheme.secondary,
+                  ),
                 ),
-              ),
-            ],
+                SizedBox(
+                  width: 64,
+                  child: MotionFade(
+                    alignment: Alignment.center,
+                    child: Text(
+                      label,
+                      key: ValueKey(label),
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      textAlign: .center,
+                      style: TextStyle(color: theme.colorScheme.secondary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

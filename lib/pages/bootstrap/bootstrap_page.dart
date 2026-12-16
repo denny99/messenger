@@ -11,6 +11,7 @@ import 'package:fluffychat/pages/bootstrap/widgets/store_recovery_key_view.dart'
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/layouts/login_scaffold.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/view_model_builder.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,10 +65,16 @@ class BootstrapPage extends StatelessWidget {
                       context.go('/rooms');
                     },
                   ),
-            title: Text(title),
+            // Messenger: Titel, Weiter-Knopf und Schritte wechseln mit
+            // Blenden statt zu springen.
+            title: MotionFade(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(title, key: ValueKey(title)),
+            ),
             actions: [
-              if (viewModel.value.recoveryKey != null)
-                Padding(
+              MotionPop(
+                visible: viewModel.value.recoveryKey != null,
+                child: Padding(
                   padding: EdgeInsets.all(8),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
@@ -79,16 +86,35 @@ class BootstrapPage extends StatelessWidget {
                     child: Text(L10n.of(context).continueText),
                   ),
                 ),
+              ),
             ],
           ),
 
-          body: cryptoIdentityState == null
-              ? Center(child: CircularProgressIndicator.adaptive())
-              : !cryptoIdentityState.initialized || viewModel.value.reset
-              ? viewModel.value.recoveryKey == null
-                    ? NewPassphraseView(viewModel)
-                    : StoreRecoveryKeyView(viewModel)
-              : RestoreBootstrapView(viewModel),
+          // Der alte Schritt geht sofort: Eingabefelder und Scroll-Controller
+          // gehören dem ViewModel und dürfen nicht zweimal im Baum stehen.
+          body: MotionFade(
+            crossFade: false,
+            animateSize: false,
+            child: cryptoIdentityState == null
+                ? const Center(
+                    key: ValueKey('loading'),
+                    child: CircularProgressIndicator.adaptive(),
+                  )
+                : !cryptoIdentityState.initialized || viewModel.value.reset
+                ? viewModel.value.recoveryKey == null
+                      ? NewPassphraseView(
+                          viewModel,
+                          key: const ValueKey('new-passphrase'),
+                        )
+                      : StoreRecoveryKeyView(
+                          viewModel,
+                          key: const ValueKey('store-key'),
+                        )
+                : RestoreBootstrapView(
+                    viewModel,
+                    key: const ValueKey('restore'),
+                  ),
+          ),
         );
       },
     );
