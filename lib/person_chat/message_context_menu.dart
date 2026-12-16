@@ -7,6 +7,7 @@ import 'package:fluffychat/pages/chat/emoji_picker_dialog.dart';
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -330,7 +331,8 @@ Future<void> showMessageContextMenu(
     barrierDismissible: true,
     barrierLabel: L10n.of(context).messageMenuClose,
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 140),
+    // Messenger (Bewegung): bei „Bewegung reduzieren“ sofort da.
+    transitionDuration: Motion.of(context, Motion.fast),
     pageBuilder: (context, _, _) => _MessageMenuLayer(
       anchor: anchor,
       entries: entries,
@@ -511,22 +513,27 @@ class _ReactionRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           for (final emoji in messageQuickReactions)
-            SizedBox.square(
-              dimension: size,
-              child: InkResponse(
-                radius: size / 2,
-                onTap: () => onReact(emoji),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: reacted.contains(emoji)
-                      ? BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: theme.colorScheme.primaryContainer,
-                        )
-                      : null,
-                  child: Text(
-                    emoji,
-                    style: TextStyle(fontSize: touch ? 26 : 22),
+            // Messenger (Bewegung): das Emoji gibt beim Drücken nach.
+            PressScale(
+              hoverScale: 1.12,
+              pressedScale: 0.9,
+              child: SizedBox.square(
+                dimension: size,
+                child: InkResponse(
+                  radius: size / 2,
+                  onTap: () => onReact(emoji),
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: reacted.contains(emoji)
+                        ? BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: theme.colorScheme.primaryContainer,
+                          )
+                        : null,
+                    child: Text(
+                      emoji,
+                      style: TextStyle(fontSize: touch ? 26 : 22),
+                    ),
                   ),
                 ),
               ),
@@ -763,7 +770,7 @@ class _MessageHoverActionsState extends State<MessageHoverActions> {
       ignoring: !_hovered,
       child: AnimatedOpacity(
         opacity: _hovered ? 1 : 0,
-        duration: const Duration(milliseconds: 100),
+        duration: Motion.of(context, const Duration(milliseconds: 100)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Material(

@@ -159,7 +159,16 @@ class _GifPickerState extends State<GifPicker> {
               ),
             )
           else
-            _grid(_results!),
+            // Messenger (Bewegung): neue Ergebnisse blenden ein.
+            TweenAnimationBuilder<double>(
+              key: ObjectKey(_results),
+              tween: Tween(begin: 0, end: 1),
+              duration: Motion.of(context, Motion.medium),
+              curve: Motion.curve,
+              builder: (context, opacity, sliver) =>
+                  SliverOpacity(opacity: opacity, sliver: sliver),
+              child: _grid(_results!),
+            ),
           // Pflichtangabe der Giphy-API.
           _header(theme, 'Powered by GIPHY'),
         ],

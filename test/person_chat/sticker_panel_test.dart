@@ -3,6 +3,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/sticker_panel.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/panel_chrome.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -168,6 +169,9 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'meins1');
     await tester.pump();
+    // Abschnitte und Suche blenden über.
+    await tester.pump(Motion.fast);
+    await tester.pump(Motion.fast);
     // meins1, meins10, meins11
     expect(stickers(), 3);
     expect(find.text('Sticker erstellen'), findsNothing);

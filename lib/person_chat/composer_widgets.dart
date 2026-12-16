@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'composer_actions.dart';
 import 'composer_logic.dart';
+import 'delete_on_read_widgets.dart';
 import 'gif_picker.dart';
 import 'giphy.dart';
 import 'scheduled_messages.dart';
@@ -354,16 +355,8 @@ class ComposerSendButton extends StatelessWidget {
     final flame = canSend && deleteOnRead;
     final send = IconButton(
       key: const Key('person_chat_send_button'),
-      icon: Badge(
-        isLabelVisible: flame,
-        backgroundColor: theme.colorScheme.error,
-        label: Icon(
-          Icons.local_fire_department,
-          size: 10,
-          color: theme.colorScheme.onError,
-        ),
-        child: const Icon(Icons.send_outlined),
-      ),
+      // Messenger (Bewegung): die Flamme wächst hervor.
+      icon: FlameBadge(visible: flame, child: const Icon(Icons.send_outlined)),
       tooltip: flame
           ? L10n.of(context).personChatSendDeletedAfterReading
           : L10n.of(context).send,
@@ -394,14 +387,8 @@ class ComposerSendButton extends StatelessWidget {
                   onTap: onSend,
                   child: Padding(
                     padding: const EdgeInsets.only(left: 12, right: 8),
-                    child: Badge(
-                      isLabelVisible: flame,
-                      backgroundColor: theme.colorScheme.error,
-                      label: Icon(
-                        Icons.local_fire_department,
-                        size: 10,
-                        color: theme.colorScheme.onError,
-                      ),
+                    child: FlameBadge(
+                      visible: flame,
                       child: Icon(Icons.send_outlined, color: fg, size: 22),
                     ),
                   ),

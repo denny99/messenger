@@ -388,13 +388,25 @@ class _StickerPanelState extends State<StickerPanel> {
                       .clamp(3, 10);
                   _grid.clear();
                   _cellActions.clear();
-                  return searching
-                      ? _searchResults(packs, columns)
-                      : _sectionList(sections, columns);
+                  // Messenger (Bewegung): Suche und Abschnitte blenden über.
+                  return MotionSwitcher(
+                    expand: true,
+                    scale: 1,
+                    child: KeyedSubtree(
+                      key: ValueKey(searching),
+                      child: searching
+                          ? _searchResults(packs, columns)
+                          : _sectionList(sections, columns),
+                    ),
+                  );
                 },
               ),
             ),
-            if (!searching) _navigationBar(theme, sections),
+            // Messenger (Bewegung): die Leiste klappt beim Suchen weg.
+            MotionReveal(
+              alignment: Alignment.bottomCenter,
+              child: searching ? null : _navigationBar(theme, sections),
+            ),
           ],
         ),
       ),
@@ -475,12 +487,18 @@ class _StickerPanelState extends State<StickerPanel> {
             ),
           ),
         ),
-        GridView.count(
-          crossAxisCount: columns,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          children: tiles,
+        // Messenger (Bewegung): „mehr“ klappt den Abschnitt auf.
+        AnimatedSize(
+          duration: Motion.of(context, Motion.medium),
+          curve: Motion.curve,
+          alignment: Alignment.topCenter,
+          child: GridView.count(
+            crossAxisCount: columns,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            children: tiles,
+          ),
         ),
       ],
     );
