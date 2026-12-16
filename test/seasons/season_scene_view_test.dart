@@ -259,4 +259,59 @@ void main() {
     expect(scenePainter, findsNothing);
     expect(bundle.loads.keys, contains('assets/seasons/summer/scene.json'));
   });
+
+  group('Wechsel der Szene', () {
+    /// Deckkraft der obersten (neuen) Szene.
+    double newOpacity(WidgetTester tester) => tester
+        .widget<FadeTransition>(
+          find.ancestor(
+            of: scenePainter.last,
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .opacity
+        .value;
+
+    testWidgets('neue Szene blendet über die alte, danach nur noch eine', (
+      tester,
+    ) async {
+      final bundle = fixtureBundle();
+      await preload(tester, bundle);
+      await preload(tester, bundle, dark: true);
+      await pumpScene(tester, bundle);
+      // Die erste Szene blendet ein.
+      expect(newOpacity(tester), lessThan(1));
+      await tester.pump(seasonSceneFade);
+      await tester.pump();
+      expect(scenePainter, findsOneWidget);
+      expect(newOpacity(tester), 1);
+
+      await pumpScene(tester, bundle, dark: true);
+      await tester.pump(seasonSceneFade ~/ 2);
+      // Mitten im Wechsel: alte und neue Szene, die neue halb da.
+      expect(scenePainter, findsNWidgets(2));
+      expect(newOpacity(tester), inExclusiveRange(0, 1));
+
+      await tester.pump(seasonSceneFade);
+      await tester.pump();
+      expect(scenePainter, findsOneWidget);
+      expect(newOpacity(tester), 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('bei „Animationen reduzieren“ springt die Szene', (
+      tester,
+    ) async {
+      final bundle = fixtureBundle();
+      await preload(tester, bundle);
+      await preload(tester, bundle, dark: true);
+      await pumpScene(tester, bundle, disableAnimations: true);
+      expect(newOpacity(tester), 1);
+
+      await pumpScene(tester, bundle, disableAnimations: true, dark: true);
+      await tester.pump();
+      expect(scenePainter, findsOneWidget);
+      expect(newOpacity(tester), 1);
+    });
+  });
 }
