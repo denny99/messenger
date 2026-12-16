@@ -35,6 +35,9 @@ BUBBLE = ('<rect x="30" y="33" width="40" height="34" rx="11" fill="{c}" stroke=
           '<path d="M35 61 L31 76 L46 67 Z" fill="{c}" stroke="{c}" stroke-width="{w}" stroke-linejoin="round"/>')
 
 
+LINE = 2.2  # Dicke der dunklen Kontur, überall gleich
+
+
 def silhouette(color, grow):
     """Ring und Blase als eine Fläche, um [grow] Einheiten nach außen gewachsen."""
     return (RING.format(c=color, w=7.2 + 2 * grow) + BUBBLE.format(c=color, w=2 * grow))
@@ -42,13 +45,25 @@ def silhouette(color, grow):
 
 def logo_with(face):
     """Das Logo als Figur: ohne den Kasten des App-Symbols, dafür mit dunkler Kontur und weißem
-    Sticker-Rand wie die Saison-Figuren, damit es auf hellem und dunklem Grund steht. Wo der Ring
-    vor der Blase vorbeiläuft, zeigt die Lücke die Kontur."""
+    Sticker-Rand wie die Saison-Figuren, damit es auf hellem und dunklem Grund steht."""
     svg = open(LOGO).read().strip()
-    assert svg.endswith('</svg>') and svg.count(BOX) == 1
+    assert svg.endswith('</svg>')
     outline = ('<g transform="translate(50 50) scale(0.97) translate(-50 -50)">'
-               + silhouette(EDGE, 4.2) + silhouette(OUTLINE, 2.2) + '</g>')
-    svg = svg.replace(BOX, outline)
+               + silhouette(EDGE, LINE * 2) + silhouette(OUTLINE, LINE) + '</g>')
+    # Die Blase bekommt ihre eigene Kontur über dem hinteren Ring, sonst stößt Weiß ohne Linie an Orange.
+    bubble_line = BUBBLE.format(c=OUTLINE, w=2 * LINE)
+    # Statt der Lücke, die das Logo um den vorderen Ring in die Blase schneidet, läuft der Ring mit einer
+    # Kontur so dick wie außen über die Blase.
+    front = '<path d="M10 47 A40 11 0 0 0 90 47" fill="none" stroke="#F2A93B" stroke-width="7.2"></path>'
+    # Nur im Mittelteil: an den Ringenden ergäbe der Rand der Linie eine Naht quer über dem Orange.
+    front_line = ('<clipPath id="mid"><rect x="16" y="0" width="68" height="100"/></clipPath>'
+                  f'<path d="M10 47 A40 11 0 0 0 90 47" fill="none" stroke="{OUTLINE}" '
+                  f'stroke-width="{7.2 + 2 * LINE}" clip-path="url(#mid)"/>')
+    bubble = '<rect x="30" y="33" width="40" height="34" rx="11" fill="#FFFFFF"></rect>'
+    for part, replacement in ((BOX, outline), ('<g mask="url(#k)">', '<g>'), (bubble, bubble_line + bubble),
+                              (front, front_line + front)):
+        assert svg.count(part) == 1, part
+        svg = svg.replace(part, replacement)
     return svg[:-len('</svg>')] + face + '</svg>'
 
 
