@@ -1,0 +1,18 @@
+{
+  "images": [
+    {
+      "filename": "SeasonIcon-summer-512.png",
+      "idiom": "universal",
+      "scale": "1x"
+    },
+    {
+      "filename": "SeasonIcon-summer-1024.png",
+      "idiom": "universal",
+      "scale": "2x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

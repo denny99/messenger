@@ -56,6 +56,10 @@ path = [
     "android/fastlane/metadata/android/*/images/logo.png",
     "ios/Runner/Assets.xcassets/AppIcon.appiconset/**",
     "macos/Runner/Assets.xcassets/AppIcon.appiconset/**",
+    # Messenger: Saison-Varianten des Symbols (assets/logo/seasons/gen.py).
+    "assets/logo/seasons/**",
+    "ios/Runner/Assets.xcassets/AppIcon-*.appiconset/**",
+    "macos/Runner/Assets.xcassets/SeasonIcon-*.imageset/**",
     "web/icons/**",
     "web/favicon.png",
     "web/splash/**",
