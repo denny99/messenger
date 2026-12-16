@@ -1155,7 +1155,7 @@ index 0000000..8fe0609
 +	return string(b)
 +}
 diff --git a/pkg/connector/client.go b/pkg/connector/client.go
-index e47f09f..eb12492 100644
+index e47f09f..1814ab3 100644
 --- a/pkg/connector/client.go
 +++ b/pkg/connector/client.go
 @@ -11,6 +11,7 @@ import (
@@ -1190,7 +1190,7 @@ index e47f09f..eb12492 100644
  	// Sender drives outbound email (SMTP or Gmail API). Populated by
  	// LoadUserLogin via email.PickSender; consulted by HandleMatrixMessage.
  	Sender email.Sender
-@@ -102,6 +120,23 @@ type EmailClient struct {
+@@ -102,6 +120,29 @@ type EmailClient struct {
  	// Synchronization
  	historySyncMutex sync.Mutex
  	lastSyncTime     time.Time
@@ -1211,10 +1211,16 @@ index e47f09f..eb12492 100644
 +	chatLeaveMessages func(ctx context.Context, key networkid.PortalKey) ([]*database.Message, error)
 +	chatLeaveIMAP     imapBatchTrasher
 +	chatLeaveDone     func(chatTrashStats)
++
++	// readTrash (Patch "kontakte"): gelesene Mails, die gesammelt in den
++	// Papierkorb gehen (read_trash.go). readTrashDone (Testnaht, nil im
++	// Betrieb) meldet das Ende jedes Durchgangs.
++	readTrash     readTrashQueue
++	readTrashDone func(chatTrashStats)
  }
  
  var (
-@@ -330,6 +365,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
+@@ -330,6 +371,7 @@ func (ec *EmailConnector) startGmailInboundIfApplicable(ctx context.Context, ema
  		return err
  	}
  	emailClient.GmailAPIInbound = true
@@ -1222,7 +1228,7 @@ index e47f09f..eb12492 100644
  	return nil
  }
  
-@@ -601,6 +637,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
+@@ -601,6 +643,7 @@ func (ec *EmailClient) Connect(ctx context.Context) {
  
  	// Start background loops now that IDLE is running and baseline/backfill are done
  	ec.startLoops()
@@ -1230,7 +1236,7 @@ index e47f09f..eb12492 100644
  
  	// Report successful IDLE startup - the coordinator will promote to CONNECTED
  	ec.stateCoordinator.ReportSimpleEvent("inbox", "idle_started", true, "", nil)
-@@ -871,15 +908,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
+@@ -871,15 +914,17 @@ func (ec *EmailClient) performPeriodicSync(ctx context.Context) {
  // msgtypes that aren't declared here, so all four (image/file/video/audio)
  // must appear or media simply won't reach the connector.
  //
@@ -1251,7 +1257,7 @@ index e47f09f..eb12492 100644
  		Formatting: event.FormattingFeatureMap{
  			event.FmtBold:           event.CapLevelFullySupported,
  			event.FmtItalic:         event.CapLevelFullySupported,
-@@ -919,7 +958,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
+@@ -919,7 +964,9 @@ func (ec *EmailClient) GetCapabilities(ctx context.Context, portal *bridgev2.Por
  		},
  		Reply:           event.CapLevelFullySupported,
  		Edit:            event.CapLevelRejected,
@@ -1360,10 +1366,10 @@ index 512e80a..48c6339 100644
  		UserID:   userID,
 diff --git a/pkg/connector/client_contact.go b/pkg/connector/client_contact.go
 new file mode 100644
-index 0000000..c1bc0b6
+index 0000000..ef012db
 --- /dev/null
 +++ b/pkg/connector/client_contact.go
-@@ -0,0 +1,666 @@
+@@ -0,0 +1,678 @@
 +// Kontakt-Räume (Patch "kontakte"): Mails verhalten sich wie Chat-Nachrichten
 +// je Kontakt statt ein Raum je Mail-Thread.
 +//
@@ -1826,6 +1832,16 @@ index 0000000..c1bc0b6
 +	if x != nil && x.messageID != "" {
 +		om.MessageID = x.messageID
 +	}
++	// Patch "kontakte": die in Omnigram gesetzte Signatur des Postfachs
++	// (mail_settings.go), hier und nicht in composeContactMail, damit
++	// Entwürfe sie nicht bekommen. Kontakt-Mails zitieren nicht, also steht
++	// sie am Ende.
++	if sig := ec.outboundSignature(msg.Content); sig != "" {
++		om.TextBody = appendSignatureText(om.TextBody, sig)
++		if om.HTMLBody != "" {
++			om.HTMLBody = appendSignatureHTML(om.HTMLBody, sig)
++		}
++	}
 +	to := om.To
 +	fromAddr := om.From.Address
 +	if isMediaContent(msg.Content) {
@@ -2022,7 +2038,9 @@ index 0000000..c1bc0b6
 +		TextBody:   h.TextBody,
 +		HTMLBody:   htmlBody,
 +	}
-+	if h.InReplyTo == "" && ec.Signature != "" {
++	// Patch "kontakte": eine eigene Signatur (mail_settings.go) ersetzt die
++	// aus Gmail; sie kommt erst beim Senden dazu (handleContactOutbound).
++	if h.InReplyTo == "" && ec.Signature != "" && ec.ownSignature() == "" {
 +		om.TextBody = email.AppendSignature(om.TextBody, ec.Signature, false)
 +		if om.HTMLBody != "" {
 +			om.HTMLBody = email.AppendSignature(om.HTMLBody, ec.Signature, true)
@@ -2232,7 +2250,7 @@ index 0000000..71561ad
 +	}
 +}
 diff --git a/pkg/connector/client_send.go b/pkg/connector/client_send.go
-index 89309c8..a2532fa 100644
+index 89309c8..0158e40 100644
 --- a/pkg/connector/client_send.go
 +++ b/pkg/connector/client_send.go
 @@ -59,6 +59,47 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
@@ -2296,19 +2314,28 @@ index 89309c8..a2532fa 100644
  		}
  	} else {
  		inReplyTo, references = computeReplyChain(thread, msg.ReplyTo)
-@@ -113,7 +158,10 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+@@ -113,12 +158,18 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
  	// Pick From: the alias the most recent inbound was addressed to wins
  	// (when it's known and is one of our addresses); otherwise the primary.
  	fromAddr, fromName := pickFromAddressFromSlice(ec, thread, selves)
 -	om := buildOutgoingMessage(fromAddr, fromName, thread, msg, inReplyTo, references, to, cc)
-+	om := buildOutgoingMessage(fromAddr, fromName, thread, msg.Content, bodyText, inReplyTo, references, to, cc)
++	// Patch "kontakte": die in Omnigram gesetzte Signatur des Postfachs
++	// (mail_settings.go) steht hinter dem Text und vor dem Zitat.
++	om := buildOutgoingMessage(fromAddr, fromName, thread, msg.Content, bodyText, ec.outboundSignature(msg.Content), inReplyTo, references, to, cc)
 +	if x != nil && x.messageID != "" {
 +		om.MessageID = x.messageID
 +	}
  	// Append the user's Gmail-side signature on NEW threads only, matching
  	// the Gmail web UI's "include signature on first message in thread"
  	// behavior. Signature is empty when the account isn't OAuth-Gmail or
-@@ -136,18 +184,21 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+ 	// when the user hasn't configured one — AppendSignature is a no-op then.
+-	if inReplyTo == "" && len(references) == 0 && ec.Signature != "" {
++	// Patch "kontakte": eine eigene Signatur ersetzt die aus Gmail.
++	if inReplyTo == "" && len(references) == 0 && ec.Signature != "" && ec.ownSignature() == "" {
+ 		om.TextBody = email.AppendSignature(om.TextBody, ec.Signature, false)
+ 		if om.HTMLBody != "" {
+ 			om.HTMLBody = email.AppendSignature(om.HTMLBody, ec.Signature, true)
+@@ -136,18 +187,21 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
  	// Pull Matrix media (if any) into an EmailAttachment. Best-effort: a
  	// failure here aborts the send because the user clearly intended to
  	// attach something.
@@ -2334,7 +2361,7 @@ index 89309c8..a2532fa 100644
  		return nil, fmt.Errorf("build mime: %w", err)
  	}
  
-@@ -164,7 +215,7 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
+@@ -164,7 +218,7 @@ func (ec *EmailClient) handleMatrixMessageOutbound(ctx context.Context, msg *bri
  	// conversation in the sender's mailbox instead of starting a new one.
  	serverID, err := ec.Sender.Send(ctx, mimeBytes, fromAddr, recipientStrs, thread.GmailThreadID)
  	if err != nil {
@@ -2343,7 +2370,7 @@ index 89309c8..a2532fa 100644
  		return nil, fmt.Errorf("send: %w", err)
  	}
  
-@@ -389,7 +440,11 @@ func resolveReplyAllRecipients(thread *email.EmailThread, selves []string) ([]ne
+@@ -389,7 +443,11 @@ func resolveReplyAllRecipients(thread *email.EmailThread, selves []string) ([]ne
  		}
  	}
  	if len(to) == 0 && len(cc) == 0 {
@@ -2356,7 +2383,7 @@ index 89309c8..a2532fa 100644
  	}
  	return to, cc, nil
  }
-@@ -431,6 +486,11 @@ func parseAddrIfAllowed(raw string, selves, seen map[string]bool) (netmail.Addre
+@@ -431,6 +489,11 @@ func parseAddrIfAllowed(raw string, selves, seen map[string]bool) (netmail.Addre
  	if err != nil {
  		return netmail.Address{}, false
  	}
@@ -2368,7 +2395,7 @@ index 89309c8..a2532fa 100644
  	key := strings.ToLower(a.Address)
  	if selves[key] {
  		return netmail.Address{}, false
-@@ -474,7 +534,10 @@ func pickFromAddressFromSlice(ec *EmailClient, thread *email.EmailThread, selves
+@@ -474,7 +537,13 @@ func pickFromAddressFromSlice(ec *EmailClient, thread *email.EmailThread, selves
  // buildOutgoingMessage assembles the OutgoingMessage from the Matrix event
  // content and resolved threading metadata. Re: prefixing matches RFC 5322
  // convention (case-insensitive check so we don't double-prefix).
@@ -2376,11 +2403,14 @@ index 89309c8..a2532fa 100644
 +//
 +// bodyText is the text of the mail (for media: the caption only, see
 +// outboundBodyText); content supplies the HTML alternative.
-+func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread, content *event.MessageEventContent, bodyText string, inReplyTo string, references []string, to, cc []netmail.Address) *email.OutgoingMessage {
++//
++// signature (Patch "kontakte") is the account's own signature ("" = none);
++// it goes after the user's text and before the quoted parent.
++func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread, content *event.MessageEventContent, bodyText, signature string, inReplyTo string, references []string, to, cc []netmail.Address) *email.OutgoingMessage {
  	domain := ""
  	if at := strings.LastIndex(fromAddr, "@"); at >= 0 {
  		domain = fromAddr[at+1:]
-@@ -493,10 +556,10 @@ func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread,
+@@ -493,10 +562,15 @@ func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread,
  		subject = email.NormalizeReplySubject(subject)
  	}
  
@@ -2391,15 +2421,20 @@ index 89309c8..a2532fa 100644
 -		htmlBody = msg.Content.FormattedBody
 +	if content.Format == event.FormatHTML && strings.TrimSpace(bodyText) != "" {
 +		htmlBody = content.FormattedBody
++	}
++	// Patch "kontakte": Signatur hinter den Text, vor das Zitat unten.
++	textBody = appendSignatureText(textBody, signature)
++	if htmlBody != "" {
++		htmlBody = appendSignatureHTML(htmlBody, signature)
  	}
  
  	// Gmail-style quote: when this is a reply and we know the parent's body,
-@@ -521,7 +584,7 @@ func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread,
+@@ -521,7 +595,7 @@ func buildOutgoingMessage(fromAddr, fromName string, thread *email.EmailThread,
  					// No HTML alternative from Matrix side, but the parent had
  					// HTML — promote the plain reply body to HTML so the
  					// recipient's client renders the gmail_quote properly.
 -					htmlBody = `<div dir="ltr">` + htmlEscapeOutbound(msg.Content.Body) + `</div><br>` + quoteHTML
-+					htmlBody = `<div dir="ltr">` + htmlEscapeOutbound(bodyText) + `</div><br>` + quoteHTML
++					htmlBody = `<div dir="ltr">` + appendSignatureHTML(htmlEscapeOutbound(bodyText), signature) + `</div><br>` + quoteHTML
  				}
  			}
  		}
@@ -2770,7 +2805,7 @@ index a055350..02994f2 100644
  
  // fnConfig handles bridge configuration commands
 diff --git a/pkg/connector/connector.go b/pkg/connector/connector.go
-index da580c6..d87f295 100644
+index da580c6..882a179 100644
 --- a/pkg/connector/connector.go
 +++ b/pkg/connector/connector.go
 @@ -23,13 +23,16 @@ import (
@@ -2807,7 +2842,18 @@ index da580c6..d87f295 100644
  	// initCancel cancels the long-lived context used for the dedup cleanup
  	// goroutine. Set in Init, called from Stop.
  	initCancel context.CancelFunc
-@@ -106,6 +112,13 @@ func (ec *EmailConnector) GetName() bridgev2.BridgeName {
+@@ -62,6 +68,10 @@ type EmailConnector struct {
+ 	// once by handleMatrixMessageOutbound.
+ 	pendingDMRepliesMu sync.Mutex
+ 	pendingDMReplies   map[networkid.PortalID]struct{}
++
++	// userSettings (Patch "kontakte"): Einstellungen je Matrix-Nutzer
++	// (mail_settings.go); nil ohne Tabelle, dann ist alles aus.
++	userSettings mailUserSettingsStore
+ }
+ 
+ // MarkPortalNextReplyDM flags the next outbound in the given portal as a
+@@ -106,6 +116,13 @@ func (ec *EmailConnector) GetName() bridgev2.BridgeName {
  
  func (ec *EmailConnector) Init(bridge *bridgev2.Bridge) {
  	ec.Bridge = bridge
@@ -2821,7 +2867,7 @@ index da580c6..d87f295 100644
  
  	// Initialize config with default values
  	imapConfig := IMAPConfig{
-@@ -237,6 +250,21 @@ func (ec *EmailConnector) Init(bridge *bridgev2.Bridge) {
+@@ -237,6 +254,31 @@ func (ec *EmailConnector) Init(bridge *bridgev2.Bridge) {
  	}
  	ec.Processor.SetDedupChecker(&dedupAdapter{store: ec.SentDedup})
  
@@ -2834,6 +2880,16 @@ index da580c6..d87f295 100644
 +		ec.Processor.SetSenderNameStore(senderNames)
 +	}
 +
++	// Patch "kontakte": Einstellungen je Matrix-Nutzer, z. B. "Gelesene
++	// Mails in den Papierkorb" (mail_settings.go, read_trash.go). Ohne
++	// Tabelle bleibt der Schalter aus.
++	userSettings := &UserSettingsQuery{DB: bridge.DB, BridgeID: ec.GetName().BeeperBridgeType}
++	if err := userSettings.CreateTable(ctx); err != nil {
++		bridge.Log.Error().Err(err).Msg("Failed to create matrimail_user_settings; trash on read is unavailable")
++	} else {
++		ec.userSettings = userSettings
++	}
++
 +	// Patch "kontakte": Entwürfe aus der App (mail_draft.go). Tabelle und
 +	// Handler für das Event com.deltastone.mail.draft.
 +	if err := ec.initDrafts(ctx); err != nil {
@@ -2843,7 +2899,7 @@ index da580c6..d87f295 100644
  	// Alias resolver: when an inbound email lands, pickDeliveredTo needs the
  	// list of addresses that count as "this user" (primary + send-as
  	// aliases) so it can detect that mail addressed to e.g.
-@@ -404,6 +432,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
+@@ -404,6 +446,15 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
  				Args:        `paste-code <redirect-url> | paste-token <email> <refresh_token> | revoke <email>`,
  			},
  		},
@@ -2859,16 +2915,19 @@ index da580c6..d87f295 100644
  		&commands.FullHandler{
  			Func: func(ce *commands.Event) { fnBacklog(ce, ec) },
  			Name: "backlog",
-@@ -446,6 +483,8 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
+@@ -446,6 +497,11 @@ func (ec *EmailConnector) createCommands() []commands.CommandHandler {
  
  func (ec *EmailConnector) Start(ctx context.Context) error {
  	ec.Bridge.Log.Info().Msg("Email connector starting...")
 +	// Patch "kontakte": "Chat leeren" legt Mails in den Papierkorb (clear_chat.go).
 +	ec.registerClearChatRoute()
++	// Patch "kontakte": Signatur je Postfach, "Gelesene Mails in den
++	// Papierkorb" je Nutzer (mail_settings.go).
++	ec.registerMailSettingsRoutes()
  	return nil
  }
  
-@@ -520,6 +559,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
+@@ -520,6 +576,12 @@ func (d *dedupAdapter) IsOurMessage(ctx context.Context, receiver, messageID str
  	if d == nil || d.store == nil {
  		return false, nil
  	}
@@ -2881,7 +2940,7 @@ index da580c6..d87f295 100644
  	return d.store.Exists(ctx, receiver, messageID)
  }
  
-@@ -529,6 +574,8 @@ func (ec *EmailConnector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities
+@@ -529,6 +591,8 @@ func (ec *EmailConnector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities
  	return &bridgev2.NetworkGeneralCapabilities{
  		DisappearingMessages: false,
  		AggressiveUpdateInfo: false,
@@ -2890,7 +2949,7 @@ index da580c6..d87f295 100644
  	}
  }
  
-@@ -539,6 +586,16 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
+@@ -539,6 +603,16 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
  	if len(userIDStr) > 6 && userIDStr[:6] == "email:" {
  		userIDStr = userIDStr[6:]
  	}
@@ -2907,7 +2966,7 @@ index da580c6..d87f295 100644
  	return &bridgev2.UserInfo{
  		Name:        &userIDStr,
  		Avatar:      nil,
-@@ -549,6 +606,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
+@@ -549,6 +623,10 @@ func (ec *EmailConnector) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost
  
  // GetChatInfo implements the bridgev2 interface for portal/room creation
  func (ec *EmailConnector) GetChatInfo(ctx context.Context, portal *bridgev2.Portal, userLogin *bridgev2.UserLogin, portalID networkid.PortalKey) (*bridgev2.ChatInfo, error) {
@@ -2918,13 +2977,17 @@ index da580c6..d87f295 100644
  	// Extract thread ID from portal ID
  	threadID := string(portalID.ID)
  	if len(threadID) > 7 && threadID[:7] == "thread:" {
-@@ -649,6 +710,9 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
+@@ -649,6 +727,13 @@ func (ec *EmailConnector) GetDBMetaTypes() database.MetaTypes {
  		// last-known thread state for normal threads) across the 24h
  		// ThreadManager cache TTL. See pkg/connector/portal_metadata.go.
  		Portal: func() any { return &PortalMetadata{} },
 +		// Per bridged mail part: Message-ID, References, subject, mailbox/UID,
 +		// so a Matrix reply in a contact room becomes a mail reply.
 +		Message: func() any { return &email.MessageMetadata{} },
++		// Patch "kontakte": Login-Metadaten mit Typ, damit Einstellungen je
++		// Postfach (Signatur, mail_settings.go) einen Neustart überstehen.
++		// Vorher las bridgev2 sie als leeres Objekt.
++		UserLogin: func() any { return &EmailLoginMetadata{} },
  	}
  }
  
@@ -3381,10 +3444,10 @@ index 7da014c..52b20c1 100644
  	}
 diff --git a/pkg/connector/imap_sync.go b/pkg/connector/imap_sync.go
 new file mode 100644
-index 0000000..dc10631
+index 0000000..90510b6
 --- /dev/null
 +++ b/pkg/connector/imap_sync.go
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,331 @@
 +package connector
 +
 +// Matrix -> IMAP: Lesebestätigungen setzen \Seen, gelöschte Mails wandern in
@@ -3473,24 +3536,34 @@ index 0000000..dc10631
 +		}
 +		msgs = found
 +	}
-+	if msg.ExactMessage != nil {
-+		msgs = append(msgs, msg.ExactMessage)
-+	}
 +
 +	limit := maxReceiptMails
 +	if ec.IMAPClient == nil {
 +		limit = maxGmailReceiptMails
 +	}
++	// Patch "kontakte": "Gelesene Mails in den Papierkorb" (read_trash.go),
++	// nur die mit dieser Bestätigung neu gelesenen Mails.
++	var trashRefs []imap.MailRef
++	if ec.readTrashApplies(ctx, msg) {
++		trashRefs = selectReadTargets(readTrashCandidates(msgs, msg.ExactMessage, msg.LastRead), ec.isOwnMail, limit)
++	}
++	if msg.ExactMessage != nil {
++		msgs = append(msgs, msg.ExactMessage)
++	}
++
 +	refs := selectReadTargets(msgs, ec.isOwnMail, limit)
 +	if len(refs) == 0 {
 +		return nil
 +	}
 +	if ec.IMAPClient == nil {
 +		ec.markReadInGmail(log, refs)
-+		return nil
++	} else {
++		log.Debug().Int("mails", len(refs)).Msg("Read receipt: queueing mails to mark as read on IMAP")
++		ec.IMAPClient.MarkSeen(refs)
 +	}
-+	log.Debug().Int("mails", len(refs)).Msg("Read receipt: queueing mails to mark as read on IMAP")
-+	ec.IMAPClient.MarkSeen(refs)
++	if len(trashRefs) > 0 {
++		ec.queueReadTrash(trashRefs)
++	}
 +	return nil
 +}
 +
@@ -3578,11 +3651,19 @@ index 0000000..dc10631
 +}
 +
 +// isOwnMail reports whether a bridged message is the user's own outbound mail.
++//
++// Patch "kontakte": IsDoublePuppeted zählt nicht mehr. mautrix v0.26.1 liest
++// die Spalte double_puppeted als "gesetzt", sobald sie nicht NULL ist
++// (Message.Scan: doublePuppeted.Valid), also auch bei false; jede Zeile aus
++// der Bridge-DB galt damit als eigene Mail, und Lesebestätigungen setzten
++// nie \Seen. Stattdessen: Absender (eigene Adresse, Alias, aus Matrix
++// gesendet) oder ein Gesendet-Ordner in den Metadaten (wie
++// Processor.isOutboundMessage).
 +func (ec *EmailClient) isOwnMail(m *database.Message) bool {
 +	if m == nil {
 +		return false
 +	}
-+	if m.IsDoublePuppeted {
++	if mailbox, _ := mailLocationFromMeta(m.Metadata); isSentMailbox(mailbox) {
 +		return true
 +	}
 +	if ec.UserLogin != nil && ec.UserLogin.UserMXID != "" && m.SenderMXID == ec.UserLogin.UserMXID {
@@ -3597,6 +3678,13 @@ index 0000000..dc10631
 +		}
 +	}
 +	return false
++}
++
++// isSentMailbox (Patch "kontakte"): ein Gesendet-Ordner, erkannt wie in
++// Processor.isOutboundMessage ("sent" im Namen), dazu "Gesendet".
++func isSentMailbox(mailbox string) bool {
++	mb := strings.ToLower(strings.TrimSpace(mailbox))
++	return mb != "" && (strings.Contains(mb, "sent") || strings.Contains(mb, "gesendet"))
 +}
 +
 +func sameUserID(a, b networkid.UserID) bool {
@@ -3693,10 +3781,10 @@ index 0000000..dc10631
 +}
 diff --git a/pkg/connector/imap_sync_test.go b/pkg/connector/imap_sync_test.go
 new file mode 100644
-index 0000000..a7efc5f
+index 0000000..0190b11
 --- /dev/null
 +++ b/pkg/connector/imap_sync_test.go
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,231 @@
 +package connector
 +
 +import (
@@ -3741,7 +3829,11 @@ index 0000000..a7efc5f
 +		{"own address, other case", dbMsg("email:a@x", "", 1, "email:Me@Example.org", nil), true},
 +		{"send-as alias", dbMsg("email:a@x", "", 1, "email:alias@example.org", nil), true},
 +		{"sent from Matrix", &database.Message{ID: "email:a@x", SenderMXID: id.UserID("@me:hs.example")}, true},
-+		{"double puppeted", &database.Message{ID: "email:a@x", SenderID: "email:bob@example.org", IsDoublePuppeted: true}, true},
++		// Patch "kontakte": aus der Bridge-DB ist das Flag immer gesetzt (mautrix v0.26.1).
++		{"double puppeted flag alone", &database.Message{ID: "email:a@x", SenderID: "email:bob@example.org", IsDoublePuppeted: true}, false},
++		{"in a Sent folder", dbMsg("email:a@x", "", 1, "email:other-alias@example.org", &email.MessageMetadata{Mailbox: "[Gmail]/Sent Mail"}), true},
++		{"in Gesendet", dbMsg("email:a@x", "", 1, "email:other-alias@example.org", map[string]any{"mailbox": "INBOX.Gesendet"}), true},
++		{"in INBOX", dbMsg("email:a@x", "", 1, "email:bob@example.org", &email.MessageMetadata{Mailbox: "INBOX", UID: 3}), false},
 +		{"empty sender", dbMsg("email:a@x", "", 1, "", nil), false},
 +		{"nil", nil, false},
 +	}
@@ -3924,6 +4016,21 @@ index 0000000..a7efc5f
 +		t.Fatalf("not found must not be an error: %v", err)
 +	}
 +}
+diff --git a/pkg/connector/login.go b/pkg/connector/login.go
+index a619149..3fb322b 100644
+--- a/pkg/connector/login.go
++++ b/pkg/connector/login.go
+@@ -76,6 +76,10 @@ var (
+ type EmailLoginMetadata struct {
+ 	Email    string `json:"email"`
+ 	Username string `json:"username"`
++	// Signature (Patch "kontakte") ist die in Omnigram gesetzte Signatur
++	// dieses Postfachs ("" = keine), über die Route mail_settings
++	// (mail_settings.go). Schreiben und Lesen unter loginSettingsMu.
++	Signature string `json:"signature,omitempty"`
+ }
+ 
+ // Start begins the login process. The first prompt depends on flowID:
 diff --git a/pkg/connector/mail_batch.go b/pkg/connector/mail_batch.go
 new file mode 100644
 index 0000000..c48c749
@@ -5501,6 +5608,886 @@ index 0000000..41929a2
 +		t.Fatalf("from Raw: %+v %v", c, err)
 +	}
 +}
+diff --git a/pkg/connector/mail_settings.go b/pkg/connector/mail_settings.go
+new file mode 100644
+index 0000000..c557557
+--- /dev/null
++++ b/pkg/connector/mail_settings.go
+@@ -0,0 +1,427 @@
++package connector
++
++// Patch "kontakte": Einstellungen der App für Mail-Konten, über die
++// Provisioning-API von bridgev2 (eigene Routen an deren Router, wie
++// clear_chat.go):
++//
++//	GET  /_matrix/provision/v3/mail_settings[?login_id=email:<Postfach>]
++//	PUT  /_matrix/provision/v3/mail_settings[?login_id=email:<Postfach>]
++//	     {"signature": "<Text>"}
++//	→ 200 {"signature": "<Text>"}   ("" = keine Signatur)
++//
++// Die Signatur gilt je Postfach und steht in den Login-Metadaten
++// (EmailLoginMetadata). Jede Mail, die aus Omnigram über dieses Postfach
++// rausgeht, bekommt sie hinter den Text und vor ein Zitat (siehe
++// appendSignatureText/appendSignatureHTML); Entwürfe und Notices nicht.
++// login_id muss ein Mail-Login des Aufrufers sein (sonst M_NOT_FOUND); fehlt
++// es und hat der Aufrufer genau ein Mail-Login, gilt dieses, sonst
++// M_INVALID_PARAM. Höchstens maxSignatureChars Zeichen.
++//
++//	GET  /_matrix/provision/v3/mail_user_settings
++//	PUT  /_matrix/provision/v3/mail_user_settings  {"trash_on_read": true|false}
++//	→ 200 {"trash_on_read": true|false}   (Standard false)
++//
++// "Gelesene Mails in den Papierkorb" gilt je Matrix-Nutzer für alle seine
++// Mail-Konten und Chats (read_trash.go). Gespeichert in der eigenen Tabelle
++// matrimail_user_settings, weil bridgev2 für Nutzer keine Metadaten hat.
++//
++// Fehler kommen als Matrix-Fehler (M_NOT_JSON, M_INVALID_PARAM,
++// M_NOT_FOUND). Anmeldung wie bei allen Provisioning-Routen
++// (AuthMiddleware von bridgev2: shared secret oder Matrix-Token mit user_id).
++
++import (
++	"context"
++	"database/sql"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"html"
++	"net/http"
++	"strings"
++	"sync"
++	"time"
++	"unicode/utf8"
++
++	"github.com/rs/zerolog/hlog"
++	"go.mau.fi/util/exhttp"
++	"maunium.net/go/mautrix"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/matrix"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
++)
++
++const (
++	mailSettingsPath     = "/v3/mail_settings"
++	mailUserSettingsPath = "/v3/mail_user_settings"
++	// maxSignatureChars: längste Signatur in Zeichen (nicht Bytes).
++	maxSignatureChars = 4000
++	// emailLoginPrefix: Login-IDs der Mail-Konten ("email:<Adresse>").
++	emailLoginPrefix = "email:"
++)
++
++// loginSettingsMu schützt die Einstellungen in den Login-Metadaten
++// (EmailLoginMetadata.Signature): die Route schreibt, das Senden liest.
++var loginSettingsMu sync.RWMutex
++
++// CopyFrom (database.MetaMerger): Meldet sich ein vorhandenes Konto neu an,
++// übernimmt bridgev2 damit die neuen Metadaten. Adresse und Benutzername
++// kommen neu, die Signatur bleibt (die Anmeldung kennt keine).
++func (m *EmailLoginMetadata) CopyFrom(other any) {
++	o, ok := other.(*EmailLoginMetadata)
++	if !ok || o == nil {
++		return
++	}
++	loginSettingsMu.Lock()
++	defer loginSettingsMu.Unlock()
++	m.Email = o.Email
++	m.Username = o.Username
++	if o.Signature != "" {
++		m.Signature = o.Signature
++	}
++}
++
++// loginSignature liefert die Signatur eines Logins ("" = keine).
++func loginSignature(login *bridgev2.UserLogin) string {
++	if login == nil || login.UserLogin == nil {
++		return ""
++	}
++	loginSettingsMu.RLock()
++	defer loginSettingsMu.RUnlock()
++	meta, _ := login.Metadata.(*EmailLoginMetadata)
++	if meta == nil {
++		return ""
++	}
++	return meta.Signature
++}
++
++// ownSignature ist die in Omnigram gesetzte Signatur dieses Postfachs.
++func (ec *EmailClient) ownSignature() string {
++	if ec == nil {
++		return ""
++	}
++	return loginSignature(ec.UserLogin)
++}
++
++// outboundSignature ist die Signatur für eine Mail aus diesem Matrix-Inhalt:
++// die des Postfachs, bei Notices (Bots, Hinweise) keine.
++func (ec *EmailClient) outboundSignature(content *event.MessageEventContent) string {
++	if content == nil || content.MsgType == event.MsgNotice {
++		return ""
++	}
++	return ec.ownSignature()
++}
++
++// normalizeSignature vereinheitlicht Zeilenenden und schneidet leere Zeilen
++// am Anfang und Leerraum am Ende ab; nur Leerraum ergibt "".
++func normalizeSignature(s string) string {
++	s = strings.ReplaceAll(s, "\r\n", "\n")
++	s = strings.ReplaceAll(s, "\r", "\n")
++	if strings.TrimSpace(s) == "" {
++		return ""
++	}
++	s = strings.TrimRight(s, " \t\n")
++	return strings.TrimLeft(s, "\n")
++}
++
++// appendSignatureText hängt die Signatur mit dem Trenner "-- " (RFC 3676)
++// an den Text der Mail. Ohne Text steht nur die Signatur da.
++func appendSignatureText(body, signature string) string {
++	if signature == "" {
++		return body
++	}
++	if strings.TrimSpace(body) == "" {
++		return "-- \n" + signature
++	}
++	return body + "\n\n-- \n" + signature
++}
++
++// appendSignatureHTML hängt die Signatur an den HTML-Teil: derselbe Trenner,
++// der Text HTML-escaped, Zeilenumbrüche als <br>, in <div class="signature">.
++func appendSignatureHTML(body, signature string) string {
++	if signature == "" {
++		return body
++	}
++	escaped := strings.ReplaceAll(html.EscapeString(signature), "\n", "<br>")
++	div := `<div class="signature">-- <br>` + escaped + `</div>`
++	if strings.TrimSpace(body) == "" {
++		return div
++	}
++	return body + "<br><br>" + div
++}
++
++// --- Routen ---
++
++type mailSettingsJSON struct {
++	Signature string `json:"signature"`
++}
++
++type mailSettingsRequest struct {
++	Signature *string `json:"signature"`
++}
++
++type mailUserSettingsJSON struct {
++	TrashOnRead bool `json:"trash_on_read"`
++}
++
++type mailUserSettingsRequest struct {
++	TrashOnRead *bool `json:"trash_on_read"`
++}
++
++// mailSettingsAPI bedient mail_settings (Signatur je Postfach). Die Felder
++// kommen von bridgev2 (registerMailSettingsRoutes), in Tests von Fakes.
++type mailSettingsAPI struct {
++	// logins sind die Logins des angemeldeten Aufrufers.
++	logins func(*http.Request) []*bridgev2.UserLogin
++	save   func(context.Context, *bridgev2.UserLogin) error
++}
++
++// mailUserSettingsAPI bedient mail_user_settings (je Matrix-Nutzer).
++type mailUserSettingsAPI struct {
++	// user ist der angemeldete Aufrufer (von der AuthMiddleware).
++	user  func(*http.Request) id.UserID
++	store mailUserSettingsStore
++}
++
++// registerMailSettingsRoutes hängt mail_settings und mail_user_settings an
++// den Router der Provisioning-API (läuft in EmailConnector.Start, nach Init).
++func (ec *EmailConnector) registerMailSettingsRoutes() {
++	mc, ok := ec.Bridge.Matrix.(*matrix.Connector)
++	if !ok || mc.Provisioning == nil || mc.Provisioning.GetRouter() == nil {
++		ec.Bridge.Log.Warn().Msg("No provisioning API router, mail settings are not available")
++		return
++	}
++	prov := mc.Provisioning
++	router := prov.GetRouter()
++	settings := &mailSettingsAPI{
++		logins: func(r *http.Request) []*bridgev2.UserLogin { return prov.GetUser(r).GetUserLogins() },
++		save:   func(ctx context.Context, login *bridgev2.UserLogin) error { return login.Save(ctx) },
++	}
++	router.HandleFunc("GET "+mailSettingsPath, settings.serveGet)
++	router.HandleFunc("PUT "+mailSettingsPath, settings.servePut)
++	userSettings := &mailUserSettingsAPI{
++		user:  func(r *http.Request) id.UserID { return prov.GetUser(r).MXID },
++		store: ec.userSettings,
++	}
++	router.HandleFunc("GET "+mailUserSettingsPath, userSettings.serveGet)
++	router.HandleFunc("PUT "+mailUserSettingsPath, userSettings.servePut)
++	ec.Bridge.Log.Debug().Msg("Provisioning routes mail_settings and mail_user_settings registered")
++}
++
++// resolveLogin sucht das Mail-Login aus ?login_id= unter den Logins des
++// Aufrufers; ohne login_id das einzige Mail-Login.
++func (api *mailSettingsAPI) resolveLogin(r *http.Request) (*bridgev2.UserLogin, error) {
++	var mine []*bridgev2.UserLogin
++	for _, login := range api.logins(r) {
++		if login != nil && login.UserLogin != nil && strings.HasPrefix(string(login.ID), emailLoginPrefix) {
++			mine = append(mine, login)
++		}
++	}
++	want := r.URL.Query().Get("login_id")
++	if want == "" {
++		if len(mine) == 1 {
++			return mine[0], nil
++		}
++		return nil, mautrix.MInvalidParam.WithMessage("login_id is required (you have %d mail accounts)", len(mine))
++	}
++	for _, login := range mine {
++		if login.ID == networkid.UserLoginID(want) {
++			return login, nil
++		}
++	}
++	return nil, mautrix.MNotFound.WithMessage("No mail account of yours with this login_id")
++}
++
++func writeRespError(w http.ResponseWriter, err error) {
++	var re mautrix.RespError
++	if errors.As(err, &re) {
++		re.Write(w)
++		return
++	}
++	mautrix.MUnknown.WithMessage("Internal error").Write(w)
++}
++
++func (api *mailSettingsAPI) serveGet(w http.ResponseWriter, r *http.Request) {
++	login, err := api.resolveLogin(r)
++	if err != nil {
++		writeRespError(w, err)
++		return
++	}
++	exhttp.WriteJSONResponse(w, http.StatusOK, &mailSettingsJSON{Signature: loginSignature(login)})
++}
++
++func (api *mailSettingsAPI) servePut(w http.ResponseWriter, r *http.Request) {
++	log := hlog.FromRequest(r)
++	var req mailSettingsRequest
++	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
++		mautrix.MNotJSON.WithMessage("Invalid JSON body").Write(w)
++		return
++	}
++	if req.Signature == nil {
++		mautrix.MInvalidParam.WithMessage("signature is required").Write(w)
++		return
++	}
++	signature := normalizeSignature(*req.Signature)
++	if n := utf8.RuneCountInString(signature); n > maxSignatureChars {
++		mautrix.MInvalidParam.WithMessage("signature is too long (%d characters, at most %d)", n, maxSignatureChars).Write(w)
++		return
++	}
++	login, err := api.resolveLogin(r)
++	if err != nil {
++		writeRespError(w, err)
++		return
++	}
++	loginSettingsMu.Lock()
++	meta, _ := login.Metadata.(*EmailLoginMetadata)
++	if meta == nil {
++		meta = &EmailLoginMetadata{Email: strings.TrimPrefix(string(login.ID), emailLoginPrefix)}
++		meta.Username = meta.Email
++		login.Metadata = meta
++	}
++	previous := meta.Signature
++	meta.Signature = signature
++	loginSettingsMu.Unlock()
++
++	if err := api.save(r.Context(), login); err != nil {
++		loginSettingsMu.Lock()
++		meta.Signature = previous
++		loginSettingsMu.Unlock()
++		log.Err(err).Str("login_id", string(login.ID)).Msg("mail_settings: saving the signature failed")
++		mautrix.MUnknown.WithMessage("Failed to save the settings").Write(w)
++		return
++	}
++	log.Info().Str("login_id", string(login.ID)).Int("signature_chars", utf8.RuneCountInString(signature)).
++		Msg("mail_settings: signature saved")
++	exhttp.WriteJSONResponse(w, http.StatusOK, &mailSettingsJSON{Signature: signature})
++}
++
++var errUserSettingsUnavailable = mautrix.RespError{
++	Err:        "Mail user settings are not available",
++	ErrCode:    "M_UNKNOWN",
++	StatusCode: http.StatusServiceUnavailable,
++}
++
++func (api *mailUserSettingsAPI) serveGet(w http.ResponseWriter, r *http.Request) {
++	if api.store == nil {
++		errUserSettingsUnavailable.Write(w)
++		return
++	}
++	on, err := api.store.GetTrashOnRead(r.Context(), api.user(r))
++	if err != nil {
++		hlog.FromRequest(r).Err(err).Msg("mail_user_settings: loading failed")
++		mautrix.MUnknown.WithMessage("Failed to load the settings").Write(w)
++		return
++	}
++	exhttp.WriteJSONResponse(w, http.StatusOK, &mailUserSettingsJSON{TrashOnRead: on})
++}
++
++func (api *mailUserSettingsAPI) servePut(w http.ResponseWriter, r *http.Request) {
++	log := hlog.FromRequest(r)
++	var req mailUserSettingsRequest
++	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
++		mautrix.MNotJSON.WithMessage("Invalid JSON body").Write(w)
++		return
++	}
++	if req.TrashOnRead == nil {
++		mautrix.MInvalidParam.WithMessage("trash_on_read is required").Write(w)
++		return
++	}
++	if api.store == nil {
++		errUserSettingsUnavailable.Write(w)
++		return
++	}
++	user := api.user(r)
++	if err := api.store.SetTrashOnRead(r.Context(), user, *req.TrashOnRead); err != nil {
++		log.Err(err).Msg("mail_user_settings: saving failed")
++		mautrix.MUnknown.WithMessage("Failed to save the settings").Write(w)
++		return
++	}
++	log.Info().Stringer("user_id", user).Bool("trash_on_read", *req.TrashOnRead).Msg("mail_user_settings: saved")
++	exhttp.WriteJSONResponse(w, http.StatusOK, &mailUserSettingsJSON{TrashOnRead: *req.TrashOnRead})
++}
++
++// --- Speicher je Matrix-Nutzer ---
++
++// mailUserSettingsStore hält die Einstellungen je Matrix-Nutzer (erfüllt von
++// *UserSettingsQuery, in Tests ein Fake).
++type mailUserSettingsStore interface {
++	GetTrashOnRead(ctx context.Context, user id.UserID) (bool, error)
++	SetTrashOnRead(ctx context.Context, user id.UserID, on bool) error
++}
++
++// UserSettingsQuery speichert die Einstellungen in matrimail_user_settings
++// (eigene Tabelle in der Bridge-DB wie matrimail_sender_names), mit einem
++// Zwischenspeicher, weil jede Lesebestätigung nachfragt.
++type UserSettingsQuery struct {
++	DB       *database.Database
++	BridgeID string
++	cache    sync.Map // id.UserID -> bool
++}
++
++var _ mailUserSettingsStore = (*UserSettingsQuery)(nil)
++
++// CreateTable legt matrimail_user_settings an (idempotent).
++func (q *UserSettingsQuery) CreateTable(ctx context.Context) error {
++	if q == nil || q.DB == nil {
++		return fmt.Errorf("UserSettingsQuery: nil DB")
++	}
++	if _, err := q.DB.Exec(ctx, `
++		CREATE TABLE IF NOT EXISTS matrimail_user_settings (
++			bridge_id     TEXT    NOT NULL,
++			user_mxid     TEXT    NOT NULL,
++			trash_on_read INTEGER NOT NULL DEFAULT 0,
++			updated_at    BIGINT  NOT NULL,
++			PRIMARY KEY (bridge_id, user_mxid)
++		)
++	`); err != nil {
++		return fmt.Errorf("create matrimail_user_settings: %w", err)
++	}
++	return nil
++}
++
++// GetTrashOnRead: ist "Gelesene Mails in den Papierkorb" an? Ohne Zeile aus.
++func (q *UserSettingsQuery) GetTrashOnRead(ctx context.Context, user id.UserID) (bool, error) {
++	if q == nil || q.DB == nil {
++		return false, fmt.Errorf("UserSettingsQuery: nil DB")
++	}
++	if on, ok := q.cache.Load(user); ok {
++		return on.(bool), nil
++	}
++	var v int
++	err := q.DB.QueryRow(ctx, dialectQuery(q.DB.Dialect, `
++		SELECT trash_on_read FROM matrimail_user_settings
++		WHERE bridge_id = ? AND user_mxid = ?
++	`), q.BridgeID, user.String()).Scan(&v)
++	if errors.Is(err, sql.ErrNoRows) {
++		v = 0
++	} else if err != nil {
++		return false, err
++	}
++	on := v != 0
++	q.cache.Store(user, on)
++	return on, nil
++}
++
++// SetTrashOnRead speichert den Schalter.
++func (q *UserSettingsQuery) SetTrashOnRead(ctx context.Context, user id.UserID, on bool) error {
++	if q == nil || q.DB == nil {
++		return fmt.Errorf("UserSettingsQuery: nil DB")
++	}
++	v := 0
++	if on {
++		v = 1
++	}
++	_, err := q.DB.Exec(ctx, dialectQuery(q.DB.Dialect, `
++		INSERT INTO matrimail_user_settings (bridge_id, user_mxid, trash_on_read, updated_at)
++		VALUES (?, ?, ?, ?)
++		ON CONFLICT (bridge_id, user_mxid)
++		DO UPDATE SET trash_on_read = EXCLUDED.trash_on_read, updated_at = EXCLUDED.updated_at
++	`), q.BridgeID, user.String(), v, time.Now().Unix())
++	if err != nil {
++		return err
++	}
++	q.cache.Store(user, on)
++	return nil
++}
+diff --git a/pkg/connector/mail_settings_test.go b/pkg/connector/mail_settings_test.go
+new file mode 100644
+index 0000000..5851cc4
+--- /dev/null
++++ b/pkg/connector/mail_settings_test.go
+@@ -0,0 +1,441 @@
++package connector
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"net/http"
++	"net/http/httptest"
++	"path/filepath"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++
++	"go.mau.fi/util/dbutil"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/event"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/Leicas/matrimail/pkg/email"
++)
++
++// Patch "kontakte": Signatur je Postfach (mail_settings) und
++// "Gelesene Mails in den Papierkorb" je Nutzer (mail_user_settings).
++
++// --- mail_settings ---
++
++type settingsSetup struct {
++	api    *mailSettingsAPI
++	logins []*bridgev2.UserLogin
++	saved  []*bridgev2.UserLogin
++	err    error
++}
++
++func mailLogin(addr string, meta any) *bridgev2.UserLogin {
++	return &bridgev2.UserLogin{UserLogin: &database.UserLogin{
++		ID: networkid.UserLoginID("email:" + addr), UserMXID: "@me:hs.example", Metadata: meta,
++	}}
++}
++
++func newSettingsSetup(logins ...*bridgev2.UserLogin) *settingsSetup {
++	s := &settingsSetup{logins: logins}
++	s.api = &mailSettingsAPI{
++		logins: func(*http.Request) []*bridgev2.UserLogin { return s.logins },
++		save: func(_ context.Context, l *bridgev2.UserLogin) error {
++			if s.err != nil {
++				return s.err
++			}
++			s.saved = append(s.saved, l)
++			return nil
++		},
++	}
++	return s
++}
++
++func (s *settingsSetup) do(t *testing.T, method, query, body string) *httptest.ResponseRecorder {
++	t.Helper()
++	r := httptest.NewRequest(method, "/v3/mail_settings"+query, strings.NewReader(body))
++	w := httptest.NewRecorder()
++	if method == http.MethodGet {
++		s.api.serveGet(w, r)
++	} else {
++		s.api.servePut(w, r)
++	}
++	return w
++}
++
++func errCode(t *testing.T, w *httptest.ResponseRecorder) string {
++	t.Helper()
++	var resp struct {
++		ErrCode string `json:"errcode"`
++	}
++	_ = json.Unmarshal(w.Body.Bytes(), &resp)
++	return resp.ErrCode
++}
++
++func TestMailSettings_GetAndPutSignature(t *testing.T) {
++	home := mailLogin("me@home.de", &EmailLoginMetadata{Email: "me@home.de", Username: "me@home.de"})
++	work := mailLogin("me@work.de", &EmailLoginMetadata{Email: "me@work.de", Signature: "Work"})
++	s := newSettingsSetup(home, work)
++
++	w := s.do(t, http.MethodGet, "?login_id=email:me@home.de", "")
++	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"signature":""}` {
++		t.Fatalf("GET = %d %s, want 200 with empty signature", w.Code, w.Body)
++	}
++	w = s.do(t, http.MethodPut, "?login_id=email:me@home.de", `{"signature":"Viele Grüße\r\nDenny <d@home.de>\n\n"}`)
++	if w.Code != http.StatusOK {
++		t.Fatalf("PUT = %d %s, want 200", w.Code, w.Body)
++	}
++	var got mailSettingsJSON
++	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.Signature != "Viele Grüße\nDenny <d@home.de>" {
++		t.Fatalf("PUT response = %s (%v), want the normalized signature", w.Body, err)
++	}
++	if len(s.saved) != 1 || s.saved[0] != home {
++		t.Fatalf("saved = %v, want the home login once", s.saved)
++	}
++	if sig := loginSignature(home); sig != "Viele Grüße\nDenny <d@home.de>" {
++		t.Fatalf("stored signature = %q", sig)
++	}
++	if loginSignature(work) != "Work" {
++		t.Fatal("other login changed")
++	}
++	w = s.do(t, http.MethodGet, "?login_id=email:me@work.de", "")
++	if !strings.Contains(w.Body.String(), `"signature":"Work"`) {
++		t.Fatalf("GET work = %s", w.Body)
++	}
++	// Leer (nur Leerraum) löscht die Signatur.
++	w = s.do(t, http.MethodPut, "?login_id=email:me@home.de", `{"signature":"  \n "}`)
++	if w.Code != http.StatusOK || loginSignature(home) != "" {
++		t.Fatalf("PUT blank = %d %s, signature %q", w.Code, w.Body, loginSignature(home))
++	}
++}
++
++func TestMailSettings_LoginResolution(t *testing.T) {
++	only := mailLogin("me@home.de", &EmailLoginMetadata{Signature: "Only"})
++	other := &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "signal:123"}}
++
++	// Genau ein Mail-Login: login_id darf fehlen.
++	s := newSettingsSetup(only, other)
++	if w := s.do(t, http.MethodGet, "", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Only") {
++		t.Fatalf("GET without login_id = %d %s", w.Code, w.Body)
++	}
++	if w := s.do(t, http.MethodPut, "", `{"signature":"Neu"}`); w.Code != http.StatusOK || loginSignature(only) != "Neu" {
++		t.Fatalf("PUT without login_id = %d %s", w.Code, w.Body)
++	}
++
++	// Zwei Mail-Logins ohne login_id: M_INVALID_PARAM.
++	s = newSettingsSetup(only, mailLogin("me@work.de", nil))
++	if w := s.do(t, http.MethodGet, "", ""); w.Code != http.StatusBadRequest || errCode(t, w) != "M_INVALID_PARAM" {
++		t.Fatalf("GET ambiguous = %d %s", w.Code, w.Body)
++	}
++	// Kein Mail-Login: ebenfalls.
++	s = newSettingsSetup(other)
++	if w := s.do(t, http.MethodGet, "", ""); w.Code != http.StatusBadRequest || errCode(t, w) != "M_INVALID_PARAM" {
++		t.Fatalf("GET without mail login = %d %s", w.Code, w.Body)
++	}
++	// Fremdes oder unbekanntes Login: M_NOT_FOUND, nichts gespeichert.
++	s = newSettingsSetup(only)
++	for _, q := range []string{"?login_id=email:stranger@x.de", "?login_id=signal:123"} {
++		w := s.do(t, http.MethodPut, q, `{"signature":"x"}`)
++		if w.Code != http.StatusNotFound || errCode(t, w) != "M_NOT_FOUND" {
++			t.Fatalf("PUT %s = %d %s, want 404", q, w.Code, w.Body)
++		}
++	}
++	if len(s.saved) != 0 {
++		t.Fatal("foreign login saved")
++	}
++}
++
++func TestMailSettings_Validation(t *testing.T) {
++	login := mailLogin("me@home.de", nil) // ohne Metadaten: werden angelegt
++	s := newSettingsSetup(login)
++	cases := []struct {
++		name, body, code string
++	}{
++		{"not JSON", `sig`, "M_NOT_JSON"},
++		{"missing signature", `{}`, "M_INVALID_PARAM"},
++		{"too long", `{"signature":"` + strings.Repeat("a", maxSignatureChars+1) + `"}`, "M_INVALID_PARAM"},
++	}
++	for _, tc := range cases {
++		w := s.do(t, http.MethodPut, "", tc.body)
++		if w.Code != http.StatusBadRequest || errCode(t, w) != tc.code {
++			t.Errorf("%s: %d %s, want 400 %s", tc.name, w.Code, w.Body, tc.code)
++		}
++	}
++	if len(s.saved) != 0 {
++		t.Fatal("invalid request saved")
++	}
++	// 4000 Zeichen sind erlaubt, gezählt in Zeichen, nicht Bytes.
++	long := strings.Repeat("ä", maxSignatureChars)
++	if w := s.do(t, http.MethodPut, "", `{"signature":"`+long+`"}`); w.Code != http.StatusOK {
++		t.Fatalf("4000 characters = %d %s, want 200", w.Code, w.Body)
++	}
++	meta, _ := login.Metadata.(*EmailLoginMetadata)
++	if meta == nil || meta.Signature != long || meta.Email != "me@home.de" {
++		t.Fatalf("metadata = %+v", meta)
++	}
++	// Speichern schlägt fehl: alter Stand bleibt.
++	s.err = errors.New("db down")
++	if w := s.do(t, http.MethodPut, "", `{"signature":"neu"}`); w.Code != http.StatusInternalServerError {
++		t.Fatalf("failed save = %d %s, want 500", w.Code, w.Body)
++	}
++	if loginSignature(login) != long {
++		t.Fatal("failed save changed the signature in memory")
++	}
++}
++
++func TestEmailLoginMetadata_CopyFromKeepsSignature(t *testing.T) {
++	stored := &EmailLoginMetadata{Email: "me@home.de", Username: "me@home.de", Signature: "Gruß"}
++	stored.CopyFrom(&EmailLoginMetadata{Email: "me@home.de", Username: "me@home.de"})
++	if stored.Signature != "Gruß" {
++		t.Fatalf("re-login lost the signature: %+v", stored)
++	}
++	raw, _ := json.Marshal(stored)
++	var back EmailLoginMetadata
++	if err := json.Unmarshal(raw, &back); err != nil || back.Signature != "Gruß" {
++		t.Fatalf("round trip %s -> %+v (%v)", raw, back, err)
++	}
++	var empty EmailLoginMetadata
++	if err := json.Unmarshal([]byte(`{}`), &empty); err != nil || empty.Signature != "" {
++		t.Fatalf("old rows without signature: %+v (%v)", empty, err)
++	}
++}
++
++// --- Signatur in den Mails ---
++
++func TestAppendSignature(t *testing.T) {
++	if got := appendSignatureText("Hallo", ""); got != "Hallo" {
++		t.Errorf("empty signature changed text: %q", got)
++	}
++	if got := appendSignatureHTML("<p>Hallo</p>", ""); got != "<p>Hallo</p>" {
++		t.Errorf("empty signature changed HTML: %q", got)
++	}
++	if got := appendSignatureText("Hallo", "Gruß\nDenny"); got != "Hallo\n\n-- \nGruß\nDenny" {
++		t.Errorf("text = %q", got)
++	}
++	if got := appendSignatureText("", "Gruß"); got != "-- \nGruß" {
++		t.Errorf("text without body = %q", got)
++	}
++	want := `<p>Hallo</p><br><br><div class="signature">-- <br>Gruß<br>A &amp; B &lt;x@y.de&gt;</div>`
++	if got := appendSignatureHTML("<p>Hallo</p>", "Gruß\nA & B <x@y.de>"); got != want {
++		t.Errorf("HTML = %q\nwant %q", got, want)
++	}
++}
++
++func TestBuildOutgoingMessage_SignatureBeforeQuote(t *testing.T) {
++	thread := &email.EmailThread{
++		Subject:      "Frage",
++		LastFrom:     "bob@example.org",
++		LastDate:     time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
++		LastTextBody: "Wie geht's?",
++		LastHTMLBody: "<p>Wie geht's?</p>",
++	}
++	plain := &event.MessageEventContent{MsgType: event.MsgText, Body: "Gut, danke"}
++	om := buildOutgoingMessage("me@home.de", "", thread, plain, plain.Body, "Gruß\nDenny", "<parent@x>", []string{"<parent@x>"}, nil, nil)
++	sig := strings.Index(om.TextBody, "\n\n-- \nGruß\nDenny")
++	quote := strings.Index(om.TextBody, "> Wie geht's?")
++	if !strings.HasPrefix(om.TextBody, "Gut, danke\n\n-- \nGruß\nDenny") || sig < 0 || quote < 0 || sig > quote {
++		t.Fatalf("text body order wrong:\n%s", om.TextBody)
++	}
++	// HTML aus dem Klartext (Eltern-Mail hatte HTML): Signatur im eigenen Teil, vor dem Zitat.
++	hSig := strings.Index(om.HTMLBody, `<div class="signature">-- <br>Gruß<br>Denny</div>`)
++	hQuote := strings.Index(om.HTMLBody, "gmail_quote")
++	if hSig < 0 || hQuote < 0 || hSig > hQuote {
++		t.Fatalf("HTML body order wrong:\n%s", om.HTMLBody)
++	}
++
++	formatted := &event.MessageEventContent{MsgType: event.MsgText, Body: "Gut", Format: event.FormatHTML, FormattedBody: "<b>Gut</b>"}
++	om = buildOutgoingMessage("me@home.de", "", thread, formatted, formatted.Body, "Gruß", "<parent@x>", nil, nil, nil)
++	if !strings.HasPrefix(om.HTMLBody, `<div dir="ltr"><b>Gut</b><br><br><div class="signature">-- <br>Gruß</div></div>`) {
++		t.Fatalf("formatted HTML = %s", om.HTMLBody)
++	}
++
++	// Neue Mail ohne Zitat, ohne Signatur: unverändert.
++	om = buildOutgoingMessage("me@home.de", "", &email.EmailThread{Subject: "Neu"}, plain, plain.Body, "", "", nil, nil, nil)
++	if om.TextBody != "Gut, danke" || om.HTMLBody != "" {
++		t.Fatalf("without signature: text %q html %q", om.TextBody, om.HTMLBody)
++	}
++	om = buildOutgoingMessage("me@home.de", "", &email.EmailThread{Subject: "Neu"}, plain, plain.Body, "Gruß", "", nil, nil, nil)
++	if om.TextBody != "Gut, danke\n\n-- \nGruß" || om.HTMLBody != "" {
++		t.Fatalf("new mail: text %q html %q", om.TextBody, om.HTMLBody)
++	}
++}
++
++func TestContactOutbound_SignatureInSentMailsNotInDrafts(t *testing.T) {
++	env := newBatchEnv(t, "contact:alice@example.com", alice)
++	env.ec.UserLogin.Metadata = &EmailLoginMetadata{Signature: "Viele Grüße\nDenny"}
++	env.ec.Signature = "<b>Gmail-Signatur</b>" // eine eigene ersetzt sie
++	ctx := context.Background()
++
++	text := &event.MessageEventContent{MsgType: event.MsgText, Body: "Treffen\n\nMorgen um 10?"}
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("", 0, 0, text)); err != nil {
++		t.Fatal(err)
++	}
++	m := sentMail(t, env.sender.sent[0])
++	if m.text != "Morgen um 10?\n\n-- \nViele Grüße\nDenny" {
++		t.Fatalf("text = %q", m.text)
++	}
++
++	// Sammelversand: Bildunterschrift, dann Signatur.
++	parts := []*event.MessageEventContent{imageContent("a.jpg", ""), imageContent("b.jpg", "Die Fotos")}
++	for i, c := range parts {
++		if _, err := env.ec.HandleMatrixMessage(ctx, env.message("b1", i, len(parts), c)); err != nil {
++			t.Fatal(err)
++		}
++	}
++	m = sentMail(t, env.sender.sent[1])
++	if m.text != "Die Fotos\n\n-- \nViele Grüße\nDenny" || len(m.attachments) != 2 {
++		t.Fatalf("batch mail = %+v", m)
++	}
++
++	// Notices bekommen keine Signatur.
++	notice := &event.MessageEventContent{MsgType: event.MsgNotice, Body: "Hinweis\n\nautomatisch"}
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("", 0, 0, notice)); err != nil {
++		t.Fatal(err)
++	}
++	if m = sentMail(t, env.sender.sent[2]); strings.Contains(m.text, "-- ") {
++		t.Fatalf("notice got a signature: %q", m.text)
++	}
++
++	// Entwürfe (composeContactMail) bekommen keine.
++	om, _, err := env.ec.composeContactMail(env.portal, &event.MessageEventContent{MsgType: event.MsgText, Body: "Entwurf\n\nText"}, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if strings.Contains(om.TextBody, "-- ") {
++		t.Fatalf("draft got a signature: %q", om.TextBody)
++	}
++
++	// Ohne eigene Signatur bleibt es wie bisher (Gmail-Signatur bei neuen Mails).
++	env.ec.UserLogin.Metadata = &EmailLoginMetadata{}
++	if _, err := env.ec.HandleMatrixMessage(ctx, env.message("", 0, 0, &event.MessageEventContent{MsgType: event.MsgText, Body: "Neu\n\nText"})); err != nil {
++		t.Fatal(err)
++	}
++	if m = sentMail(t, env.sender.sent[3]); m.text != "Text\n\n-- \nGmail-Signatur" {
++		t.Fatalf("without own signature = %q", m.text)
++	}
++}
++
++// sentMail ist parseSent mit Zeilenenden "\n" (MIME schreibt CRLF).
++func sentMail(t *testing.T, raw []byte) parsedMail {
++	t.Helper()
++	m := parseSent(t, raw)
++	m.text = strings.ReplaceAll(m.text, "\r\n", "\n")
++	return m
++}
++
++// --- mail_user_settings ---
++
++type fakeUserSettings struct {
++	mu   sync.Mutex
++	on   map[id.UserID]bool
++	err  error
++	sets int
++}
++
++func (f *fakeUserSettings) GetTrashOnRead(_ context.Context, user id.UserID) (bool, error) {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	return f.on[user], f.err
++}
++
++func (f *fakeUserSettings) SetTrashOnRead(_ context.Context, user id.UserID, on bool) error {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	if f.err != nil {
++		return f.err
++	}
++	if f.on == nil {
++		f.on = make(map[id.UserID]bool)
++	}
++	f.on[user] = on
++	f.sets++
++	return nil
++}
++
++func userSettingsDo(t *testing.T, api *mailUserSettingsAPI, method, body string) *httptest.ResponseRecorder {
++	t.Helper()
++	r := httptest.NewRequest(method, "/v3/mail_user_settings", strings.NewReader(body))
++	w := httptest.NewRecorder()
++	if method == http.MethodGet {
++		api.serveGet(w, r)
++	} else {
++		api.servePut(w, r)
++	}
++	return w
++}
++
++func TestMailUserSettings_GetAndPut(t *testing.T) {
++	store := &fakeUserSettings{}
++	caller := id.UserID("@me:hs.example")
++	api := &mailUserSettingsAPI{user: func(*http.Request) id.UserID { return caller }, store: store}
++
++	if w := userSettingsDo(t, api, http.MethodGet, ""); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"trash_on_read":false}` {
++		t.Fatalf("GET default = %d %s", w.Code, w.Body)
++	}
++	if w := userSettingsDo(t, api, http.MethodPut, `{"trash_on_read":true}`); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"trash_on_read":true}` {
++		t.Fatalf("PUT = %d %s", w.Code, w.Body)
++	}
++	if w := userSettingsDo(t, api, http.MethodGet, ""); !strings.Contains(w.Body.String(), `"trash_on_read":true`) {
++		t.Fatalf("GET after PUT = %s", w.Body)
++	}
++	// Je Nutzer: ein anderer Aufrufer sieht seinen eigenen Stand.
++	caller = "@other:hs.example"
++	if w := userSettingsDo(t, api, http.MethodGet, ""); !strings.Contains(w.Body.String(), `"trash_on_read":false`) {
++		t.Fatalf("other user = %s", w.Body)
++	}
++
++	for _, tc := range []struct{ body, code string }{{`on`, "M_NOT_JSON"}, {`{}`, "M_INVALID_PARAM"}, {`{"trash_on_read":"yes"}`, "M_NOT_JSON"}} {
++		w := userSettingsDo(t, api, http.MethodPut, tc.body)
++		if w.Code != http.StatusBadRequest || errCode(t, w) != tc.code {
++			t.Errorf("PUT %s = %d %s, want 400 %s", tc.body, w.Code, w.Body, tc.code)
++		}
++	}
++	if store.sets != 1 {
++		t.Fatalf("store sets = %d, want 1", store.sets)
++	}
++	if w := userSettingsDo(t, &mailUserSettingsAPI{user: api.user}, http.MethodGet, ""); w.Code != http.StatusServiceUnavailable {
++		t.Fatalf("without store = %d", w.Code)
++	}
++}
++
++func TestUserSettingsQuery_Persists(t *testing.T) {
++	raw, err := dbutil.NewWithDialect(filepath.Join(t.TempDir(), "settings.db"), "sqlite3")
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = raw.Close() })
++	db := database.New("email", database.MetaTypes{}, raw)
++	ctx := context.Background()
++	q := &UserSettingsQuery{DB: db, BridgeID: "email"}
++	if err := q.CreateTable(ctx); err != nil {
++		t.Fatal(err)
++	}
++	if err := q.CreateTable(ctx); err != nil {
++		t.Fatalf("second CreateTable: %v", err)
++	}
++	me := id.UserID("@me:hs.example")
++	if on, err := q.GetTrashOnRead(ctx, me); err != nil || on {
++		t.Fatalf("default = %v (%v), want false", on, err)
++	}
++	if err := q.SetTrashOnRead(ctx, me, true); err != nil {
++		t.Fatal(err)
++	}
++	// Neuer Zwischenspeicher (wie nach einem Neustart): Wert aus der Tabelle.
++	fresh := &UserSettingsQuery{DB: db, BridgeID: "email"}
++	if on, err := fresh.GetTrashOnRead(ctx, me); err != nil || !on {
++		t.Fatalf("after restart = %v (%v), want true", on, err)
++	}
++	if err := fresh.SetTrashOnRead(ctx, me, false); err != nil {
++		t.Fatal(err)
++	}
++	if on, _ := (&UserSettingsQuery{DB: db, BridgeID: "email"}).GetTrashOnRead(ctx, me); on {
++		t.Fatal("switching off not stored")
++	}
++	if on, _ := fresh.GetTrashOnRead(ctx, "@other:hs.example"); on {
++		t.Fatal("other user is on")
++	}
++}
 diff --git a/pkg/connector/migrate_threads.go b/pkg/connector/migrate_threads.go
 new file mode 100644
 index 0000000..edd07c9
@@ -6537,6 +7524,458 @@ index 939d083..257fb9a 100644
 +	// Beteiligten.
 +	GroupName string `json:"group_name,omitempty"`
  }
+diff --git a/pkg/connector/read_trash.go b/pkg/connector/read_trash.go
+new file mode 100644
+index 0000000..412f32d
+--- /dev/null
++++ b/pkg/connector/read_trash.go
+@@ -0,0 +1,186 @@
++package connector
++
++// Patch "kontakte": "Gelesene Mails in den Papierkorb". Ein Schalter je
++// Matrix-Nutzer (mail_user_settings, mail_settings.go), Standard aus: dann
++// setzt eine Lesebestätigung nur \Seen wie bisher. Ist er an, wandern die
++// Mails, die mit einer Lesebestätigung neu gelesen sind, nach dem \Seen
++// auch in den Papierkorb des Postfachs: dieselben Mails, die \Seen bekommen
++// (selectReadTargets: nur empfangene, keine eigenen; Entwürfe sind keine
++// Nachrichten der Bridge), nur aus Chats des Logins, nur was die Bridge
++// gebrückt hat. Nur Papierkorb (IMAP: MOVE in den Papierkorb-Ordner,
++// Gmail-API: messages.trash), nie endgültig löschen.
++//
++// "Neu gelesen" heißt nach der bisherigen Leseposition des Chats
++// (bridgev2 user_portal.last_read, kommt als MatrixReadReceipt.LastRead).
++// Einschalten fasst also keine früher gelesenen Mails an. Ist noch keine
++// Leseposition bekannt, geht nur die bestätigte Mail selbst in den
++// Papierkorb, nicht die ganze Vorgeschichte des Chats.
++//
++// Gesammelt im Hintergrund wie die \Seen-Warteschlange (pkg/imap
++// MarkSeen): readTrashDelay nach der ersten Bestätigung geht alles
++// Gesammelte auf einer Verbindung in den Papierkorb, nach dem \Seen
++// (das nach seenFlushDelay läuft; bei Gmail wartet der Papierkorb auf
++// gmailReadMu, also auf das Entfernen von UNREAD). Fehler nur im Log; was
++// fehlschlägt, bleibt im Postfach (gelesen).
++
++import (
++	"context"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/rs/zerolog"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++
++	"github.com/Leicas/matrimail/pkg/imap"
++)
++
++// readTrashDelay sammelt Lesebestätigungen kurz hintereinander zu einem
++// Durchgang und lässt dem \Seen den Vortritt. Variable für Tests.
++var readTrashDelay = 10 * time.Second
++
++// maxReadTrashPending begrenzt die gesammelten Mails; was darüber kommt,
++// bleibt im Postfach (gelesen) und steht im Log.
++const maxReadTrashPending = 2000
++
++// readTrashQueue sammelt die Mails eines Kontos bis zum nächsten Durchgang.
++type readTrashQueue struct {
++	mu      sync.Mutex
++	pending []imap.MailRef
++	queued  map[string]bool // Message-IDs in pending (kleingeschrieben)
++	running bool
++}
++
++// readTrashApplies: Gehen die gelesenen Mails dieser Bestätigung in den
++// Papierkorb? Nur mit eingeschaltetem Schalter des Nutzers und nur in
++// Chats dieses Logins.
++func (ec *EmailClient) readTrashApplies(ctx context.Context, msg *bridgev2.MatrixReadReceipt) bool {
++	if msg == nil || msg.Portal == nil || msg.Portal.Portal == nil ||
++		ec.UserLogin == nil || ec.UserLogin.UserLogin == nil ||
++		msg.Portal.Receiver != ec.UserLogin.ID {
++		return false
++	}
++	if ec.Main == nil || ec.Main.userSettings == nil {
++		return false
++	}
++	on, err := ec.Main.userSettings.GetTrashOnRead(ctx, ec.UserLogin.UserMXID)
++	if err != nil {
++		zerolog.Ctx(ctx).Warn().Err(err).Msg("Read receipt: loading the trash-on-read setting failed, mails only marked as read")
++		return false
++	}
++	return on
++}
++
++// readTrashCandidates liefert die Nachrichten, die mit dieser Bestätigung
++// neu gelesen sind: rangeMsgs (aus der Bridge-DB, nach lastRead bis zur
++// Bestätigung) und die bestätigte Nachricht, wenn sie nach lastRead liegt.
++// Ohne bekannte Leseposition nur die bestätigte Nachricht.
++func readTrashCandidates(rangeMsgs []*database.Message, exact *database.Message, lastRead time.Time) []*database.Message {
++	known := !lastRead.IsZero() && lastRead.After(time.Unix(0, 0))
++	var out []*database.Message
++	if known {
++		out = append(out, rangeMsgs...)
++	}
++	if exact != nil && (!known || exact.Timestamp.After(lastRead)) {
++		out = append(out, exact)
++	}
++	return out
++}
++
++// queueReadTrash nimmt Mails in die Warteschlange und startet bei Bedarf
++// den Durchgang im Hintergrund. Kehrt sofort zurück.
++func (ec *EmailClient) queueReadTrash(refs []imap.MailRef) {
++	q := &ec.readTrash
++	q.mu.Lock()
++	added, dropped := 0, 0
++	for _, ref := range refs {
++		key := strings.ToLower(strings.Trim(ref.MessageID, "<> "))
++		if key == "" || q.queued[key] {
++			continue
++		}
++		if len(q.pending) >= maxReadTrashPending {
++			dropped++
++			continue
++		}
++		if q.queued == nil {
++			q.queued = make(map[string]bool)
++		}
++		q.queued[key] = true
++		q.pending = append(q.pending, ref)
++		added++
++	}
++	start := added > 0 && !q.running
++	if start {
++		q.running = true
++	}
++	q.mu.Unlock()
++	log := ec.readTrashLog()
++	if dropped > 0 {
++		log.Warn().Int("dropped", dropped).Msg("Too many read mails waiting for the trash, some stay in the mailbox")
++	}
++	if added > 0 {
++		log.Debug().Int("mails", added).Msg("Read mails queued for the trash")
++	}
++	if start {
++		go ec.readTrashWorker(log, readTrashDelay)
++	}
++}
++
++func (ec *EmailClient) readTrashLog() zerolog.Logger {
++	if ec.UserLogin == nil {
++		return zerolog.Nop()
++	}
++	return ec.UserLogin.Log.With().Str("action", "read_trash").Logger()
++}
++
++// readTrashWorker arbeitet die Warteschlange ab, bis sie leer ist; je
++// Durchgang wartet er delay.
++func (ec *EmailClient) readTrashWorker(log zerolog.Logger, delay time.Duration) {
++	q := &ec.readTrash
++	done := context.Background().Done()
++	if ec.ctx != nil {
++		done = ec.ctx.Done()
++	}
++	for {
++		timer := time.NewTimer(delay)
++		select {
++		case <-done:
++			timer.Stop()
++			q.mu.Lock()
++			left := len(q.pending)
++			q.pending, q.queued, q.running = nil, nil, false
++			q.mu.Unlock()
++			if left > 0 {
++				log.Info().Int("mails", left).Msg("Account stopped, read mails stay in the mailbox")
++			}
++			return
++		case <-timer.C:
++		}
++		q.mu.Lock()
++		batch := q.pending
++		q.pending, q.queued = nil, nil
++		if len(batch) == 0 {
++			q.running = false
++			q.mu.Unlock()
++			return
++		}
++		q.mu.Unlock()
++
++		stats := ec.trashReadMails(log, batch)
++		if ec.readTrashDone != nil {
++			ec.readTrashDone(stats)
++		}
++	}
++}
++
++// trashReadMails legt einen Durchgang in den Papierkorb. Gmail-API: erst,
++// wenn das Entfernen von UNREAD durch ist (gmailReadMu), sonst fände die
++// Suche die Mail im Papierkorb nicht mehr.
++func (ec *EmailClient) trashReadMails(log zerolog.Logger, refs []imap.MailRef) chatTrashStats {
++	if trasher, gmail := ec.mailTrashAccess(); trasher == nil && gmail != nil {
++		ec.gmailReadMu.Lock()
++		defer ec.gmailReadMu.Unlock()
++	}
++	return ec.trashMailRefs(log, refs, 0)
++}
+diff --git a/pkg/connector/read_trash_test.go b/pkg/connector/read_trash_test.go
+new file mode 100644
+index 0000000..b91b621
+--- /dev/null
++++ b/pkg/connector/read_trash_test.go
+@@ -0,0 +1,254 @@
++package connector
++
++import (
++	"context"
++	"path/filepath"
++	"slices"
++	"testing"
++	"time"
++
++	"github.com/rs/zerolog"
++	"go.mau.fi/util/dbutil"
++	"maunium.net/go/mautrix/bridgev2"
++	"maunium.net/go/mautrix/bridgev2/database"
++	"maunium.net/go/mautrix/bridgev2/networkid"
++	"maunium.net/go/mautrix/id"
++
++	"github.com/Leicas/matrimail/pkg/email"
++	"github.com/Leicas/matrimail/pkg/imap"
++)
++
++// Patch "kontakte": "Gelesene Mails in den Papierkorb" (read_trash.go).
++
++func shortReadTrashDelay(t *testing.T) {
++	t.Helper()
++	old := readTrashDelay
++	readTrashDelay = 10 * time.Millisecond
++	t.Cleanup(func() { readTrashDelay = old })
++}
++
++// readTrashEnv: Gmail-API-Konto mit echter Bridge-DB (SQLite), einem
++// Kontakt-Chat und den Nachrichten old@x (5 s, schon gelesen), a@x (10 s),
++// own@x (20 s, eigene), b@x (30 s), after@x (40 s, noch ungelesen).
++type readTrashEnv struct {
++	ec       *EmailClient
++	ops      *fakeGmailOps
++	settings *fakeUserSettings
++	portal   *bridgev2.Portal
++	done     chan chatTrashStats
++	msgs     map[string]*database.Message
++}
++
++func newReadTrashEnv(t *testing.T) *readTrashEnv {
++	t.Helper()
++	shortReadTrashDelay(t)
++	raw, err := dbutil.NewWithDialect(filepath.Join(t.TempDir(), "bridge.db"), "sqlite3")
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = raw.Close() })
++	db := database.New("email", database.MetaTypes{
++		Portal:  func() any { return &PortalMetadata{} },
++		Message: func() any { return &email.MessageMetadata{} },
++	}, raw)
++	ctx := context.Background()
++	if err := db.Upgrade(ctx); err != nil {
++		t.Fatal(err)
++	}
++	const loginID = networkid.UserLoginID("email:me@example.org")
++	env := &readTrashEnv{
++		ops:      &fakeGmailOps{marked: make(chan []string, 8)},
++		settings: &fakeUserSettings{on: map[id.UserID]bool{"@me:hs.example": true}},
++		done:     make(chan chatTrashStats, 4),
++		msgs:     make(map[string]*database.Message),
++	}
++	env.ec = testEmailClient()
++	env.ec.UserLogin.ID = loginID
++	env.ec.UserLogin.Log = zerolog.Nop()
++	env.ec.gmailOps = env.ops
++	env.ec.GmailAPIInbound = true
++	env.ec.Main = &EmailConnector{userSettings: env.settings}
++	env.ec.readTrashDone = func(s chatTrashStats) { env.done <- s }
++
++	env.portal = &bridgev2.Portal{
++		Portal: &database.Portal{
++			PortalKey: networkid.PortalKey{ID: "contact:bob@example.org", Receiver: loginID},
++			Metadata:  &PortalMetadata{},
++		},
++		Bridge: &bridgev2.Bridge{DB: db},
++	}
++	if err := db.Portal.Insert(ctx, env.portal.Portal); err != nil {
++		t.Fatal(err)
++	}
++	bob := networkid.UserID("email:bob@example.org")
++	me := MakeUserID(env.ec.Email)
++	for _, g := range []networkid.UserID{bob, me} {
++		if err := db.Ghost.Insert(ctx, &database.Ghost{ID: g}); err != nil {
++			t.Fatal(err)
++		}
++	}
++	for _, m := range []struct {
++		id     string
++		ts     int
++		sender networkid.UserID
++	}{{"old@x", 5, bob}, {"a@x", 10, bob}, {"own@x", 20, me}, {"b@x", 30, bob}, {"after@x", 40, bob}} {
++		row := dbMsg("email:"+m.id, "body", m.ts, m.sender, &email.MessageMetadata{})
++		row.MXID = id.EventID("$" + m.id)
++		row.Room = env.portal.PortalKey
++		if err := db.Message.Insert(ctx, row); err != nil {
++			t.Fatal(err)
++		}
++		env.msgs[m.id] = row
++	}
++	return env
++}
++
++// receipt bestätigt exact; lastRead ist die bisherige Leseposition (s).
++func (env *readTrashEnv) receipt(t *testing.T, exact string, lastRead int) {
++	t.Helper()
++	m := env.msgs[exact]
++	r := &bridgev2.MatrixReadReceipt{
++		Portal:       env.portal,
++		EventID:      m.MXID,
++		ExactMessage: m,
++		ReadUpTo:     m.Timestamp,
++	}
++	if lastRead > 0 {
++		r.LastRead = time.Unix(int64(lastRead), 0)
++	}
++	if err := env.ec.HandleMatrixReadReceipt(context.Background(), r); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func (env *readTrashEnv) marked(t *testing.T) []string {
++	t.Helper()
++	select {
++	case ids := <-env.ops.marked:
++		slices.Sort(ids)
++		return ids
++	case <-time.After(2 * time.Second):
++		t.Fatal("MarkRead not called")
++	}
++	return nil
++}
++
++func (env *readTrashEnv) noTrashRun(t *testing.T) {
++	t.Helper()
++	select {
++	case s := <-env.done:
++		t.Fatalf("trash run although it must not: %+v, trashed %v", s, env.ops.trashed)
++	case <-time.After(100 * time.Millisecond):
++	}
++	if len(env.ops.trashed) != 0 {
++		t.Fatalf("trashed %v", env.ops.trashed)
++	}
++}
++
++func TestReadTrash_OnMovesNewlyReadInboundMails(t *testing.T) {
++	env := newReadTrashEnv(t)
++	env.receipt(t, "b@x", 5)
++	if got := env.marked(t); !slices.Equal(got, []string{"a@x", "b@x"}) {
++		t.Fatalf("marked read %v, want [a@x b@x]", got)
++	}
++	stats := waitStats(t, env.done)
++	trashed := slices.Sorted(slices.Values(env.ops.trashed))
++	// Nicht: old@x (vorher gelesen), own@x (eigene), after@x (ungelesen).
++	if !slices.Equal(trashed, []string{"a@x", "b@x"}) || stats.Moved != 2 {
++		t.Fatalf("trashed %v (stats %+v), want [a@x b@x]", trashed, stats)
++	}
++}
++
++func TestReadTrash_OffOnlyMarksRead(t *testing.T) {
++	env := newReadTrashEnv(t)
++	env.settings.on = nil
++	env.receipt(t, "b@x", 5)
++	if got := env.marked(t); len(got) != 2 {
++		t.Fatalf("marked read %v, want 2 mails", got)
++	}
++	env.noTrashRun(t)
++}
++
++func TestReadTrash_PortalOfAnotherLoginUntouched(t *testing.T) {
++	env := newReadTrashEnv(t)
++	env.ec.UserLogin.ID = "email:other@example.org"
++	env.receipt(t, "b@x", 5)
++	env.marked(t)
++	env.noTrashRun(t)
++}
++
++func TestReadTrash_OwnMailAloneIsNotTrashed(t *testing.T) {
++	env := newReadTrashEnv(t)
++	env.receipt(t, "own@x", 10) // nur own@x ist neu gelesen
++	env.noTrashRun(t)
++}
++
++func TestReadTrash_WithoutReadPositionOnlyTheReceiptedMail(t *testing.T) {
++	env := newReadTrashEnv(t)
++	env.receipt(t, "b@x", 0)
++	// \Seen wie bisher für alles bis b@x, Papierkorb nur für b@x.
++	if got := env.marked(t); !slices.Equal(got, []string{"a@x", "b@x", "old@x"}) {
++		t.Fatalf("marked read %v", got)
++	}
++	waitStats(t, env.done)
++	if !slices.Equal(env.ops.trashed, []string{"b@x"}) {
++		t.Fatalf("trashed %v, want [b@x]", env.ops.trashed)
++	}
++}
++
++func TestReadTrashCandidates(t *testing.T) {
++	bob := networkid.UserID("email:bob@example.org")
++	rangeMsgs := []*database.Message{dbMsg("email:a@x", "", 10, bob, nil), dbMsg("email:b@x", "", 20, bob, nil)}
++	exact := rangeMsgs[1]
++	ids := func(ms []*database.Message) []string {
++		var out []string
++		for _, m := range ms {
++			out = append(out, string(m.ID))
++		}
++		return out
++	}
++	if got := ids(readTrashCandidates(rangeMsgs, exact, time.Unix(5, 0))); !slices.Equal(got, []string{"email:a@x", "email:b@x", "email:b@x"}) {
++		t.Errorf("known read position: %v", got)
++	}
++	if got := ids(readTrashCandidates(rangeMsgs, exact, time.Time{})); !slices.Equal(got, []string{"email:b@x"}) {
++		t.Errorf("no read position: %v", got)
++	}
++	// Bestätigung auf eine schon gelesene Nachricht: nichts Neues.
++	old := dbMsg("email:old@x", "", 3, bob, nil)
++	if got := readTrashCandidates(nil, old, time.Unix(5, 0)); len(got) != 0 {
++		t.Errorf("already read message: %v", ids(got))
++	}
++}
++
++func TestReadTrash_QueueBatchesOnIMAP(t *testing.T) {
++	shortReadTrashDelay(t)
++	readTrashDelay = 50 * time.Millisecond
++	ec, _, _ := leaveClient(nil)
++	fake := &fakeIMAPTrash{res: imap.TrashBatchResult{Moved: 3}}
++	ec.chatLeaveIMAP = fake
++	done := make(chan chatTrashStats, 4)
++	ec.readTrashDone = func(s chatTrashStats) { done <- s }
++
++	ec.queueReadTrash([]imap.MailRef{{MessageID: "a@x"}, {MessageID: "b@x", Mailbox: "Archiv", UID: 7}})
++	ec.queueReadTrash([]imap.MailRef{{MessageID: "<B@x>"}, {MessageID: "c@x"}}) // b@x schon drin
++	stats := waitStats(t, done)
++	if fake.callCount() != 1 {
++		t.Fatalf("MoveManyToTrash calls = %d, want 1", fake.callCount())
++	}
++	var got []string
++	for _, r := range fake.calls[0] {
++		got = append(got, r.MessageID)
++	}
++	if !slices.Equal(got, []string{"a@x", "b@x", "c@x"}) || fake.calls[0][1].Mailbox != "Archiv" {
++		t.Fatalf("trashed %v (%+v), want one batch a@x b@x c@x", got, fake.calls[0])
++	}
++	if stats.Total != 3 || stats.Moved != 3 {
++		t.Fatalf("stats = %+v", stats)
++	}
++	// Danach läuft ein neuer Durchgang an.
++	ec.queueReadTrash([]imap.MailRef{{MessageID: "d@x"}})
++	waitStats(t, done)
++	if fake.callCount() != 2 {
++		t.Fatalf("MoveManyToTrash calls = %d, want 2", fake.callCount())
++	}
++}
 diff --git a/pkg/connector/sender_names.go b/pkg/connector/sender_names.go
 new file mode 100644
 index 0000000..10124d3
