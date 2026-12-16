@@ -213,9 +213,7 @@ class RoomStateBar extends StatelessWidget {
               clipBehavior: Clip.hardEdge,
               // Messenger (Bewegung): wechselt der Zustand (etwa nach dem
               // Annehmen), blendet der Inhalt über und die Höhe folgt.
-              child: AnimatedSize(
-                duration: Motion.of(context, Motion.medium),
-                curve: Motion.curve,
+              child: MotionSize(
                 alignment: Alignment.bottomCenter,
                 child: MotionSwitcher(
                   scale: 1,

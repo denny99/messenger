@@ -488,9 +488,7 @@ class _StickerPanelState extends State<StickerPanel> {
           ),
         ),
         // Messenger (Bewegung): „mehr“ klappt den Abschnitt auf.
-        AnimatedSize(
-          duration: Motion.of(context, Motion.medium),
-          curve: Motion.curve,
+        MotionSize(
           alignment: Alignment.topCenter,
           child: GridView.count(
             crossAxisCount: columns,
