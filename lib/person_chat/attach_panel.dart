@@ -3,8 +3,9 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Messenger (Eingabe): die Fenster, die über der Eingabe schweben, eins zur
-/// Zeit: Emojis/Sticker/GIFs, Anhängen (⊕) und die Kanalwahl.
-enum ComposerPanel { emojis, attach, channel }
+/// Zeit: Emojis/Sticker/GIFs, Anhängen (⊕), die Kanalwahl und die
+/// Sendeoptionen am Senden-Knopf.
+enum ComposerPanel { emojis, attach, channel, send }
 
 /// Ein Eintrag im Fenster „Anhängen“.
 typedef AttachPanelItem = ({

@@ -1893,6 +1893,22 @@ class _PersonChatPageState extends State<PersonChatPage>
     _addFiles(files);
   }
 
+  /// Messenger (Später senden): nur Text, keine Anhänge, Änderungen oder
+  /// Mails.
+  ValueChanged<DateTime>? _scheduleFor(ContactChat channel) =>
+      _attachments.isEmpty &&
+          _editing == null &&
+          channel.network != ChatNetwork.email
+      ? _scheduleSend
+      : null;
+
+  /// Messenger (Nach dem Lesen löschen): nicht beim Bearbeiten, nicht als
+  /// Mail.
+  ValueChanged<bool>? _deleteOnReadFor(ContactChat channel) =>
+      _editing == null && channel.network != ChatNetwork.email
+      ? (v) => setState(() => _deleteOnRead = v)
+      : null;
+
   /// Messenger (Eingabe): Sticker aus der `:`-Liste des Felds, wie aus der
   /// Sticker-Auswahl.
   void _sendStickerFromSearch(Room room, ImagePackImageContent sticker) {
@@ -1967,7 +1983,7 @@ class _PersonChatPageState extends State<PersonChatPage>
             child: OverlayPortal(
               controller: _pickerPortal,
               overlayChildBuilder: (_) =>
-                  _panelOverlay(context, chat, channel, blocked),
+                  _panelOverlay(context, chat, channel, blocked, canSend),
               child: CompositedTransformTarget(
                 link: _pickerLink,
                 child: TapRegion(
@@ -2197,21 +2213,14 @@ class _PersonChatPageState extends State<PersonChatPage>
                                         channel.network != ChatNetwork.email,
                                     recording: recording,
                                     room: channel.room,
-                                    // Messenger (Später senden): nur Text, keine
-                                    // Anhänge, Änderungen oder Mails.
-                                    onSchedule:
-                                        _attachments.isEmpty &&
-                                            editing == null &&
-                                            channel.network != ChatNetwork.email
-                                        ? _scheduleSend
-                                        : null,
+                                    onSchedule: _scheduleFor(channel),
                                     deleteOnRead: _deleteOnRead,
-                                    onDeleteOnReadChanged:
-                                        editing == null &&
-                                            channel.network != ChatNetwork.email
-                                        ? (v) =>
-                                              setState(() => _deleteOnRead = v)
-                                        : null,
+                                    onDeleteOnReadChanged: _deleteOnReadFor(
+                                      channel,
+                                    ),
+                                    onToggleOptions: () =>
+                                        _togglePanel(ComposerPanel.send),
+                                    optionsOpen: _panel == ComposerPanel.send,
                                   ),
                                 ),
                               ),
@@ -2281,9 +2290,17 @@ class _PersonChatPageState extends State<PersonChatPage>
     PersonChat chat,
     ContactChat channel,
     String? blocked,
+    bool canSend,
   ) {
     final panel = _panel;
     if (panel == null) return const SizedBox.shrink();
+    final schedule = _scheduleFor(channel);
+    final deleteOnRead = _deleteOnReadFor(channel);
+    // Sendeoptionen gibt es nur, solange etwas rausgehen kann.
+    if (panel == ComposerPanel.send &&
+        (!canSend || (schedule == null && deleteOnRead == null))) {
+      return const SizedBox.shrink();
+    }
     final screen = MediaQuery.sizeOf(context);
     final composerWidth =
         _composerKey.currentContext?.size?.width ?? screen.width - 16;
@@ -2294,6 +2311,7 @@ class _PersonChatPageState extends State<PersonChatPage>
             ComposerPanel.emojis => 440.0,
             ComposerPanel.attach => 380.0,
             ComposerPanel.channel => 420.0,
+            ComposerPanel.send => 320.0,
           });
     final height = (screen.height * (phone ? 0.5 : 0.55)).clamp(240.0, 460.0);
     final theme = Theme.of(context);
@@ -2325,13 +2343,32 @@ class _PersonChatPageState extends State<PersonChatPage>
           ..._channelPanelItems(chat, channel),
         ],
       ),
+      ComposerPanel.send => SendOptionsPanel(
+        deleteOnRead: _deleteOnRead,
+        onDeleteOnReadChanged: deleteOnRead,
+        onSchedule: schedule == null
+            ? null
+            : (sendAt) {
+                _setPanel(null);
+                schedule(sendAt);
+              },
+        onPickTime: schedule == null
+            ? null
+            : () async {
+                _setPanel(null);
+                final sendAt = await pickScheduleDateTime(this.context);
+                if (sendAt != null && mounted) schedule(sendAt);
+              },
+      ),
     };
+    // Die Sendeoptionen hängen rechts am Senden-Knopf, die übrigen links.
+    final right = panel == ComposerPanel.send;
     return Align(
       alignment: Alignment.topLeft,
       child: CompositedTransformFollower(
         link: _pickerLink,
-        targetAnchor: Alignment.topLeft,
-        followerAnchor: Alignment.bottomLeft,
+        targetAnchor: right ? Alignment.topRight : Alignment.topLeft,
+        followerAnchor: right ? Alignment.bottomRight : Alignment.bottomLeft,
         offset: const Offset(0, -8),
         child: TapRegion(
           groupId: _pickerGroup,

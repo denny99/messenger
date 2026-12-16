@@ -15,7 +15,6 @@ import 'composer_logic.dart';
 import 'gif_picker.dart';
 import 'giphy.dart';
 import 'scheduled_messages.dart';
-import 'scheduled_messages_bar.dart';
 import 'sticker_panel.dart';
 
 /// Emoji- und Sticker-Auswahl unter dem Eingabefeld, wie `ChatEmojiPicker`
@@ -257,6 +256,12 @@ class ComposerSendButton extends StatelessWidget {
   final bool deleteOnRead;
   final ValueChanged<bool>? onDeleteOnReadChanged;
 
+  /// Messenger (Eingabe): öffnet oder schließt die Sendeoptionen als
+  /// Fenster über der Eingabe ([SendOptionsPanel]); [optionsOpen] sagt, ob
+  /// es gerade offen ist.
+  final VoidCallback? onToggleOptions;
+  final bool optionsOpen;
+
   const ComposerSendButton({
     required this.canSend,
     required this.onSend,
@@ -266,113 +271,15 @@ class ComposerSendButton extends StatelessWidget {
     this.onSchedule,
     this.deleteOnRead = false,
     this.onDeleteOnReadChanged,
+    this.onToggleOptions,
+    this.optionsOpen = false,
     super.key,
   });
 
   bool get _hasOptions =>
-      canSend && (onSchedule != null || onDeleteOnReadChanged != null);
-
-  /// Wie bei Signal: das Menü über dem Chevron neben Senden.
-  Future<void> _openOptions(BuildContext context) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final position = RelativeRect.fromLTRB(
-      topLeft.dx,
-      topLeft.dy,
-      overlay.size.width - topLeft.dx - box.size.width,
-      overlay.size.height - topLeft.dy,
-    );
-    final now = DateTime.now();
-    const toggleDeleteOnRead = 'delete_on_read';
-    const custom = 'custom';
-    final choice = await showMenu<Object>(
-      context: context,
-      position: position,
-      popUpAnimationStyle: AnimationStyle.noAnimation,
-      constraints: const BoxConstraints(minWidth: 240, maxWidth: 280),
-      items: [
-        if (onDeleteOnReadChanged != null) ...[
-          PopupMenuItem<Object>(
-            value: toggleDeleteOnRead,
-            height: 44,
-            child: _optionRow(
-              context,
-              deleteOnRead
-                  ? Icons.local_fire_department
-                  : Icons.local_fire_department_outlined,
-              'Nach dem Lesen löschen',
-              iconColor: deleteOnRead
-                  ? Theme.of(context).colorScheme.error
-                  : null,
-              trailing: deleteOnRead ? const Icon(Icons.check, size: 18) : null,
-            ),
-          ),
-          if (onSchedule != null) const PopupMenuDivider(height: 8),
-        ],
-        if (onSchedule != null) ...[
-          for (final preset in schedulePresets(now))
-            PopupMenuItem<Object>(
-              value: preset,
-              height: 44,
-              child: _optionRow(
-                context,
-                Icons.schedule_outlined,
-                preset.label,
-                // „In einer Stunde“ nennt die Uhrzeit nicht selbst.
-                trailing: preset.label.contains(':')
-                    ? null
-                    : Text(
-                        formatScheduleTime(
-                          preset.sendAt,
-                          now,
-                        ).replaceFirst('heute ', ''),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-              ),
-            ),
-          PopupMenuItem<Object>(
-            value: custom,
-            height: 44,
-            child: _optionRow(
-              context,
-              Icons.edit_calendar_outlined,
-              'Später senden …',
-            ),
-          ),
-        ],
-      ],
-    );
-    if (!context.mounted || choice == null) return;
-    if (choice == toggleDeleteOnRead) {
-      onDeleteOnReadChanged?.call(!deleteOnRead);
-    } else if (choice is SchedulePreset) {
-      onSchedule?.call(choice.sendAt);
-    } else if (choice == custom) {
-      final sendAt = await pickScheduleDateTime(context);
-      if (sendAt != null) onSchedule?.call(sendAt);
-    }
-  }
-
-  /// Eine Zeile im Sendeoptionen-Menü: Symbol, Text, rechts optional mehr.
-  Widget _optionRow(
-    BuildContext context,
-    IconData icon,
-    String label, {
-    Color? iconColor,
-    Widget? trailing,
-  }) => Row(
-    children: [
-      Icon(icon, size: 20, color: iconColor),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
-      ?trailing,
-    ],
-  );
+      canSend &&
+      onToggleOptions != null &&
+      (onSchedule != null || onDeleteOnReadChanged != null);
 
   @override
   Widget build(BuildContext context) {
@@ -464,15 +371,17 @@ class ComposerSendButton extends StatelessWidget {
               ),
             ),
             Container(width: 1, height: 22, color: fg.withAlpha(70)),
-            Builder(
-              builder: (context) => Tooltip(
-                message: 'Sendeoptionen',
-                child: InkWell(
-                  key: const Key('person_chat_send_options'),
-                  onTap: () => _openOptions(context),
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 4, right: 8),
-                    child: Icon(Icons.expand_less, color: fg, size: 20),
+            Tooltip(
+              message: 'Sendeoptionen',
+              child: InkWell(
+                key: const Key('person_chat_send_options'),
+                onTap: onToggleOptions,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4, right: 8),
+                  child: Icon(
+                    optionsOpen ? Icons.expand_more : Icons.expand_less,
+                    color: fg,
+                    size: 20,
                   ),
                 ),
               ),
@@ -480,6 +389,89 @@ class ComposerSendButton extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Messenger (Eingabe): die Sendeoptionen (Nach dem Lesen löschen, Später
+/// senden) als Fenster über der Eingabe, wie Anhängen und Kanalwahl.
+class SendOptionsPanel extends StatelessWidget {
+  final bool deleteOnRead;
+
+  /// `null`, wo es nicht geht (Mail, Bearbeiten); das Fenster bleibt dabei
+  /// offen.
+  final ValueChanged<bool>? onDeleteOnReadChanged;
+
+  /// `null`, wo nichts geplant werden kann.
+  final ValueChanged<DateTime>? onSchedule;
+
+  /// „Später senden …“: eigene Zeit wählen.
+  final VoidCallback? onPickTime;
+
+  /// Nur für Tests; sonst jetzt.
+  final DateTime? now;
+
+  const SendOptionsPanel({
+    required this.deleteOnRead,
+    this.onDeleteOnReadChanged,
+    this.onSchedule,
+    this.onPickTime,
+    this.now,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final time = now ?? DateTime.now();
+    final onDeleteOnReadChanged = this.onDeleteOnReadChanged;
+    final onSchedule = this.onSchedule;
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text('Sendeoptionen', style: theme.textTheme.titleSmall),
+        ),
+        if (onDeleteOnReadChanged != null)
+          SwitchListTile(
+            value: deleteOnRead,
+            onChanged: onDeleteOnReadChanged,
+            secondary: Icon(
+              deleteOnRead
+                  ? Icons.local_fire_department
+                  : Icons.local_fire_department_outlined,
+              color: deleteOnRead ? theme.colorScheme.error : null,
+            ),
+            title: const Text('Nach dem Lesen löschen'),
+          ),
+        if (onDeleteOnReadChanged != null && onSchedule != null)
+          const Divider(height: 8),
+        if (onSchedule != null) ...[
+          for (final preset in schedulePresets(time))
+            ListTile(
+              leading: const Icon(Icons.schedule_outlined),
+              title: Text(preset.label),
+              // „In einer Stunde“ nennt die Uhrzeit nicht selbst.
+              trailing: preset.label.contains(':')
+                  ? null
+                  : Text(
+                      formatScheduleTime(
+                        preset.sendAt,
+                        time,
+                      ).replaceFirst('heute ', ''),
+                      style: theme.textTheme.bodySmall,
+                    ),
+              onTap: () => onSchedule(preset.sendAt),
+            ),
+          ListTile(
+            leading: const Icon(Icons.edit_calendar_outlined),
+            title: const Text('Später senden …'),
+            onTap: onPickTime,
+          ),
+        ],
+      ],
     );
   }
 }
