@@ -53,7 +53,11 @@ abstract class PlatformInfos {
   static bool get platformCanRecord =>
       (isMobile || isMacOS || (isLinux && LinuxRecordSupport.toolsAvailable));
 
-  static bool get supportsAppLock => (isMobile || isMacOS);
+  // Messenger: unter Linux liegt die PIN wie der Datenbank-Schlüssel per
+  // libsecret im Schlüsselbund. Biometrie gibt es dort nicht (local_auth hat
+  // keine Linux-Umsetzung); der Schalter dafür blendet sich von selbst aus.
+  static bool get supportsAppLock =>
+      (isMobile || isMacOS || (isLinux && canUseSecureStorage));
 
   /// In a snap without the password-manager-service plug connected, any
   /// libsecret call aborts the whole process with an uncaught C++ exception.
