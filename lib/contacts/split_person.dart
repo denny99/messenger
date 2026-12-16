@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -29,13 +30,12 @@ Future<bool> showSplitPersonSheet(
     builder: (context) => _SplitSheet(person),
   );
   if (part == null || !context.mounted) return false;
+  final l10n = L10n.of(context);
   final confirmed = await showOkCancelAlertDialog(
     context: context,
-    title: '${part.label} von ${person.name} trennen?',
-    message:
-        'Er steht danach für sich und wird ${person.name} nicht mehr '
-        'automatisch zugeordnet. Zusammenführen geht jederzeit wieder.',
-    okLabel: 'Trennen',
+    title: l10n.splitPersonConfirmTitle(part.label, person.name),
+    message: l10n.splitPersonConfirmMessage(person.name),
+    okLabel: l10n.splitPersonSplit,
     isDestructive: true,
   );
   if (confirmed != OkCancelResult.ok || !context.mounted) return false;
@@ -47,15 +47,13 @@ Future<bool> showSplitPersonSheet(
     ).withSplit(part.key, person.keys).save(client);
   } catch (e, s) {
     Logs().w('Trennung nicht gespeichert', e, s);
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Ließ sich nicht speichern.')),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(l10n.contactsSaveFailed)));
     return false;
   }
   // Nicht auf den Sync warten: Chatliste und Chat gleich neu ordnen.
   PersonChats.existing(client)?.rebuild();
   messenger.showSnackBar(
-    SnackBar(content: Text('${part.label} von ${person.name} getrennt')),
+    SnackBar(content: Text(l10n.splitPersonDone(part.label, person.name))),
   );
   return true;
 }
@@ -70,14 +68,14 @@ class _Part {
   const _Part(this.key, this.label, this.detail, this.leading);
 }
 
-List<_Part> _partsOf(ContactPerson person) {
+List<_Part> _partsOf(L10n l10n, ContactPerson person) {
   final entry = person.entry;
   final seen = <String>{};
   return [
     if (entry != null)
       _Part(
         'ab:${contactNameKey(entry.displayName)}',
-        'Adressbuch-Eintrag',
+        l10n.splitPersonAddressBookEntry,
         entry.displayName,
         const Icon(Icons.contact_page_outlined, size: 28),
       ),
@@ -85,7 +83,7 @@ List<_Part> _partsOf(ContactPerson person) {
       if (seen.add(chat.userId))
         _Part(
           chat.userId,
-          '${chat.network.label}-Chat',
+          l10n.splitPersonNetworkChat(chat.network.displayName(l10n)),
           chat.room.name.isNotEmpty ? chat.room.name : chat.name,
           NetworkLogo(chat.network, size: 28),
         ),
@@ -93,7 +91,7 @@ List<_Part> _partsOf(ContactPerson person) {
       if (seen.add(contact.userId))
         _Part(
           contact.userId,
-          '${contact.network.label}-Kontakt',
+          l10n.splitPersonNetworkContact(contact.network.displayName(l10n)),
           contact.name,
           NetworkLogo(contact.network, size: 28),
         ),
@@ -108,20 +106,18 @@ class _SplitSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     return SafeArea(
       child: ListView(
         shrinkWrap: true,
         children: [
           ListTile(
             leading: PersonAvatar(person),
-            title: Text('Von ${person.name} trennen'),
-            subtitle: const Text(
-              'Was nicht zu dieser Person gehört, antippen. Es steht danach '
-              'für sich.',
-            ),
+            title: Text(l10n.splitPersonTitle(person.name)),
+            subtitle: Text(l10n.splitPersonHint),
           ),
           const Divider(height: 1),
-          for (final part in _partsOf(person))
+          for (final part in _partsOf(l10n, person))
             ListTile(
               leading: part.leading,
               title: Text(part.label),

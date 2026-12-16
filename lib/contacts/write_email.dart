@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,9 +19,7 @@ Future<String?> createEmailChat(BuildContext context, String address) async {
   if (list == null || !context.mounted) return null;
   if (list.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('In der Mail-Bridge ist kein Postfach angemeldet.'),
-      ),
+      SnackBar(content: Text(L10n.of(context).contactsEmailNoMailbox)),
     );
     return null;
   }
@@ -29,7 +28,7 @@ Future<String?> createEmailChat(BuildContext context, String address) async {
       await showDialog<String>(
         context: context,
         builder: (context) => SimpleDialog(
-          title: const Text('Senden von'),
+          title: Text(L10n.of(context).contactsEmailSendFrom),
           children: [
             for (final l in list)
               SimpleDialogOption(

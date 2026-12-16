@@ -4884,5 +4884,410 @@
     "networkTeamspeakOpenFailed": "Couldn't open TeamSpeak. Is the TeamSpeak client installed?",
     "@networkTeamspeakOpenFailed": {
         "description": "TeamSpeak could not be opened"
+    },
+    "contactsTitle": "Contacts",
+    "@contactsTitle": {
+        "description": "Title of the contacts page"
+    },
+    "contactsMergeSuggestionsCount": "Merge suggestions ({count})",
+    "@contactsMergeSuggestionsCount": {
+        "description": "Contacts page menu: open merge suggestions, with their number",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "contactsWriteAllToAddressBook": "Add all to address book",
+    "@contactsWriteAllToAddressBook": {
+        "description": "Contacts page menu: write all contacts into the system address book"
+    },
+    "contactsReloadAddressBook": "Reload address book",
+    "@contactsReloadAddressBook": {
+        "description": "Contacts page menu"
+    },
+    "contactsNewGroup": "New group",
+    "@contactsNewGroup": {
+        "description": "New chat page: button to create a group"
+    },
+    "contactsSearchHint": "Search name or number",
+    "@contactsSearchHint": {
+        "description": "Hint of the contact search field"
+    },
+    "contactsSuggestionsBanner": "{count, plural, =1{1 suggestion to merge} other{{count} suggestions to merge}}",
+    "@contactsSuggestionsBanner": {
+        "description": "Banner above the contact list linking to the merge suggestions",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "contactsChatWith": "Chat with {userId}",
+    "@contactsChatWith": {
+        "description": "New chat page: start a chat with a Matrix ID that is not a contact",
+        "type": "String",
+        "placeholders": {
+            "userId": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsEmpty": "No contacts yet",
+    "@contactsEmpty": {
+        "description": "Contacts page: empty list without search"
+    },
+    "contactsNoneFound": "No contacts found",
+    "@contactsNoneFound": {
+        "description": "Contacts page: empty search result"
+    },
+    "contactsFilterMobile": "Mobile",
+    "@contactsFilterMobile": {
+        "description": "Filter chip above the contact list: people with a mobile number"
+    },
+    "contactsSaveFailed": "Couldn't save.",
+    "@contactsSaveFailed": {
+        "description": "Snackbar when merging or splitting contacts could not be saved"
+    },
+    "contactsMerged": "Merged {name} and {other}",
+    "@contactsMerged": {
+        "description": "Snackbar after merging two contacts",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            },
+            "other": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsCouldNotOpen": "Couldn't open {number}",
+    "@contactsCouldNotOpen": {
+        "description": "Snackbar when the phone or SMS app could not be opened for a number",
+        "type": "String",
+        "placeholders": {
+            "number": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsOnNetwork": "on {network}",
+    "@contactsOnNetwork": {
+        "description": "Person card summary: the person is reachable on a network without a chat yet",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsNotInAddressBook": "not in address book",
+    "@contactsNotInAddressBook": {
+        "description": "Person card summary"
+    },
+    "contactsInAddressBook": "in address book",
+    "@contactsInAddressBook": {
+        "description": "Person card summary"
+    },
+    "contactsInAddressBookContainer": "in address book ({container})",
+    "@contactsInAddressBookContainer": {
+        "description": "Person card summary with the address book account",
+        "type": "String",
+        "placeholders": {
+            "container": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsSectionPhone": "Phone",
+    "@contactsSectionPhone": {
+        "description": "Person card: section title for phone numbers"
+    },
+    "contactsSms": "Text message",
+    "@contactsSms": {
+        "description": "Person card: tooltip of the SMS button next to a phone number"
+    },
+    "contactsSectionEmail": "Email",
+    "@contactsSectionEmail": {
+        "description": "Person card: section title for email addresses"
+    },
+    "contactsWriteInMessenger": "Write in Messenger",
+    "@contactsWriteInMessenger": {
+        "description": "Person card: tooltip, write an email through the mail bridge"
+    },
+    "contactsOpenInMailApp": "Open in mail app",
+    "@contactsOpenInMailApp": {
+        "description": "Person card: tooltip, write an email in the system mail app"
+    },
+    "contactsSectionMedia": "Media and files",
+    "@contactsSectionMedia": {
+        "description": "Person card: section title for shared media"
+    },
+    "contactsSectionStartChat": "Start chat",
+    "@contactsSectionStartChat": {
+        "description": "Person card: section title for networks where a new chat can be started"
+    },
+    "contactsNumberChecking": "+{digits} · checking …",
+    "@contactsNumberChecking": {
+        "description": "Person card: phone number while the bridge is asked whether it is on the network",
+        "type": "String",
+        "placeholders": {
+            "digits": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsNoPhoneNoChat": "No phone number and no chat",
+    "@contactsNoPhoneNoChat": {
+        "description": "Person card: nothing to reach the person by"
+    },
+    "contactsAddressBook": "Address book",
+    "@contactsAddressBook": {
+        "description": "Section title / label: the system address book"
+    },
+    "contactsAddressBookContainer": "Address book · {container}",
+    "@contactsAddressBookContainer": {
+        "description": "Label: the person comes from the address book account",
+        "type": "String",
+        "placeholders": {
+            "container": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsReadingAddressBook": "Reading address book …",
+    "@contactsReadingAddressBook": {
+        "description": "Person card: address book still loading"
+    },
+    "contactsCreateAfterReading": "Then you can add the contact",
+    "@contactsCreateAfterReading": {
+        "description": "Person card: subtitle while the address book is loading"
+    },
+    "contactsOpenInContactsApp": "Open in Contacts",
+    "@contactsOpenInContactsApp": {
+        "description": "Person card: open the entry in the system contacts app"
+    },
+    "contactsOpenInContactsAppHint": "Edit name, photo and more",
+    "@contactsOpenInContactsAppHint": {
+        "description": "Person card: subtitle of 'Open in Contacts'"
+    },
+    "contactsAddToAddressBook": "Add to address book",
+    "@contactsAddToAddressBook": {
+        "description": "Person card: create an address book entry"
+    },
+    "contactsUpdateInAddressBook": "Update in address book",
+    "@contactsUpdateInAddressBook": {
+        "description": "Person card: add missing chats to the address book entry"
+    },
+    "contactsAddToAddressBookHint": "New contact with the chats as links",
+    "@contactsAddToAddressBookHint": {
+        "description": "Person card: subtitle of 'Add to address book'"
+    },
+    "contactsUpdateInAddressBookHint": "Add missing chats to the contact",
+    "@contactsUpdateInAddressBookHint": {
+        "description": "Person card: subtitle of 'Update in address book'"
+    },
+    "contactsMergeWithOther": "Merge with another contact",
+    "@contactsMergeWithOther": {
+        "description": "Person card action"
+    },
+    "contactsMergeWithOtherHint": "Bundle chats of the same person",
+    "@contactsMergeWithOtherHint": {
+        "description": "Person card: subtitle of 'Merge with another contact'"
+    },
+    "contactsSplit": "Separate …",
+    "@contactsSplit": {
+        "description": "Person card action: split a chat or entry off the person"
+    },
+    "contactsSplitHint": "A chat or entry doesn't belong here",
+    "@contactsSplitHint": {
+        "description": "Person card: subtitle of 'Separate …'"
+    },
+    "contactsMergeWithName": "Merge with {name}",
+    "@contactsMergeWithName": {
+        "description": "Title of the picker for a contact to merge with",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "contactsMergeAllTitle": "Merge all?",
+    "@contactsMergeAllTitle": {
+        "description": "Merge suggestions: confirm dialog title"
+    },
+    "contactsMergeAllMessage": "{count, plural, =1{1 suggestion will become one person. For now, this can only be undone in the account data (com.deltastone.contacts).} other{{count} suggestions will each become one person. For now, this can only be undone in the account data (com.deltastone.contacts).}}",
+    "@contactsMergeAllMessage": {
+        "description": "Merge suggestions: confirm dialog message",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "contactsMergeAll": "Merge all",
+    "@contactsMergeAll": {
+        "description": "Merge suggestions: merge all button"
+    },
+    "contactsMergeSuggestions": "Merge suggestions",
+    "@contactsMergeSuggestions": {
+        "description": "Title of the merge suggestions page"
+    },
+    "contactsSuggestionsLoading": "Reading address book …",
+    "@contactsSuggestionsLoading": {
+        "description": "Merge suggestions page while the address book loads"
+    },
+    "contactsNoSuggestions": "No suggestions",
+    "@contactsNoSuggestions": {
+        "description": "Merge suggestions page: nothing to merge"
+    },
+    "contactsMerge": "Merge",
+    "@contactsMerge": {
+        "description": "Merge suggestions: merge one group"
+    },
+    "contactsNotSamePerson": "Not the same person",
+    "@contactsNotSamePerson": {
+        "description": "Merge suggestions: reject a suggestion"
+    },
+    "contactsEmailNoMailbox": "No mailbox is signed in to the mail bridge.",
+    "@contactsEmailNoMailbox": {
+        "description": "Snackbar when writing an email without a mail bridge login"
+    },
+    "contactsEmailSendFrom": "Send from",
+    "@contactsEmailSendFrom": {
+        "description": "Dialog title: pick the mailbox to send an email from"
+    },
+    "splitPersonConfirmTitle": "Separate {part} from {name}?",
+    "@splitPersonConfirmTitle": {
+        "description": "Confirm dialog title; part is e.g. 'WhatsApp chat' or 'Address book entry'",
+        "type": "String",
+        "placeholders": {
+            "part": {
+                "type": "String"
+            },
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "splitPersonConfirmMessage": "It will then stand on its own and won't be matched to {name} automatically anymore. You can merge it again at any time.",
+    "@splitPersonConfirmMessage": {
+        "description": "Confirm dialog message when splitting a part off a person",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "splitPersonSplit": "Separate",
+    "@splitPersonSplit": {
+        "description": "Confirm button: split a part off a person"
+    },
+    "splitPersonDone": "{part} separated from {name}",
+    "@splitPersonDone": {
+        "description": "Snackbar after splitting a part off a person",
+        "type": "String",
+        "placeholders": {
+            "part": {
+                "type": "String"
+            },
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "splitPersonAddressBookEntry": "Address book entry",
+    "@splitPersonAddressBookEntry": {
+        "description": "Part of a person: the address book entry"
+    },
+    "splitPersonNetworkChat": "{network} chat",
+    "@splitPersonNetworkChat": {
+        "description": "Part of a person: a chat on a network",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "splitPersonNetworkContact": "{network} contact",
+    "@splitPersonNetworkContact": {
+        "description": "Part of a person: a contact without chat on a network",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "splitPersonTitle": "Separate from {name}",
+    "@splitPersonTitle": {
+        "description": "Title of the split sheet",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "splitPersonHint": "Tap what doesn't belong to this person. It will then stand on its own.",
+    "@splitPersonHint": {
+        "description": "Subtitle of the split sheet"
+    },
+    "personMediaNothingShared": "Nothing shared yet",
+    "@personMediaNothingShared": {
+        "description": "Person card media section: nothing found"
+    },
+    "personMediaAll": "All media and files",
+    "@personMediaAll": {
+        "description": "Person card media section: open all media"
+    },
+    "personMediaSearching": "Searching …",
+    "@personMediaSearching": {
+        "description": "Person card media section while loading"
+    },
+    "personMediaAllHint": "Photos, videos, voice messages and files from all chats",
+    "@personMediaAllHint": {
+        "description": "Person card media section subtitle"
+    },
+    "personMediaTabVisual": "Photos and videos",
+    "@personMediaTabVisual": {
+        "description": "Person media page: tab"
+    },
+    "personMediaNoVisuals": "No photos or videos",
+    "@personMediaNoVisuals": {
+        "description": "Person media page: empty photos tab"
+    },
+    "personMediaNoFiles": "No files or voice messages",
+    "@personMediaNoFiles": {
+        "description": "Person media page: empty files tab"
+    },
+    "personMediaSearchedUntil": "Searched back to {date}",
+    "@personMediaSearchedUntil": {
+        "description": "Person media page footer; date is already formatted for the locale",
+        "type": "String",
+        "placeholders": {
+            "date": {
+                "type": "String"
+            }
+        }
+    },
+    "personMediaAllSearched": "Everything searched",
+    "@personMediaAllSearched": {
+        "description": "Person media page footer: no older messages"
+    },
+    "personMediaSearchMore": "Search further",
+    "@personMediaSearchMore": {
+        "description": "Person media page: load older messages"
+    },
+    "personMediaFile": "File",
+    "@personMediaFile": {
+        "description": "Fallback name of a shared file without name"
     }
 }

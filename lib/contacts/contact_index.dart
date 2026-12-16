@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:matrix/matrix.dart';
 
@@ -36,6 +37,14 @@ enum ChatNetwork {
 
   const ChatNetwork(this.label, this._prefix, {String? logo})
     : _logo = logo ?? _prefix;
+
+  /// Name in der Oberfläche: übersetzt, wo er kein Eigenname ist. [label]
+  /// bleibt der feste Name (Logs, Adressbuch).
+  String displayName(L10n l10n) => switch (this) {
+    email => l10n.networkEmail,
+    zuhause => l10n.networkHome,
+    _ => label,
+  };
 
   /// Anfang der Ghost-IDs ohne `@` und `_` („whatsapp“), für Matrix null.
   String? get ghostPrefix => _prefix;

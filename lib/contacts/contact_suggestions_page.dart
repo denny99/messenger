@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,14 +52,13 @@ class _ContactSuggestionsPageState extends State<ContactSuggestionsPage> {
 
   Future<void> _save(ContactMerges Function(ContactMerges) change) async {
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = L10n.of(context);
     setState(() => _saving = true);
     try {
       await change(ContactMerges.of(_client)).save(_client);
     } catch (e, s) {
       Logs().w('Zusammenführung nicht gespeichert', e, s);
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Ließ sich nicht speichern.')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(l10n.contactsSaveFailed)));
     }
     if (!mounted) return;
     setState(() {
@@ -81,14 +81,13 @@ class _ContactSuggestionsPageState extends State<ContactSuggestionsPage> {
 
   Future<void> _mergeAll() async {
     final count = _suggestions.length;
+    final l10n = L10n.of(context);
     final ok = await showOkCancelAlertDialog(
       context: context,
-      title: 'Alle zusammenführen?',
-      message:
-          '$count Vorschläge werden zu je einer Person. Rückgängig geht das '
-          'bisher nur in den Account-Daten (com.deltastone.contacts).',
-      okLabel: 'Alle zusammenführen',
-      cancelLabel: 'Abbrechen',
+      title: l10n.contactsMergeAllTitle,
+      message: l10n.contactsMergeAllMessage(count),
+      okLabel: l10n.contactsMergeAll,
+      cancelLabel: l10n.cancel,
     );
     if (ok != OkCancelResult.ok) return;
     final groups = List.of(_suggestions);
@@ -103,14 +102,15 @@ class _ContactSuggestionsPageState extends State<ContactSuggestionsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Vorschläge zusammenführen'),
+        title: Text(l10n.contactsMergeSuggestions),
         actions: [
           if (_suggestions.length > 1)
             TextButton(
               onPressed: _saving ? null : _mergeAll,
-              child: const Text('Alle zusammenführen'),
+              child: Text(l10n.contactsMergeAll),
             ),
         ],
       ),
@@ -121,7 +121,9 @@ class _ContactSuggestionsPageState extends State<ContactSuggestionsPage> {
             child: _suggestions.isEmpty
                 ? Center(
                     child: Text(
-                      _loading ? 'Lese Adressbuch …' : 'Keine Vorschläge',
+                      _loading
+                          ? l10n.contactsSuggestionsLoading
+                          : l10n.contactsNoSuggestions,
                     ),
                   )
                 : ListView.builder(
@@ -143,7 +145,7 @@ class _ContactSuggestionsPageState extends State<ContactSuggestionsPage> {
                                 children: [
                                   FilledButton.tonalIcon(
                                     icon: const Icon(Icons.call_merge_outlined),
-                                    label: const Text('Zusammenführen'),
+                                    label: Text(l10n.contactsMerge),
                                     onPressed: _saving
                                         ? null
                                         : () => _save(
@@ -158,7 +160,7 @@ class _ContactSuggestionsPageState extends State<ContactSuggestionsPage> {
                                                 m.withRejected(_pairsOf(group)),
                                           ),
                                     child: Text(
-                                      'Nicht dieselbe Person',
+                                      l10n.contactsNotSamePerson,
                                       style: TextStyle(
                                         color: theme.colorScheme.error,
                                       ),

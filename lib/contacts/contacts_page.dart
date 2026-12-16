@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/person_status.dart';
 import 'package:fluffychat/pages/chat_list/messenger_bottom_bar.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
@@ -237,12 +238,13 @@ class _ContactsPageState extends State<ContactsPage> {
         : matching.where(filter.matches).toList();
     final hint = _bookHint;
     final suggestions = _index.suggestions.length;
+    final l10n = L10n.of(context);
     return Scaffold(
       appBar: AppBar(
         // Kein Zurück: auf dem Handy führt die untere Leiste zu den Chats.
         // „Neuer Chat“ ist eine Unterseite der Chats, mit Zurück.
         automaticallyImplyLeading: widget.newChat,
-        title: Text(widget.newChat ? 'Neuer Chat' : 'Kontakte'),
+        title: Text(widget.newChat ? l10n.newChat : l10n.contactsTitle),
         actions: [
           if (!widget.newChat)
             PopupMenuButton<_MenuAction>(
@@ -257,22 +259,24 @@ class _ContactsPageState extends State<ContactsPage> {
                   value: _MenuAction.suggestions,
                   child: ListTile(
                     leading: const Icon(Icons.call_merge_outlined),
-                    title: Text('Vorschläge zusammenführen ($suggestions)'),
+                    title: Text(
+                      l10n.contactsMergeSuggestionsCount(suggestions),
+                    ),
                   ),
                 ),
                 PopupMenuItem(
                   value: _MenuAction.writeAll,
                   enabled: _canWrite,
-                  child: const ListTile(
-                    leading: Icon(Icons.contact_page_outlined),
-                    title: Text('Alle ins Adressbuch übernehmen'),
+                  child: ListTile(
+                    leading: const Icon(Icons.contact_page_outlined),
+                    title: Text(l10n.contactsWriteAllToAddressBook),
                   ),
                 ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: _MenuAction.reload,
                   child: ListTile(
-                    leading: Icon(Icons.refresh_outlined),
-                    title: Text('Adressbuch neu laden'),
+                    leading: const Icon(Icons.refresh_outlined),
+                    title: Text(l10n.contactsReloadAddressBook),
                   ),
                 ),
               ],
@@ -293,7 +297,7 @@ class _ContactsPageState extends State<ContactsPage> {
                   ),
                   onPressed: () => context.go('/rooms/newgroup'),
                   icon: const Icon(Icons.group_add_outlined),
-                  label: const Text('Neue Gruppe'),
+                  label: Text(l10n.contactsNewGroup),
                 ),
               ),
             ),
@@ -311,7 +315,7 @@ class _ContactsPageState extends State<ContactsPage> {
                   borderSide: BorderSide.none,
                   borderRadius: BorderRadius.circular(99),
                 ),
-                hintText: 'Name oder Nummer suchen',
+                hintText: l10n.contactsSearchHint,
                 hintStyle: TextStyle(
                   color: theme.colorScheme.onPrimaryContainer,
                   fontWeight: FontWeight.normal,
@@ -338,7 +342,7 @@ class _ContactsPageState extends State<ContactsPage> {
                           selected: f == _filter,
                           showCheckmark: false,
                           avatar: f.avatar,
-                          label: Text(f.label),
+                          label: Text(f.label(l10n)),
                           onSelected: (_) =>
                               setState(() => _filter = f == _filter ? null : f),
                         ),
@@ -355,11 +359,7 @@ class _ContactsPageState extends State<ContactsPage> {
           if (suggestions > 0 && _query.isEmpty && !widget.newChat)
             ListTile(
               leading: const Icon(Icons.call_merge_outlined),
-              title: Text(
-                suggestions == 1
-                    ? '1 Vorschlag zum Zusammenführen'
-                    : '$suggestions Vorschläge zum Zusammenführen',
-              ),
+              title: Text(l10n.contactsSuggestionsBanner(suggestions)),
               trailing: const Icon(Icons.chevron_right_outlined),
               tileColor: theme.colorScheme.tertiaryContainer,
               textColor: theme.colorScheme.onTertiaryContainer,
@@ -372,7 +372,7 @@ class _ContactsPageState extends State<ContactsPage> {
             if (_query.trim() case final userId when userId.startsWith('@'))
               ListTile(
                 leading: const CircleAvatar(child: Icon(Icons.person_add_alt)),
-                title: Text('Chat mit $userId'),
+                title: Text(l10n.contactsChatWith(userId)),
                 onTap: () => UserDialog.show(
                   context: context,
                   profile: Profile(userId: UserId(userId)),
@@ -383,8 +383,8 @@ class _ContactsPageState extends State<ContactsPage> {
                 ? Center(
                     child: Text(
                       _query.isEmpty
-                          ? 'Noch keine Kontakte'
-                          : 'Keine Kontakte gefunden',
+                          ? l10n.contactsEmpty
+                          : l10n.contactsNoneFound,
                     ),
                   )
                 : ListView.builder(
@@ -576,19 +576,21 @@ class _PersonCardHostState extends State<_PersonCardHost> {
 /// bestätigt, bei E-Mail auch eine Adresse im Adressbuch) oder ob die Person
 /// eine Handynummer hat.
 enum _ContactFilter {
-  whatsapp('WhatsApp', ChatNetwork.whatsapp),
-  signal('Signal', ChatNetwork.signal),
-  telegram('Telegram', ChatNetwork.telegram),
-  steam('Steam', ChatNetwork.steam),
-  discord('Discord', ChatNetwork.discord),
-  googleChat('Google Chat', ChatNetwork.googleChat),
-  email('E-Mail', ChatNetwork.email),
-  mobile('Mobil', null);
+  whatsapp(ChatNetwork.whatsapp),
+  signal(ChatNetwork.signal),
+  telegram(ChatNetwork.telegram),
+  steam(ChatNetwork.steam),
+  discord(ChatNetwork.discord),
+  googleChat(ChatNetwork.googleChat),
+  email(ChatNetwork.email),
+  mobile(null);
 
-  final String label;
   final ChatNetwork? network;
 
-  const _ContactFilter(this.label, this.network);
+  const _ContactFilter(this.network);
+
+  String label(L10n l10n) =>
+      network?.displayName(l10n) ?? l10n.contactsFilterMobile;
 
   Widget get avatar {
     final logo = network?.logoAsset;
@@ -700,6 +702,7 @@ class _PersonSheet extends StatelessWidget {
   /// Account-Daten, gilt also auf allen Geräten. Zwei Adressbuch-Einträge
   /// stehen nicht zur Wahl, die legt man in der Kontakte-App zusammen.
   Future<void> _merge(BuildContext context) async {
+    final l10n = L10n.of(context);
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final client = Matrix.of(context).client;
@@ -718,15 +721,11 @@ class _PersonSheet extends StatelessWidget {
           .save(client);
     } catch (e, s) {
       Logs().w('Zusammenführung nicht gespeichert', e, s);
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Ließ sich nicht speichern.')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(l10n.contactsSaveFailed)));
       return;
     }
     messenger.showSnackBar(
-      SnackBar(
-        content: Text('${person.name} und ${other.name} zusammengeführt'),
-      ),
+      SnackBar(content: Text(l10n.contactsMerged(person.name, other.name))),
     );
     navigator.pop(_SheetResult.merged);
   }
@@ -748,6 +747,7 @@ class _PersonSheet extends StatelessWidget {
       path: number.replaceAll(RegExp(r'[^\d+*#]'), ''),
     );
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = L10n.of(context);
     var ok = false;
     try {
       ok = await launchUrl(uri);
@@ -756,7 +756,7 @@ class _PersonSheet extends StatelessWidget {
     }
     if (!ok) {
       messenger.showSnackBar(
-        SnackBar(content: Text('$number ließ sich nicht öffnen')),
+        SnackBar(content: Text(l10n.contactsCouldNotOpen(number))),
       );
     }
   }
@@ -854,19 +854,20 @@ class _PersonSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final entry = person.entry;
     final networks = {
-      for (final chat in person.chats) chat.network.label,
+      for (final chat in person.chats) chat.network.displayName(l10n),
       for (final network in NetworkReach.phoneNetworks)
         if (!person.networks.contains(network) &&
             NetworkReach.phoneDigits(
               person,
             ).any((d) => NetworkReach.reach(network, d) == true))
-          'bei ${network.label}',
+          l10n.contactsOnNetwork(network.displayName(l10n)),
     };
     final startOptions = _startOptions();
     for (final c in person.pending) {
-      networks.add('bei ${c.network.label}');
+      networks.add(l10n.contactsOnNetwork(c.network.displayName(l10n)));
     }
     final emails = {
       for (final email in entry?.emails ?? const <String>[])
@@ -875,10 +876,10 @@ class _PersonSheet extends StatelessWidget {
     final summary = [
       ...networks,
       entry == null
-          ? 'nicht im Adressbuch'
+          ? l10n.contactsNotInAddressBook
           : entry.containerName.isEmpty
-          ? 'im Adressbuch'
-          : 'im Adressbuch (${entry.containerName})',
+          ? l10n.contactsInAddressBook
+          : l10n.contactsInAddressBookContainer(entry.containerName),
     ].join(' · ');
 
     return Scaffold(
@@ -923,7 +924,7 @@ class _PersonSheet extends StatelessWidget {
             ),
           const SizedBox(height: 16),
           if (person.phones.isNotEmpty) ...[
-            _sectionTitle(context, 'Telefon'),
+            _sectionTitle(context, l10n.contactsSectionPhone),
             for (final phone in person.phones)
               ListTile(
                 leading: _roundIcon(context, Icons.phone_outlined),
@@ -934,13 +935,13 @@ class _PersonSheet extends StatelessWidget {
                   children: [
                     IconButton.filledTonal(
                       icon: const Icon(Icons.call_outlined),
-                      tooltip: 'Anrufen',
+                      tooltip: l10n.networkPhoneCall,
                       onPressed: () => _launch(context, 'tel', phone.value),
                     ),
                     const SizedBox(width: 4),
                     IconButton.filledTonal(
                       icon: const Icon(Icons.sms_outlined),
-                      tooltip: 'SMS',
+                      tooltip: l10n.contactsSms,
                       onPressed: () => _launch(context, 'sms', phone.value),
                     ),
                   ],
@@ -948,7 +949,7 @@ class _PersonSheet extends StatelessWidget {
               ),
           ],
           if (emails.isNotEmpty) ...[
-            _sectionTitle(context, 'E-Mail'),
+            _sectionTitle(context, l10n.contactsSectionEmail),
             for (final email in emails)
               ListTile(
                 leading: _roundIcon(context, Icons.mail_outline),
@@ -962,13 +963,13 @@ class _PersonSheet extends StatelessWidget {
                   children: [
                     IconButton.filledTonal(
                       icon: const Icon(Icons.edit_outlined),
-                      tooltip: 'Im Messenger schreiben',
+                      tooltip: l10n.contactsWriteInMessenger,
                       onPressed: () => _writeEmail(context, email),
                     ),
                     const SizedBox(width: 4),
                     IconButton.filledTonal(
                       icon: const Icon(Icons.open_in_new_outlined),
-                      tooltip: 'In der Mail-App',
+                      tooltip: l10n.contactsOpenInMailApp,
                       onPressed: () =>
                           launchUrl(Uri(scheme: 'mailto', path: email)),
                     ),
@@ -978,11 +979,11 @@ class _PersonSheet extends StatelessWidget {
               ),
           ],
           if (person.chats.isNotEmpty) ...[
-            _sectionTitle(context, 'Chats'),
+            _sectionTitle(context, l10n.chats),
             for (final chat in person.chats)
               ListTile(
                 leading: NetworkLogo(chat.network, size: 32),
-                title: Text(chat.network.label),
+                title: Text(chat.network.displayName(l10n)),
                 subtitle: Text(
                   chat.name,
                   maxLines: 1,
@@ -993,15 +994,15 @@ class _PersonSheet extends StatelessWidget {
               ),
           ],
           if (person.chats.isNotEmpty) ...[
-            _sectionTitle(context, 'Medien und Dateien'),
+            _sectionTitle(context, l10n.contactsSectionMedia),
             PersonMediaSection(person),
           ],
           if (startOptions.isNotEmpty || person.pending.isNotEmpty) ...[
-            _sectionTitle(context, 'Chat beginnen'),
+            _sectionTitle(context, l10n.contactsSectionStartChat),
             for (final contact in person.pending)
               ListTile(
                 leading: NetworkLogo(contact.network, size: 32),
-                title: Text(contact.network.label),
+                title: Text(contact.network.displayName(l10n)),
                 subtitle: Text(contact.name),
                 trailing: const Icon(Icons.edit_outlined),
                 onTap: () => _startPendingChat(context, contact),
@@ -1009,10 +1010,10 @@ class _PersonSheet extends StatelessWidget {
             for (final option in startOptions)
               ListTile(
                 leading: NetworkLogo(option.network, size: 32),
-                title: Text(option.network.label),
+                title: Text(option.network.displayName(l10n)),
                 subtitle: Text(
                   option.asking
-                      ? '+${option.digits} · wird geprüft …'
+                      ? l10n.contactsNumberChecking(option.digits)
                       : '+${option.digits}',
                 ),
                 trailing: option.asking
@@ -1029,32 +1030,32 @@ class _PersonSheet extends StatelessWidget {
               ),
           ],
           if (person.phones.isEmpty && person.chats.isEmpty && emails.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
+            Padding(
+              padding: const EdgeInsets.all(16),
               child: Text(
-                'Keine Telefonnummer und kein Chat',
+                l10n.contactsNoPhoneNoChat,
                 textAlign: TextAlign.center,
               ),
             ),
-          _sectionTitle(context, 'Adressbuch'),
+          _sectionTitle(context, l10n.contactsAddressBook),
           if (!canWrite && loadingBook && person.chats.isNotEmpty)
-            const ListTile(
+            ListTile(
               enabled: false,
-              leading: SizedBox.square(
+              leading: const SizedBox.square(
                 dimension: 32,
                 child: Padding(
                   padding: EdgeInsets.all(6),
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               ),
-              title: Text('Adressbuch wird gelesen …'),
-              subtitle: Text('Danach lässt sich der Kontakt anlegen'),
+              title: Text(l10n.contactsReadingAddressBook),
+              subtitle: Text(l10n.contactsCreateAfterReading),
             ),
           if (entry != null && PlatformInfos.isMacOS)
             ListTile(
               leading: _roundIcon(context, Icons.contact_page_outlined),
-              title: const Text('In Kontakte öffnen'),
-              subtitle: const Text('Name, Foto und mehr bearbeiten'),
+              title: Text(l10n.contactsOpenInContactsApp),
+              subtitle: Text(l10n.contactsOpenInContactsAppHint),
               trailing: const Icon(Icons.open_in_new_outlined),
               onTap: () => ContactBook.openContact(entry.id),
             ),
@@ -1065,21 +1066,21 @@ class _PersonSheet extends StatelessWidget {
               leading: _roundIcon(context, Icons.person_add_alt_outlined),
               title: Text(
                 entry == null
-                    ? 'Im Adressbuch anlegen'
-                    : 'Im Adressbuch ergänzen',
+                    ? l10n.contactsAddToAddressBook
+                    : l10n.contactsUpdateInAddressBook,
               ),
               subtitle: Text(
                 entry == null
-                    ? 'Neuer Kontakt mit den Chats als Links'
-                    : 'Fehlende Chats im Kontakt eintragen',
+                    ? l10n.contactsAddToAddressBookHint
+                    : l10n.contactsUpdateInAddressBookHint,
               ),
               trailing: const Icon(Icons.chevron_right_outlined),
               onTap: () => _writeBack(context),
             ),
           ListTile(
             leading: _roundIcon(context, Icons.call_merge_outlined),
-            title: const Text('Mit anderem Kontakt zusammenführen'),
-            subtitle: const Text('Chats derselben Person bündeln'),
+            title: Text(l10n.contactsMergeWithOther),
+            subtitle: Text(l10n.contactsMergeWithOtherHint),
             trailing: const Icon(Icons.chevron_right_outlined),
             onTap: () => _merge(context),
           ),
@@ -1087,8 +1088,8 @@ class _PersonSheet extends StatelessWidget {
           if (canSplitPerson(person))
             ListTile(
               leading: _roundIcon(context, Icons.link_off_outlined),
-              title: const Text('Trennen …'),
-              subtitle: const Text('Chat oder Eintrag gehört nicht dazu'),
+              title: Text(l10n.contactsSplit),
+              subtitle: Text(l10n.contactsSplitHint),
               trailing: const Icon(Icons.chevron_right_outlined),
               onTap: () => _split(context),
             ),
@@ -1147,7 +1148,7 @@ class _MergePickerState extends State<_MergePicker> {
         automaticallyImplyLeading: false,
         leading: const Center(child: CloseButton()),
         title: Text(
-          'Mit ${widget.person.name} zusammenführen',
+          L10n.of(context).contactsMergeWithName(widget.person.name),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -1159,9 +1160,9 @@ class _MergePickerState extends State<_MergePicker> {
             child: TextField(
               autofocus: true,
               onChanged: (text) => setState(() => _query = text),
-              decoration: const InputDecoration(
-                hintText: 'Name oder Nummer suchen',
-                prefixIcon: Icon(Icons.search_outlined),
+              decoration: InputDecoration(
+                hintText: L10n.of(context).contactsSearchHint,
+                prefixIcon: const Icon(Icons.search_outlined),
               ),
             ),
           ),

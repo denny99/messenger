@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -161,8 +162,10 @@ class PersonSummary extends StatelessWidget {
             Flexible(
               child: Text(
                 entry.containerName.isEmpty
-                    ? 'Adressbuch'
-                    : 'Adressbuch · ${entry.containerName}',
+                    ? L10n.of(context).contactsAddressBook
+                    : L10n.of(
+                        context,
+                      ).contactsAddressBookContainer(entry.containerName),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

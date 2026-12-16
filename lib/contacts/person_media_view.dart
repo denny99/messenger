@@ -1,5 +1,6 @@
 import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/audio_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
@@ -123,12 +124,14 @@ class _PersonMediaSectionState extends State<PersonMediaSection> {
                     : const Icon(Icons.perm_media_outlined, size: 18),
               ),
               title: Text(
-                nothing ? 'Noch nichts geteilt' : 'Alle Medien und Dateien',
+                nothing
+                    ? L10n.of(context).personMediaNothingShared
+                    : L10n.of(context).personMediaAll,
               ),
               subtitle: Text(
                 loading && visuals.isEmpty
-                    ? 'Wird gesucht …'
-                    : 'Fotos, Videos, Sprachnachrichten und Dateien aus allen Chats',
+                    ? L10n.of(context).personMediaSearching
+                    : L10n.of(context).personMediaAllHint,
               ),
               trailing: const Icon(Icons.chevron_right_outlined),
               onTap: _openAll,
@@ -159,10 +162,10 @@ class PersonMediaPage extends StatelessWidget {
     child: Scaffold(
       appBar: AppBar(
         title: Text(person.name),
-        bottom: const TabBar(
+        bottom: TabBar(
           tabs: [
-            Tab(text: 'Fotos und Videos'),
-            Tab(text: 'Dateien'),
+            Tab(text: L10n.of(context).personMediaTabVisual),
+            Tab(text: L10n.of(context).files),
           ],
         ),
       ),
@@ -230,8 +233,8 @@ class _MediaTabState extends State<_MediaTab>
           searchedUntil: loader.searchedUntil,
           empty: items.isEmpty,
           emptyText: widget.visual
-              ? 'Keine Fotos und Videos'
-              : 'Keine Dateien und Sprachnachrichten',
+              ? L10n.of(context).personMediaNoVisuals
+              : L10n.of(context).personMediaNoFiles,
           onMore: _more,
         );
         return NotificationListener<ScrollNotification>(
@@ -285,10 +288,15 @@ class _Footer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final until = searchedUntil;
     final untilText = until == null
         ? null
-        : 'Durchsucht bis ${DateFormat.yMMMd(Localizations.localeOf(context).languageCode).format(until)}';
+        : l10n.personMediaSearchedUntil(
+            DateFormat.yMMMd(
+              Localizations.localeOf(context).languageCode,
+            ).format(until),
+          );
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -298,14 +306,14 @@ class _Footer extends StatelessWidget {
             const CircularProgressIndicator.adaptive()
           else if (endReached)
             Text(
-              empty ? emptyText : 'Alles durchsucht',
+              empty ? emptyText : l10n.personMediaAllSearched,
               style: theme.textTheme.bodySmall,
             )
           else
             TextButton.icon(
               onPressed: onMore,
               icon: const Icon(Icons.manage_search_outlined),
-              label: const Text('Weiter suchen'),
+              label: Text(l10n.personMediaSearchMore),
             ),
           if (untilText != null && !endReached) ...[
             const SizedBox(height: 4),
@@ -418,7 +426,7 @@ class SharedFileTile extends StatelessWidget {
           ? Icons.mic_none_outlined
           : Icons.audiotrack_outlined;
     }
-    final name = sharedFileName(event).toLowerCase();
+    final name = _rawFileName(event).toLowerCase();
     if (name.endsWith('.pdf')) return Icons.picture_as_pdf_outlined;
     return Icons.insert_drive_file_outlined;
   }
@@ -440,7 +448,7 @@ class SharedFileTile extends StatelessWidget {
         child: Icon(_icon, size: 20),
       ),
       title: Text(
-        sharedFileName(event),
+        sharedFileName(L10n.of(context), event),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -471,12 +479,19 @@ class SharedFileTile extends StatelessWidget {
   }
 }
 
-/// Anzeigename einer Datei: Dateiname, sonst der Text der Nachricht.
-String sharedFileName(Event event) {
-  final name =
-      event.content.tryGet<String>('filename') ??
-      event.content.tryGet<String>('body') ??
-      '';
-  if (name.trim().isNotEmpty) return name.trim();
-  return event.messageType == MessageTypes.Audio ? 'Sprachnachricht' : 'Datei';
+/// Dateiname, sonst der Text der Nachricht, sonst leer.
+String _rawFileName(Event event) =>
+    (event.content.tryGet<String>('filename') ??
+            event.content.tryGet<String>('body') ??
+            '')
+        .trim();
+
+/// Anzeigename einer Datei: Dateiname, sonst der Text der Nachricht, sonst
+/// „Sprachnachricht“ bzw. „Datei“.
+String sharedFileName(L10n l10n, Event event) {
+  final name = _rawFileName(event);
+  if (name.isNotEmpty) return name;
+  return event.messageType == MessageTypes.Audio
+      ? l10n.voiceMessage
+      : l10n.personMediaFile;
 }
