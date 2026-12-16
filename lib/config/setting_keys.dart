@@ -102,6 +102,9 @@ enum AppSettings<T> {
   ),
   // Messenger: animierte Saison-Szene als Chat-Hintergrund (lib/seasons/).
   seasonLook<bool>('chat.omnigram.season_look', false),
+  // Messenger (Netzfarbe): Streifen in der Farbe des Netzes an den Blasen im
+  // Personen-Chat mit mehreren Netzen (lib/person_chat/channel_colors.dart).
+  channelStripes<bool>('chat.omnigram.channel_stripes', true),
   // Messenger: `auto` (nach dem Kalender) oder der Name einer `Season`.
   seasonPreview<String>('chat.omnigram.season_preview', 'auto'),
   // Messenger: App-Symbol (iPhone) bzw. Dock-Symbol (Mac) folgt der Saison,

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Messenger: Farben, die das [ColorScheme] nicht kennt, etwa „OK“ und
 /// „Warnung“, die Kacheln im Fenster „Anhängen“ und der schwarze Grund unter
-/// Bildern und Videos.
+/// Bildern und Videos, die Farben der Netze.
 ///
 /// `FluffyThemes.buildTheme` hängt sie mit [AppColors.from] an das Theme,
 /// Widgets holen sie mit [AppColors.of] oder `theme.appColors`. Nur diese
@@ -36,6 +36,20 @@ class AppColors extends ThemeExtension<AppColors> {
   /// deshalb in beiden Modi der Ton für hell.
   final Color mapMarker;
 
+  /// Netzfarben: der Streifen an den Blasen im gemischten Personen-Chat
+  /// (`lib/person_chat/channel_colors.dart`). Markenfarben, nicht zur
+  /// Grundfarbe hin verschoben, damit WhatsApp grün bleibt; je Modus im Ton,
+  /// der auf der Fläche des Verlaufs und den Blasen der anderen trägt. E-Mail
+  /// und Matrix haben keine eigene Farbe, sie nehmen `tertiary` bzw. `primary`.
+  final Color networkWhatsapp;
+  final Color networkSignal;
+  final Color networkTelegram;
+  final Color networkDiscord;
+  final Color networkGoogleChat;
+  final Color networkSteam;
+  final Color networkTeamspeak;
+  final Color networkClaude;
+
   const AppColors({
     required this.success,
     required this.onSuccess,
@@ -49,6 +63,14 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.mediaBackground,
     required this.onMedia,
     required this.mapMarker,
+    required this.networkWhatsapp,
+    required this.networkSignal,
+    required this.networkTelegram,
+    required this.networkDiscord,
+    required this.networkGoogleChat,
+    required this.networkSteam,
+    required this.networkTeamspeak,
+    required this.networkClaude,
   });
 
   /// Grundfarben, aus denen man in den Einstellungen das Farbschema wählt.
@@ -65,6 +87,14 @@ class AppColors extends ThemeExtension<AppColors> {
   static const Color _attachDocumentSeed = Color(0xFF3F8FDB);
   static const Color _attachPollSeed = Color(0xFFF2B33D);
   static const Color _attachVideoSeed = Color(0xFFE5484D);
+  static const Color _networkWhatsappSeed = Color(0xFF25D366);
+  static const Color _networkSignalSeed = Color(0xFF3A76F0);
+  static const Color _networkTelegramSeed = Color(0xFF26A5E4);
+  static const Color _networkDiscordSeed = Color(0xFF5865F2);
+  static const Color _networkGoogleChatSeed = Color(0xFF00A693);
+  static const Color _networkSteamSeed = Color(0xFF2A475E);
+  static const Color _networkTeamspeakSeed = Color(0xFF6E7FB0);
+  static const Color _networkClaudeSeed = Color(0xFFD97757);
 
   static final _cache = <(Color, Brightness), AppColors>{};
 
@@ -79,6 +109,21 @@ class AppColors extends ThemeExtension<AppColors> {
           brightness: forBrightness ?? brightness,
           dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
         );
+    // Markenfarbe ohne Verschiebung zur Grundfarbe, nur im Ton angepasst. In
+    // hell nicht dunkler als nötig: der Ton für Text ließe WhatsApp fast
+    // schwarz-grün aussehen, für einen Streifen reicht mittlere Helligkeit.
+    Color brand(Color seed) {
+      final color = ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: brightness,
+        dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+      ).primary;
+      final hsl = HSLColor.fromColor(color);
+      return brightness == Brightness.light && hsl.lightness < 0.38
+          ? hsl.withLightness(0.38).toColor()
+          : color;
+    }
+
     final success = tone(_successSeed);
     final warning = tone(_warningSeed);
     return AppColors(
@@ -94,6 +139,14 @@ class AppColors extends ThemeExtension<AppColors> {
       mediaBackground: Colors.black,
       onMedia: Colors.white,
       mapMarker: tone(_mapMarkerSeed, Brightness.light).primary,
+      networkWhatsapp: brand(_networkWhatsappSeed),
+      networkSignal: brand(_networkSignalSeed),
+      networkTelegram: brand(_networkTelegramSeed),
+      networkDiscord: brand(_networkDiscordSeed),
+      networkGoogleChat: brand(_networkGoogleChatSeed),
+      networkSteam: brand(_networkSteamSeed),
+      networkTeamspeak: brand(_networkTeamspeakSeed),
+      networkClaude: brand(_networkClaudeSeed),
     );
   }
 
@@ -116,6 +169,14 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? mediaBackground,
     Color? onMedia,
     Color? mapMarker,
+    Color? networkWhatsapp,
+    Color? networkSignal,
+    Color? networkTelegram,
+    Color? networkDiscord,
+    Color? networkGoogleChat,
+    Color? networkSteam,
+    Color? networkTeamspeak,
+    Color? networkClaude,
   }) => AppColors(
     success: success ?? this.success,
     onSuccess: onSuccess ?? this.onSuccess,
@@ -129,6 +190,14 @@ class AppColors extends ThemeExtension<AppColors> {
     mediaBackground: mediaBackground ?? this.mediaBackground,
     onMedia: onMedia ?? this.onMedia,
     mapMarker: mapMarker ?? this.mapMarker,
+    networkWhatsapp: networkWhatsapp ?? this.networkWhatsapp,
+    networkSignal: networkSignal ?? this.networkSignal,
+    networkTelegram: networkTelegram ?? this.networkTelegram,
+    networkDiscord: networkDiscord ?? this.networkDiscord,
+    networkGoogleChat: networkGoogleChat ?? this.networkGoogleChat,
+    networkSteam: networkSteam ?? this.networkSteam,
+    networkTeamspeak: networkTeamspeak ?? this.networkTeamspeak,
+    networkClaude: networkClaude ?? this.networkClaude,
   );
 
   @override
@@ -148,6 +217,14 @@ class AppColors extends ThemeExtension<AppColors> {
       mediaBackground: mix(mediaBackground, other.mediaBackground),
       onMedia: mix(onMedia, other.onMedia),
       mapMarker: mix(mapMarker, other.mapMarker),
+      networkWhatsapp: mix(networkWhatsapp, other.networkWhatsapp),
+      networkSignal: mix(networkSignal, other.networkSignal),
+      networkTelegram: mix(networkTelegram, other.networkTelegram),
+      networkDiscord: mix(networkDiscord, other.networkDiscord),
+      networkGoogleChat: mix(networkGoogleChat, other.networkGoogleChat),
+      networkSteam: mix(networkSteam, other.networkSteam),
+      networkTeamspeak: mix(networkTeamspeak, other.networkTeamspeak),
+      networkClaude: mix(networkClaude, other.networkClaude),
     );
   }
 }

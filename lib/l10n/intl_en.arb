@@ -2371,6 +2371,18 @@
         "description": "Accessibility label of the small live preview of the seasonal scene.",
         "placeholders": {}
     },
+    "channelStripes": "Network colour on messages",
+    "@channelStripes": {
+        "type": "String",
+        "description": "Switch in the chat settings: in a chat with someone reachable over several networks, each message bubble gets a thin stripe in the colour of its network.",
+        "placeholders": {}
+    },
+    "channelStripesDescription": "In a chat with someone you reach over several networks, a thin stripe shows which network each message went over",
+    "@channelStripesDescription": {
+        "type": "String",
+        "description": "Subtitle of the switch channelStripes.",
+        "placeholders": {}
+    },
     "seasonIcon": "App icon follows the season",
     "@seasonIcon": {
         "type": "String",
