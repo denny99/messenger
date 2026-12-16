@@ -3556,5 +3556,6 @@
     "mailSignature": "Signatur",
     "mailSignatureMessage": "Steht unter jeder Mail, die du aus diesem Postfach schickst. Leer lassen für keine.",
     "mailSignatureSaved": "Signatur gespeichert",
-    "mailSignatureUnsupported": "Die Mail-Bridge kann noch keine Signaturen"
+    "mailSignatureUnsupported": "Die Mail-Bridge kann noch keine Signaturen",
+    "messageForwarded": "Weitergeleitet"
 }

@@ -6736,5 +6736,9 @@
     "mailSignatureUnsupported": "The mail bridge does not support signatures yet",
     "@mailSignatureUnsupported": {
         "description": "Error toast when the mail bridge is too old to know signatures"
+    },
+    "messageForwarded": "Forwarded",
+    "@messageForwarded": {
+        "description": "Small italic header above a message that was forwarded (replaces the WhatsApp bridge's '↷ Forwarded')"
     }
 }

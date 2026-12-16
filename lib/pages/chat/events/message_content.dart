@@ -16,12 +16,14 @@ import 'package:matrix/matrix.dart';
 import '../../../config/app_config.dart';
 import '../../../utils/event_checkbox_extension.dart';
 import '../../../utils/file_description.dart';
+import '../../../utils/forwarded_notice.dart';
 import '../../../utils/platform_infos.dart';
 import '../../../utils/url_launcher.dart';
 import 'audio_player.dart';
 import 'cute_events.dart';
 import 'email_message.dart';
 import 'file_caption.dart';
+import 'forwarded_label.dart';
 import 'html_message.dart';
 import 'image_bubble.dart';
 import 'map_bubble.dart';
@@ -55,6 +57,56 @@ class MessageContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Messenger: Die WhatsApp-Bridge markiert weitergeleitete Nachrichten mit
+    // „↷ Forwarded“ im Inhalt. Gezeigt wird der Inhalt ohne die Marke und
+    // darüber die übersetzte Kopfzeile.
+    final shown = event.withoutForwardedNotice;
+    if (identical(shown, event)) return _content(context, event);
+    final content = _content(context, shown, forwarded: true);
+    final theme = Theme.of(context);
+    // Bilder, Videos und Sticker ohne Text stehen ohne Blase im Verlauf
+    // (noBubble in message.dart); die Kopfzeile bekommt dann ein eigenes
+    // Schildchen, damit sie auf jedem Hintergrund lesbar bleibt.
+    final withoutBubble =
+        {
+          MessageTypes.Video,
+          MessageTypes.Image,
+          MessageTypes.Sticker,
+        }.contains(event.messageType) &&
+        event.fileDescription == null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (withoutBubble)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: ForwardedLabel(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: ForwardedLabel(color: textColor.withAlpha(180)),
+          ),
+        content,
+      ],
+    );
+  }
+
+  /// Der Inhalt von [event]; mit [forwarded] rückt ein Text näher an die
+  /// Kopfzeile „Weitergeleitet“ darüber.
+  Widget _content(BuildContext context, Event event, {bool forwarded = false}) {
     const fontSize = AppConfig.messageFontSize;
     final buttonTextColor = textColor;
     switch (event.type) {
@@ -205,7 +257,7 @@ class MessageContent extends StatelessWidget {
                 !event.isRichMessage && bigEmojis.contains(event.body);
 
             return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: EdgeInsets.fromLTRB(16, forwarded ? 2 : 8, 16, 8),
               child: HtmlMessage(
                 html: html,
                 textColor: textColor,

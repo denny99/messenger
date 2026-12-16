@@ -72,6 +72,57 @@ final class NotificationTextTests: XCTestCase {
         )
     }
 
+    func testForwardedNoticeOfWhatsAppIsStripped() {
+        let notice = "<p data-mx-forwarded-notice><em>↷ Forwarded</em></p>"
+        // Text
+        XCTAssertEqual(
+            body(
+                [
+                    "msgtype": "m.text", "body": "↷ Forwarded\n\nHallo",
+                    "format": "org.matrix.custom.html", "formatted_body": notice + "Hallo",
+                ], direct: true),
+            "Hallo"
+        )
+        // Bild mit Text
+        XCTAssertEqual(
+            body(
+                [
+                    "msgtype": "m.image", "body": "↷ Forwarded\n\nUrlaub!", "filename": "IMG_1.jpg",
+                    "format": "org.matrix.custom.html", "formatted_body": notice + "Urlaub!",
+                ], direct: true),
+            "📷 Urlaub!"
+        )
+        // Bild ohne Text: kein „↷ Forwarded“ als Bildtext
+        XCTAssertEqual(
+            body(
+                [
+                    "msgtype": "m.image", "body": "↷ Forwarded", "filename": "IMG_1.jpg",
+                    "format": "org.matrix.custom.html", "formatted_body": notice,
+                ], direct: true),
+            "📷 Image"
+        )
+        // Ohne HTML nur die genaue Marke
+        XCTAssertEqual(
+            body(["msgtype": "m.text", "body": "↷ Forwarded\n\nHallo"], direct: true), "Hallo"
+        )
+        XCTAssertEqual(
+            body(["msgtype": "m.text", "body": "Forwarded from Anna"], direct: true),
+            "Forwarded from Anna"
+        )
+        XCTAssertEqual(
+            body(["msgtype": "m.text", "body": "↷ Forwarded mail"], direct: true), "↷ Forwarded mail"
+        )
+        // HTML ohne den Absatz: nicht von der Bridge, bleibt
+        XCTAssertEqual(
+            body(
+                [
+                    "msgtype": "m.text", "body": "↷ Forwarded\n\nHallo",
+                    "format": "org.matrix.custom.html", "formatted_body": "<p>↷ Forwarded</p>Hallo",
+                ], direct: true),
+            "↷ Forwarded\n\nHallo"
+        )
+    }
+
     func testUnknownTypeFallsBack() {
         XCTAssertNil(body(["body": "geheim"], type: "com.deltastone.mail.draft"))
         XCTAssertNil(body(["msgtype": "m.text", "body": "   "]))

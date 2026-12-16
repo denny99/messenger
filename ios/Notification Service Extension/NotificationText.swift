@@ -42,6 +42,7 @@ enum NotificationText {
                     content = newContent
                 }
             }
+            content = withoutForwardedNotice(content)
             let msgtype = event.type == "m.sticker"
                 ? "m.sticker" : (content["msgtype"] as? String ?? "m.text")
             if msgtype == "m.emote", let text = messageText(content) {
@@ -123,6 +124,43 @@ enum NotificationText {
 
     private static func messageText(_ content: [String: Any]) -> String? {
         nonEmpty((content["body"] as? String).map(stripReplyFallback))
+    }
+
+    /// Marke der WhatsApp-Bridge an weitergeleiteten Nachrichten (nicht
+    /// übersetzt, von mautrix-whatsapp).
+    static let forwardedNotice = "↷ Forwarded"
+
+    /// `content` ohne die Weiterleitungs-Marke im `body`, wie
+    /// lib/utils/forwarded_notice.dart in der App: Mit `formatted_body`
+    /// entscheidet der Absatz `<p data-mx-forwarded-notice>` am Anfang, ohne
+    /// HTML muss `body` genau mit „↷ Forwarded“ beginnen (allein oder vor
+    /// einer Leerzeile). Medien ohne Bildtext bekommen den Dateinamen als
+    /// `body`, zählen also als „ohne Bildtext“.
+    static func withoutForwardedNotice(_ content: [String: Any]) -> [String: Any] {
+        guard let body = content["body"] as? String else { return content }
+        let prefix = forwardedNotice + "\n\n"
+        let rest: String
+        if body == forwardedNotice {
+            rest = ""
+        } else if body.hasPrefix(prefix) {
+            rest = String(body.dropFirst(prefix.count))
+        } else {
+            return content
+        }
+        if let formatted = content["formatted_body"] as? String,
+            formatted.range(
+                of: #"^\s*<p\b[^>]*\bdata-mx-forwarded-notice\b"#,
+                options: [.regularExpression, .caseInsensitive]) == nil
+        {
+            return content
+        }
+        var copy = content
+        if rest.isEmpty, let filename = content["filename"] as? String {
+            copy["body"] = filename
+        } else {
+            copy["body"] = rest
+        }
+        return copy
     }
 
     /// Entfernt den Zitat-Vorspann alter Antworten („> <@a:b> …“ bis zur

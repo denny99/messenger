@@ -1,3 +1,4 @@
+import 'package:fluffychat/utils/forwarded_notice.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:matrix/matrix.dart';
@@ -11,7 +12,9 @@ import 'package:matrix/matrix.dart';
 // (`plaintextBody: true`) nimmt aber den Text aller Knoten, auch den von
 // `<style>`; dann stünde in der Chatliste `#outlook a { padding: 0; } …`.
 // Die Funktionen hier räumen das HTML vorher auf, nur wenn es solche Teile
-// hat; sonst geht das Event unverändert an das SDK.
+// hat; sonst geht das Event unverändert an das SDK. Ebenso entfernen sie die
+// englische Weiterleitungs-Marke der WhatsApp-Bridge („↷ Forwarded“,
+// forwarded_notice.dart).
 
 /// Schneller Vortest: ob [html] Teile hat, die [stripHtmlDocumentParts]
 /// entfernt.
@@ -64,16 +67,16 @@ String stripHtmlDocumentParts(String html) {
 
 extension PlainTextBody on Event {
   /// Wie `calcLocalizedBody(i18n, plaintextBody: true, …)`, aber ohne Style,
-  /// Head und Kommentare aus Mail-HTML. Aufgeräumter Text kommt ohne
-  /// Leerzeilen am Anfang und Ende (sonst bliebe die erste Zeile einer
-  /// Vorschau leer).
+  /// Head und Kommentare aus Mail-HTML und ohne die Weiterleitungs-Marke der
+  /// WhatsApp-Bridge. Aufgeräumter Text kommt ohne Leerzeilen am Anfang und
+  /// Ende (sonst bliebe die erste Zeile einer Vorschau leer).
   String calcLocalizedPlainText(
     MatrixLocalizations i18n, {
     bool hideReply = false,
     bool hideEdit = false,
     bool removeMarkdown = false,
   }) {
-    final clean = withoutHtmlDocumentParts;
+    final clean = withoutForwardedNotice.withoutHtmlDocumentParts;
     final text = clean.calcLocalizedBody(
       i18n,
       hideReply: hideReply,
@@ -85,13 +88,14 @@ extension PlainTextBody on Event {
   }
 
   /// Wie `calcUnlocalizedBody(plaintextBody: true, …)`, aber ohne Style,
-  /// Head und Kommentare aus Mail-HTML.
+  /// Head und Kommentare aus Mail-HTML und ohne die Weiterleitungs-Marke der
+  /// WhatsApp-Bridge.
   String calcUnlocalizedPlainText({
     bool hideReply = false,
     bool hideEdit = false,
     bool removeMarkdown = false,
   }) {
-    final clean = withoutHtmlDocumentParts;
+    final clean = withoutForwardedNotice.withoutHtmlDocumentParts;
     final text = clean.calcUnlocalizedBody(
       hideReply: hideReply,
       hideEdit: hideEdit,
@@ -124,19 +128,6 @@ extension PlainTextBody on Event {
       copy['m.new_content'] = Map<String, Object?>.of(newContent!)
         ..['formatted_body'] = stripHtmlDocumentParts(newFormatted);
     }
-    return Event(
-      // Ein Event im Versand würde der Konstruktor womöglich als
-      // fehlgeschlagen melden; für den Text zählt der Status nicht.
-      status: status.isSending ? EventStatus.sent : status,
-      content: copy,
-      type: type,
-      eventId: EventId(eventId),
-      senderId: senderId,
-      originServerTs: originServerTs,
-      unsigned: unsigned,
-      stateKey: stateKey,
-      redacts: redacts,
-      room: room,
-    );
+    return copyEventWithContent(this, copy);
   }
 }

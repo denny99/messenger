@@ -1,5 +1,6 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/motion.dart';
@@ -25,8 +26,13 @@ class PinnedEventsBar extends StatelessWidget {
     event.senderId == event.room.client.userID
         ? l10n.you
         : event.senderFromMemoryOrFallback.calcDisplayname(),
+    // Ohne Mail-HTML und Weiterleitungs-Marke (plain_text_body.dart).
     event
-        .calcLocalizedBody(MatrixLocals(l10n), hideReply: true)
+        .calcLocalizedPlainText(
+          MatrixLocals(l10n),
+          hideReply: true,
+          removeMarkdown: true,
+        )
         .trim()
         .replaceAll('\n', ' '),
   );
