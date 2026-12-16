@@ -1,14 +1,36 @@
 // If you get no such module 'receive_sharing_intent' error.
 // Go to Build Phases of your Runner target and
 // move `Embed Foundation Extension` to the top of `Thin Binary`.
+import Intents
 import receive_sharing_intent
 
 class ShareViewController: RSIShareViewController {
-      
+
+    /// Messenger (Teilen): die Unterhaltung des Vorschlags, den man in der
+    /// oberen Reihe des Teilen-Fensters angetippt hat (`person:<Schlüssel>`
+    /// oder Raum-ID, siehe SiriConversations.conversationIdentifier); nil beim
+    /// Teilen über das Symbol der App.
+    private var suggestedConversation: String? {
+        guard let intent = extensionContext?.intent as? INSendMessageIntent,
+            let conversation = intent.conversationIdentifier, !conversation.isEmpty
+        else { return nil }
+        return conversation
+    }
+
     // Use this method to return false if you don't want to redirect to host app automatically.
     // Default is true
     override func shouldAutoRedirect() -> Bool {
-        return false
+        // Messenger (Teilen): Mit einem Vorschlag ist der Chat schon gewählt,
+        // also ohne Zwischenschritt in die App.
+        return suggestedConversation != nil
     }
-    
+
+    // Messenger (Teilen): vor dem Sprung in die App die Unterhaltung merken
+    // (oder einen alten Wert löschen); die App holt sie mit den Dateien ab
+    // (`takeSharedConversation`, lib/utils/share_suggestions.dart).
+    override func saveAndRedirect(message: String? = nil) {
+        SiriConversations.storeSharedConversation(suggestedConversation)
+        super.saveAndRedirect(message: message)
+    }
+
 }

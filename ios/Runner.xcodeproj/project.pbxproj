@@ -12,6 +12,7 @@
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		D51A0A022F10000000000001 /* SiriConversations.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51A0A012F10000000000001 /* SiriConversations.swift */; };
 		D51A0A032F10000000000001 /* SiriConversations.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51A0A012F10000000000001 /* SiriConversations.swift */; };
+		D51A0A042F10000000000001 /* SiriConversations.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51A0A012F10000000000001 /* SiriConversations.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
@@ -439,6 +440,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C1005C45261071B5002F4F32 /* ShareViewController.swift in Sources */,
+				D51A0A042F10000000000001 /* SiriConversations.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
