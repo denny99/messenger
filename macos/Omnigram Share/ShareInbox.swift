@@ -11,8 +11,11 @@ import Foundation
 /// MainFlutterWindow.swift) und löscht sie dabei; die Dateien bleiben liegen,
 /// bis sie gesendet sind, und gehen beim Abholen einen Tag später weg.
 enum ShareInbox {
-  /// App Group beider Targets. Auf dem Mac mit Team-Präfix: so braucht der
-  /// Container keine Freigabe im Provisioning-Profil.
+  /// App Group beider Targets, mit Team-Präfix: die Erweiterung braucht
+  /// dafür kein eigenes Profil, und das Profil der App deckt sie über
+  /// `E59CLLVNGE.*` ab, seit die Capability App Groups im Projekt steht.
+  /// Eine App-Gruppe, die das Profil der App nicht abdeckt, sperrt ihr den
+  /// Schlüsselbund (-34018) und damit den Schlüssel der Datenbank.
   static let appGroup = "E59CLLVNGE.com.deltastone.chat-dev"
 
   /// Schema, mit dem die Extension die App öffnet (Runner/Info.plist).
