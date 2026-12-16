@@ -171,6 +171,19 @@ class SettingsChatView extends StatelessWidget {
                 ),
                 onTap: () => _pickDisappearingDefault(context),
               ),
+              // Messenger (Mail): gilt für alle Postfächer, gespeichert in der
+              // Mail-Bridge; klappt auf, sobald sie geantwortet hat.
+              MotionReveal(
+                child: switch (controller.trashReadMails) {
+                  null => null,
+                  final trashReadMails => SwitchListTile.adaptive(
+                    value: trashReadMails,
+                    title: Text(L10n.of(context).mailTrashOnRead),
+                    subtitle: Text(L10n.of(context).mailTrashOnReadDescription),
+                    onChanged: controller.setTrashReadMails,
+                  ),
+                },
+              ),
               Divider(color: theme.dividerColor),
               ListTile(
                 title: Text(

@@ -5,9 +5,11 @@ import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/motion.dart';
+import 'package:fluffychat/widgets/toast.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -186,6 +188,72 @@ class _NetworksPageState extends State<NetworksPage> {
     await _load(spec, viaBotChat: overview.source == NetworkSource.botChat);
   }
 
+  /// Signatur eines Postfachs: lädt sie von der Mail-Bridge, zeigt sie zum
+  /// Bearbeiten und speichert sie dort. Die Bridge hängt sie beim Senden an
+  /// jede Mail; die App fügt sie nie selbst in den Text.
+  Future<void> _editSignature(
+    NetworkOverview overview,
+    NetworkAccount account,
+  ) async {
+    final l10n = L10n.of(context);
+    final spec = overview.spec;
+    final loaded = await showFutureLoadingDialog(
+      context: context,
+      future: () => _mailBridge(spec, (api) => api.mailSettings(account.id)),
+    );
+    if (!mounted || loaded.error != null) return;
+    final current = loaded.result;
+    if (current == null) {
+      showToast(context, l10n.mailSignatureUnsupported, error: true);
+      return;
+    }
+    final input = await showTextInputDialog(
+      context: context,
+      title: l10n.mailSignature,
+      message: l10n.mailSignatureMessage,
+      initialText: current.signature,
+      okLabel: l10n.save,
+      cancelLabel: l10n.cancel,
+      minLines: 3,
+      maxLines: 8,
+      maxLength: MailAccountSettings.maxSignatureLength,
+      keyboardType: TextInputType.multiline,
+    );
+    if (input == null || input == current.signature || !mounted) return;
+    final saved = await showFutureLoadingDialog(
+      context: context,
+      future: () => _mailBridge(
+        spec,
+        (api) => api.setMailSettings(account.id, signature: input),
+      ),
+    );
+    if (!mounted || saved.error != null) return;
+    showToast(
+      context,
+      saved.result == null
+          ? l10n.mailSignatureUnsupported
+          : l10n.mailSignatureSaved,
+      error: saved.result == null,
+    );
+  }
+
+  /// Ruft die Mail-Bridge über die API; null, wenn sie den Pfad noch nicht
+  /// kennt (ältere Version).
+  Future<T?> _mailBridge<T>(
+    NetworkSpec spec,
+    Future<T> Function(BridgeProvisioning api) call,
+  ) async {
+    final api = provisioningFor(_client, spec);
+    try {
+      return await call(api);
+    } on ProvisioningException catch (e) {
+      if (e.unknownRoute) return null;
+      rethrow;
+    } finally {
+      api.close();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -215,6 +283,7 @@ class _NetworksPageState extends State<NetworksPage> {
               loading: _loading.contains(spec.botLocalpart),
               onConnect: () => _connect(spec),
               onDisconnect: _disconnect,
+              onEditSignature: _editSignature,
             ),
             const Divider(height: 1),
           ],
@@ -238,12 +307,16 @@ class _NetworkSection extends StatelessWidget {
   final VoidCallback onConnect;
   final void Function(NetworkOverview, NetworkAccount) onDisconnect;
 
+  /// Tipp auf ein Postfach der Mail-Bridge ([NetworkOverview.hasMailSettings]).
+  final void Function(NetworkOverview, NetworkAccount) onEditSignature;
+
   const _NetworkSection({
     required this.spec,
     required this.overview,
     required this.loading,
     required this.onConnect,
     required this.onDisconnect,
+    required this.onEditSignature,
   });
 
   @override
@@ -321,6 +394,10 @@ class _NetworkSection extends StatelessWidget {
                               ?account.problem,
                             ].join(' · '),
                           ),
+                          // Postfach: Tipp öffnet die Signatur.
+                          onTap: o.hasMailSettings && !loading
+                              ? () => onEditSignature(o, account)
+                              : null,
                           trailing: IconButton(
                             tooltip: l10n.networkDisconnect,
                             icon: const Icon(Icons.link_off_outlined),

@@ -164,7 +164,83 @@ class BridgeProvisioning {
     return queued is int ? queued : 0;
   }
 
+  /// Nur die Mail-Bridge: Einstellungen des Nutzers für alle seine
+  /// Postfächer (`GET /v3/mail_user_settings`).
+  Future<MailUserSettings> mailUserSettings() async =>
+      MailUserSettings.fromJson(await _request('GET', 'mail_user_settings'));
+
+  /// Nur die Mail-Bridge: speichert die Einstellungen des Nutzers
+  /// (`PUT /v3/mail_user_settings`); zurück kommt, was sie gespeichert hat.
+  Future<MailUserSettings> setMailUserSettings({
+    required bool trashOnRead,
+  }) async => MailUserSettings.fromJson(
+    await _request(
+      'PUT',
+      'mail_user_settings',
+      body: MailUserSettings(trashOnRead: trashOnRead).toJson(),
+    ),
+  );
+
+  /// Nur die Mail-Bridge: Einstellungen des Postfachs [loginId]
+  /// (`GET /v3/mail_settings`, Kennung wie in [whoami], etwa
+  /// `email:a@b.de`).
+  Future<MailAccountSettings> mailSettings(String loginId) async =>
+      MailAccountSettings.fromJson(
+        await _request('GET', 'mail_settings', query: {'login_id': loginId}),
+      );
+
+  /// Nur die Mail-Bridge: speichert die Einstellungen des Postfachs
+  /// [loginId] (`PUT /v3/mail_settings`); zurück kommt, was sie gespeichert
+  /// hat.
+  Future<MailAccountSettings> setMailSettings(
+    String loginId, {
+    required String signature,
+  }) async => MailAccountSettings.fromJson(
+    await _request(
+      'PUT',
+      'mail_settings',
+      query: {'login_id': loginId},
+      body: MailAccountSettings(signature: signature).toJson(),
+    ),
+  );
+
   void close() => _http.close();
+}
+
+/// Einstellungen des Nutzers in der Mail-Bridge, für alle seine Postfächer
+/// (`/v3/mail_user_settings`).
+class MailUserSettings {
+  /// Eine Mail, die man in der App gelesen hat, wandert in den Papierkorb
+  /// des Postfachs; sonst markiert die Bridge sie dort nur als gelesen.
+  final bool trashOnRead;
+
+  const MailUserSettings({this.trashOnRead = false});
+
+  factory MailUserSettings.fromJson(Map<String, Object?> json) =>
+      MailUserSettings(trashOnRead: json['trash_on_read'] == true);
+
+  Map<String, Object?> toJson() => {'trash_on_read': trashOnRead};
+}
+
+/// Einstellungen eines Postfachs in der Mail-Bridge (`/v3/mail_settings`).
+class MailAccountSettings {
+  /// Die Bridge hängt sie an jede Mail aus dem Postfach; leer heißt keine.
+  final String signature;
+
+  /// So lang darf [signature] höchstens sein.
+  static const maxSignatureLength = 4000;
+
+  const MailAccountSettings({this.signature = ''});
+
+  factory MailAccountSettings.fromJson(Map<String, Object?> json) =>
+      MailAccountSettings(
+        signature: switch (json['signature']) {
+          final String s => s,
+          _ => '',
+        },
+      );
+
+  Map<String, Object?> toJson() => {'signature': signature};
 }
 
 /// Ein Feld beim Anlegen einer Gruppe (`bridgev2.GroupFieldCapability`).
@@ -389,6 +465,11 @@ class ProvisioningException implements LocalizedError {
       statusCode == 502 ||
       statusCode == 503 ||
       statusCode == 504;
+
+  /// Die Bridge kennt den Pfad nicht: eine ältere Version ohne die
+  /// Funktion. `M_NOT_FOUND` heißt dagegen, dass sie etwa das Konto nicht
+  /// kennt.
+  bool get unknownRoute => statusCode == 404 && errcode != 'M_NOT_FOUND';
 
   /// Der Text für die Oberfläche.
   @override

@@ -218,6 +218,13 @@ class NetworkOverview {
 
   bool get connected => accounts.isNotEmpty;
 
+  /// Postfächer der Mail-Bridge, frisch über die API geladen: Nur dann
+  /// stimmen die Kennungen für `mail_settings` (Signatur).
+  bool get hasMailSettings =>
+      spec.slug == 'email' &&
+      source == NetworkSource.provisioning &&
+      !provisioningUnavailable;
+
   /// Schlechtester Zustand aller Konten.
   BridgeHealth get health {
     if (notConfigured) return BridgeHealth.unknown;
@@ -289,6 +296,26 @@ BridgeProvisioning provisioningFor(Client client, NetworkSpec spec) =>
       userId: client.userID!,
       accessToken: () => client.accessToken!,
     );
+
+/// Das Netz der Mail-Bridge (matrimail).
+final mailNetworkSpec = networkSpecs.firstWhere((s) => s.slug == 'email');
+
+/// Die Einstellungen des Nutzers in der Mail-Bridge, wenn er sie nutzt:
+/// mindestens ein Postfach und eine Bridge, die `mail_user_settings` kennt.
+/// Sonst null: keine Bridge, kein Postfach, ältere Version (404) oder nicht
+/// erreichbar.
+Future<MailUserSettings?> usableMailUserSettings(BridgeProvisioning api) async {
+  try {
+    final (whoami, settings) = await (
+      api.whoami(),
+      api.mailUserSettings(),
+    ).wait;
+    return whoami.logins.isEmpty ? null : settings;
+  } catch (e) {
+    Logs().i('Mail-Bridge: keine Einstellungen für den Nutzer ($e)');
+    return null;
+  }
+}
 
 bool _isUnavailable(Object e) =>
     (e is ProvisioningException && e.unavailable) ||

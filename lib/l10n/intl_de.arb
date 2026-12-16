@@ -3545,5 +3545,11 @@
     "databaseKeyStillUnavailable": "Immer noch kein Zugriff auf den Schlüsselbund.",
     "resetLocalData": "Lokale Daten löschen und neu anmelden",
     "resetLocalDataQuestion": "Lokale Daten löschen?",
-    "resetLocalDataWarning": "Der Verlauf auf diesem Gerät und die Schlüssel deiner verschlüsselten Chats werden gelöscht. Danach meldest du dich neu an. Ohne Schlüsselsicherung sind ältere verschlüsselte Nachrichten nicht mehr lesbar."
+    "resetLocalDataWarning": "Der Verlauf auf diesem Gerät und die Schlüssel deiner verschlüsselten Chats werden gelöscht. Danach meldest du dich neu an. Ohne Schlüsselsicherung sind ältere verschlüsselte Nachrichten nicht mehr lesbar.",
+    "mailTrashOnRead": "Gelesene Mails in den Papierkorb",
+    "mailTrashOnReadDescription": "Aus: Mails werden im Postfach nur als gelesen markiert. An: Eine Mail wandert in den Papierkorb des Postfachs, sobald du sie in Omnigram gelesen hast.",
+    "mailSignature": "Signatur",
+    "mailSignatureMessage": "Steht unter jeder Mail, die du aus diesem Postfach schickst. Leer lassen für keine.",
+    "mailSignatureSaved": "Signatur gespeichert",
+    "mailSignatureUnsupported": "Die Mail-Bridge kann noch keine Signaturen"
 }

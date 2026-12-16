@@ -6671,5 +6671,29 @@
     "resetLocalDataWarning": "The chat history on this device and the keys of your encrypted chats will be deleted. Then you sign in again. Without a key backup, older encrypted messages can no longer be read.",
     "@resetLocalDataWarning": {
         "description": "Text of the confirmation before deleting the local database"
+    },
+    "mailTrashOnRead": "Move read mails to trash",
+    "@mailTrashOnRead": {
+        "description": "Switch in the chat settings (applies to all mail accounts): the mail bridge moves a mail to the mailbox's trash once it has been read in the app"
+    },
+    "mailTrashOnReadDescription": "Off: mails are only marked as read in the mailbox. On: a mail goes to the mailbox's trash once you have read it in Omnigram.",
+    "@mailTrashOnReadDescription": {
+        "description": "Subtitle of the switch mailTrashOnRead in the chat settings"
+    },
+    "mailSignature": "Signature",
+    "@mailSignature": {
+        "description": "Title of the dialog for the signature of a mail account (networks page, tap on an e-mail account)"
+    },
+    "mailSignatureMessage": "Appears under every mail you send from this mailbox. Leave it empty for none.",
+    "@mailSignatureMessage": {
+        "description": "Text above the field in the signature dialog of a mail account"
+    },
+    "mailSignatureSaved": "Signature saved",
+    "@mailSignatureSaved": {
+        "description": "Toast after saving the signature of a mail account"
+    },
+    "mailSignatureUnsupported": "The mail bridge does not support signatures yet",
+    "@mailSignatureUnsupported": {
+        "description": "Error toast when the mail bridge is too old to know signatures"
     }
 }
