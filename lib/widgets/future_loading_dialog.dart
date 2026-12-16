@@ -9,6 +9,7 @@ import 'package:async/async.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/escape_to_close.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix_api_lite/utils/logs.dart';
 
@@ -58,6 +59,11 @@ Future<Result<T>> showFutureLoadingDialog<T>({
   final result = await showAdaptiveDialog<Result<T>>(
     context: context,
     barrierDismissible: barrierDismissible,
+    // Messenger (Esc): Esc schließt den Ladedialog nur, wenn ein Tipp
+    // daneben es auch dürfte.
+    routeSettings: barrierDismissible
+        ? null
+        : const RouteSettings(name: noEscapeRouteName),
     builder: (BuildContext context) => LoadingDialog<T>(
       future: futureExec,
       title: title,

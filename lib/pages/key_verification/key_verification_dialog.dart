@@ -10,6 +10,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/escape_to_close.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,8 @@ class KeyVerificationDialog extends StatefulWidget {
     context: context,
     builder: (context) => this,
     barrierDismissible: false,
+    // Messenger (Esc): mitten in der Bestätigung nicht wegschließen.
+    routeSettings: const RouteSettings(name: noEscapeRouteName),
   );
 
   final KeyVerification request;

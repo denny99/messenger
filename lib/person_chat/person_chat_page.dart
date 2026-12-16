@@ -43,6 +43,7 @@ import 'package:fluffychat/utils/recent_stickers_store.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
+import 'package:fluffychat/widgets/escape_to_close.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
@@ -217,6 +218,10 @@ class _PersonChatPageState extends State<PersonChatPage>
     if (panel == _panel) return;
     setState(() => _panel = panel);
     panel != null ? _pickerPortal.show() : _pickerPortal.hide();
+    // Messenger (Esc): auch ohne Fokus im Fenster schließt Esc es.
+    panel != null
+        ? EscapeClosers.add(_closePanelToInput)
+        : EscapeClosers.remove(_closePanelToInput);
   }
 
   VoidCallback? _stopWebPaste;
@@ -429,6 +434,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     _stopWebPaste?.call(); // Messenger (Eingabe)
     _input.dispose();
     KeyboardStickers.unregister(_focus);
+    EscapeClosers.remove(_closePanelToInput);
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
