@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
@@ -73,7 +74,8 @@ class ContactBookEntry {
   /// damit die App vor dem Schreiben sagen kann, wohin es geht.
   final String containerName;
 
-  /// local, exchange, cardDAV oder unassigned (CNContainerType).
+  /// local, exchange, cardDAV oder unassigned (CNContainerType), unter Android
+  /// auch google.
   final String containerType;
   final Uint8List? thumbnail;
 
@@ -183,8 +185,9 @@ class ContactBookLoad {
   const ContactBookLoad(this.entries, [this.problem]);
 }
 
-/// Zugriff auf das Adressbuch (CNContactStore) über einen eigenen Kanal:
-/// macos/Runner/MainFlutterWindow.swift und ios/Runner/AppDelegate.swift.
+/// Zugriff auf das Adressbuch über einen eigenen Kanal:
+/// macos/Runner/MainFlutterWindow.swift, ios/Runner/AppDelegate.swift
+/// (CNContactStore) und ContactsChannel.kt (ContactsContract).
 ///
 /// Kein Paket, weil die App nur wenige Methoden braucht und ein Plugin mehr
 /// Abhängigkeiten brächte als Nutzen. Auf anderen Plattformen wirft der
@@ -362,8 +365,11 @@ abstract final class ContactBook {
     return id;
   }
 
+  /// Ob [openContact] hier geht; am iPhone nicht.
+  static bool get canOpen => PlatformInfos.isMacOS || PlatformInfos.isAndroid;
+
   /// Zeigt den Kontakt in der Kontakte-App, zum Bearbeiten von Name, Foto
-  /// und allem anderen (nur macOS).
+  /// und allem anderen ([canOpen]).
   static Future<bool> openContact(String id) async =>
       await _channel.invokeMethod<bool>('openContact', id) ?? false;
 
@@ -396,7 +402,9 @@ abstract final class ContactBook {
           (c) => c.name.toLowerCase().contains('icloud'),
         ) ??
         containers.firstWhereOrNull(
-          (c) => c.type == 'cardDAV' && !isCompanyContainer(c.name, c.type),
+          (c) =>
+              (c.type == 'cardDAV' || c.type == 'google') &&
+              !isCompanyContainer(c.name, c.type),
         ) ??
         containers.firstWhereOrNull((c) => c.isDefault) ??
         containers.first;
@@ -444,9 +452,15 @@ class ContactContainer {
 /// Ob ein Konto nach Firma aussieht (Exchange, Google): dorthin schreibt die
 /// App private Chat-Daten nur nach Rückfrage, und beim Übernehmen aller
 /// Kontakte lässt sie es zunächst aus.
+///
+/// Unter Android (`google`) liegt auch das private Adressbuch bei Google; nach
+/// Firma sieht dort nur ein Konto mit eigener Domain aus.
 bool isCompanyContainer(String name, String type) {
   if (type == 'exchange') return true;
   final n = name.toLowerCase();
+  if (type == 'google') {
+    return !n.endsWith('@gmail.com') && !n.endsWith('@googlemail.com');
+  }
   return n.contains('google') ||
       n.contains('gmail') ||
       n.contains('exchange') ||

@@ -66,7 +66,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "chat.fluffy.fluffychat"
+        // Android erlaubt keinen Bindestrich, sonst wie com.deltastone.chat-dev.
+        applicationId = "com.deltastone.chat_dev"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

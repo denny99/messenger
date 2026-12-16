@@ -1157,7 +1157,7 @@ class _PersonSheet extends StatelessWidget {
               subtitle: Text(l10n.contactsCreateAfterReading),
             ),
           ]),
-          _reveal(entry != null && PlatformInfos.isMacOS, [
+          _reveal(entry != null && ContactBook.canOpen, [
             ListTile(
               leading: _roundIcon(context, Icons.contact_page_outlined),
               title: Text(l10n.contactsOpenInContactsApp),

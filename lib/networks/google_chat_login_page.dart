@@ -7,7 +7,7 @@ import 'package:matrix/matrix.dart' show Logs;
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-import 'safari_user_agent.dart';
+import 'browser_user_agent.dart';
 import 'web_cookies.dart';
 
 /// Die Cookies, die mautrix-googlechat für `login-cookie` braucht.
@@ -61,8 +61,8 @@ class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       // Mit dem Kennzeichen der eingebetteten Webansicht lehnt Google die
-      // Anmeldung gern ab („Browser nicht sicher“), als Safari klappt sie.
-      ..setUserAgent(safariUserAgent)
+      // Anmeldung gern ab („Browser nicht sicher“), als Browser klappt sie.
+      ..setUserAgent(browserUserAgent)
       ..setNavigationDelegate(
         NavigationDelegate(onPageFinished: (_) => _checkCookies()),
       );
@@ -87,7 +87,7 @@ class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
     try {
       final url = await _controller?.currentUrl();
       if (url == null || Uri.tryParse(url)?.host != 'chat.google.com') return;
-      final cookies = await WebCookies.all();
+      final cookies = await WebCookies.all('https://chat.google.com/');
       final found = <String, String>{};
       for (final name in _neededCookies) {
         final matching = cookies
