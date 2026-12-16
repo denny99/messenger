@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/linux_web_window.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -21,7 +23,9 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// (Tabellen, Inline-Styles) nicht darstellen. Deshalb im Chat eine Karte mit
 /// dem Text als Vorschau und „E-Mail ansehen“, das die Mail in einer
 /// eingebetteten Webansicht zeigt: ohne JavaScript, Bilder aus dem Netz erst
-/// auf Wunsch (Zählpixel), Links im Browser.
+/// auf Wunsch (Zählpixel), Links im Browser. Unter Linux gibt es keine
+/// eingebettete Webansicht; dort öffnet sich die Mail in einem eigenen Fenster
+/// (linux_web_window.dart).
 
 const _htmlFileNames = {'original-email.html', 'original-email.html.gz'};
 
@@ -201,14 +205,24 @@ class EmailViewPage extends StatefulWidget {
 }
 
 class _EmailViewPageState extends State<EmailViewPage> {
+  /// Nicht unter Linux: dort zeigt [_window] die Mail.
   late final WebViewController _controller;
   String? _html;
   Object? _error;
   bool _remoteImages = false;
 
+  /// Linux: das eigene Fenster mit der Mail (linux_web_window.dart).
+  LinuxWebWindow? _window;
+  File? _windowFile;
+  bool _opening = false;
+
   @override
   void initState() {
     super.initState();
+    if (PlatformInfos.isLinux) {
+      _load();
+      return;
+    }
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.disabled);
     // Auf macOS wirft das Plugin hier sofort (scrollView fehlt dort); den
@@ -246,19 +260,93 @@ class _EmailViewPageState extends State<EmailViewPage> {
     }
   }
 
-  Future<void> _show() =>
-      _controller.loadHtmlString(emailDocument(_html!, _remoteImages));
+  Future<void> _show() => PlatformInfos.isLinux
+      ? _showInWindow()
+      : _controller.loadHtmlString(emailDocument(_html!, _remoteImages));
 
-  Future<void> _openInBrowser() async {
+  /// Schreibt die Mail als Dokument in eine temporäre Datei.
+  Future<File> _writeMailFile(String name, bool remoteImages) async {
     final dir = await getTemporaryDirectory();
     final file = File(
-      '${dir.path}/messenger-mail-${widget.event.eventId}.html'.replaceAll(
+      '${dir.path}/messenger-mail-${widget.event.eventId}$name.html'.replaceAll(
         RegExp(r'[^\w/.\-]'),
         '_',
       ),
     );
-    await file.writeAsString(emailDocument(_html!, true));
+    await file.writeAsString(emailDocument(_html!, remoteImages));
+    return file;
+  }
+
+  Future<void> _openInBrowser() async {
+    final file = await _writeMailFile('', true);
     await launchUrl(Uri.file(file.path));
+  }
+
+  /// Linux: zeigt die Mail im eigenen Fenster, als Datei mit derselben
+  /// Content-Security-Policy wie sonst (kein Skript der Mail läuft). Ist das
+  /// Fenster offen, lädt es neu (Bilder an/aus), sonst öffnet sich ein neues.
+  Future<void> _showInWindow({bool reopen = false}) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      final file = await _writeMailFile('-window', _remoteImages);
+      _windowFile = file;
+      final url = Uri.file(file.path).toString();
+      final window = _window;
+      if (window != null && !window.isClosed && !reopen) {
+        await window.launch(url);
+        return;
+      }
+      // Neu statt nach vorn holen: Das Plugin kann ein Fenster nicht
+      // in den Vordergrund bringen, ein neues kommt dort von selbst hin.
+      _window = null;
+      await window?.close();
+      final opened = await LinuxWebWindow.open(
+        url,
+        title: emailSubject(widget.event),
+        width: 900,
+        height: 900,
+        titleBar: const TitleBarOptions(
+          showNavigation: false,
+          showReload: false,
+          showHost: false,
+        ),
+        onUrlRequest: (request) {
+          switch (localDocumentNavigation(request, url)) {
+            case LocalDocumentNavigation.allow:
+              return true;
+            case LocalDocumentNavigation.openExternally:
+              launchUrl(
+                Uri.parse(request),
+                mode: LaunchMode.externalApplication,
+              );
+              return false;
+            case LocalDocumentNavigation.block:
+              return false;
+          }
+        },
+      );
+      if (!mounted) {
+        await opened.close();
+        return;
+      }
+      _window = opened;
+    } catch (e, s) {
+      Logs().w('Mailfenster unter Linux nicht geöffnet', e, s);
+      if (mounted) setState(() => _error = e);
+    } finally {
+      _opening = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _window?.close();
+    final file = _windowFile;
+    if (file != null) {
+      file.delete().catchError((_) => file);
+    }
+    super.dispose();
   }
 
   @override
@@ -293,7 +381,7 @@ class _EmailViewPageState extends State<EmailViewPage> {
                 _show();
               },
             ),
-          if (_html != null && PlatformInfos.isMacOS)
+          if (_html != null && (PlatformInfos.isMacOS || PlatformInfos.isLinux))
             IconButton(
               tooltip: L10n.of(context).networkLoginOpenInBrowser,
               icon: const Icon(Icons.open_in_new_outlined),
@@ -305,6 +393,12 @@ class _EmailViewPageState extends State<EmailViewPage> {
           ? Center(child: Text(L10n.of(context).chatEmailLoadFailed))
           : _html == null
           ? const Center(child: CircularProgressIndicator.adaptive())
+          : PlatformInfos.isLinux
+          ? WebWindowHint(
+              text: L10n.of(context).chatEmailOpenInWindow,
+              buttonLabel: L10n.of(context).chatEmailShowAgain,
+              onPressed: () => _showInWindow(reopen: true),
+            )
           : WebViewWidget(controller: _controller),
     );
   }

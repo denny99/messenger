@@ -4985,13 +4985,17 @@
     "@networkLoginFieldFormatInvalid": {
         "description": "Bridge login: input does not match the bridge's pattern"
     },
-    "networkLoginWindowUnsupported": "The sign-in window isn't available on this device yet (Mac and iPhone only).",
+    "networkLoginWindowUnsupported": "The sign-in window isn't available on this device yet.",
     "@networkLoginWindowUnsupported": {
         "description": "Discord/Google Chat login: web view not available"
     },
     "networkLoginWindowUseBrowser": "The sign-in window isn't available on this device. Please use “Open in browser”.",
     "@networkLoginWindowUseBrowser": {
         "description": "OAuth login: web view not available"
+    },
+    "networkLoginWindowSeparate": "The sign-in continues in its own window. Closing it cancels the sign-in.",
+    "@networkLoginWindowSeparate": {
+        "description": "Sign-in on Linux: the web page opens in a separate window"
     },
     "networkLoginDiscordTitle": "Sign in to Discord",
     "@networkLoginDiscordTitle": {
@@ -6296,6 +6300,14 @@
     "chatEmailLoadFailed": "The email couldn't be loaded.",
     "@chatEmailLoadFailed": {
         "description": "Email view: error"
+    },
+    "chatEmailOpenInWindow": "The email is open in its own window.",
+    "@chatEmailOpenInWindow": {
+        "description": "Email view on Linux: the email is shown in a separate window"
+    },
+    "chatEmailShowAgain": "Show again",
+    "@chatEmailShowAgain": {
+        "description": "Email view on Linux: open the separate email window again"
     },
     "chatMessageReadSemantic": "Read",
     "@chatMessageReadSemantic": {

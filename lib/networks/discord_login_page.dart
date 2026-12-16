@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart' show Logs;
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'browser_user_agent.dart';
+import 'linux_web_window.dart';
 import 'web_cookies.dart';
 
 /// Hängt sich in die Anfragen der Discord-Web-App und meldet den Wert des
@@ -43,6 +46,40 @@ const _hookScript = r'''
 })();
 ''';
 
+/// Unter Linux gibt es den Kanal `DsToken` von webview_flutter nicht; dort
+/// reicht dieser Vorsatz die Werte über die Brücke des Webfensters weiter.
+const _linuxChannelScript = r'''
+if (!window.DsToken) {
+  window.DsToken = {
+    postMessage: function (value) {
+      window.desktopWebview.postMessage('DsToken', value);
+    },
+  };
+}
+''';
+
+/// Der Nutzer-Token aus einem gemeldeten Authorization-Wert, sonst null.
+/// Nutzer-Token: drei Teile, der erste ist die Nutzer-ID in Base64.
+String? discordUserToken(String value) {
+  final token = value.trim();
+  final parts = token.split('.');
+  if (parts.length != 3 || token.contains(' ')) return null;
+  try {
+    final id = utf8.decode(base64Url.decode(base64Url.normalize(parts.first)));
+    if (int.tryParse(id) == null) return null;
+  } catch (_) {
+    return null;
+  }
+  return token;
+}
+
+/// Ob der Haken in die Seite [uri] gehört: die Discord-App nach der
+/// Anmeldung, nicht die Anmeldeseite selbst.
+bool _isDiscordApp(Uri? uri) =>
+    uri != null &&
+    uri.host == 'discord.com' &&
+    (uri.path.startsWith('/channels') || uri.path.startsWith('/app'));
+
 /// Anmeldefenster für Discord.
 ///
 /// Öffnet discord.com/login in einer frischen Webansicht, fängt nach der
@@ -53,8 +90,13 @@ const _hookScript = r'''
 class DiscordLoginPage extends StatefulWidget {
   const DiscordLoginPage({super.key});
 
+  // Linux hat keine eingebettete Webansicht, dort ein eigener State mit
+  // Webfenster; der Zweig hängt nur an der Plattform.
   @override
-  State<DiscordLoginPage> createState() => _DiscordLoginPageState();
+  // ignore: no_logic_in_create_state
+  State<DiscordLoginPage> createState() => PlatformInfos.isLinux
+      ? _DiscordLoginLinuxState()
+      : _DiscordLoginPageState();
 }
 
 class _DiscordLoginPageState extends State<DiscordLoginPage> {
@@ -98,11 +140,7 @@ class _DiscordLoginPageState extends State<DiscordLoginPage> {
   Future<void> _injectHook() async {
     if (_done || !mounted) return;
     final url = await _controller?.currentUrl();
-    final uri = url == null ? null : Uri.tryParse(url);
-    if (uri == null || uri.host != 'discord.com') return;
-    if (!uri.path.startsWith('/channels') && !uri.path.startsWith('/app')) {
-      return;
-    }
+    if (!_isDiscordApp(url == null ? null : Uri.tryParse(url))) return;
     try {
       await _controller?.runJavaScript(_hookScript);
     } catch (_) {
@@ -112,18 +150,8 @@ class _DiscordLoginPageState extends State<DiscordLoginPage> {
 
   Future<void> _onToken(String value) async {
     if (_done) return;
-    final token = value.trim();
-    // Nutzer-Token: drei Teile, der erste ist die Nutzer-ID in Base64.
-    final parts = token.split('.');
-    if (parts.length != 3 || token.contains(' ')) return;
-    try {
-      final id = utf8.decode(
-        base64Url.decode(base64Url.normalize(parts.first)),
-      );
-      if (int.tryParse(id) == null) return;
-    } catch (_) {
-      return;
-    }
+    final token = discordUserToken(value);
+    if (token == null) return;
     _done = true;
     _timer?.cancel();
     await WebCookies.clear();
@@ -155,5 +183,61 @@ class _DiscordLoginPageState extends State<DiscordLoginPage> {
           ? const Center(child: CircularProgressIndicator.adaptive())
           : WebViewWidget(controller: controller),
     );
+  }
+}
+
+/// Linux: dieselbe Anmeldung in einem eigenen Webfenster
+/// (linux_web_window.dart). Statt des Kanals von webview_flutter meldet der
+/// Haken den Token über `window.desktopWebview.postMessage`.
+class _DiscordLoginLinuxState
+    extends LinuxLoginWindowState<DiscordLoginPage, String> {
+  Timer? _timer;
+
+  @override
+  String title(L10n l10n) => l10n.networkLoginDiscordTitle;
+
+  @override
+  Future<LinuxWebWindow> openWindow() async {
+    final title = L10n.of(context).networkLoginDiscordTitle;
+    await WebCookies.clear();
+    final window = await LinuxWebWindow.open(
+      'https://discord.com/login',
+      title: title,
+    );
+    window.webview.addJavaScriptHandler('DsToken', (data, origin) {
+      if (origin != 'https://discord.com' || data is! String) return;
+      final token = discordUserToken(data);
+      if (token == null) return;
+      _timer?.cancel();
+      finish(token, cleanUp: WebCookies.clear);
+    });
+    // Wie auf dem Mac: Discord lädt nach der Anmeldung keine neue Seite.
+    _timer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _injectHook(window),
+    );
+    return window;
+  }
+
+  Future<void> _injectHook(LinuxWebWindow window) async {
+    if (done || window.isClosed) return;
+    if (!_isDiscordApp(await window.currentUrl())) return;
+    try {
+      await window.evaluate('$_linuxChannelScript\n$_hookScript');
+    } catch (_) {
+      // Seite noch nicht so weit, beim nächsten Durchlauf wieder.
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    // Abgebrochen: keine halbe Sitzung liegen lassen.
+    if (!done) {
+      WebCookies.clear().catchError(
+        (Object e) => Logs().w('Webspeicher nicht geleert', e),
+      );
+    }
+    super.dispose();
   }
 }

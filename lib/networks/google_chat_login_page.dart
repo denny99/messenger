@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' show Logs;
@@ -8,6 +9,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'browser_user_agent.dart';
+import 'linux_web_window.dart';
 import 'web_cookies.dart';
 
 /// Die Cookies, die mautrix-googlechat für `login-cookie` braucht.
@@ -20,6 +22,36 @@ const _googleDomains = {
   '.chat.google.com',
 };
 
+/// Die Cookies für `login-cookie` aus [cookies] (Schlüssel klein
+/// geschrieben), oder null, solange einer fehlt.
+Map<String, String>? googleChatLoginCookies(List<WebCookie> cookies) {
+  final found = <String, String>{};
+  for (final name in _neededCookies) {
+    final matching = cookies
+        .where((c) => c.name == name && _googleDomains.contains(c.domain))
+        .toList();
+    if (matching.isEmpty) return null;
+    // Bei mehreren COMPASS-Cookies den mit Pfad "/" (Hinweis der Bridge-Doku).
+    matching.sort(
+      (a, b) => (a.path == '/' ? 0 : 1).compareTo(b.path == '/' ? 0 : 1),
+    );
+    found[name.toLowerCase()] = matching.first.value;
+  }
+  return found;
+}
+
+/// Linux: läuft in der Google-Anmeldung vor jedem Seitenaufruf, wie
+/// `hidePasskeysScript` in macos/Runner/MainFlutterWindow.swift. Ohne
+/// WebAuthn bietet Google das Passwort an, statt auf einen Passkey zu warten.
+const _hidePasskeysScript = '''
+delete window.PublicKeyCredential;
+if (navigator.credentials) {
+  const unavailable = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+  navigator.credentials.get = unavailable;
+  navigator.credentials.create = unavailable;
+}
+''';
+
 /// Anmeldefenster für Google Chat.
 ///
 /// Öffnet chat.google.com in einer frischen Webansicht. Sobald die Anmeldung
@@ -31,8 +63,13 @@ const _googleDomains = {
 class GoogleChatLoginPage extends StatefulWidget {
   const GoogleChatLoginPage({super.key});
 
+  // Linux hat keine eingebettete Webansicht, dort ein eigener State mit
+  // Webfenster; der Zweig hängt nur an der Plattform.
   @override
-  State<GoogleChatLoginPage> createState() => _GoogleChatLoginPageState();
+  // ignore: no_logic_in_create_state
+  State<GoogleChatLoginPage> createState() => PlatformInfos.isLinux
+      ? _GoogleChatLoginLinuxState()
+      : _GoogleChatLoginPageState();
 }
 
 class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
@@ -88,18 +125,8 @@ class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
       final url = await _controller?.currentUrl();
       if (url == null || Uri.tryParse(url)?.host != 'chat.google.com') return;
       final cookies = await WebCookies.all('https://chat.google.com/');
-      final found = <String, String>{};
-      for (final name in _neededCookies) {
-        final matching = cookies
-            .where((c) => c.name == name && _googleDomains.contains(c.domain))
-            .toList();
-        if (matching.isEmpty) return;
-        // Bei mehreren COMPASS-Cookies den mit Pfad "/" (Hinweis der Bridge-Doku).
-        matching.sort(
-          (a, b) => (a.path == '/' ? 0 : 1).compareTo(b.path == '/' ? 0 : 1),
-        );
-        found[name.toLowerCase()] = matching.first.value;
-      }
+      final found = googleChatLoginCookies(cookies);
+      if (found == null) return;
       _done = true;
       _timer?.cancel();
       await WebCookies.clear();
@@ -135,5 +162,65 @@ class _GoogleChatLoginPageState extends State<GoogleChatLoginPage> {
           ? const Center(child: CircularProgressIndicator.adaptive())
           : WebViewWidget(controller: controller),
     );
+  }
+}
+
+/// Linux: dieselbe Anmeldung in einem eigenen Webfenster
+/// (linux_web_window.dart). Die Cookies liest das Fenster selbst, auch die
+/// HttpOnly-Cookies; WebKitGTK nennt dabei die, die an die offene Seite
+/// gehen, daher erst lesen, wenn chat.google.com offen ist.
+class _GoogleChatLoginLinuxState
+    extends LinuxLoginWindowState<GoogleChatLoginPage, Map<String, String>> {
+  Timer? _timer;
+  bool _checking = false;
+
+  @override
+  String title(L10n l10n) => l10n.networkLoginGoogleChatTitle;
+
+  @override
+  Future<LinuxWebWindow> openWindow() async {
+    final title = L10n.of(context).networkLoginGoogleChatTitle;
+    // Frisch anfangen wie in einem privaten Fenster.
+    await WebCookies.clear();
+    final window = await LinuxWebWindow.open(
+      'https://chat.google.com/',
+      title: title,
+      scripts: const [_hidePasskeysScript],
+    );
+    _timer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _checkCookies(window),
+    );
+    return window;
+  }
+
+  Future<void> _checkCookies(LinuxWebWindow window) async {
+    if (done || _checking || window.isClosed) return;
+    _checking = true;
+    try {
+      final url = await window.currentUrl();
+      if (url?.host != 'chat.google.com') return;
+      final found = googleChatLoginCookies(await window.cookies());
+      if (found == null) return;
+      _timer?.cancel();
+      await finish(found, cleanUp: WebCookies.clear);
+    } catch (e) {
+      // Fenster gerade zu oder Seite im Wechsel, beim nächsten Mal wieder.
+      Logs().v('Cookies im Google-Fenster nicht gelesen', e);
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    // Abgebrochen: keine halbe Sitzung liegen lassen.
+    if (!done) {
+      WebCookies.clear().catchError(
+        (Object e) => Logs().w('Webspeicher nicht geleert', e),
+      );
+    }
+    super.dispose();
   }
 }
