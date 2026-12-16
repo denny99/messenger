@@ -20,9 +20,11 @@ class ShareViewController: RSIShareViewController {
     // Use this method to return false if you don't want to redirect to host app automatically.
     // Default is true
     override func shouldAutoRedirect() -> Bool {
-        // Messenger (Teilen): Mit einem Vorschlag ist der Chat schon gewählt,
-        // also ohne Zwischenschritt in die App.
-        return suggestedConversation != nil
+        // Messenger (Teilen): immer gleich in die App. Das Fenster des Plugins
+        // (englisch, ohne Auswahl des Chats) bringt nichts; in der App wählt
+        // man Person oder Gruppe und schreibt dort den Text dazu. Mit einem
+        // Vorschlag ist der Chat schon gewählt.
+        return true
     }
 
     // Messenger (Teilen): vor dem Sprung in die App die Unterhaltung merken
