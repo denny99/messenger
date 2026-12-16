@@ -704,10 +704,10 @@ class Message extends StatelessWidget {
                                   child: MessageReactions(event, timeline),
                                 ),
                               ),
-                              // Messenger (Bewegung): die Teile der Statuszeile
-                              // klappen waagerecht auf und zu: „wird gesendet“
-                              // geht, Uhrzeit und Häkchen kommen, das Häkchen
-                              // wird zu zweien.
+                              // Messenger (Bewegung): die Statuszeile wechselt ohne
+                              // Breitenbewegung (das Aufklappen wirkte unruhig,
+                              // auch wenn die Uhrzeit an der vorigen Nachricht
+                              // verschwindet); nur das Häkchen blendet zu zweien.
                               Row(
                                 mainAxisAlignment: ownMessage ? .end : .start,
                                 children: [
@@ -720,149 +720,129 @@ class Message extends StatelessWidget {
                                       padding: const EdgeInsets.only(left: 4),
                                       child: networkBadge,
                                     ),
-                                  MotionReveal(
-                                    axis: Axis.horizontal,
-                                    alignment: Alignment.centerLeft,
-                                    child:
-                                        event.status.isSent &&
-                                            (displayTime ||
-                                                !previousEventSameSender ||
-                                                showDetailedTime)
-                                        ? Row(
-                                            mainAxisSize: .min,
-                                            children: [
-                                              // Messenger (Nachrichten-Menü):
-                                              // volles Datum als Tooltip statt
-                                              // bei Auswahl.
-                                              Tooltip(
-                                                message: event.originServerTs
-                                                    .localizedDetailedTime(
-                                                      context,
-                                                    ),
-                                                child: Text(
-                                                  ' ${showDetailedTime ? event.originServerTs.localizedDetailedTime(context) : event.originServerTs.localizedTimeOfDay(context)}',
-                                                  style: TextStyle(
-                                                    color: eventStateTextColor,
-                                                    fontSize: 11,
-                                                    shadows:
-                                                        wallpaperTextShadow,
+                                  ?(event.status.isSent &&
+                                          (displayTime ||
+                                              !previousEventSameSender ||
+                                              showDetailedTime)
+                                      ? Row(
+                                          mainAxisSize: .min,
+                                          children: [
+                                            // Messenger (Nachrichten-Menü):
+                                            // volles Datum als Tooltip statt
+                                            // bei Auswahl.
+                                            Tooltip(
+                                              message: event.originServerTs
+                                                  .localizedDetailedTime(
+                                                    context,
                                                   ),
-                                                ),
-                                              ),
-                                              // Messenger: Häkchen an eigenen
-                                              // Nachrichten, eins für gesendet,
-                                              // zwei (farbig) für gelesen.
-                                              if (ownMessage) ...[
-                                                const SizedBox(width: 3),
-                                                MotionSwitcher(
-                                                  child: isReadByOthers(event)
-                                                      ? Icon(
-                                                          Icons.done_all,
-                                                          key: const ValueKey(
-                                                            'read',
-                                                          ),
-                                                          size: 14,
-                                                          color: theme
-                                                              .colorScheme
-                                                              .primary,
-                                                          semanticLabel: L10n.of(
-                                                            context,
-                                                          ).chatMessageReadSemantic,
-                                                        )
-                                                      : Icon(
-                                                          Icons.done,
-                                                          key: const ValueKey(
-                                                            'sent',
-                                                          ),
-                                                          size: 14,
-                                                          color:
-                                                              eventStateTextColor,
-                                                          semanticLabel: L10n.of(
-                                                            context,
-                                                          ).chatMessageSentSemantic,
-                                                        ),
-                                                ),
-                                              ],
-                                            ],
-                                          )
-                                        : null,
-                                  ),
-                                  // Messenger: Flamme an „Nach dem Lesen
-                                  // löschen“-Nachrichten, bis sie weg sind.
-                                  if (ownMessage &&
-                                      DeleteOnReadMark.shows(event))
-                                    const DeleteOnReadMark(),
-                                  MotionReveal(
-                                    axis: Axis.horizontal,
-                                    alignment: Alignment.centerLeft,
-                                    child: isEdited
-                                        ? Text(
-                                            ' ${L10n.of(context).edited}',
-                                            style: TextStyle(
-                                              color: eventStateTextColor,
-                                              fontSize: 11,
-                                              shadows: wallpaperTextShadow,
-                                            ),
-                                          )
-                                        : null,
-                                  ),
-                                  MotionReveal(
-                                    axis: Axis.horizontal,
-                                    alignment: Alignment.centerLeft,
-                                    child: event.status == EventStatus.error
-                                        ? Row(
-                                            mainAxisSize: .min,
-                                            children: [
-                                              Text(
-                                                ' ${L10n.of(context).couldNotBeSent} ',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color:
-                                                      theme.colorScheme.error,
-                                                  shadows: wallpaperTextShadow,
-                                                ),
-                                              ),
-                                              Icon(
-                                                Icons.error_outlined,
-                                                size: 14,
-                                                color: theme.colorScheme.error,
-                                                shadows: wallpaperTextShadow,
-                                              ),
-                                            ],
-                                          )
-                                        : null,
-                                  ),
-                                  MotionReveal(
-                                    axis: Axis.horizontal,
-                                    alignment: Alignment.centerLeft,
-                                    child: event.status == EventStatus.sending
-                                        ? Row(
-                                            mainAxisSize: .min,
-                                            children: [
-                                              Text(
-                                                '${switch (event.fileSendingStatus) {
-                                                  null => L10n.of(context).sending,
-                                                  FileSendingStatus.generatingThumbnail => L10n.of(context).generatingThumbnail,
-                                                  FileSendingStatus.encrypting => L10n.of(context).encrypting,
-                                                  FileSendingStatus.uploading => L10n.of(context).uploading,
-                                                }} ',
+                                              child: Text(
+                                                ' ${showDetailedTime ? event.originServerTs.localizedDetailedTime(context) : event.originServerTs.localizedTimeOfDay(context)}',
                                                 style: TextStyle(
                                                   color: eventStateTextColor,
                                                   fontSize: 11,
                                                   shadows: wallpaperTextShadow,
                                                 ),
                                               ),
-                                              const SizedBox.square(
-                                                dimension: 11,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 1,
-                                                    ),
+                                            ),
+                                            // Messenger: Häkchen an eigenen
+                                            // Nachrichten, eins für gesendet,
+                                            // zwei (farbig) für gelesen.
+                                            if (ownMessage) ...[
+                                              const SizedBox(width: 3),
+                                              MotionSwitcher(
+                                                child: isReadByOthers(event)
+                                                    ? Icon(
+                                                        Icons.done_all,
+                                                        key: const ValueKey(
+                                                          'read',
+                                                        ),
+                                                        size: 14,
+                                                        color: theme
+                                                            .colorScheme
+                                                            .primary,
+                                                        semanticLabel: L10n.of(
+                                                          context,
+                                                        ).chatMessageReadSemantic,
+                                                      )
+                                                    : Icon(
+                                                        Icons.done,
+                                                        key: const ValueKey(
+                                                          'sent',
+                                                        ),
+                                                        size: 14,
+                                                        color:
+                                                            eventStateTextColor,
+                                                        semanticLabel: L10n.of(
+                                                          context,
+                                                        ).chatMessageSentSemantic,
+                                                      ),
                                               ),
                                             ],
-                                          )
-                                        : null,
-                                  ),
+                                          ],
+                                        )
+                                      : null),
+                                  // Messenger: Flamme an „Nach dem Lesen
+                                  // löschen“-Nachrichten, bis sie weg sind.
+                                  if (ownMessage &&
+                                      DeleteOnReadMark.shows(event))
+                                    const DeleteOnReadMark(),
+                                  ?(isEdited
+                                      ? Text(
+                                          ' ${L10n.of(context).edited}',
+                                          style: TextStyle(
+                                            color: eventStateTextColor,
+                                            fontSize: 11,
+                                            shadows: wallpaperTextShadow,
+                                          ),
+                                        )
+                                      : null),
+                                  ?(event.status == EventStatus.error
+                                      ? Row(
+                                          mainAxisSize: .min,
+                                          children: [
+                                            Text(
+                                              ' ${L10n.of(context).couldNotBeSent} ',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: theme.colorScheme.error,
+                                                shadows: wallpaperTextShadow,
+                                              ),
+                                            ),
+                                            Icon(
+                                              Icons.error_outlined,
+                                              size: 14,
+                                              color: theme.colorScheme.error,
+                                              shadows: wallpaperTextShadow,
+                                            ),
+                                          ],
+                                        )
+                                      : null),
+                                  ?(event.status == EventStatus.sending
+                                      ? Row(
+                                          mainAxisSize: .min,
+                                          children: [
+                                            Text(
+                                              '${switch (event.fileSendingStatus) {
+                                                null => L10n.of(context).sending,
+                                                FileSendingStatus.generatingThumbnail => L10n.of(context).generatingThumbnail,
+                                                FileSendingStatus.encrypting => L10n.of(context).encrypting,
+                                                FileSendingStatus.uploading => L10n.of(context).uploading,
+                                              }} ',
+                                              style: TextStyle(
+                                                color: eventStateTextColor,
+                                                fontSize: 11,
+                                                shadows: wallpaperTextShadow,
+                                              ),
+                                            ),
+                                            const SizedBox.square(
+                                              dimension: 11,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 1,
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : null),
                                 ],
                               ),
                               Align(

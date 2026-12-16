@@ -109,14 +109,7 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   }
 
-  double revealOf(WidgetTester tester, Finder text) => tester
-      .widget<SizeTransition>(
-        find.ancestor(of: text, matching: find.byType(SizeTransition)).first,
-      )
-      .sizeFactor
-      .value;
-
-  testWidgets('„Wird gesendet“ klappt zu, die Uhrzeit klappt auf', (
+  testWidgets('„Wird gesendet“ weicht der Uhrzeit ohne Breitenbewegung', (
     tester,
   ) async {
     final event = ValueNotifier(message(EventStatus.sending));
@@ -127,15 +120,15 @@ void main() {
     expect(sending, findsOneWidget);
     expect(time, findsNothing);
 
+    // Gleich im nächsten Bild: keine klappende Statuszeile.
     event.value = message(EventStatus.synced);
     await tester.pump();
-    await tester.pump(Motion.exit ~/ 2);
-    expect(revealOf(tester, sending), inExclusiveRange(0.0, 1.0));
-    expect(revealOf(tester, time), inExclusiveRange(0.0, 1.0));
-
-    await settle(tester);
     expect(sending, findsNothing);
-    expect(revealOf(tester, time), 1.0);
+    expect(time, findsOneWidget);
+    expect(
+      find.ancestor(of: time, matching: find.byType(SizeTransition)),
+      findsNothing,
+    );
   });
 
   testWidgets('die neueste Nachricht wächst herein', (tester) async {
