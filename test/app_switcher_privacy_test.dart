@@ -6,6 +6,7 @@
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/app_switcher_privacy.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -66,6 +67,8 @@ void main() {
 
     appLock.didChangeAppLifecycleState(AppLifecycleState.resumed);
     await tester.pump();
+    // Messenger: der Schutz blendet beim Zurückkommen aus.
+    await tester.pump(Motion.exit * 2);
 
     expect(find.byKey(privacyCover), findsNothing);
   });

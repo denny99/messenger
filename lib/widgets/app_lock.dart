@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/app_switcher_privacy.dart';
 import 'package:fluffychat/widgets/lock_screen.dart';
+import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
@@ -202,8 +203,15 @@ class AppLock extends State<AppLockWidget> with WidgetsBindingObserver {
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (_showAppSwitcherPrivacyCover) const _AppSwitcherPrivacyCover(),
-        if (isLocked) const LockScreen(),
+        // Messenger: Schutz und Sperre liegen sofort da (sonst schiene der
+        // Inhalt durch, auch im Bild für den App-Umschalter) und blenden
+        // beim Entsperren und Zurückkommen aus.
+        MotionCover(
+          child: _showAppSwitcherPrivacyCover
+              ? const _AppSwitcherPrivacyCover()
+              : null,
+        ),
+        MotionCover(child: isLocked ? const LockScreen() : null),
       ],
     ),
   );
