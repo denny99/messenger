@@ -10,6 +10,8 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/settings_emotes/settings_emotes.dart';
 import 'package:fluffychat/utils/client_manager.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/motion.dart';
@@ -47,7 +49,8 @@ class _ImportEmoteArchiveDialogState extends State<ImportEmoteArchiveDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    // Messenger (Dialog-Stil): die gemeinsame Dialog-Karte.
+    return AppDialog(
       title: Text(L10n.of(context).importEmojis),
       // Messenger: Vorschau und Fortschritt blenden ineinander über.
       content: MotionFade(
@@ -79,11 +82,12 @@ class _ImportEmoteArchiveDialogState extends State<ImportEmoteArchiveDialog> {
               ),
       ),
       actions: [
-        TextButton(
+        AdaptiveDialogAction(
           onPressed: _loading ? null : Navigator.of(context).pop,
           child: Text(L10n.of(context).cancel),
         ),
-        TextButton(
+        AdaptiveDialogAction(
+          isDefaultAction: true,
           onPressed: _loading
               ? null
               : _importMap.isNotEmpty

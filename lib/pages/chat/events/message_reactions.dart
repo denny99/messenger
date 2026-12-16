@@ -5,6 +5,7 @@
 
 import 'package:collection/collection.dart' show IterableExtension;
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -327,7 +328,8 @@ class _AdaptableReactorsDialog extends StatelessWidget {
 
   const _AdaptableReactorsDialog({this.client, this.reactionEntry});
 
-  Future<bool?> show(BuildContext context) => showDialog(
+  // Messenger (Dialog-Stil): über den gemeinsamen Dialog-Helfer.
+  Future<bool?> show(BuildContext context) => showAppDialog(
     context: context,
     builder: (context) => this,
     barrierDismissible: true,
@@ -336,28 +338,27 @@ class _AdaptableReactorsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final body = SingleChildScrollView(
-      child: Wrap(
-        spacing: 8.0,
-        runSpacing: 4.0,
-        alignment: WrapAlignment.center,
-        children: <Widget>[
-          for (final reactor in reactionEntry!.reactors!)
-            Chip(
-              avatar: Avatar(
-                mxContent: reactor.avatarUrl,
-                name: reactor.displayName,
-                client: client,
-                presenceUserId: reactor.stateKey,
-              ),
-              label: Text(reactor.calcDisplayname()),
+    final body = Wrap(
+      spacing: 8.0,
+      runSpacing: 4.0,
+      alignment: WrapAlignment.center,
+      children: <Widget>[
+        for (final reactor in reactionEntry!.reactors!)
+          Chip(
+            avatar: Avatar(
+              mxContent: reactor.avatarUrl,
+              name: reactor.displayName,
+              client: client,
+              presenceUserId: reactor.stateKey,
             ),
-        ],
-      ),
+            label: Text(reactor.calcDisplayname()),
+          ),
+      ],
     );
 
     final title = Center(child: Text(reactionEntry!.key));
 
-    return AlertDialog(title: title, content: body);
+    // Messenger (Dialog-Stil): die gemeinsame Dialog-Karte.
+    return AppDialog(title: title, content: body, scrollable: true);
   }
 }

@@ -10,6 +10,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/person_chat/disappearing_timer.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/motion.dart';
 import 'package:fluffychat/widgets/settings_switch_list_tile.dart';
@@ -201,27 +202,21 @@ class SettingsChatView extends StatelessWidget {
     final current = DisappearingPreset.ofDays(
       AppSettings.disappearingTimerDefaultDays.value,
     );
-    final choice = await showDialog<DisappearingPreset>(
+    final l10n = L10n.of(context);
+    final choice = await showModalActionPopup<DisappearingPreset>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(L10n.of(context).settingsDisappearingDefault),
-        children: [
-          RadioGroup<DisappearingPreset>(
-            groupValue: current,
-            onChanged: (p) => Navigator.of(context).pop(p),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final p in DisappearingPreset.values)
-                  RadioListTile<DisappearingPreset>.adaptive(
-                    value: p,
-                    title: Text(p.label(L10n.of(context))),
-                  ),
-              ],
-            ),
+      title: l10n.settingsDisappearingDefault,
+      cancelLabel: l10n.cancel,
+      actions: [
+        for (final p in DisappearingPreset.values)
+          AdaptiveModalAction(
+            label: p.label(l10n),
+            value: p,
+            // Die aktuelle Wahl mit Haken, wie vorher der gewählte Radioknopf.
+            icon: p == current ? const Icon(Icons.check) : null,
+            isDefaultAction: p == current,
           ),
-        ],
-      ),
+      ],
     );
     if (choice == null || choice == current) return;
     await AppSettings.disappearingTimerDefaultDays.setItem(choice.days);

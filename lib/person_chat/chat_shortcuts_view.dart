@@ -1,5 +1,7 @@
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_shortcuts.dart';
@@ -88,7 +90,7 @@ List<ShortcutSection> chatShortcutSections(
 }
 
 /// Messenger (Kürzel): die Übersicht aller Tastenkürzel des Chats.
-Future<void> showChatShortcutsDialog(BuildContext context) => showDialog(
+Future<void> showChatShortcutsDialog(BuildContext context) => showAppDialog(
   context: context,
   builder: (context) {
     final theme = Theme.of(context);
@@ -97,43 +99,42 @@ Future<void> showChatShortcutsDialog(BuildContext context) => showDialog(
       l10n,
       sendOnEnter: AppSettings.sendOnEnter.value,
     );
-    return AlertDialog(
+    return AppDialog(
       title: Text(l10n.chatShortcutsTitle),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final section in sections) ...[
+      maxWidth: 420,
+      scrollable: true,
+      onSubmit: () => Navigator.of(context).pop(),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final section in sections) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text(
+                section.title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            for (final (hint, meaning) in section.rows)
+              if (hint.label(l10n) case final label?)
                 Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 4),
-                  child: Text(
-                    section.title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(meaning)),
+                      ShortcutLabel(label),
+                    ],
                   ),
                 ),
-                for (final (hint, meaning) in section.rows)
-                  if (hint.label(l10n) case final label?)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        children: [
-                          Expanded(child: Text(meaning)),
-                          ShortcutLabel(label),
-                        ],
-                      ),
-                    ),
-              ],
-            ],
-          ),
-        ),
+          ],
+        ],
       ),
       actions: [
-        TextButton(
+        AdaptiveDialogAction(
+          autofocus: true,
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.close),
         ),

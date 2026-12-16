@@ -1,5 +1,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -44,7 +46,7 @@ Future<bool> writePersonToAddressBook(
   final name = '${addition.givenName} ${addition.familyName}'.trim();
   final givenName = TextEditingController(text: addition.givenName);
   final familyName = TextEditingController(text: addition.familyName);
-  final ok = await showDialog<bool>(
+  final ok = await showAppDialog<bool>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
@@ -58,125 +60,122 @@ Future<bool> writePersonToAddressBook(
         final company = create
             ? chosen?.isCompany ?? false
             : isCompanyContainer(entry.containerName, entry.containerType);
-        return AlertDialog(
+        return AppDialog(
+          maxWidth: 420,
+          scrollable: true,
+          onSubmit: () => Navigator.of(context).pop(true),
           title: Text(
             create
                 ? l10n.contactsAddToAddressBook
                 : l10n.contactsUpdateInAddressBook,
           ),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (create) ...[
-                    TextField(
-                      controller: givenName,
-                      autofocus: name.isEmpty,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: InputDecoration(
-                        labelText: l10n.addressBookFirstName,
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: familyName,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: InputDecoration(
-                        labelText: l10n.addressBookLastNameOrCompany,
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    if (name.isEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.addressBookNoNameHint,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ] else
-                    Text(l10n.addressBookAddsToContact(person.name)),
-                  const SizedBox(height: 16),
-                  if (create && containers.length > 1)
-                    DropdownButtonFormField<String>(
-                      initialValue: chosen?.id,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: l10n.account,
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      items: [
-                        for (final c in containers)
-                          DropdownMenuItem(
-                            value: c.id,
-                            child: Text(
-                              c.isDefault
-                                  ? l10n.addressBookAccountDefault(
-                                      c.label(l10n),
-                                    )
-                                  : c.label(l10n),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (id) => setState(
-                        () => target = containers.firstWhere((c) => c.id == id),
-                      ),
-                    )
-                  else
-                    Text(
-                      l10n.addressBookAccountLine(accountName),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  if (company) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.addressBookCompanyWarning(accountName),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  for (final phone in addition.phones)
-                    _AdditionLine(
-                      Icons.phone_outlined,
-                      l10n.addressBookPhoneLine(phone),
-                    ),
-                  for (final email in addition.emails)
-                    _AdditionLine(
-                      Icons.mail_outline,
-                      l10n.addressBookEmailLine(email),
-                    ),
-                  for (final profile in addition.socialProfiles)
-                    _AdditionLine(
-                      Icons.person_outline,
-                      l10n.addressBookProfileLine(
-                        profile.service,
-                        profile.username,
-                      ),
-                    ),
-                  for (final url in addition.urls)
-                    _AdditionLine(
-                      Icons.link_outlined,
-                      url.description ?? l10n.addressBookLinkLine(url.label),
-                    ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (create) ...[
+                TextField(
+                  controller: givenName,
+                  autofocus: name.isEmpty,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                    labelText: l10n.addressBookFirstName,
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: familyName,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                    labelText: l10n.addressBookLastNameOrCompany,
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                if (name.isEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.addressBookNoNameHint,
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ],
-              ),
-            ),
+              ] else
+                Text(l10n.addressBookAddsToContact(person.name)),
+              const SizedBox(height: 16),
+              if (create && containers.length > 1)
+                DropdownButtonFormField<String>(
+                  initialValue: chosen?.id,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: l10n.account,
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: [
+                    for (final c in containers)
+                      DropdownMenuItem(
+                        value: c.id,
+                        child: Text(
+                          c.isDefault
+                              ? l10n.addressBookAccountDefault(c.label(l10n))
+                              : c.label(l10n),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (id) => setState(
+                    () => target = containers.firstWhere((c) => c.id == id),
+                  ),
+                )
+              else
+                Text(
+                  l10n.addressBookAccountLine(accountName),
+                  style: theme.textTheme.bodySmall,
+                ),
+              if (company) ...[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.addressBookCompanyWarning(accountName),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              for (final phone in addition.phones)
+                _AdditionLine(
+                  Icons.phone_outlined,
+                  l10n.addressBookPhoneLine(phone),
+                ),
+              for (final email in addition.emails)
+                _AdditionLine(
+                  Icons.mail_outline,
+                  l10n.addressBookEmailLine(email),
+                ),
+              for (final profile in addition.socialProfiles)
+                _AdditionLine(
+                  Icons.person_outline,
+                  l10n.addressBookProfileLine(
+                    profile.service,
+                    profile.username,
+                  ),
+                ),
+              for (final url in addition.urls)
+                _AdditionLine(
+                  Icons.link_outlined,
+                  url.description ?? l10n.addressBookLinkLine(url.label),
+                ),
+            ],
           ),
           actions: [
-            TextButton(
+            AdaptiveDialogAction(
               onPressed: () => Navigator.of(context).pop(false),
               child: Text(l10n.cancel),
             ),
-            FilledButton(
+            AdaptiveDialogAction(
+              isDefaultAction: true,
               onPressed: () => Navigator.of(context).pop(true),
               child: Text(
                 create ? l10n.addressBookCreate : l10n.addressBookAdd,

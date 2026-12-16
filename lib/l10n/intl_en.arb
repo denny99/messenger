@@ -6643,5 +6643,9 @@
     "chatListClearMailTrashFailed": "The emails of the chat could not be moved to the trash. The chat stays cleared.",
     "@chatListClearMailTrashFailed": {
         "description": "Error toast when the mail bridge could not move the emails of a cleared chat to the trash"
+    },
+    "aboutViewLicenses": "View licenses",
+    "@aboutViewLicenses": {
+        "description": "Button in the About dialog that opens the list of open-source licenses"
     }
 }

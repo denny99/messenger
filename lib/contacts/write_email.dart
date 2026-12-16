@@ -1,4 +1,5 @@
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,18 +26,18 @@ Future<String?> createEmailChat(BuildContext context, String address) async {
   }
   final login =
       preferredEmailLogin(list, client.userID!) ??
-      await showDialog<String>(
+      await showModalActionPopup<String>(
         context: context,
-        builder: (context) => SimpleDialog(
-          title: Text(L10n.of(context).contactsEmailSendFrom),
-          children: [
-            for (final l in list)
-              SimpleDialogOption(
-                onPressed: () => Navigator.of(context).pop(l),
-                child: Text(l.substring('email:'.length)),
-              ),
-          ],
-        ),
+        title: L10n.of(context).contactsEmailSendFrom,
+        cancelLabel: L10n.of(context).cancel,
+        actions: [
+          for (final l in list)
+            AdaptiveModalAction(
+              label: l.substring('email:'.length),
+              value: l,
+              icon: const Icon(Icons.mail_outline),
+            ),
+        ],
       );
   if (login == null || !context.mounted) return null;
   final room = await showFutureLoadingDialog(

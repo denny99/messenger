@@ -15,6 +15,7 @@ import 'package:fluffychat/utils/notifications/notification_background_handler.d
 import 'package:fluffychat/utils/notifications/push_helper.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
 import 'package:fluffychat/widgets/incoming_call_dialog.dart';
 import 'package:flutter/foundation.dart';
@@ -39,7 +40,8 @@ Future<void> showLocalNotification(
     final dialogContext =
         FluffyChatApp.router.routerDelegate.navigatorKey.currentContext ??
         context;
-    showDialog<bool>(
+    // Messenger (Dialog-Stil): über den gemeinsamen Dialog-Helfer.
+    showAppDialog<bool>(
       context: dialogContext,
       builder: (_) => IncomingCallDialog(event: event),
     ).then((joinCall) {

@@ -12,6 +12,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -377,7 +378,8 @@ class EmotesSettingsController extends State<EmotesSettings> {
     final archive = ZipDecoder().decodeStream(buffer);
     if (!mounted) return;
 
-    await showDialog(
+    // Messenger (Dialog-Stil): über den gemeinsamen Dialog-Helfer.
+    await showAppDialog(
       context: context,
       // breaks [Matrix.of] calls otherwise
       useRootNavigator: false,

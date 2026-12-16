@@ -6,6 +6,8 @@
 import 'dart:io';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,55 +77,81 @@ abstract class PlatformInfos {
     final l10n = L10n.of(context);
     final version = await PlatformInfos.getVersion();
     if (!context.mounted) return;
-    showAboutDialog(
-      context: context,
-      children: [
-        Text(l10n.versionWithNumber(version)),
-        TextButton.icon(
-          onPressed: () => launchUrlString(AppConfig.sourceCodeUrl),
-          icon: const Icon(Icons.source_outlined),
-          label: Text(l10n.sourceCode),
-        ),
-        // Messenger: Herkunft des Forks.
-        TextButton.icon(
-          onPressed: () => launchUrlString(AppConfig.upstreamUrl),
-          icon: const Icon(Icons.favorite_outline),
-          label: Text(l10n.basedOnFluffyChat, textAlign: TextAlign.start),
-        ),
-        Builder(
-          builder: (innerContext) {
-            return TextButton.icon(
-              onPressed: () {
-                context.go('/logs');
-                Navigator.of(innerContext).pop();
-              },
-              icon: const Icon(Icons.list_outlined),
-              label: Text(l10n.logs),
-            );
-          },
-        ),
-        Builder(
-          builder: (innerContext) {
-            return TextButton.icon(
-              onPressed: () {
-                context.go('/configs');
-                Navigator.of(innerContext).pop();
-              },
-              icon: const Icon(Icons.settings_applications_outlined),
-              label: Text(l10n.advancedConfigs),
-            );
-          },
-        ),
-      ],
-      applicationIcon: ClipRRect(
-        borderRadius: BorderRadius.circular(64),
-        child: Image.asset(
-          './assets/logo/mini/logo_mini.png',
-          width: 64,
-          height: 64,
-        ),
+    // Messenger (Dialog-Stil): statt showAboutDialog die gemeinsame
+    // Dialog-Karte, mit denselben Einträgen und dem Knopf für die Lizenzen.
+    final appIcon = ClipRRect(
+      borderRadius: BorderRadius.circular(64),
+      child: Image.asset(
+        './assets/logo/mini/logo_mini.png',
+        width: 64,
+        height: 64,
       ),
-      applicationName: AppConfig.appName,
+    );
+    showAppDialog<void>(
+      context: context,
+      builder: (context) => AppDialog(
+        icon: appIcon,
+        title: Center(child: Text(AppConfig.appName)),
+        scrollable: true,
+        onSubmit: () => Navigator.of(context).pop(),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.versionWithNumber(version)),
+            TextButton.icon(
+              onPressed: () => launchUrlString(AppConfig.sourceCodeUrl),
+              icon: const Icon(Icons.source_outlined),
+              label: Text(l10n.sourceCode),
+            ),
+            // Messenger: Herkunft des Forks.
+            TextButton.icon(
+              onPressed: () => launchUrlString(AppConfig.upstreamUrl),
+              icon: const Icon(Icons.favorite_outline),
+              label: Text(l10n.basedOnFluffyChat, textAlign: TextAlign.start),
+            ),
+            Builder(
+              builder: (innerContext) {
+                return TextButton.icon(
+                  onPressed: () {
+                    context.go('/logs');
+                    Navigator.of(innerContext).pop();
+                  },
+                  icon: const Icon(Icons.list_outlined),
+                  label: Text(l10n.logs),
+                );
+              },
+            ),
+            Builder(
+              builder: (innerContext) {
+                return TextButton.icon(
+                  onPressed: () {
+                    context.go('/configs');
+                    Navigator.of(innerContext).pop();
+                  },
+                  icon: const Icon(Icons.settings_applications_outlined),
+                  label: Text(l10n.advancedConfigs),
+                );
+              },
+            ),
+          ],
+        ),
+        actions: [
+          AdaptiveDialogAction(
+            onPressed: () => showLicensePage(
+              context: context,
+              applicationName: AppConfig.appName,
+              applicationIcon: appIcon,
+            ),
+            child: Text(l10n.aboutViewLicenses),
+          ),
+          AdaptiveDialogAction(
+            autofocus: true,
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.close),
+          ),
+        ],
+      ),
     );
   }
 }

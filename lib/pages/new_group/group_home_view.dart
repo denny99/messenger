@@ -5,6 +5,8 @@ import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/provisioning.dart';
 import 'package:fluffychat/pages/new_group/group_home.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -115,36 +117,37 @@ Future<void> showFailedParticipantsDialog(
         (f) => f.canInvite && client.getRoomById(RoomId(f.dmRoomId!)) != null,
       )
       .toList();
-  final send = await showDialog<bool>(
+  final send = await showAppDialog<bool>(
     context: context,
-    useRootNavigator: true,
-    builder: (context) => AlertDialog(
+    builder: (context) => AppDialog(
       title: Text(l10n.newGroupFailedTitle(failed.length)),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.newGroupCreatedWithout(network)),
-            const SizedBox(height: 8),
-            for (final f in failed)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(nameOf(f)),
-                subtitle: Text(failedParticipantReason(l10n, f)),
-              ),
-          ],
-        ),
+      scrollable: true,
+      onSubmit: () => Navigator.of(context).pop(invitable.isNotEmpty),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.newGroupCreatedWithout(network)),
+          const SizedBox(height: 8),
+          for (final f in failed)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(nameOf(f)),
+              subtitle: Text(failedParticipantReason(l10n, f)),
+            ),
+        ],
       ),
       actions: [
-        TextButton(
+        AdaptiveDialogAction(
+          isDefaultAction: invitable.isEmpty,
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(
             invitable.isEmpty ? l10n.newGroupFailedOk : l10n.newGroupDontInvite,
           ),
         ),
         if (invitable.isNotEmpty)
-          FilledButton(
+          AdaptiveDialogAction(
+            isDefaultAction: true,
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(l10n.newGroupSendInvites(invitable.length)),
           ),

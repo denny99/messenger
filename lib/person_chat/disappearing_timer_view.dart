@@ -7,6 +7,8 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/motion.dart';
@@ -52,51 +54,51 @@ Future<void> showDisappearingTimerDialog(
       ? null
       : DisappearingPreset.ofDuration(current) ?? DisappearingPreset.off;
   final l10n = L10n.of(context);
-  final choice = await showDialog<DisappearingPreset>(
+  final choice = await showAppDialog<DisappearingPreset>(
     context: context,
-    useRootNavigator: true,
     builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
+      builder: (context, setState) => AppDialog(
         title: Text(l10n.disappearingTitle),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (targets.length > 1)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    '${l10n.disappearingAppliesTo(joinAndList(l10n, [for (final t in targets) _networkOf(l10n, t.$1)]))}'
-                    '${current == null ? ' ${l10n.disappearingMixed}' : ''}',
-                  ),
-                ),
-              RadioGroup<DisappearingPreset>(
-                groupValue: selected,
-                onChanged: (p) => setState(() => selected = p ?? selected),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final p in presets)
-                      RadioListTile<DisappearingPreset>.adaptive(
-                        value: p,
-                        title: Text(p.label(l10n)),
-                        subtitle: p == currentPreset
-                            ? Text(l10n.disappearingCurrent)
-                            : null,
-                      ),
-                  ],
+        scrollable: true,
+        onSubmit: () => Navigator.of(context).pop(selected),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (targets.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '${l10n.disappearingAppliesTo(joinAndList(l10n, [for (final t in targets) _networkOf(l10n, t.$1)]))}'
+                  '${current == null ? ' ${l10n.disappearingMixed}' : ''}',
                 ),
               ),
-            ],
-          ),
+            RadioGroup<DisappearingPreset>(
+              groupValue: selected,
+              onChanged: (p) => setState(() => selected = p ?? selected),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final p in presets)
+                    RadioListTile<DisappearingPreset>.adaptive(
+                      value: p,
+                      title: Text(p.label(l10n)),
+                      subtitle: p == currentPreset
+                          ? Text(l10n.disappearingCurrent)
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
         actions: [
-          TextButton(
+          AdaptiveDialogAction(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.cancel),
           ),
-          TextButton(
+          AdaptiveDialogAction(
+            isDefaultAction: true,
             onPressed: () => Navigator.of(context).pop(selected),
             child: Text(l10n.disappearingApply),
           ),
