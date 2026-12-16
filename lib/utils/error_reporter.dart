@@ -11,6 +11,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -71,9 +72,9 @@ class ErrorReporter {
       );
       return;
     }
-    showAdaptiveDialog(
+    showAppDialog(
       context: context,
-      builder: (context) => AlertDialog.adaptive(
+      builder: (context) => AppDialog(
         title: Text(L10n.of(context).reportErrorDescription),
         content: SizedBox(
           height: 256,

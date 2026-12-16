@@ -40,7 +40,7 @@ class HtmlMessage extends StatelessWidget {
     required this.room,
     required this.fontSize,
     required this.linkStyle,
-    this.textColor = Colors.black,
+    required this.textColor,
     required this.onOpen,
     this.eventId,
     this.checkboxCheckedEvents,

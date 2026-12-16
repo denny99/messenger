@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
@@ -95,8 +96,8 @@ class _IncomingCallDialogState extends State<IncomingCallDialog> {
             fixedSize: Size.fromRadius(24),
             elevation: theme.appBarTheme.elevation ?? 4,
             shadowColor: theme.appBarTheme.shadowColor,
-            backgroundColor: Colors.red.shade700,
-            foregroundColor: Colors.white,
+            backgroundColor: theme.colorScheme.error,
+            foregroundColor: theme.colorScheme.onError,
           ),
           icon: Icon(Icons.call_end_outlined),
           onPressed: () => context.pop(false),
@@ -106,8 +107,8 @@ class _IncomingCallDialogState extends State<IncomingCallDialog> {
             fixedSize: Size.fromRadius(24),
             elevation: theme.appBarTheme.elevation ?? 4,
             shadowColor: theme.appBarTheme.shadowColor,
-            backgroundColor: Colors.green.shade700,
-            foregroundColor: Colors.white,
+            backgroundColor: theme.appColors.success,
+            foregroundColor: theme.appColors.onSuccess,
           ),
           icon: Icon(Icons.call_outlined),
           onPressed: () => context.pop(true),

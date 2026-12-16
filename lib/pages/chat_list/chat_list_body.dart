@@ -18,6 +18,7 @@ import 'package:fluffychat/person_chat/person_chat_list_item.dart';
 import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/public_room_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -380,7 +381,7 @@ class PublicRoomsHorizontalList extends StatelessWidget {
                     publicRooms[i].canonicalAlias?.localpart ??
                     L10n.of(context).group,
                 avatar: publicRooms[i].avatarUrl,
-                onPressed: () => showAdaptiveDialog(
+                onPressed: () => showAppDialog(
                   context: context,
                   barrierDismissible: true,
                   builder: (c) => PublicRoomDialog(

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
@@ -247,20 +248,20 @@ class SettingsSecurityView extends StatelessWidget {
                     ),
                   Divider(color: theme.dividerColor),
                   ListTile(
-                    iconColor: Colors.orange,
+                    iconColor: theme.appColors.warning,
                     leading: const Icon(Icons.delete_sweep_outlined),
                     title: Text(
                       L10n.of(context).dehydrate,
-                      style: const TextStyle(color: Colors.orange),
+                      style: TextStyle(color: theme.appColors.warning),
                     ),
                     onTap: controller.dehydrateAction,
                   ),
                   ListTile(
-                    iconColor: Colors.red,
+                    iconColor: theme.colorScheme.error,
                     leading: const Icon(Icons.delete_outlined),
                     title: Text(
                       L10n.of(context).deleteAccount,
-                      style: const TextStyle(color: Colors.red),
+                      style: TextStyle(color: theme.colorScheme.error),
                     ),
                     onTap: controller.deleteAccountAction,
                   ),

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_encryption_settings/chat_encryption_settings.dart';
@@ -151,7 +152,7 @@ class ChatEncryptionSettingsView extends StatelessWidget {
                                         color: masterKey == null
                                             ? theme.colorScheme.onErrorContainer
                                             : masterKey.verified
-                                            ? Colors.green
+                                            ? theme.appColors.success
                                             : tofuSince != null
                                             ? theme.colorScheme.primary
                                             : null,
@@ -190,7 +191,7 @@ class ChatEncryptionSettingsView extends StatelessWidget {
                                           : L10n.of(context).signedDevice,
                                       style: TextStyle(
                                         color: device.verified
-                                            ? Colors.green
+                                            ? theme.appColors.success
                                             : device.blocked
                                             ? theme.colorScheme.error
                                             : !signedDevice

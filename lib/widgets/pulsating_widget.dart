@@ -11,7 +11,7 @@ class PulsatingWidget extends StatefulWidget {
   final double spreadRadius;
   const PulsatingWidget({
     required this.child,
-    this.color = Colors.red,
+    required this.color,
     this.spreadRadius = 1.0,
     super.key,
   });

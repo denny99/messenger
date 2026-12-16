@@ -1,3 +1,4 @@
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/pages/chat/events/audio_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
@@ -357,7 +358,9 @@ class SharedMediaTile extends StatelessWidget {
     return Material(
       clipBehavior: Clip.hardEdge,
       borderRadius: radius,
-      color: isVideo ? Colors.black : theme.colorScheme.surfaceContainerHigh,
+      color: isVideo
+          ? theme.appColors.mediaBackground
+          : theme.colorScheme.surfaceContainerHigh,
       child: InkWell(
         onTap: () => _open(context),
         child: Stack(

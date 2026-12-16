@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,9 +16,10 @@ class MxcImageViewer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onMedia = AppColors.of(context).onMedia;
     final iconButtonStyle = IconButton.styleFrom(
       backgroundColor: Colors.black.withAlpha(200),
-      foregroundColor: Colors.white,
+      foregroundColor: onMedia,
     );
     return GestureDetector(
       onTap: () => Navigator.of(context).pop(),
@@ -30,7 +32,7 @@ class MxcImageViewer extends StatelessWidget {
             style: iconButtonStyle,
             icon: const Icon(Icons.close),
             onPressed: Navigator.of(context).pop,
-            color: Colors.white,
+            color: onMedia,
             tooltip: L10n.of(context).close,
           ),
           backgroundColor: Colors.transparent,

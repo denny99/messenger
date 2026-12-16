@@ -6,8 +6,10 @@
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/escape_to_close.dart';
@@ -18,7 +20,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 class KeyVerificationDialog extends StatefulWidget {
-  Future<bool?> show(BuildContext context) => showAdaptiveDialog<bool>(
+  Future<bool?> show(BuildContext context) => showAppDialog<bool>(
     context: context,
     builder: (context) => this,
     barrierDismissible: false,
@@ -303,11 +305,11 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
         break;
       case KeyVerificationState.done:
         title = Text(L10n.of(context).verifySuccess);
-        body = const Padding(
-          padding: EdgeInsets.all(16.0),
+        body = Padding(
+          padding: const EdgeInsets.all(16.0),
           child: Icon(
             Icons.verified_outlined,
-            color: Colors.green,
+            color: AppColors.of(context).success,
             size: 128.0,
           ),
         );
@@ -344,7 +346,7 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
         break;
     }
 
-    return AlertDialog.adaptive(
+    return AppDialog(
       title: title,
       content: SizedBox(
         height: 256,

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:cross_file/cross_file.dart';
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -135,10 +136,10 @@ class _AttachmentTileState extends State<_AttachmentTile> {
                       errorBuilder: (_, _, _) => Center(child: fallback),
                     ),
                     if (_kind == AttachmentKind.video)
-                      const Center(
+                      Center(
                         child: Icon(
                           Icons.play_circle_outline,
-                          color: Colors.white,
+                          color: theme.appColors.onMedia,
                           size: 28,
                         ),
                       ),
@@ -214,7 +215,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 22, height: 22),
               iconSize: 14,
-              color: Colors.white,
+              color: theme.appColors.onMedia,
               icon: const Icon(Icons.close),
             ),
           ),

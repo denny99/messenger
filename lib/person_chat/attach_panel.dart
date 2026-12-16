@@ -1,3 +1,4 @@
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/attachments/add_attachment_menu.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -9,11 +10,12 @@ import 'package:material_ui/material_ui.dart';
 /// Sendeoptionen am Senden-Knopf.
 enum ComposerPanel { emojis, attach, channel, send }
 
-/// Ein Eintrag im Fenster „Anhängen“.
+/// Ein Eintrag im Fenster „Anhängen“. [color] wählt die Symbolfarbe aus
+/// [AppColors]; ohne sie ist das Symbol `onSurface`.
 typedef AttachPanelItem = ({
   AddPopupMenuActions action,
   IconData icon,
-  Color? color,
+  Color Function(AppColors colors)? color,
   String label,
 });
 
@@ -26,7 +28,7 @@ List<AttachPanelItem> attachPanelItems(L10n l10n, {bool? mobile}) {
     (
       action: AddPopupMenuActions.media,
       icon: Icons.photo_library,
-      color: const Color(0xFF5B9CF6),
+      color: (c) => c.attachMedia,
       label: phone
           ? l10n.personChatAttachPhotos
           : l10n.personChatAttachPhotosVideos,
@@ -42,26 +44,26 @@ List<AttachPanelItem> attachPanelItems(L10n l10n, {bool? mobile}) {
       (
         action: AddPopupMenuActions.location,
         icon: Icons.location_on,
-        color: const Color(0xFF4CC38A),
+        color: (c) => c.attachLocation,
         label: l10n.personChatAttachLocation,
       ),
     (
       action: AddPopupMenuActions.file,
       icon: Icons.insert_drive_file,
-      color: const Color(0xFF3F8FDB),
+      color: (c) => c.attachDocument,
       label: l10n.personChatAttachDocument,
     ),
     (
       action: AddPopupMenuActions.poll,
       icon: Icons.bar_chart_rounded,
-      color: const Color(0xFFF2B33D),
+      color: (c) => c.attachPoll,
       label: l10n.personChatAttachPoll,
     ),
     if (phone)
       (
         action: AddPopupMenuActions.videoCamera,
         icon: Icons.videocam,
-        color: const Color(0xFFE5484D),
+        color: (c) => c.attachVideo,
         label: l10n.personChatAttachVideo,
       ),
   ];
@@ -136,7 +138,9 @@ class _AttachButton extends StatelessWidget {
               child: Icon(
                 item.icon,
                 size: 30,
-                color: item.color ?? theme.colorScheme.onSurface,
+                color:
+                    item.color?.call(theme.appColors) ??
+                    theme.colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 8),

@@ -3,17 +3,29 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/popup_style.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Messenger (Dialog-Stil): Knopf eines Dialogs, auf jeder Plattform im
+/// Stil der eigenen Popups. Der Standard-Knopf ([isDefaultAction], sonst
+/// [autofocus]) ist ein `FilledButton`, destruktiv in `error`; die anderen
+/// sind `TextButton`s. Mit [bigButtons] füllt der Knopf die Breite (die
+/// anderen dann als `FilledButton.tonal`), und `AppDialog` stellt solche
+/// Knöpfe untereinander.
 class AdaptiveDialogAction extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool autofocus;
   final Widget child;
   final bool bigButtons;
   final BorderRadius? borderRadius;
+
+  /// Ohne Wirkung mehr: es gibt keine Cupertino-Knöpfe mehr.
   final TargetPlatform? targetPlatform;
+
+  /// Hervorgehobener Knopf; ohne Angabe der mit [autofocus].
+  final bool? isDefaultAction;
+  final bool isDestructive;
 
   static const BorderRadius topRadius = BorderRadius.only(
     topLeft: Radius.circular(AppConfig.borderRadius),
@@ -37,55 +49,52 @@ class AdaptiveDialogAction extends StatelessWidget {
     this.bigButtons = false,
     this.borderRadius,
     this.targetPlatform,
+    this.isDefaultAction,
+    this.isDestructive = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    switch (targetPlatform ?? theme.platform) {
-      case TargetPlatform.android:
-      case TargetPlatform.fuchsia:
-      case TargetPlatform.linux:
-      case TargetPlatform.windows:
-        if (bigButtons) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2.0),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                        borderRadius ??
-                        BorderRadius.circular(AppConfig.borderRadius),
-                  ),
-                  backgroundColor: autofocus
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.surfaceBright,
-                  foregroundColor: autofocus
-                      ? theme.colorScheme.onPrimary
-                      : theme.colorScheme.primary,
-                ),
-                onPressed: onPressed,
-                autofocus: autofocus,
-                child: child,
-              ),
-            ),
-          );
-        }
-        return TextButton(
-          onPressed: onPressed,
-          autofocus: autofocus,
-          child: child,
-        );
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-        return CupertinoDialogAction(
-          onPressed: onPressed,
-          isDefaultAction: autofocus,
-          child: child,
-        );
+    final style = PopupStyle.of(context);
+    final shape = borderRadius == null
+        ? null
+        : RoundedRectangleBorder(borderRadius: borderRadius!);
+    final Widget button;
+    if (isDefaultAction ?? autofocus) {
+      button = FilledButton(
+        style: FilledButton.styleFrom(
+          shape: shape,
+          backgroundColor: isDestructive ? style.destructiveColor : null,
+          foregroundColor: isDestructive ? style.onDestructiveColor : null,
+        ),
+        onPressed: onPressed,
+        autofocus: autofocus,
+        child: child,
+      );
+    } else if (bigButtons) {
+      // Untereinander gestapelt: als Fläche, sonst hängt der Text in der Luft.
+      button = FilledButton.tonal(
+        style: FilledButton.styleFrom(
+          shape: shape,
+          foregroundColor: isDestructive ? style.destructiveColor : null,
+        ),
+        onPressed: onPressed,
+        autofocus: autofocus,
+        child: child,
+      );
+    } else {
+      button = TextButton(
+        style: TextButton.styleFrom(
+          shape: shape,
+          foregroundColor: isDestructive ? style.destructiveColor : null,
+        ),
+        onPressed: onPressed,
+        autofocus: autofocus,
+        child: child,
+      );
     }
+    if (!bigButtons) return button;
+    return SizedBox(width: double.infinity, child: button);
   }
 }
 
@@ -104,15 +113,7 @@ class AdaptiveDialogInkWell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if ({TargetPlatform.iOS, TargetPlatform.macOS}.contains(theme.platform)) {
-      return CupertinoButton(
-        onPressed: onTap,
-        borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
-        color: theme.colorScheme.surfaceBright,
-        padding: padding,
-        child: child,
-      );
-    }
+    // Messenger (Dialog-Stil): überall Material, kein CupertinoButton.
     return Material(
       color: onTap == null
           ? theme.colorScheme.surfaceContainer

@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/dialog_text_field.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,9 +16,9 @@ Future<int?> showPermissionChooser(
 }) async {
   final controller = TextEditingController(text: currentLevel.toString());
   final error = ValueNotifier<String?>(null);
-  return await showAdaptiveDialog<int>(
+  return await showAppDialog<int>(
     context: context,
-    builder: (context) => AlertDialog.adaptive(
+    builder: (context) => AppDialog(
       title: Center(child: Text(L10n.of(context).chatPermissions)),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 256, maxHeight: 256),

@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dar
 import 'package:fluffychat/utils/position_from_build_context.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/public_room_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -204,20 +205,19 @@ class _SpaceViewState extends State<SpaceView> {
     }
   }
 
-  void _joinChildRoom(SpaceRoomsChunk$2 item, RoomId spaceId) =>
-      showAdaptiveDialog(
-        context: context,
-        barrierDismissible: true,
-        builder: (c) => PublicRoomDialog(
-          roomAlias: item.canonicalAlias,
-          via: Matrix.of(context).client
-              .getRoomById(spaceId)
-              ?.spaceChildren
-              .firstWhereOrNull((c) => c.roomId == item.roomId)
-              ?.via,
-          chunk: PublishedRoomsChunk.fromJson(item.toJson()),
-        ),
-      );
+  void _joinChildRoom(SpaceRoomsChunk$2 item, RoomId spaceId) => showAppDialog(
+    context: context,
+    barrierDismissible: true,
+    builder: (c) => PublicRoomDialog(
+      roomAlias: item.canonicalAlias,
+      via: Matrix.of(context).client
+          .getRoomById(spaceId)
+          ?.spaceChildren
+          .firstWhereOrNull((c) => c.roomId == item.roomId)
+          ?.via,
+      chunk: PublishedRoomsChunk.fromJson(item.toJson()),
+    ),
+  );
 
   Future<void> _onSpaceAction(SpaceActions action) async {
     final space = Matrix.of(context).client.getRoomById(RoomId(widget.spaceId));

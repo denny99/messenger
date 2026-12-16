@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/pointers_listener.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
@@ -22,9 +23,10 @@ class ImageViewerView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onMedia = AppColors.of(context).onMedia;
     final iconButtonStyle = IconButton.styleFrom(
       backgroundColor: Colors.black.withAlpha(200),
-      foregroundColor: Colors.white,
+      foregroundColor: onMedia,
     );
     // Messenger (Bildansicht): Esc schließt, wie ein Tipp daneben.
     return CallbackShortcuts(
@@ -43,7 +45,7 @@ class ImageViewerView extends StatelessWidget {
               style: iconButtonStyle,
               icon: const Icon(Icons.close),
               onPressed: Navigator.of(context).pop,
-              color: Colors.white,
+              color: onMedia,
               tooltip: L10n.of(context).close,
             ),
             backgroundColor: Colors.transparent,
@@ -52,7 +54,7 @@ class ImageViewerView extends StatelessWidget {
                 style: iconButtonStyle,
                 icon: const Icon(Icons.reply_outlined),
                 onPressed: controller.forwardAction,
-                color: Colors.white,
+                color: onMedia,
                 tooltip: L10n.of(context).share,
               ),
               const SizedBox(width: 8),
@@ -60,7 +62,7 @@ class ImageViewerView extends StatelessWidget {
                 style: iconButtonStyle,
                 icon: const Icon(Icons.download_outlined),
                 onPressed: () => controller.saveFileAction(context),
-                color: Colors.white,
+                color: onMedia,
                 tooltip: L10n.of(context).downloadFile,
               ),
               const SizedBox(width: 8),
@@ -73,7 +75,7 @@ class ImageViewerView extends StatelessWidget {
                       style: iconButtonStyle,
                       onPressed: () => controller.shareFileAction(context),
                       tooltip: L10n.of(context).share,
-                      color: Colors.white,
+                      color: onMedia,
                       icon: Icon(Icons.adaptive.share_outlined),
                     ),
                   ),

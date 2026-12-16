@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/room_push_rule_state_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -340,9 +341,12 @@ class _NetworkSection extends StatelessWidget {
 /// Symbol in der Farbe des Zustands.
 Widget healthIcon(ThemeData theme, BridgeHealth health, {double? size}) {
   final (icon, color) = switch (health) {
-    BridgeHealth.ok => (Icons.check_circle_outline, Colors.green),
+    BridgeHealth.ok => (Icons.check_circle_outline, theme.appColors.success),
     BridgeHealth.pending => (Icons.sync_outlined, theme.colorScheme.primary),
-    BridgeHealth.warning => (Icons.warning_amber_outlined, Colors.orange),
+    BridgeHealth.warning => (
+      Icons.warning_amber_outlined,
+      theme.appColors.warning,
+    ),
     BridgeHealth.error => (Icons.error_outline, theme.colorScheme.error),
     BridgeHealth.unknown => (
       Icons.radio_button_unchecked,

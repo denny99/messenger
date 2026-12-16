@@ -4,10 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/dialog_text_field.dart';
-import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<String?> showTextInputDialog({
@@ -33,57 +32,58 @@ Future<String?> showTextInputDialog({
 }) {
   // TODO: Dispose this somewhere
   final controller = TextEditingController(text: initialText);
-  return showAdaptiveDialog<String>(
+  // Messenger (Dialog-Stil): ohne Angabe einzeilig, damit Enter bestätigt.
+  final lines = maxLines ?? (minLines == null ? 1 : null);
+  return showAppDialog<String>(
     context: context,
     useRootNavigator: useRootNavigator,
     builder: (context) {
       final error = ValueNotifier<String?>(null);
-      return AlertDialog.adaptive(
-        title: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 256),
-          child: Text(title),
-        ),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 256),
-          child: Column(
-            mainAxisSize: .min,
-            children: [
-              if (message != null)
-                SelectableLinkify(
-                  text: message,
-                  textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  linkStyle: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
-                    decorationColor: Theme.of(context).colorScheme.primary,
-                  ),
-                  options: const LinkifyOptions(humanize: false),
-                  onOpen: (url) => UrlLauncher(context, url.url).launchUrl(),
-                ),
-              const SizedBox(height: 16),
-              ValueListenableBuilder<String?>(
-                valueListenable: error,
-                builder: (context, error, _) {
-                  return DialogTextField(
-                    hintText: hintText,
-                    errorText: error,
-                    labelText: labelText,
-                    controller: controller,
-                    initialText: initialText,
-                    prefixText: prefixText,
-                    suffixText: suffixText,
-                    minLines: minLines,
-                    maxLines: maxLines,
-                    maxLength: maxLength,
-                    keyboardType: keyboardType,
-                    obscureText: obscureText,
-                  );
-                },
+      void submit() {
+        final input = controller.text;
+        final errorText = validator?.call(input);
+        if (errorText != null) {
+          error.value = errorText;
+          return;
+        }
+        Navigator.of(context).pop<String>(input);
+      }
+
+      return AppDialog(
+        title: Text(title),
+        onSubmit: submit,
+        content: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          children: [
+            if (message != null) ...[
+              Flexible(
+                child: SingleChildScrollView(child: AppDialogMessage(message)),
               ),
+              const SizedBox(height: 16),
             ],
-          ),
+            ValueListenableBuilder<String?>(
+              valueListenable: error,
+              builder: (context, error, _) {
+                return DialogTextField(
+                  hintText: hintText,
+                  errorText: error,
+                  labelText: labelText,
+                  controller: controller,
+                  initialText: initialText,
+                  prefixText: prefixText,
+                  suffixText: suffixText,
+                  minLines: minLines,
+                  maxLines: lines,
+                  maxLength: maxLength,
+                  keyboardType: keyboardType,
+                  obscureText: obscureText,
+                  autofocus: true,
+                  onSubmitted: lines == 1 ? (_) => submit() : null,
+                );
+              },
+            ),
+          ],
         ),
         actions: [
           AdaptiveDialogAction(
@@ -91,22 +91,10 @@ Future<String?> showTextInputDialog({
             child: Text(cancelLabel ?? L10n.of(context).cancel),
           ),
           AdaptiveDialogAction(
-            onPressed: () {
-              final input = controller.text;
-              final errorText = validator?.call(input);
-              if (errorText != null) {
-                error.value = errorText;
-                return;
-              }
-              Navigator.of(context).pop<String>(input);
-            },
-            autofocus: true,
-            child: Text(
-              okLabel ?? L10n.of(context).ok,
-              style: isDestructive
-                  ? TextStyle(color: Theme.of(context).colorScheme.error)
-                  : null,
-            ),
+            onPressed: submit,
+            isDefaultAction: true,
+            isDestructive: isDestructive,
+            child: Text(okLabel ?? L10n.of(context).ok),
           ),
         ],
       );

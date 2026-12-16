@@ -210,7 +210,9 @@ class _EmailViewPageState extends State<EmailViewPage> {
       ..setJavaScriptMode(JavaScriptMode.disabled);
     // Auf macOS wirft das Plugin hier sofort (scrollView fehlt dort); den
     // weißen Hintergrund setzt dort das Dokument selbst (emailDocument).
-    if (!PlatformInfos.isMacOS) _controller.setBackgroundColor(Colors.white);
+    if (!PlatformInfos.isMacOS) {
+      _controller.setBackgroundColor(Colors.white); // theme-ok: Mail-HTML
+    }
     _controller.setNavigationDelegate(
       NavigationDelegate(
         onNavigationRequest: (request) {

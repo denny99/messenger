@@ -7,6 +7,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -17,7 +18,7 @@ class UtdDialog extends StatelessWidget {
 
   static Future<void> show(BuildContext context, Event event) async {
     event.requestKey();
-    final action = await showAdaptiveDialog<_UtdDialogAction>(
+    final action = await showAppDialog<_UtdDialogAction>(
       barrierDismissible: true,
       context: context,
       builder: (_) => UtdDialog(event),
@@ -38,7 +39,7 @@ class UtdDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog.adaptive(
+    return AppDialog(
       title: Text(L10n.of(context).whyIsThisMessageEncrypted),
       content: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: 200),

@@ -3,7 +3,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/popup_style.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,12 +73,17 @@ abstract class FluffyThemes {
     final dividerColor = brightness == Brightness.dark
         ? colorScheme.surfaceContainerHighest
         : colorScheme.surfaceContainer;
+    // Messenger (Dialog-Stil): Dialoge, Popups und Toasts, siehe
+    // popup_style.dart.
+    final popup = PopupStyle.fromScheme(colorScheme);
+    final popupText = PopupStyle.textThemeFor(colorScheme);
     return ThemeData(
       visualDensity: VisualDensity.standard,
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
       dividerColor: dividerColor,
+      extensions: [AppColors.from(colorScheme, brightness), popup],
 
       popupMenuTheme: PopupMenuThemeData(
         shape: RoundedRectangleBorder(
@@ -135,13 +142,12 @@ abstract class FluffyThemes {
         strokeCap: StrokeCap.round,
         circularTrackColor: colorScheme.primaryContainer,
       ),
-      snackBarTheme: isColumnMode
-          ? const SnackBarThemeData(
-              showCloseIcon: true,
-              behavior: SnackBarBehavior.floating,
-              width: FluffyThemes.columnWidth * 1.5,
-            )
-          : const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+      snackBarTheme: popup.snackBarTheme(
+        popupText,
+        showCloseIcon: isColumnMode ? true : null,
+        width: isColumnMode ? FluffyThemes.columnWidth * 1.5 : null,
+      ),
+      dialogTheme: popup.dialogTheme(popupText),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: colorScheme.secondaryContainer,

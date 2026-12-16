@@ -6,6 +6,7 @@
 import 'dart:ui';
 
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -85,7 +86,11 @@ class SettingsStyleView extends StatelessWidget {
                     Theme.of(context).brightness == Brightness.light
                     ? light?.primary
                     : dark?.primary;
-                final colors = [null, AppConfig.chatColor, ...Colors.primaries];
+                final colors = [
+                  null,
+                  AppConfig.chatColor,
+                  ...AppColors.seedChoices,
+                ];
                 if (systemColor == null) {
                   colors.remove(null);
                 }

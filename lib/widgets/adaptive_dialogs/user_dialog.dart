@@ -3,11 +3,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
@@ -30,7 +32,7 @@ class UserDialog extends StatelessWidget {
     required BuildContext context,
     required Profile profile,
     bool noProfileWarning = false,
-  }) => showAdaptiveDialog(
+  }) => showAppDialog(
     context: context,
     barrierDismissible: true,
     builder: (context) =>
@@ -50,7 +52,7 @@ class UserDialog extends StatelessWidget {
     var copied = false;
     final theme = Theme.of(context);
     final avatar = profile.avatarUrl;
-    return AlertDialog.adaptive(
+    return AppDialog(
       content: PresenceBuilder(
         userId: profile.userId,
         client: Matrix.of(context).client,
@@ -132,7 +134,7 @@ class UserDialog extends StatelessWidget {
                                                   : Icons.copy,
                                               size: 12,
                                               color: copied
-                                                  ? Colors.green
+                                                  ? theme.appColors.success
                                                   : null,
                                             ),
                                           ),

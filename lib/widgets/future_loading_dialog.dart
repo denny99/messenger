@@ -6,9 +6,11 @@
 import 'dart:async';
 
 import 'package:async/async.dart';
+import 'package:fluffychat/config/popup_style.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/escape_to_close.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix_api_lite/utils/logs.dart';
@@ -56,7 +58,7 @@ Future<Result<T>> showFutureLoadingDialog<T>({
     return Result.capture(futureExec);
   }
 
-  final result = await showAdaptiveDialog<Result<T>>(
+  final result = await showAppDialog<Result<T>>(
     context: context,
     barrierDismissible: barrierDismissible,
     // Messenger (Esc): Esc schließt den Ladedialog nur, wenn ein Tipp
@@ -123,48 +125,55 @@ class LoadingDialogState<T> extends State<LoadingDialog> {
         ? exception.toLocalizedString(context, widget.exceptionContext)
         : widget.title ?? L10n.of(context).loadingPleaseWait;
 
-    return AlertDialog.adaptive(
-      title: exception == null
-          ? null
-          : Icon(
-              Icons.error_outline_outlined,
-              color: Theme.of(context).colorScheme.error,
-              size: 48,
-            ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 256),
-        child: Row(
-          crossAxisAlignment: .center,
+    // Messenger (Dialog-Stil): kleine Karte mit Kreisel und Text; bei einem
+    // Fehler Symbol, Meldung und „Schließen“.
+    final style = PopupStyle.of(context);
+    if (exception == null) {
+      return AppDialog(
+        maxWidth: style.loadingMaxWidth,
+        content: Row(
+          spacing: 16,
           children: [
-            if (exception == null) ...[
-              StreamBuilder(
+            SizedBox.square(
+              dimension: 28,
+              child: StreamBuilder(
                 stream: widget.onProgressStream,
-                builder: (context, snapshot) =>
-                    CircularProgressIndicator.adaptive(value: snapshot.data),
+                builder: (context, snapshot) => CircularProgressIndicator(
+                  value: snapshot.data,
+                  strokeWidth: 3,
+                ),
               ),
-              const SizedBox(width: 20),
-            ],
+            ),
             Expanded(
               child: Text(
                 titleLabel,
                 maxLines: 4,
-                textAlign: exception == null ? TextAlign.left : null,
                 overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: style.titleColor),
               ),
             ),
           ],
         ),
+      );
+    }
+    return AppDialog(
+      maxWidth: style.loadingMaxWidth,
+      icon: Icon(Icons.error_outline_outlined, color: style.destructiveColor),
+      content: Text(
+        titleLabel,
+        maxLines: 4,
+        textAlign: TextAlign.center,
+        overflow: TextOverflow.ellipsis,
       ),
-      actions: exception == null
-          ? null
-          : [
-              AdaptiveDialogAction(
-                onPressed: () => Navigator.of(
-                  context,
-                ).pop<Result<T>>(Result.error(exception, stackTrace)),
-                child: Text(widget.backLabel ?? L10n.of(context).close),
-              ),
-            ],
+      actions: [
+        AdaptiveDialogAction(
+          autofocus: true,
+          onPressed: () => Navigator.of(
+            context,
+          ).pop<Result<T>>(Result.error(exception, stackTrace)),
+          child: Text(widget.backLabel ?? L10n.of(context).close),
+        ),
+      ],
     );
   }
 }

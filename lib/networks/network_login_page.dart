@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -298,7 +299,11 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
       case LoginStepType.complete:
         return [
           const SizedBox(height: 24),
-          Icon(Icons.check_circle_outline, size: 64, color: Colors.green),
+          Icon(
+            Icons.check_circle_outline,
+            size: 64,
+            color: theme.appColors.success,
+          ),
           const SizedBox(height: 12),
           Text(
             l10n.networkLoginConnected(widget.spec.displayName(l10n)),
@@ -346,7 +351,7 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
             decoration: BoxDecoration(
               // Weiß mit Rand, sonst scannen manche Kameras im Dunkelmodus
               // schlecht.
-              color: Colors.white,
+              color: Colors.white, // theme-ok: QR
               borderRadius: BorderRadius.circular(12),
             ),
             child: SizedBox.square(
@@ -354,7 +359,9 @@ class _NetworkLoginPageState extends State<NetworkLoginPage> {
               child: PrettyQrView.data(
                 data: data,
                 decoration: const PrettyQrDecoration(
-                  shape: PrettyQrSquaresSymbol(color: Colors.black),
+                  shape: PrettyQrSquaresSymbol(
+                    color: Colors.black, // theme-ok: QR
+                  ),
                 ),
               ),
             ),

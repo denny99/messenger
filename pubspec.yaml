@@ -125,6 +125,8 @@ flutter:
     - assets/
     - assets/logo/mini/
     - assets/networks/
+    # Messenger: Saison-Hintergründe (Quellen unter assets/seasons/_src, nicht mitgeliefert).
+    - assets/seasons/
     - assets/sounds/
     # Messenger: mitgelieferte Sticker-Pakete (je Paket ein Ordner).
     - assets/stickers/cats/

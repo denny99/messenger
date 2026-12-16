@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/app_colors.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call_member.dart';
@@ -80,10 +81,10 @@ class PermissionsListTile extends StatelessWidget {
     final theme = Theme.of(context);
 
     final color = permission >= 100
-        ? Colors.orangeAccent
+        ? theme.appColors.warning
         : permission >= 50
-        ? Colors.blueAccent
-        : Colors.greenAccent;
+        ? theme.colorScheme.primary
+        : theme.appColors.success;
     return ListTile(
       title: Text(
         getLocalizedPowerLevelString(context),

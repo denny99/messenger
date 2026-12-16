@@ -5,10 +5,10 @@
 
 import 'dart:async';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/map_bubble.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/app_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
@@ -111,13 +111,16 @@ class SendLocationDialogState extends State<SendLocationDialog> {
         mainAxisSize: .min,
         mainAxisAlignment: .center,
         children: [
-          const CupertinoActivityIndicator(),
+          const SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
           const SizedBox(width: 12),
           Text(L10n.of(context).obtainingLocation),
         ],
       );
     }
-    return AlertDialog.adaptive(
+    return AppDialog(
       title: Text(L10n.of(context).shareLocation),
       content: contentWidget,
       actions: [

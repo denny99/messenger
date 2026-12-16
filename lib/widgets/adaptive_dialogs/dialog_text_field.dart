@@ -3,7 +3,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,6 +24,8 @@ class DialogTextField extends StatelessWidget {
   final bool autocorrect = true;
   final bool readOnly;
   final TextStyle? textStyle;
+  final bool autofocus;
+  final ValueChanged<String>? onSubmitted;
 
   const DialogTextField({
     super.key,
@@ -43,6 +44,8 @@ class DialogTextField extends StatelessWidget {
     this.obscureText = false,
     this.readOnly = false,
     this.textStyle,
+    this.autofocus = false,
+    this.onSubmitted,
   });
 
   @override
@@ -51,70 +54,38 @@ class DialogTextField extends StatelessWidget {
     final suffixText = this.suffixText;
     final errorText = this.errorText;
     final theme = Theme.of(context);
-    switch (theme.platform) {
-      case TargetPlatform.android:
-      case TargetPlatform.fuchsia:
-      case TargetPlatform.linux:
-      case TargetPlatform.windows:
-        return TextField(
-          readOnly: readOnly,
-          controller: controller,
-          obscureText: obscureText,
-          minLines: minLines,
-          maxLines: maxLines,
-          maxLength: maxLength,
-          keyboardType: keyboardType,
-          autocorrect: autocorrect,
-          style: textStyle,
-          decoration: InputDecoration(
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
-              borderSide: BorderSide(color: theme.dividerColor),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
-              borderSide: BorderSide(color: theme.dividerColor),
-            ),
-            filled: true,
-            fillColor: theme.colorScheme.surfaceBright,
-            errorText: errorText,
-            hintText: hintText,
-            labelText: labelText,
-            prefixText: prefixText,
-            suffixText: suffixText,
-            counterText: counterText,
-          ),
-        );
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-        final placeholder = labelText ?? hintText;
-        return Column(
-          children: [
-            SizedBox(
-              height: placeholder == null ? null : ((maxLines ?? 1) + 1) * 20,
-              child: CupertinoTextField(
-                controller: controller,
-                readOnly: readOnly,
-                obscureText: obscureText,
-                minLines: minLines,
-                maxLines: maxLines,
-                maxLength: maxLength,
-                keyboardType: keyboardType,
-                autocorrect: autocorrect,
-                style: textStyle,
-                prefix: prefixText != null ? Text(prefixText) : null,
-                suffix: suffixText != null ? Text(suffixText) : null,
-                placeholder: placeholder,
-              ),
-            ),
-            if (errorText != null)
-              Text(
-                errorText,
-                style: TextStyle(fontSize: 11, color: theme.colorScheme.error),
-                textAlign: TextAlign.left,
-              ),
-          ],
-        );
-    }
+    // Messenger (Dialog-Stil): überall das Material-Feld, kein
+    // CupertinoTextField.
+    return TextField(
+      readOnly: readOnly,
+      controller: controller,
+      obscureText: obscureText,
+      minLines: minLines,
+      maxLines: obscureText ? 1 : maxLines,
+      maxLength: maxLength,
+      keyboardType: keyboardType,
+      autocorrect: autocorrect,
+      autofocus: autofocus,
+      onSubmitted: onSubmitted,
+      style: textStyle,
+      decoration: InputDecoration(
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
+          borderSide: BorderSide(color: theme.dividerColor),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
+          borderSide: BorderSide(color: theme.dividerColor),
+        ),
+        filled: true,
+        fillColor: theme.colorScheme.surfaceBright,
+        errorText: errorText,
+        hintText: hintText,
+        labelText: labelText,
+        prefixText: prefixText,
+        suffixText: suffixText,
+        counterText: counterText,
+      ),
+    );
   }
 }
