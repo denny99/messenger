@@ -93,7 +93,7 @@ void main() {
       final caps = ProvisioningCapabilities.fromJson(_whatsappCaps);
       final type = caps.groupTypes.single;
       expect(type.id, 'group');
-      expect(groupTypeLabel(type), 'Gruppe');
+      expect(groupTypeLabel(l10n, type), 'Gruppe');
       expect(type.name.allowed, isTrue);
       expect(type.name.maxLength, 100);
       expect(type.avatar.allowed, isFalse);
@@ -150,7 +150,7 @@ void main() {
       expect(home.network, ChatNetwork.whatsapp);
       expect(home.available, isTrue);
       expect(home.types.single.id, 'group');
-      expect(home.subtitle, 'Echte WhatsApp-Gruppe · Denny');
+      expect(home.subtitle(l10n), 'Echte WhatsApp-Gruppe · Denny');
     });
 
     test('Mail verbunden, aber ohne Gruppen: grau mit Grund', () {
@@ -182,7 +182,7 @@ void main() {
       )!;
       expect(home.available, isTrue);
       expect(home.isMail, isTrue);
-      expect(home.subtitle, 'Mails an mehrere Adressen · denny@x');
+      expect(home.subtitle(l10n), 'Mails an mehrere Adressen · denny@x');
     });
 
     test('Postfach wie bei einer neuen Einzel-Mail', () {
@@ -586,7 +586,7 @@ void main() {
         _mailGroupCaps,
       ).groupTypes.single;
       expect(
-        groupInputProblem(type, participants: 0),
+        groupInputProblem(l10n, type, participants: 0),
         'Wähle mindestens eine Person aus.',
       );
       expect(
@@ -632,29 +632,29 @@ void main() {
 
     test('Teilnehmer und Pflichtfelder', () {
       expect(
-        groupInputProblem(whatsapp, participants: 0),
+        groupInputProblem(l10n, whatsapp, participants: 0),
         'Wähle mindestens eine Person aus.',
       );
-      expect(groupInputProblem(whatsapp, participants: 1), isNull);
-      expect(groupInputProblem(signal, participants: 0), 'Name fehlt.');
+      expect(groupInputProblem(l10n, whatsapp, participants: 1), isNull);
+      expect(groupInputProblem(l10n, signal, participants: 0), 'Name fehlt.');
       expect(
-        groupInputProblem(signal, participants: 1000, name: 'x'),
+        groupInputProblem(l10n, signal, participants: 1000, name: 'x'),
         'Höchstens 999 Personen.',
       );
     });
 
     test('Länge wie die Bridge: Bytes, Umlaute zählen doppelt', () {
       expect(
-        groupInputProblem(whatsapp, participants: 1, name: 'a' * 100),
+        groupInputProblem(l10n, whatsapp, participants: 1, name: 'a' * 100),
         isNull,
       );
       expect(
-        groupInputProblem(whatsapp, participants: 1, name: 'ä' * 51),
+        groupInputProblem(l10n, whatsapp, participants: 1, name: 'ä' * 51),
         startsWith('Name ist zu lang'),
       );
       // Thema darf WhatsApp beim Anlegen nicht: wird nicht geprüft.
       expect(
-        groupInputProblem(whatsapp, participants: 1, topic: 'x' * 5000),
+        groupInputProblem(l10n, whatsapp, participants: 1, topic: 'x' * 5000),
         isNull,
       );
     });
@@ -764,12 +764,15 @@ void main() {
         ),
         'Carl',
       );
-      expect(failedParticipantReason(carl), contains('Einladung'));
+      expect(failedParticipantReason(l10n, carl), contains('Einladung'));
 
       final other = created.failed.last;
       expect(other.canInvite, isFalse);
       expect(failedParticipantName(other, names: const {}), 'lid-99@lid');
-      expect(failedParticipantReason(other), 'Vom Netz abgelehnt (error 409).');
+      expect(
+        failedParticipantReason(l10n, other),
+        'Vom Netz abgelehnt (error 409).',
+      );
     });
 
     test(

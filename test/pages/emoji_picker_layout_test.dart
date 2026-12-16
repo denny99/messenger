@@ -21,6 +21,7 @@ void main() {
     String? picked;
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('de'),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: Scaffold(

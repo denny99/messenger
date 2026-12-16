@@ -1,3 +1,4 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -37,6 +38,7 @@ class ChatSwipeActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     final joined = rooms.where((r) => r.membership == Membership.join);
     if (joined.isEmpty) return child;
     return Slidable(
@@ -52,7 +54,7 @@ class ChatSwipeActions extends StatelessWidget {
             icon: _unread
                 ? Icons.mark_chat_read_outlined
                 : Icons.mark_chat_unread_outlined,
-            label: _unread ? 'Gelesen' : 'Ungelesen',
+            label: _unread ? l10n.chatListSwipeRead : l10n.unread,
           ),
         ],
       ),
@@ -65,14 +67,14 @@ class ChatSwipeActions extends StatelessWidget {
             backgroundColor: theme.colorScheme.secondaryContainer,
             foregroundColor: theme.colorScheme.onSecondaryContainer,
             icon: _archived ? Icons.unarchive_outlined : Icons.archive_outlined,
-            label: _archived ? 'Zurück' : 'Archiv',
+            label: _archived ? l10n.chatListSwipeUnarchive : l10n.archive,
           ),
           SlidableAction(
             onPressed: (_) => _delete(context),
             backgroundColor: theme.colorScheme.error,
             foregroundColor: theme.colorScheme.onError,
             icon: Icons.delete_outlined,
-            label: 'Löschen',
+            label: l10n.delete,
           ),
         ],
       ),

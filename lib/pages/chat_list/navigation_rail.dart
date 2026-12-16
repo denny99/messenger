@@ -112,7 +112,7 @@ class _SpacesNavigationRailState extends State<SpacesNavigationRail> {
                               padding: EdgeInsets.all(12.0),
                               child: Icon(Icons.contacts),
                             ),
-                            toolTip: 'Kontakte',
+                            toolTip: L10n.of(context).contactsTitle,
                           ),
                         ],
                       ),
@@ -171,7 +171,7 @@ class _SpacesNavigationRailState extends State<SpacesNavigationRail> {
                         padding: EdgeInsets.all(12.0),
                         child: Icon(Icons.phone_outlined),
                       ),
-                      toolTip: 'Telefon',
+                      toolTip: L10n.of(context).networkPhoneApp,
                     ),
                     NaviRailItem(
                       isSelected: false,
@@ -180,7 +180,7 @@ class _SpacesNavigationRailState extends State<SpacesNavigationRail> {
                         padding: EdgeInsets.all(12.0),
                         child: Icon(Icons.sms_outlined),
                       ),
-                      toolTip: 'Nachrichten',
+                      toolTip: L10n.of(context).messages,
                     ),
                   ],
                   NaviRailItem(

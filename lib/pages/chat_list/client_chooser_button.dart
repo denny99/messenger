@@ -37,7 +37,7 @@ class ClientChooserButton extends StatelessWidget {
           children: [
             const Icon(Icons.contacts_outlined),
             const SizedBox(width: 18),
-            const Text('Kontakte'),
+            Text(L10n.of(context).contactsTitle),
           ],
         ),
       ),
@@ -58,23 +58,23 @@ class ClientChooserButton extends StatelessWidget {
         ),
       ),
       if (hasPhoneShortcuts) ...[
-        const PopupMenuItem(
+        PopupMenuItem(
           value: SettingsAction.phone,
           child: Row(
             children: [
-              Icon(Icons.phone_outlined),
-              SizedBox(width: 18),
-              Text('Telefon'),
+              const Icon(Icons.phone_outlined),
+              const SizedBox(width: 18),
+              Text(L10n.of(context).networkPhoneApp),
             ],
           ),
         ),
-        const PopupMenuItem(
+        PopupMenuItem(
           value: SettingsAction.messages,
           child: Row(
             children: [
-              Icon(Icons.sms_outlined),
-              SizedBox(width: 18),
-              Text('Nachrichten'),
+              const Icon(Icons.sms_outlined),
+              const SizedBox(width: 18),
+              Text(L10n.of(context).messages),
             ],
           ),
         ),

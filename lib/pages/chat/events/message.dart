@@ -718,14 +718,18 @@ class Message extends StatelessWidget {
                                       Icons.done_all,
                                       size: 14,
                                       color: theme.colorScheme.primary,
-                                      semanticLabel: 'Gelesen',
+                                      semanticLabel: L10n.of(
+                                        context,
+                                      ).chatMessageReadSemantic,
                                     )
                                   else
                                     Icon(
                                       Icons.done,
                                       size: 14,
                                       color: eventStateTextColor,
-                                      semanticLabel: 'Gesendet',
+                                      semanticLabel: L10n.of(
+                                        context,
+                                      ).chatMessageSentSemantic,
                                     ),
                                 ],
                                 // Messenger: Flamme an „Nach dem Lesen

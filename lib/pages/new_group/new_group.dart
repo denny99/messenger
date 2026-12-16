@@ -168,7 +168,11 @@ class NewGroupController extends State<NewGroup> {
       final names = result.dropped.map((u) => u.name).join(', ');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Nicht bei ${selected.label}, daher entfernt: $names'),
+          content: Text(
+            L10n.of(
+              context,
+            ).newGroupDropped(selected.displayName(L10n.of(context)), names),
+          ),
         ),
       );
     }
@@ -338,6 +342,7 @@ class NewGroupController extends State<NewGroup> {
   // Messenger: Gruppe im Netz über die Provisioning-API der Bridge anlegen,
   // dann den Portal-Raum öffnen.
   Future<void> _createBridgedGroup() async {
+    final l10n = L10n.of(context);
     final home = this.home!;
     final type = groupType!;
     final client = Matrix.of(context).client;
@@ -374,7 +379,7 @@ class NewGroupController extends State<NewGroup> {
       await showFailedParticipantsDialog(
         context,
         client: client,
-        network: home.label,
+        network: home.displayName(l10n),
         failed: created.failed,
         names: {for (final c in selectedUsers) c.userId: c.name},
       );
@@ -386,12 +391,7 @@ class NewGroupController extends State<NewGroup> {
       context.go('/rooms/${created.roomId}');
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Gruppe in ${home.label} angelegt. Der Chat erscheint gleich '
-            'in der Liste.',
-          ),
-        ),
+        SnackBar(content: Text(l10n.newGroupCreatedIn(home.displayName(l10n)))),
       );
       context.go('/rooms');
     }
@@ -476,9 +476,10 @@ class NewGroupController extends State<NewGroup> {
       if (bridged) {
         final problem = accountId == null
             ? home!.isMail
-                  ? 'Wähle das Postfach, von dem die Mails gehen.'
-                  : 'Wähle das Konto.'
+                  ? L10n.of(context).newGroupPickMailbox
+                  : L10n.of(context).newGroupPickAccount
             : groupInputProblem(
+                L10n.of(context),
                 groupType!,
                 participants: selectedUsers.length,
                 name: nameController.text,

@@ -84,13 +84,8 @@ class SettingsNotificationsView extends StatelessWidget {
                   if (PlatformInfos.isIOS)
                     ListTile(
                       leading: const Icon(Icons.record_voice_over_outlined),
-                      title: const Text('Siri-Ankündigungen einrichten'),
-                      subtitle: const Text(
-                        'Siri liest Nachrichten in CarPlay und mit AirPods vor. '
-                        'Einmal unter Einstellungen → Mitteilungen → '
-                        '„Mitteilungen ankündigen“ einschalten, dann hier '
-                        'für den Messenger.',
-                      ),
+                      title: Text(L10n.of(context).settingsSiriAnnounce),
+                      subtitle: Text(L10n.of(context).settingsSiriAnnounceHint),
                       trailing: const Icon(Icons.open_in_new),
                       onTap: ApnsPush.openNotificationSettings,
                     ),

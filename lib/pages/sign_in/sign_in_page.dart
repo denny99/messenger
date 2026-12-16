@@ -79,8 +79,7 @@ class SignInPage extends StatelessWidget {
                       context,
                     ),
                     prefixIcon: const Icon(Icons.dns_outlined),
-                    hintText:
-                        'Adresse deines Matrix-Servers, z. B. matrix.example.org',
+                    hintText: L10n.of(context).signInHomeserverHint,
                   ),
                 ),
                 if (state.publicHomeservers.connectionState ==

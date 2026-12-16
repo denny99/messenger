@@ -78,15 +78,15 @@ class MessengerBottomBar extends StatelessWidget {
               ),
               label: L10n.of(context).chats,
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.contacts_outlined),
-              selectedIcon: Icon(Icons.contacts),
-              label: 'Kontakte',
+            NavigationDestination(
+              icon: const Icon(Icons.contacts_outlined),
+              selectedIcon: const Icon(Icons.contacts),
+              label: L10n.of(context).contactsTitle,
             ),
             if (phone)
-              const NavigationDestination(
-                icon: Icon(Icons.phone_outlined),
-                label: 'Anrufe',
+              NavigationDestination(
+                icon: const Icon(Icons.phone_outlined),
+                label: L10n.of(context).chatListCalls,
               ),
             NavigationDestination(
               icon: const Icon(Icons.more_horiz),
@@ -119,7 +119,7 @@ Future<void> showMessengerMoreSheet(BuildContext context) =>
               if (hasPhoneShortcuts)
                 ListTile(
                   leading: const Icon(Icons.sms_outlined),
-                  title: const Text('Nachrichten'),
+                  title: Text(L10n.of(context).messages),
                   onTap: () => run(() => openMessagesApp(context)),
                 ),
               ListTile(

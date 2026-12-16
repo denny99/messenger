@@ -100,7 +100,7 @@ class EncryptionInfo extends StatelessWidget {
                             recognizer: TapGestureRecognizer()
                               ..onTap = () =>
                                   context.go('/rooms/${room.id}/encryption'),
-                            text: 'Prüfen',
+                            text: L10n.of(context).chatUnverifiedDevicesCheck,
                           ),
                         ],
                       ),

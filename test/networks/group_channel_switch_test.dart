@@ -1,5 +1,6 @@
 import 'package:fluffychat/contacts/contact_book.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/network_accounts.dart';
 import 'package:fluffychat/pages/new_group/group_home.dart';
 import 'package:fluffychat/pages/new_group/group_home_view.dart';
@@ -56,6 +57,9 @@ void main() {
     GroupHome? picked;
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
         home: Scaffold(
           body: GroupChannelField(
             homes: [GroupHome.matrix, whatsapp],
@@ -66,11 +70,12 @@ void main() {
         ),
       ),
     );
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Kanal'), findsOneWidget);
     expect(find.text('Matrix'), findsOneWidget);
     await tester.tap(find.text('Matrix'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(whatsapp.label).last);
+    await tester.tap(find.text(whatsapp.spec!.label).last);
     await tester.pumpAndSettle();
     expect(picked, whatsapp);
   });

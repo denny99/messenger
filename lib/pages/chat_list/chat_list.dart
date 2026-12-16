@@ -678,7 +678,9 @@ class ChatListController extends State<ChatList>
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    archived ? 'Aus dem Archiv holen' : 'Archivieren',
+                    archived
+                        ? L10n.of(context).personChatUnarchive
+                        : L10n.of(context).personChatArchive,
                   ),
                 ),
                 if (shortcutLabelOf(L10n.of(context), ChatShortcut.archive)
@@ -764,7 +766,7 @@ class ChatListController extends State<ChatList>
                 Text(
                   room.membership == Membership.invite
                       ? L10n.of(context).delete
-                      : 'Gruppe verlassen',
+                      : L10n.of(context).chatListLeaveGroup,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onErrorContainer,
                   ),
@@ -784,7 +786,7 @@ class ChatListController extends State<ChatList>
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Chat löschen',
+                    L10n.of(context).personChatDelete,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onErrorContainer,
                     ),

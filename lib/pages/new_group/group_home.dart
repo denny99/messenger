@@ -54,24 +54,25 @@ class GroupHome {
   bool get isMatrix => spec == null;
   bool get isMail => network == ChatNetwork.email;
   bool get available => unavailableReason == null;
-  String get label => spec?.label ?? 'Matrix';
+
+  /// Name in der Oberfläche (Mail und Zuhause übersetzt).
+  String displayName(L10n l10n) => spec?.displayName(l10n) ?? 'Matrix';
 
   /// Zeile unter dem Namen in der Auswahl.
-  String get subtitle {
+  String subtitle(L10n l10n) {
     if (!available) return unavailableReason!;
-    if (isMatrix) return 'Raum auf deinem Server, für Matrix-Nutzer';
+    if (isMatrix) return l10n.newGroupMatrixSubtitle;
     final account = accounts.length == 1
-        ? ' · ${accounts.single.title}'
-        : ' · ${accounts.length} ${isMail ? 'Postfächer' : 'Konten'}';
-    if (isMail) return 'Mails an mehrere Adressen$account';
-    return 'Echte $label-Gruppe$account';
+        ? accounts.single.title
+        : isMail
+        ? l10n.newGroupMailboxCount(accounts.length)
+        : l10n.newGroupAccountCount(accounts.length);
+    final main = isMail
+        ? l10n.newGroupMailSubtitle
+        : l10n.newGroupNetworkSubtitle(displayName(l10n));
+    return '$main · $account';
   }
 }
-
-/// Hinweis bei Mail-Gruppen: wie Antworten ankommen.
-const mailGroupHint =
-    'Jede Nachricht geht als Mail an alle. Antwortet jemand nur dir, '
-    'landet das im Einzelchat.';
 
 /// Das Konto, mit dem die Gruppe angelegt wird, bevor man wählt. Bei Mail wie
 /// bei einer neuen Einzel-Mail ([preferredEmailLogin]): das einzige Postfach
@@ -130,15 +131,18 @@ GroupHome? groupHomeOf(
   final types = capabilities?.groupTypes ?? const <BridgeGroupType>[];
   final String? reason;
   if (!spec.usesProvisioning) {
-    reason = 'Die Bridge kann keine Gruppen anlegen';
+    reason = l10n.newGroupBridgeCannotCreate;
   } else if (overview.provisioningUnavailable) {
-    reason = 'Bridge von hier aus nicht erreichbar';
+    reason = l10n.bridgeApiUnreachable;
   } else if (accounts.isEmpty) {
-    reason = 'Abgemeldet, unter „Netze“ neu verbinden';
+    reason = l10n.newGroupLoggedOut;
   } else if (capabilitiesError != null) {
-    reason = 'Bridge antwortet nicht: $capabilitiesError';
+    reason = l10n.newGroupBridgeNoAnswer(switch (capabilitiesError) {
+      final LocalizedError e => e.message(l10n),
+      final e => '$e',
+    });
   } else if (types.isEmpty) {
-    reason = 'Die Bridge kann keine Gruppen anlegen';
+    reason = l10n.newGroupBridgeCannotCreate;
   } else {
     reason = null;
   }
@@ -190,12 +194,13 @@ List<GroupHome> sortGroupHomes(Iterable<GroupHome> homes) {
   return homes.toList()..sort((a, b) => order(a).compareTo(order(b)));
 }
 
-/// Deutscher Name eines Gruppentyps; sonst die Beschreibung der Bridge.
-String groupTypeLabel(BridgeGroupType type) => switch (type.id) {
-  'group' => 'Gruppe',
-  'supergroup' => 'Supergruppe',
-  'channel' => 'Kanal',
-  'space' || 'community' => 'Community',
+/// Name eines Gruppentyps in der Oberfläche; sonst die Beschreibung der
+/// Bridge.
+String groupTypeLabel(L10n l10n, BridgeGroupType type) => switch (type.id) {
+  'group' => l10n.group,
+  'supergroup' => l10n.newGroupTypeSupergroup,
+  'channel' => l10n.newGroupTypeChannel,
+  'space' || 'community' => l10n.newGroupTypeCommunity,
   _ => type.description.isNotEmpty ? type.description : type.id,
 };
 
@@ -385,6 +390,7 @@ int _goLength(String value) => utf8.encode(value).length;
 /// Was am Formular noch fehlt, als Satz; null, wenn die Bridge es annehmen
 /// sollte. Dieselben Regeln wie `provisionutil.CreateGroup`.
 String? groupInputProblem(
+  L10n l10n,
   BridgeGroupType type, {
   required int participants,
   String name = '',
@@ -393,31 +399,28 @@ String? groupInputProblem(
 }) {
   final p = type.participants;
   if (participants < p.minLength) {
-    return p.minLength == 1
-        ? 'Wähle mindestens eine Person aus.'
-        : 'Wähle mindestens ${p.minLength} Personen aus.';
+    return l10n.newGroupPickAtLeast(p.minLength);
   }
   if (p.maxLength > 0 && participants > p.maxLength) {
-    return 'Höchstens ${p.maxLength} Personen.';
+    return l10n.newGroupAtMostPeople(p.maxLength);
   }
   String? field(GroupFieldCapability f, String value, String label) {
     if (!f.allowed && !f.required) return null;
     final v = value.trim();
-    if (v.isEmpty) return f.required ? '$label fehlt.' : null;
+    if (v.isEmpty) return f.required ? l10n.newGroupFieldMissing(label) : null;
     final length = _goLength(v);
     if (length < f.minLength) {
-      return '$label: mindestens ${f.minLength} Zeichen.';
+      return l10n.newGroupFieldTooShort(label, f.minLength);
     }
     if (f.maxLength > 0 && length > f.maxLength) {
-      return '$label ist zu lang (höchstens ${f.maxLength} Zeichen, '
-          'Umlaute zählen doppelt).';
+      return l10n.newGroupFieldTooLong(label, f.maxLength);
     }
     return null;
   }
 
-  return field(type.name, name, 'Name') ??
-      field(type.topic, topic, 'Beschreibung') ??
-      field(type.username, username, 'Benutzername');
+  return field(type.name, name, l10n.name) ??
+      field(type.topic, topic, l10n.newGroupFieldDescription) ??
+      field(type.username, username, l10n.newGroupFieldUsername);
 }
 
 /// Der Body für `create_group` (`bridgev2.GroupCreateParams`). Nur, was der
@@ -467,19 +470,18 @@ String failedParticipantName(
   return userId ?? failed.networkUserId;
 }
 
-/// Warum jemand nicht in der Gruppe ist, auf Deutsch.
-String failedParticipantReason(FailedGroupParticipant failed) {
+/// Warum jemand nicht in der Gruppe ist, in der Sprache der App.
+String failedParticipantReason(L10n l10n, FailedGroupParticipant failed) {
   if (failed.inviteContent != null) {
-    return 'Lässt sich wegen der Privatsphäre-Einstellungen nicht direkt '
-        'hinzufügen. Eine Einladung per Nachricht geht.';
+    return l10n.newGroupFailedPrivacyInvite;
   }
   final reason = failed.reason;
   if (reason == 'error 403') {
-    return 'Lässt sich wegen der Privatsphäre-Einstellungen nicht hinzufügen.';
+    return l10n.newGroupFailedPrivacy;
   }
   return reason.isEmpty
-      ? 'Vom Netz abgelehnt.'
-      : 'Vom Netz abgelehnt ($reason).';
+      ? l10n.newGroupFailedRejected
+      : l10n.newGroupFailedRejectedReason(reason);
 }
 
 /// Wartet, bis der Portal-Raum [roomId] im Sync ist, und tritt bei, falls die

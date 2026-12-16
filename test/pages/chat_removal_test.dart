@@ -1,4 +1,5 @@
 import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/l10n/l10n_de.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   late Client client;
+  final l10n = L10nDe();
 
   setUpAll(() async {
     client = Client(
@@ -68,11 +70,12 @@ void main() {
 
   test('Dialogtext nennt die Netze, in denen der Chat bleibt', () {
     expect(
-      deleteChatTitle('Marvin', group: false),
+      deleteChatTitle(l10n, 'Marvin', group: false),
       'Den Chat mit Marvin löschen?',
     );
     expect(
       deleteChatMessage(
+        l10n: l10n,
         networks: [ChatNetwork.signal, ChatNetwork.whatsapp],
         mail: false,
       ),
@@ -81,6 +84,7 @@ void main() {
     );
     expect(
       deleteChatMessage(
+        l10n: l10n,
         networks: [
           ChatNetwork.discord,
           ChatNetwork.whatsapp,
@@ -90,11 +94,15 @@ void main() {
       ),
       contains('In WhatsApp, Signal und Discord bleibt'),
     );
-    final mail = deleteChatMessage(networks: [ChatNetwork.email], mail: true);
+    final mail = deleteChatMessage(
+      l10n: l10n,
+      networks: [ChatNetwork.email],
+      mail: true,
+    );
     expect(mail, isNot(contains('bleibt der Chat')));
     expect(mail, contains('Papierkorb'));
     expect(
-      deleteChatMessage(networks: [], mail: false),
+      deleteChatMessage(l10n: l10n, networks: [], mail: false),
       'Die Nachrichten verschwinden aus dem Messenger.',
     );
   });

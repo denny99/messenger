@@ -1,4 +1,5 @@
 import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/chat_swipe_actions.dart';
 import 'package:fluffychat/person_chat/deleted_chats.dart';
@@ -69,27 +70,31 @@ List<ChatNetwork> remainingNetworks(Iterable<ChatNetwork?> networks) {
       .toList();
 }
 
-String _joinNames(List<String> names) => names.length < 2
+String _joinNames(L10n l10n, List<String> names) => names.length < 2
     ? names.join()
-    : '${names.sublist(0, names.length - 1).join(', ')} und ${names.last}';
+    : l10n.chatListNamesAnd(
+        names.sublist(0, names.length - 1).join(', '),
+        names.last,
+      );
 
-String deleteChatTitle(String name, {required bool group}) =>
-    group ? 'Den Chat „$name“ löschen?' : 'Den Chat mit $name löschen?';
+String deleteChatTitle(L10n l10n, String name, {required bool group}) => group
+    ? l10n.chatListDeleteGroupTitle(name)
+    : l10n.chatListDeleteChatTitle(name);
 
 /// Der Text im Bestätigungsdialog, passend zu dem, was die Bridges tun.
 String deleteChatMessage({
+  required L10n l10n,
   required List<ChatNetwork> networks,
   required bool mail,
 }) {
   final remaining = remainingNetworks(networks);
-  final names = _joinNames([for (final n in remaining) n.label]);
-  const mailText =
-      'Alle Mails des Chats, auch deine gesendeten, wandern im Postfach in '
-      'den Papierkorb.';
+  final names = _joinNames(l10n, [
+    for (final n in remaining) n.displayName(l10n),
+  ]);
   return [
-    'Die Nachrichten verschwinden aus dem Messenger.',
-    if (remaining.isNotEmpty) 'In $names bleibt der Chat bestehen.',
-    if (mail) mailText,
+    l10n.chatListDeleteGone,
+    if (remaining.isNotEmpty) l10n.chatListDeleteStaysIn(names),
+    if (mail) l10n.chatListDeleteMailTrash,
   ].join(' ');
 }
 
@@ -120,18 +125,21 @@ Future<void> deleteChats(
   final todo = roomsToDelete(rooms);
   if (todo.isEmpty) return;
   final group = todo.length == 1 && !todo.single.isDirectChat;
+  final l10n = L10n.of(context);
   final confirmed = await showOkCancelAlertDialog(
     context: context,
     title: deleteChatTitle(
+      l10n,
       name ?? todo.first.getDisplayNameWithoutBots(),
       group: group,
     ),
     message: deleteChatMessage(
+      l10n: l10n,
       networks: [for (final r in todo) ?roomNetwork(r)],
       mail: todo.any(isEmailConversation),
     ),
-    okLabel: 'Löschen',
-    cancelLabel: 'Abbrechen',
+    okLabel: l10n.delete,
+    cancelLabel: l10n.cancel,
     isDestructive: true,
   );
   if (confirmed != OkCancelResult.ok || !context.mounted) return;

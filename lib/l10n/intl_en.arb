@@ -5588,5 +5588,473 @@
                 "type": "String"
             }
         }
+    },
+    "newGroupMatrixSubtitle": "Room on your server, for Matrix users",
+    "@newGroupMatrixSubtitle": {
+        "description": "New group: subtitle of the Matrix option in the channel picker"
+    },
+    "newGroupMailSubtitle": "Emails to several addresses",
+    "@newGroupMailSubtitle": {
+        "description": "New group: subtitle of the email option in the channel picker"
+    },
+    "newGroupNetworkSubtitle": "Real {network} group",
+    "@newGroupNetworkSubtitle": {
+        "description": "New group: subtitle of a bridged network in the channel picker",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupMailboxCount": "{count, plural, =1{1 mailbox} other{{count} mailboxes}}",
+    "@newGroupMailboxCount": {
+        "description": "New group: number of mailboxes in the channel picker",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newGroupAccountCount": "{count, plural, =1{1 account} other{{count} accounts}}",
+    "@newGroupAccountCount": {
+        "description": "New group: number of accounts in the channel picker",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newGroupMailHint": "Every message goes to everyone as an email. If someone replies only to you, it lands in your one-to-one chat.",
+    "@newGroupMailHint": {
+        "description": "New group: hint below the channel picker for email groups"
+    },
+    "newGroupBridgeCannotCreate": "The bridge can't create groups",
+    "@newGroupBridgeCannotCreate": {
+        "description": "New group: why a network is greyed out"
+    },
+    "newGroupLoggedOut": "Logged out, reconnect under “Networks”",
+    "@newGroupLoggedOut": {
+        "description": "New group: why a network is greyed out"
+    },
+    "newGroupBridgeNoAnswer": "Bridge not responding: {error}",
+    "@newGroupBridgeNoAnswer": {
+        "description": "New group: why a network is greyed out, with the error",
+        "type": "String",
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupTypeSupergroup": "Supergroup",
+    "@newGroupTypeSupergroup": {
+        "description": "New group: group type of a bridge (Telegram)"
+    },
+    "newGroupTypeChannel": "Channel",
+    "@newGroupTypeChannel": {
+        "description": "New group: group type of a bridge (Telegram channel)"
+    },
+    "newGroupTypeCommunity": "Community",
+    "@newGroupTypeCommunity": {
+        "description": "New group: group type of a bridge (WhatsApp community, space)"
+    },
+    "newGroupPickAtLeast": "{count, plural, =1{Pick at least one person.} other{Pick at least {count} people.}}",
+    "@newGroupPickAtLeast": {
+        "description": "New group: too few people selected",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newGroupAtMostPeople": "{count, plural, =1{At most one person.} other{At most {count} people.}}",
+    "@newGroupAtMostPeople": {
+        "description": "New group: too many people selected",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newGroupFieldMissing": "{field} is missing.",
+    "@newGroupFieldMissing": {
+        "description": "New group: a required field is empty; field is the field name",
+        "type": "String",
+        "placeholders": {
+            "field": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupFieldTooShort": "{field}: at least {count} characters.",
+    "@newGroupFieldTooShort": {
+        "description": "New group: a field is too short",
+        "type": "String",
+        "placeholders": {
+            "field": {
+                "type": "String"
+            },
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newGroupFieldTooLong": "{field} is too long (at most {count} characters, accented letters count double).",
+    "@newGroupFieldTooLong": {
+        "description": "New group: a field is too long; length counted in UTF-8 bytes",
+        "type": "String",
+        "placeholders": {
+            "field": {
+                "type": "String"
+            },
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newGroupFieldDescription": "Description",
+    "@newGroupFieldDescription": {
+        "description": "New group: description field (hint and field name in errors)"
+    },
+    "newGroupFieldUsername": "Username",
+    "@newGroupFieldUsername": {
+        "description": "New group: public username field name in errors"
+    },
+    "newGroupFailedPrivacyInvite": "Can't be added directly because of their privacy settings. An invitation by message works.",
+    "@newGroupFailedPrivacyInvite": {
+        "description": "New group: why a person was not added"
+    },
+    "newGroupFailedPrivacy": "Can't be added because of their privacy settings.",
+    "@newGroupFailedPrivacy": {
+        "description": "New group: why a person was not added"
+    },
+    "newGroupFailedRejected": "Rejected by the network.",
+    "@newGroupFailedRejected": {
+        "description": "New group: why a person was not added"
+    },
+    "newGroupFailedRejectedReason": "Rejected by the network ({reason}).",
+    "@newGroupFailedRejectedReason": {
+        "description": "New group: why a person was not added, with the bridge's reason",
+        "type": "String",
+        "placeholders": {
+            "reason": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupChannelLabel": "Channel",
+    "@newGroupChannelLabel": {
+        "description": "New group: label of the picker for the network the group lives in"
+    },
+    "newGroupFailedTitle": "{count, plural, =1{One person isn't in the group} other{{count} people aren't in the group}}",
+    "@newGroupFailedTitle": {
+        "description": "New group: dialog title when the network did not add people",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newGroupCreatedWithout": "The group was created in {network}, but without:",
+    "@newGroupCreatedWithout": {
+        "description": "New group: dialog text before the list of people not added",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupFailedOk": "OK",
+    "@newGroupFailedOk": {
+        "description": "New group: close button of the not-added dialog"
+    },
+    "newGroupDontInvite": "Don't invite",
+    "@newGroupDontInvite": {
+        "description": "New group: button in the not-added dialog"
+    },
+    "newGroupSendInvites": "{count, plural, =1{Send invitation} other{Send {count} invitations}}",
+    "@newGroupSendInvites": {
+        "description": "New group: button to send invitations by message",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newGroupInviteNotSent": "Invitation not sent: {names}",
+    "@newGroupInviteNotSent": {
+        "description": "New group: snackbar when invitations failed",
+        "type": "String",
+        "placeholders": {
+            "names": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupDropped": "Not on {network}, so removed: {names}",
+    "@newGroupDropped": {
+        "description": "New group: snackbar after switching the channel",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            },
+            "names": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupCreatedIn": "Group created in {network}. The chat will show up in the list shortly.",
+    "@newGroupCreatedIn": {
+        "description": "New group: snackbar when the portal room is not there yet",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupPickMailbox": "Pick the mailbox the emails are sent from.",
+    "@newGroupPickMailbox": {
+        "description": "New group: no mailbox selected"
+    },
+    "newGroupPickAccount": "Pick the account.",
+    "@newGroupPickAccount": {
+        "description": "New group: no account selected"
+    },
+    "newGroupNameRequired": "Group name (required)",
+    "@newGroupNameRequired": {
+        "description": "New group: hint of the name field when the bridge requires it"
+    },
+    "newGroupDescriptionRequired": "Description (required)",
+    "@newGroupDescriptionRequired": {
+        "description": "New group: hint of the description field when required"
+    },
+    "newGroupPublicNameRequired": "Public name (required)",
+    "@newGroupPublicNameRequired": {
+        "description": "New group: hint of the public username field when required"
+    },
+    "newGroupPublicNameOptional": "Public name (empty = private)",
+    "@newGroupPublicNameOptional": {
+        "description": "New group: hint of the optional public username field"
+    },
+    "newGroupSearchChats": "Search chats",
+    "@newGroupSearchChats": {
+        "description": "New space: hint of the search field"
+    },
+    "newGroupSearchMailHint": "Name or email address",
+    "@newGroupSearchMailHint": {
+        "description": "New email group: hint of the search field"
+    },
+    "newGroupNobodyMail": "Nobody yet. Type an email address into the search field or search for a name from your contacts.",
+    "@newGroupNobodyMail": {
+        "description": "New email group: nobody found"
+    },
+    "newGroupNobodyIn": "Nobody from {network} yet. Searching your chats and contacts there.",
+    "@newGroupNobodyIn": {
+        "description": "New group: nobody found in the network",
+        "type": "String",
+        "placeholders": {
+            "network": {
+                "type": "String"
+            }
+        }
+    },
+    "newGroupSpaceChatsTitle": "Chats to put in the space",
+    "@newGroupSpaceChatsTitle": {
+        "description": "New space: heading of the chat list"
+    },
+    "newGroupChatsSelected": "{count, plural, =1{1 chat selected} other{{count} chats selected}}",
+    "@newGroupChatsSelected": {
+        "description": "New space: number of selected chats",
+        "type": "String",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "chatListLeaveGroup": "Leave group",
+    "@chatListLeaveGroup": {
+        "description": "Chat list: context menu entry"
+    },
+    "chatListCalls": "Calls",
+    "@chatListCalls": {
+        "description": "Bottom bar: phone calls"
+    },
+    "chatListContactsWithoutChat": "Contacts without a chat",
+    "@chatListContactsWithoutChat": {
+        "description": "Chat list search: section of contacts without a chat"
+    },
+    "chatListSwipeRead": "Read",
+    "@chatListSwipeRead": {
+        "description": "Chat list: swipe action to mark as read"
+    },
+    "chatListSwipeUnarchive": "Restore",
+    "@chatListSwipeUnarchive": {
+        "description": "Chat list: swipe action to take a chat out of the archive"
+    },
+    "chatListNamesAnd": "{names} and {last}",
+    "@chatListNamesAnd": {
+        "description": "Joins a list of names: all but the last, comma-separated, and the last",
+        "type": "String",
+        "placeholders": {
+            "names": {
+                "type": "String"
+            },
+            "last": {
+                "type": "String"
+            }
+        }
+    },
+    "chatListDeleteGroupTitle": "Delete the chat “{name}”?",
+    "@chatListDeleteGroupTitle": {
+        "description": "Delete dialog title for a group",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "chatListDeleteChatTitle": "Delete the chat with {name}?",
+    "@chatListDeleteChatTitle": {
+        "description": "Delete dialog title for a person",
+        "type": "String",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "chatListDeleteGone": "The messages disappear from the messenger.",
+    "@chatListDeleteGone": {
+        "description": "Delete dialog text"
+    },
+    "chatListDeleteStaysIn": "The chat stays in {networks}.",
+    "@chatListDeleteStaysIn": {
+        "description": "Delete dialog text: networks where the chat remains",
+        "type": "String",
+        "placeholders": {
+            "networks": {
+                "type": "String"
+            }
+        }
+    },
+    "chatListDeleteMailTrash": "All emails of the chat, including the ones you sent, move to the trash in your mailbox.",
+    "@chatListDeleteMailTrash": {
+        "description": "Delete dialog text for email chats"
+    },
+    "chatEmojiCategorySmileys": "Smileys & people",
+    "@chatEmojiCategorySmileys": {
+        "description": "Emoji picker: category tooltip"
+    },
+    "chatEmojiCategoryAnimals": "Animals & nature",
+    "@chatEmojiCategoryAnimals": {
+        "description": "Emoji picker: category tooltip"
+    },
+    "chatEmojiCategoryFood": "Food & drink",
+    "@chatEmojiCategoryFood": {
+        "description": "Emoji picker: category tooltip"
+    },
+    "chatEmojiCategoryActivities": "Activities",
+    "@chatEmojiCategoryActivities": {
+        "description": "Emoji picker: category tooltip"
+    },
+    "chatEmojiCategoryTravel": "Travel & places",
+    "@chatEmojiCategoryTravel": {
+        "description": "Emoji picker: category tooltip"
+    },
+    "chatEmojiCategoryObjects": "Objects",
+    "@chatEmojiCategoryObjects": {
+        "description": "Emoji picker: category tooltip"
+    },
+    "chatEmojiCategorySymbols": "Symbols",
+    "@chatEmojiCategorySymbols": {
+        "description": "Emoji picker: category tooltip"
+    },
+    "chatEmojiCategoryFlags": "Flags",
+    "@chatEmojiCategoryFlags": {
+        "description": "Emoji picker: category tooltip"
+    },
+    "chatUnverifiedDevicesCheck": "Check",
+    "@chatUnverifiedDevicesCheck": {
+        "description": "Chat: link after the number of unverified devices"
+    },
+    "chatStickerSuggestionSend": "Send sticker · {pack}",
+    "@chatStickerSuggestionSend": {
+        "description": "Composer: sticker suggestion without a description",
+        "type": "String",
+        "placeholders": {
+            "pack": {
+                "type": "String"
+            }
+        }
+    },
+    "chatStickerSuggestionBody": "Sticker · {body}",
+    "@chatStickerSuggestionBody": {
+        "description": "Composer: sticker suggestion with its description",
+        "type": "String",
+        "placeholders": {
+            "body": {
+                "type": "String"
+            }
+        }
+    },
+    "chatEmailWithLayout": "The email with its layout",
+    "@chatEmailWithLayout": {
+        "description": "Email bubble: preview of an HTML-only email"
+    },
+    "chatEmailView": "View email",
+    "@chatEmailView": {
+        "description": "Email bubble: button to open the email"
+    },
+    "chatEmailImagesOff": "Hide images",
+    "@chatEmailImagesOff": {
+        "description": "Email view: turn remote images off"
+    },
+    "chatEmailImagesLoad": "Load images",
+    "@chatEmailImagesLoad": {
+        "description": "Email view: load remote images"
+    },
+    "chatEmailLoadFailed": "The email couldn't be loaded.",
+    "@chatEmailLoadFailed": {
+        "description": "Email view: error"
+    },
+    "chatMessageReadSemantic": "Read",
+    "@chatMessageReadSemantic": {
+        "description": "Message status for screen readers: read by others"
+    },
+    "chatMessageSentSemantic": "Sent",
+    "@chatMessageSentSemantic": {
+        "description": "Message status for screen readers: sent"
+    },
+    "settingsDisappearingDefault": "Default for disappearing messages",
+    "@settingsDisappearingDefault": {
+        "description": "Chat settings: default timer for disappearing messages"
+    },
+    "settingsDisappearingDefaultHint": "Preselected when you turn them on in a chat",
+    "@settingsDisappearingDefaultHint": {
+        "description": "Chat settings: subtitle of the default timer"
+    },
+    "settingsSiriAnnounce": "Set up Siri announcements",
+    "@settingsSiriAnnounce": {
+        "description": "Notification settings (iOS): Siri announcements"
+    },
+    "settingsSiriAnnounceHint": "Siri reads messages aloud in CarPlay and with AirPods. Turn on Settings → Notifications → “Announce Notifications” once, then here for the messenger.",
+    "@settingsSiriAnnounceHint": {
+        "description": "Notification settings (iOS): how to turn on Siri announcements"
+    },
+    "signInHomeserverHint": "Address of your Matrix server, e.g. matrix.example.org",
+    "@signInHomeserverHint": {
+        "description": "Sign in: hint of the homeserver field"
     }
 }

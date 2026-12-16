@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:html/dom.dart' as dom;
@@ -138,7 +139,7 @@ class EmailMessageCard extends StatelessWidget {
     final subject = emailSubject(event);
     final isFile = event.messageType == MessageTypes.File;
     final preview = isFile
-        ? 'Die Mail mit ihrem Layout'
+        ? L10n.of(context).chatEmailWithLayout
         : _previews[event.eventId] ??= emailPreviewText(
             _textHtml(event),
             subject: subject,
@@ -175,7 +176,7 @@ class EmailMessageCard extends StatelessWidget {
           const SizedBox(height: 10),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.mail_outline, size: 18),
-            label: const Text('E-Mail ansehen'),
+            label: Text(L10n.of(context).chatEmailView),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => EmailViewPage(event: event),
@@ -276,7 +277,11 @@ class _EmailViewPageState extends State<EmailViewPage> {
                     ? Icons.hide_image_outlined
                     : Icons.image_outlined,
               ),
-              label: Text(_remoteImages ? 'Bilder aus' : 'Bilder laden'),
+              label: Text(
+                _remoteImages
+                    ? L10n.of(context).chatEmailImagesOff
+                    : L10n.of(context).chatEmailImagesLoad,
+              ),
               onPressed: () {
                 setState(() => _remoteImages = !_remoteImages);
                 _show();
@@ -284,14 +289,14 @@ class _EmailViewPageState extends State<EmailViewPage> {
             ),
           if (_html != null && PlatformInfos.isMacOS)
             IconButton(
-              tooltip: 'Im Browser öffnen',
+              tooltip: L10n.of(context).networkLoginOpenInBrowser,
               icon: const Icon(Icons.open_in_new_outlined),
               onPressed: _openInBrowser,
             ),
         ],
       ),
       body: _error != null
-          ? const Center(child: Text('Die Mail ließ sich nicht laden.'))
+          ? Center(child: Text(L10n.of(context).chatEmailLoadFailed))
           : _html == null
           ? const Center(child: CircularProgressIndicator.adaptive())
           : WebViewWidget(controller: _controller),

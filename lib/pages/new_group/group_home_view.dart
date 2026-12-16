@@ -2,6 +2,7 @@
 // die das Netz nicht aufgenommen hat. Logik in group_home.dart.
 
 import 'package:fluffychat/contacts/contact_widgets.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/provisioning.dart';
 import 'package:fluffychat/pages/new_group/group_home.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +29,7 @@ class GroupChannelField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
     final items = homes.contains(selected) ? homes : [selected, ...homes];
     final onChanged = this.onChanged;
     return Column(
@@ -39,7 +41,7 @@ class GroupChannelField extends StatelessWidget {
           initialValue: selected,
           isExpanded: true,
           decoration: InputDecoration(
-            labelText: 'Kanal',
+            labelText: l10n.newGroupChannelLabel,
             suffixIcon: loading
                 ? const Padding(
                     padding: EdgeInsets.all(14),
@@ -60,7 +62,7 @@ class GroupChannelField extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        home.isMail ? 'E-Mail' : home.label,
+                        home.displayName(l10n),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -78,7 +80,7 @@ class GroupChannelField extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
             child: Text(
-              mailGroupHint,
+              l10n.newGroupMailHint,
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -97,6 +99,7 @@ Future<void> showFailedParticipantsDialog(
   required List<FailedGroupParticipant> failed,
   required Map<String, String> names,
 }) async {
+  final l10n = L10n.of(context);
   String nameOf(FailedGroupParticipant f) => failedParticipantName(
     f,
     names: names,
@@ -111,23 +114,19 @@ Future<void> showFailedParticipantsDialog(
     context: context,
     useRootNavigator: true,
     builder: (context) => AlertDialog(
-      title: Text(
-        failed.length == 1
-            ? 'Eine Person ist nicht in der Gruppe'
-            : '${failed.length} Personen sind nicht in der Gruppe',
-      ),
+      title: Text(l10n.newGroupFailedTitle(failed.length)),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Die Gruppe ist in $network angelegt, aber ohne:'),
+            Text(l10n.newGroupCreatedWithout(network)),
             const SizedBox(height: 8),
             for (final f in failed)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(nameOf(f)),
-                subtitle: Text(failedParticipantReason(f)),
+                subtitle: Text(failedParticipantReason(l10n, f)),
               ),
           ],
         ),
@@ -135,16 +134,14 @@ Future<void> showFailedParticipantsDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(invitable.isEmpty ? 'OK' : 'Nicht einladen'),
+          child: Text(
+            invitable.isEmpty ? l10n.newGroupFailedOk : l10n.newGroupDontInvite,
+          ),
         ),
         if (invitable.isNotEmpty)
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(
-              invitable.length == 1
-                  ? 'Einladung schicken'
-                  : '${invitable.length} Einladungen schicken',
-            ),
+            child: Text(l10n.newGroupSendInvites(invitable.length)),
           ),
       ],
     ),
@@ -163,9 +160,7 @@ Future<void> showFailedParticipantsDialog(
   }
   if (problems.isNotEmpty && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Einladung nicht gesendet: ${problems.join(', ')}'),
-      ),
+      SnackBar(content: Text(l10n.newGroupInviteNotSent(problems.join(', ')))),
     );
   }
 }

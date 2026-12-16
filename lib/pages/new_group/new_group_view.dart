@@ -118,7 +118,9 @@ class NewGroupView extends StatelessWidget {
             child: DropdownButtonFormField<String>(
               initialValue: controller.accountId,
               decoration: InputDecoration(
-                labelText: home.isMail ? 'Senden von' : 'Konto',
+                labelText: home.isMail
+                    ? L10n.of(context).contactsEmailSendFrom
+                    : L10n.of(context).account,
               ),
               items: [
                 for (final account in home.accounts)
@@ -144,7 +146,10 @@ class NewGroupView extends StatelessWidget {
                   : (s) => controller.setGroupType(s.single),
               segments: [
                 for (final t in home.types)
-                  ButtonSegment(value: t, label: Text(groupTypeLabel(t))),
+                  ButtonSegment(
+                    value: t,
+                    label: Text(groupTypeLabel(L10n.of(context), t)),
+                  ),
               ],
             ),
           ),
@@ -164,7 +169,7 @@ class NewGroupView extends StatelessWidget {
                         controller.createGroupType == CreateGroupType.space
                         ? L10n.of(context).spaceName
                         : bridged && type!.name.required
-                        ? '${L10n.of(context).groupName} (Pflicht)'
+                        ? L10n.of(context).newGroupNameRequired
                         : L10n.of(context).groupName,
                   ),
                 ),
@@ -207,8 +212,8 @@ class NewGroupView extends StatelessWidget {
               maxLength: type.topic.maxLength > 0 ? type.topic.maxLength : null,
               decoration: InputDecoration(
                 hintText: type.topic.required
-                    ? 'Beschreibung (Pflicht)'
-                    : 'Beschreibung',
+                    ? L10n.of(context).newGroupDescriptionRequired
+                    : L10n.of(context).newGroupFieldDescription,
               ),
             ),
           ),
@@ -224,15 +229,15 @@ class NewGroupView extends StatelessWidget {
                   : null,
               decoration: InputDecoration(
                 hintText: type.username.required
-                    ? 'Öffentlicher Name (Pflicht)'
-                    : 'Öffentlicher Name (leer = privat)',
+                    ? L10n.of(context).newGroupPublicNameRequired
+                    : L10n.of(context).newGroupPublicNameOptional,
               ),
             ),
           ),
         if (disappearingCap != null)
           ListTile(
             leading: const Icon(Icons.timer_outlined),
-            title: const Text('Selbstlöschende Nachrichten'),
+            title: Text(L10n.of(context).disappearingTitle),
             trailing: DropdownButton<DisappearingPreset>(
               value: controller.disappearing,
               onChanged: controller.loading ? null : controller.setDisappearing,
@@ -341,9 +346,9 @@ class NewGroupView extends StatelessWidget {
               // Messenger: bei Mail auch Adressen von Hand; beim Space
               // werden die eigenen Chats gesucht.
               hintText: controller.createGroupType == CreateGroupType.space
-                  ? 'Chats suchen'
+                  ? L10n.of(context).newGroupSearchChats
                   : controller.network == ChatNetwork.email
-                  ? 'Name oder Mail-Adresse'
+                  ? L10n.of(context).newGroupSearchMailHint
                   : L10n.of(context).searchForUsers,
               prefixIcon: Icon(Icons.search_outlined),
               suffixIcon: controller.isSearching
@@ -391,10 +396,10 @@ class NewGroupView extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Text(
                 controller.network == ChatNetwork.email
-                    ? 'Noch niemand. Tippe eine Mail-Adresse ins Suchfeld oder '
-                          'such nach einem Namen aus den Kontakten.'
-                    : 'Noch niemand aus ${controller.network.label}. Gesucht '
-                          'wird unter deinen Chats und Kontakten dort.',
+                    ? L10n.of(context).newGroupNobodyMail
+                    : L10n.of(context).newGroupNobodyIn(
+                        controller.network.displayName(L10n.of(context)),
+                      ),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -471,8 +476,10 @@ class _SpaceChatList extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
                 controller.selectedChats.isEmpty
-                    ? 'Chats, die in den Space kommen'
-                    : '${controller.selectedChats.length} Chats ausgewählt',
+                    ? L10n.of(context).newGroupSpaceChatsTitle
+                    : L10n.of(
+                        context,
+                      ).newGroupChatsSelected(controller.selectedChats.length),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
             ),
@@ -490,7 +497,9 @@ class _SpaceChatList extends StatelessWidget {
                     : PersonAvatar(chat.person!),
                 title: Text(chat.name, maxLines: 1, overflow: .ellipsis),
                 subtitle: Text(
-                  chat.networks.map((n) => n.label).join(' · '),
+                  chat.networks
+                      .map((n) => n.displayName(L10n.of(context)))
+                      .join(' · '),
                   maxLines: 1,
                   overflow: .ellipsis,
                 ),

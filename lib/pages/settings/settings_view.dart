@@ -228,7 +228,7 @@ class SettingsView extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.hub_outlined),
-              title: const Text('Netze verbinden'),
+              title: Text(L10n.of(context).networkPageTitle),
               onTap: () => context.go('/rooms/settings/networks'),
               tileColor: activeRoute.startsWith('/rooms/settings/networks')
                   ? theme.colorScheme.surfaceContainerHigh

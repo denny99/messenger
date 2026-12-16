@@ -4,6 +4,7 @@ import 'package:fluffychat/contacts/contact_merges.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/contacts/network_reach.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,9 +54,9 @@ class ContactSearchResults extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SearchTitle(
-              title: 'Kontakte ohne Chat',
-              icon: Icon(Icons.contacts_outlined),
+            SearchTitle(
+              title: L10n.of(context).chatListContactsWithoutChat,
+              icon: const Icon(Icons.contacts_outlined),
             ),
             for (final person in people)
               ListTile(

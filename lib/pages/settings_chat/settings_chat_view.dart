@@ -139,9 +139,9 @@ class SettingsChatView extends StatelessWidget {
               // Nachrichten“; stellt keinen Chat um.
               ListTile(
                 leading: const Icon(Icons.timer_outlined),
-                title: const Text('Standard für selbstlöschende Nachrichten'),
-                subtitle: const Text(
-                  'Vorauswahl, wenn du sie in einem Chat einschaltest',
+                title: Text(L10n.of(context).settingsDisappearingDefault),
+                subtitle: Text(
+                  L10n.of(context).settingsDisappearingDefaultHint,
                 ),
                 trailing: Text(
                   DisappearingPreset.ofDays(
@@ -184,7 +184,7 @@ class SettingsChatView extends StatelessWidget {
     final choice = await showDialog<DisappearingPreset>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Standard für selbstlöschende Nachrichten'),
+        title: Text(L10n.of(context).settingsDisappearingDefault),
         children: [
           RadioGroup<DisappearingPreset>(
             groupValue: current,

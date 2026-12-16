@@ -215,7 +215,7 @@ class _EmojiPickerView extends StatelessWidget {
                       ),
                       if (controller.widget.onBackspacePressed != null)
                         IconButton(
-                          tooltip: 'Löschen',
+                          tooltip: L10n.of(context).delete,
                           icon: const Icon(Icons.backspace_outlined),
                           color: theme.colorScheme.primary,
                           onPressed: controller.widget.onBackspacePressed,
@@ -296,7 +296,10 @@ class _EmojiPickerView extends StatelessWidget {
                                 width: null,
                                 selected:
                                     controller.tabController.index == index,
-                                tooltip: _categoryName(category.category),
+                                tooltip: _categoryName(
+                                  L10n.of(context),
+                                  category.category,
+                                ),
                                 onTap: () =>
                                     controller.pageController.jumpToPage(index),
                                 child: Icon(
@@ -322,16 +325,16 @@ class _EmojiPickerView extends StatelessWidget {
 }
 
 /// Messenger: Name einer Kategorie für den Tooltip in der Leiste.
-String _categoryName(Category category) => switch (category) {
-  Category.RECENT => 'Zuletzt',
-  Category.SMILEYS => 'Smileys & Menschen',
-  Category.ANIMALS => 'Tiere & Natur',
-  Category.FOODS => 'Essen & Trinken',
-  Category.ACTIVITIES => 'Aktivitäten',
-  Category.TRAVEL => 'Reisen & Orte',
-  Category.OBJECTS => 'Objekte',
-  Category.SYMBOLS => 'Symbole',
-  Category.FLAGS => 'Flaggen',
+String _categoryName(L10n l10n, Category category) => switch (category) {
+  Category.RECENT => l10n.stickerRecent,
+  Category.SMILEYS => l10n.chatEmojiCategorySmileys,
+  Category.ANIMALS => l10n.chatEmojiCategoryAnimals,
+  Category.FOODS => l10n.chatEmojiCategoryFood,
+  Category.ACTIVITIES => l10n.chatEmojiCategoryActivities,
+  Category.TRAVEL => l10n.chatEmojiCategoryTravel,
+  Category.OBJECTS => l10n.chatEmojiCategoryObjects,
+  Category.SYMBOLS => l10n.chatEmojiCategorySymbols,
+  Category.FLAGS => l10n.chatEmojiCategoryFlags,
 };
 
 class _EmojiPickerSearch extends StatefulWidget {

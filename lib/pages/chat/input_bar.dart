@@ -385,8 +385,10 @@ class InputBar extends StatelessWidget {
         ),
         subtitle: Text(
           body.isEmpty
-              ? 'Sticker senden · ${suggestion['pack_display_name']}'
-              : 'Sticker · $body',
+              ? L10n.of(context).chatStickerSuggestionSend(
+                  suggestion['pack_display_name'] ?? '',
+                )
+              : L10n.of(context).chatStickerSuggestionBody(body),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodySmall,
