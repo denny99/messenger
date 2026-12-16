@@ -17,9 +17,10 @@ which network they write on.** WhatsApp, Signal, Telegram, Discord, Google Chat,
 in through [mautrix](https://github.com/mautrix)-style bridges on your own Matrix server, and the app puts them
 back together around the people.
 
-It is built for one household's setup and is opinionated about it: iOS and macOS are the main platforms, and many
-features assume the bridges in [`server/`](server/README.md). The texts this fork adds come in English and German;
-other languages show them in English.
+It is opinionated: iOS and macOS are the main platforms, and many features assume your own Matrix server with the
+bridges in [`server/`](server/README.md). To run it with your own server and identifiers, see
+[docs/BUILD_YOUR_OWN.md](docs/BUILD_YOUR_OWN.md). The texts this fork adds come in English and German; other
+languages show them in English.
 
 **This is not FluffyChat and not affiliated with it.** For everything that is not listed below (the Matrix client
 itself, installation, translations, community, bug reports about the base app) please go to the original:
@@ -42,7 +43,7 @@ itself, installation, translations, community, bug reports about the base app) p
   book), online status, "last seen", the Steam game being played, and media and files from all of the person's chats.
 - **Contacts tab** with filters per network; start chats by phone number (WhatsApp) or e-mail address (mail bridge),
   Steam friends without a chat included.
-- Calls and SMS through the phone from the chat header (iPhone).
+- Calls and SMS through the phone from the chat header (iPhone, Android).
 
 ### Networks and bridges
 
@@ -107,6 +108,15 @@ itself, installation, translations, community, bug reports about the base app) p
   messages, mark as read, and the "An Claude" inbox. Claude also sees images from chats; PDFs and other files
   are saved to `~/Downloads/Omnigram`.
 
+### Android
+
+Android builds and starts, but gets less testing than iPhone and Mac.
+
+- Address book, birthdays, connecting networks and calls/SMS work as on the iPhone.
+- Push goes through [UnifiedPush](https://unifiedpush.org) with a distributor app such as ntfy; there is no Firebase
+  in the build.
+- Not there yet: the seasonal app icon and the unread count on the icon.
+
 ### Server
 
 [`server/`](server/README.md) (German) describes the Synapse, Sygnal and bridge setup this app expects, including
@@ -125,6 +135,9 @@ As for FluffyChat (see its README), plus:
 - Flutter through [fvm](https://fvm.app) (`.fvmrc`).
 - For the iPhone build, Rust with the iOS targets: the build compiles `ios/NotificationCrypto` for the notification
   service extension.
+- For the Android build, the Android SDK, a JDK (17 or 21) and Rust through rustup; the build adds the Android targets
+  itself: `fvm flutter build apk --debug --target-platform android-arm64`. The application ID is
+  `com.deltastone.chat_dev`, because Android allows no hyphen there.
 
 ## License and credits
 
