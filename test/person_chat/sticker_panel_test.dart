@@ -169,4 +169,92 @@ void main() {
     expect(stickers(), 3);
     expect(find.text('Sticker erstellen'), findsNothing);
   });
+
+  testWidgets('Tipp auf ein Paket unten springt hin und klappt es auf', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final client = await tester.runAsync(
+      () async => Client(
+        'sticker_panel_jump_test',
+        database: await MatrixSdkDatabase.init(
+          'sticker_panel_jump_test',
+          database: await databaseFactoryFfi.openDatabase(':memory:'),
+          sqfliteFactory: databaseFactoryFfi,
+        ),
+      ),
+    );
+    final chat = Room(
+      id: RoomId('!chat:x'),
+      client: client!,
+      membership: Membership.join,
+    );
+    client.rooms.add(chat);
+    client.accountData['im.ponies.user_emotes'] = BasicEvent(
+      type: 'im.ponies.user_emotes',
+      content: {
+        'images': {
+          for (var i = 0; i < 12; i++) 'meins$i': {'url': 'mxc://x/meins$i'},
+        },
+      },
+    );
+    for (final id in ['erstes', 'zweites']) {
+      chat.setState(
+        StrippedStateEvent(
+          type: 'im.ponies.room_emotes',
+          stateKey: id,
+          senderId: UserId('@a:x'),
+          content: {
+            'pack': {
+              'display_name': 'Paket $id',
+              'usage': ['sticker'],
+            },
+            'images': {
+              for (var i = 0; i < 12; i++) '$id$i': {'url': 'mxc://x/$id$i'},
+            },
+          },
+        ),
+      );
+    }
+
+    await tester.pumpWidget(
+      Provider<MatrixState>.value(
+        value: _FakeMatrix(client, store),
+        child: MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: StickerPanel(room: chat, onSelected: (_) {}),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final list = tester.getRect(find.byType(SingleChildScrollView));
+    bool inView(Finder f) {
+      final r = tester.getRect(f);
+      return r.top >= list.top - 1 && r.top < list.bottom;
+    }
+
+    final header = find.text('Paket zweites');
+    expect(inView(header), isFalse);
+    // Je Paket 9 Sticker und „+3“ (ohne „Sticker erstellen“).
+    expect(find.text('+3'), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Paket zweites'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(inView(header), isTrue);
+    // Nur das gewählte Paket ist aufgeklappt.
+    expect(find.text('+3'), findsOneWidget);
+  });
 }

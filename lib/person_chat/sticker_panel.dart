@@ -109,8 +109,6 @@ class _Section {
 
   /// Zuletzt benutzt wird nur gekürzt, nicht aufklappbar.
   final bool collapsible;
-
-  final GlobalKey key = GlobalKey();
 }
 
 class _StickerPanelState extends State<StickerPanel> {
@@ -177,6 +175,14 @@ class _StickerPanelState extends State<StickerPanel> {
     ];
   }
 
+  /// Schlüssel je Abschnitt, über Neuaufbauten hinweg gleich: die
+  /// Abschnitte entstehen bei jedem Aufbau neu, der Sprung aus der Leiste
+  /// läuft aber erst nach dem Aufbau, der den Abschnitt aufklappt.
+  final _sectionKeys = <String, GlobalKey>{};
+
+  GlobalKey _keyOf(_Section section) =>
+      _sectionKeys.putIfAbsent(section.id, GlobalKey.new);
+
   /// Springt zu [section] und klappt sie auf: wer ein Paket wählt, will es
   /// ganz sehen.
   void _jumpTo(_Section section) {
@@ -185,7 +191,7 @@ class _StickerPanelState extends State<StickerPanel> {
       _expanded.add(section.id);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final context = section.key.currentContext;
+      final context = _keyOf(section).currentContext;
       if (context == null) return;
       Scrollable.ensureVisible(
         context,
@@ -300,7 +306,7 @@ class _StickerPanelState extends State<StickerPanel> {
         _moreTile(section, collapsed.hidden),
     ];
     return Column(
-      key: section.key,
+      key: _keyOf(section),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
