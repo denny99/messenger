@@ -35,6 +35,7 @@ import 'package:fluffychat/pages/chat/seen_by_row.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/pages/chat_list/chat_removal.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
@@ -55,6 +56,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'attach_panel.dart';
@@ -77,6 +79,7 @@ import 'pinned_events_bar.dart';
 import 'room_state.dart';
 import 'room_state_widgets.dart';
 import 'scheduled_messages_bar.dart';
+import 'start_choices.dart';
 // Messenger (Verlauf): Sprung, ungelesen, Statusgruppen, Tippen …
 import 'timeline_features.dart';
 import 'timeline_widgets.dart';
@@ -114,6 +117,10 @@ class PersonChatPage extends StatefulWidget {
   /// (`/rooms/archive/<id>`, siehe ArchivedRoomChatPage); nur lesbar.
   final ArchivedRoom? archived;
 
+  /// Messenger (Neuer Chat): die Person ohne Chat, für die [personKey] ein
+  /// [newChatKey] ist (`extra` der Route).
+  final ContactPerson? newPerson;
+
   const PersonChatPage({
     required this.personKey,
     this.roomId,
@@ -121,6 +128,7 @@ class PersonChatPage extends StatefulWidget {
     this.body,
     this.action,
     this.archived,
+    this.newPerson,
     super.key,
   });
 
@@ -151,6 +159,7 @@ final Set<String> _bigEmojis = defaultEmojiSet.fold(
 class _PersonChatPageState extends State<PersonChatPage>
     with WidgetsBindingObserver, _PersonChatTimeline {
   late final Client _client;
+  late final SharedPreferences _store;
   late final PersonChats _personChats;
   PersonChat? _chat;
   final _timelines = <String, Timeline>{};
@@ -170,6 +179,20 @@ class _PersonChatPageState extends State<PersonChatPage>
   /// dann wird er der Kanal. Solange geht nichts raus.
   String? _pendingEmailRoomId;
   Timer? _pendingEmailTimer;
+
+  // Messenger (Neuer Chat): jemand ohne Chat. Das Fenster zeigt dann Person,
+  // Kanalwahl und Eingabe; die erste Aktion (Senden, Anhängen, Sticker,
+  // Kamera) legt den Chat im gewählten Kanal an und läuft dann im normalen
+  // Fenster weiter (Wunsch von Denny, 16.12.2026).
+  ContactPerson? _newPerson;
+  PersonStartChoice? _newChoice;
+
+  /// Der eben angelegte Raum, bis der Index ihn kennt.
+  String? _newRoomId;
+  bool _creatingChat = false;
+
+  /// Was nach dem Anlegen weiterläuft (Senden, Fenster öffnen …).
+  VoidCallback? _afterCreate;
   Event? _replyTo;
 
   /// Die eigene Nachricht, die gerade bearbeitet wird; Senden ersetzt sie.
@@ -274,6 +297,8 @@ class _PersonChatPageState extends State<PersonChatPage>
   void initState() {
     super.initState();
     _client = Matrix.of(context).client;
+    // Schon hier holen: _storeDraft läuft auch in dispose().
+    _store = Matrix.of(context).store;
     WidgetsBinding.instance.addObserver(this);
     _personChats = PersonChats.of(_client);
     _personChats.index.addListener(_onIndex);
@@ -284,6 +309,12 @@ class _PersonChatPageState extends State<PersonChatPage>
       _channelPicked = true;
     }
     _applyIndex();
+    // Messenger (Neuer Chat): die Netze nach den Nummern fragen.
+    NetworkReach.changed.addListener(_onReach);
+    final newPerson = _newPerson;
+    if (newPerson != null) {
+      unawaited(NetworkReach.resolvePerson(_client, newPerson));
+    }
     _loadDraft();
     _applyShare();
     _input.addListener(_onInputChanged);
@@ -405,7 +436,8 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   void _storeDraft(String text) {
-    final store = Matrix.of(context).store;
+    // Läuft auch in dispose(), wo context nicht mehr nach oben fragen darf.
+    final store = _store;
     if (text.trim().isEmpty) {
       store.remove(_draftKey);
     } else {
@@ -435,6 +467,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     _input.dispose();
     KeyboardStickers.unregister(_focus);
     EscapeClosers.remove(_closePanelToInput);
+    NetworkReach.changed.removeListener(_onReach);
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -458,8 +491,12 @@ class _PersonChatPageState extends State<PersonChatPage>
     final chat = archived != null
         ? (_chat ?? PersonChat.ofRoom(archived.room))
         : index.find(widget.personKey, client: _client) ??
-              _successorOf(_chat, index);
+              _successorOf(_chat, index) ??
+              (_newRoomId == null ? null : index.byRoomId[_newRoomId]);
     if (chat == null) {
+      // Messenger (Neuer Chat): jemand ohne Chat.
+      _newPerson =
+          index.withoutChat[widget.personKey] ?? _newPerson ?? widget.newPerson;
       // Messenger (Chat löschen): Ist der offene Chat verschwunden (gelöscht,
       // auch auf einem anderen Gerät), bleibt sein alter Verlauf nicht
       // stehen; die Seite sagt „Diesen Chat gibt es nicht mehr“.
@@ -482,6 +519,69 @@ class _PersonChatPageState extends State<PersonChatPage>
     }
     _merge();
     _pickDefaultChannel();
+    // Messenger (Neuer Chat): der Chat ist da; was ihn angelegt hat, läuft
+    // jetzt im normalen Fenster weiter.
+    final after = _afterCreate;
+    if (after != null) {
+      _afterCreate = null;
+      _newRoomId = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) after();
+      });
+    }
+  }
+
+  void _onReach() {
+    if (mounted && _chat == null && _newPerson != null) setState(() {});
+  }
+
+  /// Der gewählte Kanal für einen neuen Chat, sonst der erste mögliche.
+  PersonStartChoice? _newChoiceOf(List<PersonStartChoice> choices) {
+    final choice = _newChoice;
+    return choice != null && choices.contains(choice)
+        ? choice
+        : choices.firstOrNull;
+  }
+
+  /// Messenger (Neuer Chat): legt den Chat im gewählten Kanal an (Bridge
+  /// `start-chat` oder Mail-Chat) und lässt dann [then] im normalen Fenster
+  /// laufen, sobald der Index den Raum kennt. Kennt er ihn nach 20 Sekunden
+  /// nicht, öffnet sich der Raum selbst ([_switchToNewRoom]).
+  Future<void> _createChat(VoidCallback then) async {
+    final person = _newPerson;
+    if (person == null || _creatingChat || _newRoomId != null) return;
+    final choice = _newChoiceOf(personStartChoices(person));
+    final messenger = ScaffoldMessenger.of(context);
+    if (choice == null) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Für ${person.name} ist kein Kanal bekannt.')),
+      );
+      return;
+    }
+    setState(() => _creatingChat = true);
+    try {
+      final roomId = choice.email
+          ? await createEmailChat(context, choice.identifier)
+          : await startBridgeChat(_client, choice.network, choice.identifier);
+      if (roomId == null || !mounted) return;
+      _afterCreate = then;
+      _newRoomId = roomId;
+      _switchToNewRoom(roomId);
+      setState(_applyIndex);
+    } catch (e, s) {
+      Logs().w('Neuer Chat nicht angelegt', e, s);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Chat über ${choice.network.label} ließ sich nicht anlegen: '
+            '${e.toLocalizedString(context)}',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _creatingChat = false);
+    }
   }
 
   /// Messenger (Chat löschen): die Person, in der ein Raum des bisher offenen
@@ -755,27 +855,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   static const _startChoice = 'start:';
 
   /// Netze, in denen es mit der Person noch keinen Chat gibt, er sich aber
-  /// über die Bridge anlegen lässt: Steam-Freunde (zusammengeführt) und
-  /// Nummern, die WhatsApp/Signal/Telegram bestätigt haben.
-  List<({ChatNetwork network, String identifier, String label})> _startChoices(
-    ContactPerson person,
-  ) => [
-    for (final c in person.pending)
-      if (!person.networks.contains(c.network))
-        (
-          network: c.network,
-          identifier: c.userId.localpart!.replaceFirst(
-            '${c.network.name}_',
-            '',
-          ),
-          label: c.name,
-        ),
-    for (final network in NetworkReach.phoneNetworks)
-      if (!person.networks.contains(network))
-        for (final digits in NetworkReach.phoneDigits(
-          person,
-        ).where((d) => NetworkReach.reach(network, d) == true).take(1))
-          (network: network, identifier: '+$digits', label: '+$digits'),
+  /// über die Bridge anlegen lässt (Mail-Adressen stehen eigens darunter).
+  List<PersonStartChoice> _startChoices(ContactPerson person) => [
+    for (final c in personStartChoices(person))
+      if (!c.email) c,
   ];
 
   /// Auswahl in der Kanalwahl: ein Raum der Person oder `email:<Adresse>`
@@ -970,6 +1053,14 @@ class _PersonChatPageState extends State<PersonChatPage>
   }
 
   Future<void> _send() async {
+    // Messenger (Neuer Chat): erst den Chat anlegen, dann senden.
+    if (_chat == null) {
+      if (_newPerson != null &&
+          (_input.text.trim().isNotEmpty || _attachments.isNotEmpty)) {
+        unawaited(_createChat(_send));
+      }
+      return;
+    }
     if (_pendingEmailRoomId != null) return;
     final editing = _editing;
     if (editing != null) {
@@ -1446,6 +1537,10 @@ class _PersonChatPageState extends State<PersonChatPage>
   @override
   Widget build(BuildContext context) {
     final chat = _chat;
+    final newPerson = _newPerson;
+    if (chat == null && newPerson != null) {
+      return _newChatScaffold(context, newPerson);
+    }
     if (chat == null) {
       return Scaffold(
         appBar: AppBar(
@@ -1483,6 +1578,253 @@ class _PersonChatPageState extends State<PersonChatPage>
         skipTraversal: true,
         onKeyEvent: _onPageKey,
         child: _scaffold(context, chat),
+      ),
+    );
+  }
+
+  /// Messenger (Neuer Chat): das Fenster für jemanden ohne Chat: oben die
+  /// Person, unten die Eingabe wie im Chat, mit Kanalwahl aus den Netzen,
+  /// in denen sich ein Chat anlegen lässt.
+  Widget _newChatScaffold(BuildContext context, ContactPerson person) {
+    final theme = Theme.of(context);
+    final columnMode = FluffyThemes.isColumnMode(context);
+    final choices = personStartChoices(person);
+    final choice = _newChoiceOf(choices);
+    final asking = personStartChoicesAsking(person);
+    final String hint;
+    if (choice != null) {
+      hint = 'Noch keine Nachrichten mit ${person.name}.';
+    } else if (asking) {
+      hint = 'Ich frage die Netze nach der Nummer …';
+    } else {
+      hint =
+          'Für ${person.name} ist kein Kanal bekannt: keine Nummer bei '
+          'WhatsApp, Signal oder Telegram und keine Mail-Adresse.';
+    }
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: columnMode
+            ? null
+            : BackButton(onPressed: () => context.go('/rooms')),
+        titleSpacing: columnMode ? 24 : 0,
+        title: Row(
+          children: [
+            PersonAvatar(person, size: 36),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                person.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      hint,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (asking && choice == null) ...[
+                      const SizedBox(height: 16),
+                      const CircularProgressIndicator.adaptive(),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          _newChatComposer(context, choices, choice),
+        ],
+      ),
+    );
+  }
+
+  Widget _newChatComposer(
+    BuildContext context,
+    List<PersonStartChoice> choices,
+    PersonStartChoice? choice,
+  ) {
+    final theme = Theme.of(context);
+    final busy = _creatingChat || _newRoomId != null;
+    final ready = choice != null && !busy;
+    final canSend =
+        ready && (_input.text.trim().isNotEmpty || _attachments.isNotEmpty);
+    final mail = choice?.email ?? false;
+    void create(VoidCallback then) => unawaited(_createChat(then));
+    void onChannel(void Function(Room room) action) => create(() {
+      final room = _channel?.room;
+      if (room != null) action(room);
+    });
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: FluffyThemes.maxTimelineWidth,
+            ),
+            child: Material(
+              color: theme.colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+              clipBehavior: Clip.hardEdge,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_attachments.isNotEmpty)
+                    AttachmentTray(
+                      files: _attachments,
+                      onRemove: (file) =>
+                          setState(() => _attachments.remove(file)),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                    child: TextField(
+                      controller: _input,
+                      focusNode: _focus,
+                      readOnly: !ready,
+                      autofocus: !PlatformInfos.isMobile,
+                      minLines: 1,
+                      maxLines: 8,
+                      keyboardType: TextInputType.multiline,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction:
+                          AppSettings.sendOnEnter.value &&
+                              PlatformInfos.isMobile
+                          ? TextInputAction.send
+                          : null,
+                      onSubmitted: (_) => _send(),
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: busy
+                            ? 'Chat über ${choice?.network.label ?? ''} wird '
+                                  'angelegt …'
+                            : choice == null
+                            ? 'Kein Kanal'
+                            : mail
+                            ? 'Neue Mail: erste Zeile ist der Betreff'
+                            : 'Nachricht über ${choice.network.label}',
+                        hintMaxLines: 1,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      const SizedBox(width: 4),
+                      SizedBox(
+                        width: 48,
+                        height: _controlHeight,
+                        child: Center(
+                          child: IconButton(
+                            tooltip: 'Anhängen',
+                            icon: const Icon(Icons.add_circle_outline),
+                            color: theme.colorScheme.onPrimaryContainer,
+                            onPressed: ready
+                                ? () => create(
+                                    () => _togglePanel(ComposerPanel.attach),
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ),
+                      _NewChatChannelButton(
+                        choices: choices,
+                        selected: choice,
+                        busy: busy,
+                        height: _controlHeight,
+                        onSelected: (picked) {
+                          setState(() => _newChoice = picked);
+                          _focus.requestFocus();
+                        },
+                      ),
+                      if (!mail || composerShowsEmojiTab)
+                        SizedBox(
+                          width: 48,
+                          height: _controlHeight,
+                          child: Center(
+                            child: IconButton(
+                              tooltip: mail
+                                  ? L10n.of(context).emojis
+                                  : 'Sticker und GIFs',
+                              icon: Icon(
+                                mail
+                                    ? Icons.emoji_emotions_outlined
+                                    : Icons.sticky_note_2_outlined,
+                              ),
+                              onPressed: ready
+                                  ? () => create(
+                                      () => _togglePanel(ComposerPanel.emojis),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      const Spacer(),
+                      if (PlatformInfos.isMobile && ready)
+                        CameraHoldButton(
+                          onPhoto: () => onChannel(
+                            (room) => _onAddAction(
+                              room,
+                              AddPopupMenuActions.photoCamera,
+                            ),
+                          ),
+                          onVideo: () => onChannel(
+                            (room) => _onAddAction(
+                              room,
+                              AddPopupMenuActions.videoCamera,
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: busy
+                            ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator.adaptive(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : IconButton(
+                                key: const Key('person_chat_send_button'),
+                                tooltip: L10n.of(context).send,
+                                icon: const Icon(Icons.send_outlined),
+                                onPressed: canSend ? _send : null,
+                                style: canSend
+                                    ? IconButton.styleFrom(
+                                        backgroundColor: theme.bubbleColor,
+                                        foregroundColor: theme.onBubbleColor,
+                                      )
+                                    : null,
+                              ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -2515,6 +2857,74 @@ class _DateChip extends StatelessWidget {
                 color: theme.colorScheme.onInverseSurface,
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Messenger (Neuer Chat): Kanalwahl in der Eingabe für jemanden ohne Chat:
+/// Logo des gewählten Netzes, darüber die Netze und Mail-Adressen, in denen
+/// sich ein Chat anlegen lässt.
+class _NewChatChannelButton extends StatelessWidget {
+  final List<PersonStartChoice> choices;
+  final PersonStartChoice? selected;
+  final bool busy;
+  final double height;
+  final ValueChanged<PersonStartChoice> onSelected;
+
+  const _NewChatChannelButton({
+    required this.choices,
+    required this.selected,
+    required this.busy,
+    required this.height,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = this.selected;
+    return PopupMenuButton<PersonStartChoice>(
+      tooltip: 'Kanal wählen',
+      enabled: !busy && choices.isNotEmpty,
+      position: PopupMenuPosition.over,
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final choice in choices)
+          PopupMenuItem(
+            value: choice,
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: NetworkLogo(choice.network, size: 28),
+              title: Text(choice.network.label),
+              subtitle: Text(
+                choice.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: choice == selected ? const Icon(Icons.check) : null,
+            ),
+          ),
+      ],
+      child: SizedBox(
+        height: height,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 12, right: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (busy)
+                const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                )
+              else if (selected == null)
+                const Icon(Icons.chat_bubble_outline, size: 24)
+              else
+                NetworkLogo(selected.network, size: 24),
+              const Icon(Icons.arrow_drop_down, size: 18),
+            ],
           ),
         ),
       ),

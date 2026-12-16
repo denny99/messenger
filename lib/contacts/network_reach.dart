@@ -175,8 +175,10 @@ class NetworkReach {
   /// Fragt die Bridges für die Nummern von [person] nach, mit denen es noch
   /// keinen Chat gibt (`resolve-identifier`), eine Frage nach der anderen.
   static Future<void> resolvePerson(Client client, ContactPerson person) async {
-    await _load();
+    // Ohne Nummer gibt es nichts zu fragen, ohne Anmeldung niemanden.
     final digits = phoneDigits(person);
+    if (digits.isEmpty || client.userID == null) return;
+    await _load();
     for (final network in NetworkReach.phoneNetworks) {
       if (person.networks.contains(network)) continue;
       final bot = _botLocalpart(network)!;

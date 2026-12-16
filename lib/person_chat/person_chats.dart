@@ -52,6 +52,19 @@ String? roomIdOfPersonChatKey(String key) {
   }
 }
 
+/// Messenger (Neuer Chat): Schlüssel für jemanden ohne Chat (nur im
+/// Adressbuch oder ein Kontakt wie ein Steam-Freund): `#` und die Kennung
+/// des Adressbuch-Eintrags, sonst die Matrix-ID des ersten Kontakts ohne
+/// Chat; base64url ohne `=`. Lässt sich von [personChatKey] (`@`) und
+/// [roomChatKey] (`!`) unterscheiden. Die Kennung des Eintrags ist je Gerät
+/// eine andere; der Schlüssel taugt also nur für die Route, nicht für die
+/// Account-Daten.
+String newChatKey(ContactPerson person) {
+  final id =
+      person.entry?.id ?? person.pending.firstOrNull?.userId ?? person.name;
+  return base64Url.encode(utf8.encode('#$id')).replaceAll('=', '');
+}
+
 /// Route des Chats, in dem [roomId] liegt: der Personen-Chat, zu dem der Raum
 /// gehört, sonst der Raum allein. `room` wählt ihn als Kanal vor.
 String personChatRouteOfRoom(
@@ -341,11 +354,20 @@ class PersonChatIndex {
   final Map<String, PersonChat> byKey;
   final Map<String, PersonChat> byRoomId;
 
+  /// Messenger (Neuer Chat): Personen ohne Chat nach [newChatKey]; ihr
+  /// Chatfenster legt den Chat erst mit der ersten Nachricht an.
+  final Map<String, ContactPerson> withoutChat;
+
   /// Ob die Räume schon geladen waren; vorher heißt „nicht gefunden“ nur
   /// „noch nicht da“.
   final bool ready;
 
-  const PersonChatIndex(this.byKey, this.byRoomId, {this.ready = false});
+  const PersonChatIndex(
+    this.byKey,
+    this.byRoomId, {
+    this.ready = false,
+    this.withoutChat = const {},
+  });
 
   static const empty = PersonChatIndex({}, {});
 
@@ -396,6 +418,7 @@ class PersonChatIndex {
   }) {
     final byKey = <String, PersonChat>{};
     final byRoomId = <String, PersonChat>{};
+    final withoutChat = <String, ContactPerson>{};
     for (final person in index.people) {
       final chats = <ContactChat>[];
       for (final chat in person.chats) {
@@ -404,7 +427,10 @@ class PersonChatIndex {
         if (chats.any((c) => c.room.id == room.id)) continue;
         chats.add(chat);
       }
-      if (chats.isEmpty) continue;
+      if (chats.isEmpty) {
+        withoutChat[newChatKey(person)] = person;
+        continue;
+      }
       final chat = PersonChat(
         personChatKey(chats.map((c) => c.userId)),
         person,
@@ -424,7 +450,12 @@ class PersonChatIndex {
       byKey[chat.key] = chat;
       byRoomId[room.id] = chat;
     }
-    return PersonChatIndex(byKey, byRoomId, ready: ready);
+    return PersonChatIndex(
+      byKey,
+      byRoomId,
+      ready: ready,
+      withoutChat: withoutChat,
+    );
   }
 
   /// Die Chatliste mit einem Eintrag je Person: [Room] oder [PersonChat].

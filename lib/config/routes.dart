@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_suggestions_page.dart';
 import 'package:fluffychat/contacts/contacts_page.dart';
 import 'package:fluffychat/mcp/mcp_settings_page.dart';
@@ -478,6 +479,11 @@ abstract class AppRoutes {
                 PersonChatPage(
                   key: ValueKey(state.uri),
                   personKey: state.pathParameters['personKey']!,
+                  // Messenger (Neuer Chat): jemand ohne Chat, aus „Neuer
+                  // Chat“; ohne `extra` sucht die Seite ihn im Index.
+                  newPerson: state.extra is ContactPerson
+                      ? state.extra as ContactPerson
+                      : null,
                   roomId: state.uri.queryParameters['room'],
                   eventId: state.uri.queryParameters['event'],
                   body: state.uri.queryParameters['body'],

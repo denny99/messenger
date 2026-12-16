@@ -5,6 +5,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/networks/person_status.dart';
 import 'package:fluffychat/pages/chat_list/messenger_bottom_bar.dart';
+import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
@@ -412,8 +413,10 @@ class _ContactsPageState extends State<ContactsPage> {
       person.chats,
       (ContactChat c) => c.room.latestEventReceivedTime,
     );
+    // Messenger (Neuer Chat): auch ohne Chat gleich das Chatfenster; dort
+    // wählt man den Kanal und schreibt los.
     if (chat == null) {
-      unawaited(_openPerson(person));
+      context.go('/rooms/person/${newChatKey(person)}', extra: person);
       return;
     }
     context.go('/rooms/${chat.room.id}');
