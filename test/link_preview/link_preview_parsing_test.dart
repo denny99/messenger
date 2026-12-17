@@ -337,6 +337,38 @@ void main() {
       );
     });
 
+    test('soleLink: nur ein Link ersetzt den Text', () {
+      expect(
+        soleLink('  https://github.com/deltastone/ds-common/pull/818 '),
+        'https://github.com/deltastone/ds-common/pull/818',
+      );
+      expect(soleLink('<https://example.com/a>'), 'https://example.com/a');
+      expect(soleLink('https://example.com/a wasn damit?'), isNull);
+      expect(soleLink('https://example.com/a.'), isNull);
+      expect(soleLink('https://matrix.to/#/@a:b'), isNull);
+      expect(soleLink('hallo'), isNull);
+    });
+
+    test('isImageOnly nur ohne Text', () {
+      expect(
+        const LinkPreview(
+          url: 'https://i.example.com/a.png',
+          source: LinkPreviewSource.page,
+          imageUrl: 'https://i.example.com/a.png',
+        ).isImageOnly,
+        isTrue,
+      );
+      expect(
+        const LinkPreview(
+          url: 'https://example.com',
+          source: LinkPreviewSource.page,
+          title: 'T',
+          imageUrl: 'https://example.com/a.png',
+        ).isImageOnly,
+        isFalse,
+      );
+    });
+
     test('Muster: GitHub', () {
       final pr = patternPreview(
         'https://github.com/deltastone/ds-common/pull/818',

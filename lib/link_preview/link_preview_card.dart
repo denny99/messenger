@@ -54,6 +54,7 @@ class LinkPreviewCard extends StatelessWidget {
   static const double maxWidth = 420;
   static const double largeImageMaxHeight = 220;
   static const double smallImageSize = 64;
+  static const double imageOnlyMaxHeight = 320;
 
   const LinkPreviewCard({
     super.key,
@@ -69,7 +70,7 @@ class LinkPreviewCard extends StatelessWidget {
 
   Widget? _image(double? width, double? height, BoxFit fit) {
     final url = preview.imageUrl;
-    if (url == null) return null;
+    if (url == null || preview.isImageOnly) return null;
     return _PreviewImage(
       url: url,
       encryption: preview.imageEncryption,
@@ -83,6 +84,40 @@ class LinkPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (preview.isImageOnly) return _imageOnly(context);
+    return _card(context);
+  }
+
+  /// Direkter Bild-Link: nur das Bild, in natürlicher Form. Lädt es nicht,
+  /// erscheint eine schlichte Karte mit dem Host, damit der Link nicht
+  /// verschwindet.
+  Widget _imageOnly(BuildContext context) {
+    final fallback = _card(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        maxWidth: maxWidth,
+        maxHeight: imageOnlyMaxHeight,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: GestureDetector(
+          onTap: () => _open(context, preview.url),
+          child: _PreviewImage(
+            url: preview.imageUrl!,
+            encryption: preview.imageEncryption,
+            width: null,
+            height: null,
+            fit: BoxFit.contain,
+            allowRemote: allowRemoteImages,
+            client: client,
+            onError: fallback,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context) {
     final l10n = L10n.of(context);
     final theme = Theme.of(context);
     final muted = textColor.withAlpha(180);
@@ -309,7 +344,11 @@ class _PreviewImage extends StatelessWidget {
   final bool allowRemote;
   final Client? client;
 
+  /// Statt nichts, wenn das Bild nicht lädt (Bild-Links ohne Karte).
+  final Widget? onError;
+
   const _PreviewImage({
+    this.onError,
     required this.url,
     required this.encryption,
     required this.width,
@@ -338,7 +377,7 @@ class _PreviewImage extends StatelessWidget {
               width: width,
               height: height,
               fit: fit,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              errorBuilder: (_, _, _) => onError ?? const SizedBox.shrink(),
             );
           },
         );
@@ -353,13 +392,13 @@ class _PreviewImage extends StatelessWidget {
         placeholder: (_) => placeholder,
       );
     }
-    if (!allowRemote) return const SizedBox.shrink();
+    if (!allowRemote) return onError ?? const SizedBox.shrink();
     return Image.network(
       url,
       width: width,
       height: height,
       fit: fit,
-      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      errorBuilder: (_, _, _) => onError ?? const SizedBox.shrink(),
     );
   }
 

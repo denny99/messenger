@@ -81,6 +81,19 @@ List<String> extractLinks({
   return found;
 }
 
+/// Die URL, wenn die Nachricht nur aus genau einem Link besteht (ohne
+/// Antwort-Zitat); dann darf die Karte den Link ersetzen, wie bei iMessage.
+String? soleLink(String body) {
+  final text = body.trim();
+  if (text.isEmpty || text.contains(RegExp(r'\s'))) return null;
+  final url = text.startsWith('<') && text.endsWith('>')
+      ? text.substring(1, text.length - 1)
+      : text;
+  if (!isPreviewableUrl(url) || _trimTrailing(url) != url) return null;
+  final m = _urlInText.matchAsPrefix(url);
+  return m != null && m.end == url.length ? url : null;
+}
+
 /// Schlichte Karte aus der Form der URL, oder `null`.
 LinkPreview? patternPreview(String url) {
   final uri = Uri.tryParse(url);

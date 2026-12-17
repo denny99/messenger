@@ -276,21 +276,16 @@ class MessageContent extends StatelessWidget {
               ),
             );
             // Messenger: Karten unter Links (lib/link_preview/), nicht bei
-            // Hinweisen (Bridge-Bots schicken dort Anmelde-Links).
+            // Hinweisen (Bridge-Bots schicken dort Anmelde-Links). Ist die
+            // Nachricht nur ein Link, ersetzt die Karte den Text.
             final withPreviews = event.messageType == MessageTypes.Notice
                 ? message
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      message,
-                      MessageLinkPreviews(
-                        event: event,
-                        timeline: timeline,
-                        textColor: textColor,
-                        accentColor: linkColor,
-                      ),
-                    ],
+                : MessageLinkPreviews(
+                    event: event,
+                    timeline: timeline,
+                    textColor: textColor,
+                    accentColor: linkColor,
+                    text: message,
                   );
             return Padding(
               padding: EdgeInsets.fromLTRB(16, forwarded ? 2 : 8, 16, 8),

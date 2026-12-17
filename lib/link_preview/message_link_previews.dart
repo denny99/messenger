@@ -57,12 +57,18 @@ class MessageLinkPreviews extends StatefulWidget {
   final Color accentColor;
   final LinkPreviewService? service;
 
+  /// Der Text der Nachricht. Besteht die Nachricht nur aus einem Link und gibt
+  /// es dafür eine Karte, ersetzt die Karte den Text (wie bei iMessage, bei
+  /// Bild-Links wie bei Discord); sonst steht der Text über den Karten.
+  final Widget text;
+
   const MessageLinkPreviews({
     super.key,
     required this.event,
     required this.timeline,
     required this.textColor,
     required this.accentColor,
+    required this.text,
     this.service,
   });
 
@@ -100,7 +106,7 @@ class _MessageLinkPreviewsState extends State<MessageLinkPreviews> {
 
   @override
   Widget build(BuildContext context) {
-    if (!AppSettings.linkPreviews.value) return const SizedBox.shrink();
+    if (!AppSettings.linkPreviews.value) return widget.text;
     final room = widget.event.room;
     final network = linkPreviewNetworkAllowed(room);
 
@@ -124,15 +130,22 @@ class _MessageLinkPreviewsState extends State<MessageLinkPreviews> {
     }
     // Karten zu URLs, die nicht im Text stehen (Bot-Nachrichten), hinten an.
     previews.addAll(byUrl.values);
-    if (previews.isEmpty) return const SizedBox.shrink();
+    if (previews.isEmpty) return widget.text;
+
+    final sole = widget.event.messageType == MessageTypes.Text
+        ? soleLink(widget.event.calcUnlocalizedBody(hideReply: true))
+        : null;
+    final replacesText = sole != null && previews.first.url == sole;
+    final shown = previews.take(maxLinkPreviewsPerMessage).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final p in previews.take(maxLinkPreviewsPerMessage))
+        if (!replacesText) widget.text,
+        for (final (i, p) in shown.indexed)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: EdgeInsets.only(top: replacesText && i == 0 ? 0 : 6),
             child: LinkPreviewCard(
               key: ValueKey(p.url),
               preview: p,

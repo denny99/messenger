@@ -169,4 +169,33 @@ void main() {
     expect(find.text('GitHub · Pull Request'), findsOneWidget);
     expect(find.text('deltastone/ds-common #818'), findsOneWidget);
   });
+
+  testWidgets('Bild-Link, der nicht lädt, zeigt den Host', (tester) async {
+    const preview = LinkPreview(
+      url: 'https://img.example.com/a.webp',
+      source: LinkPreviewSource.page,
+      imageUrl: 'https://img.example.com/a.webp',
+      largeImage: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: LinkPreviewCard(
+              preview: preview,
+              textColor: Theme.of(context).colorScheme.onSurface,
+              accentColor: Theme.of(context).colorScheme.primary,
+              // Ohne fremde Bilder greift der Rückfall sofort.
+              allowRemoteImages: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('img.example.com'), findsOneWidget);
+  });
 }

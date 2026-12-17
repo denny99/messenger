@@ -143,6 +143,15 @@ class LinkPreview {
       imageUrl != null ||
       fields.isNotEmpty;
 
+  /// Nur ein Bild ohne Text (direkter Bild-Link): ohne Kartenrahmen zeigen,
+  /// wie Discord.
+  bool get isImageOnly =>
+      imageUrl != null &&
+      title == null &&
+      description == null &&
+      fields.isEmpty &&
+      buttons.isEmpty;
+
   /// Die Host-Angabe, wenn die Seite keinen Namen nennt.
   String get host {
     final h = Uri.tryParse(url)?.host ?? '';
