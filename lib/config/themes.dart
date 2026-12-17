@@ -40,6 +40,21 @@ abstract class FluffyThemes {
   static bool isColumnMode(BuildContext context) =>
       isColumnModeByWidth(MediaQuery.sizeOf(context).width);
 
+  /// Messenger: Breite der kompakten Chatliste (nur Bild, Name und
+  /// Ungelesen), die zwischen Tablet-Modus und breitem Fenster gilt.
+  static const double compactChatListWidth = 240.0;
+
+  /// Messenger: bis zu dieser Fensterbreite ist die Chatliste im
+  /// Spaltenmodus kompakt, damit dem Chat mehr Platz bleibt (z. B. ein
+  /// Fenster über die halbe Breite eines 1080p-Bildschirms).
+  static const double compactChatListMaxWindowWidth = 1150.0;
+
+  static bool isCompactChatListByWidth(double width) =>
+      isColumnModeByWidth(width) && width < compactChatListMaxWindowWidth;
+
+  static bool isCompactChatList(BuildContext context) =>
+      isCompactChatListByWidth(MediaQuery.sizeOf(context).width);
+
   static bool isThreeColumnMode(BuildContext context) =>
       MediaQuery.sizeOf(context).width > FluffyThemes.columnWidth * 3.5;
 

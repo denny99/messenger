@@ -11,11 +11,16 @@ class TwoColumnLayout extends StatelessWidget {
   final Widget sideView;
   final bool hasNavigationRail;
 
+  /// Messenger: Die linke Spalte darf in mittleren Fenstern schmal werden
+  /// ([FluffyThemes.isCompactChatList]); nur für die Chatliste.
+  final bool compactMainView;
+
   const TwoColumnLayout({
     super.key,
     required this.mainView,
     required this.sideView,
     this.hasNavigationRail = true,
+    this.compactMainView = false,
   });
   @override
   Widget build(BuildContext context) {
@@ -29,7 +34,9 @@ class TwoColumnLayout extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               decoration: const BoxDecoration(),
               width:
-                  FluffyThemes.columnWidth +
+                  (compactMainView && FluffyThemes.isCompactChatList(context)
+                      ? FluffyThemes.compactChatListWidth
+                      : FluffyThemes.columnWidth) +
                   (hasNavigationRail ? FluffyThemes.navRailWidth : 0),
               child: mainView,
             ),

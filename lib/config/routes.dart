@@ -177,6 +177,7 @@ abstract class AppRoutes {
                       state.path?.startsWith('/rooms/settings') != true,
                 ),
                 sideView: child,
+                compactMainView: true,
               )
             : child,
       ),

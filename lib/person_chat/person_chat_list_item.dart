@@ -3,6 +3,7 @@ import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
+import 'package:fluffychat/pages/chat_list/compact_chat_list_tile.dart';
 import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -36,10 +37,15 @@ class PersonChatListItem extends StatelessWidget {
   final void Function(BuildContext context, [Offset? globalPosition])?
   onLongPress;
 
+  /// Messenger: kompakte Zeile (nur Bild, Name, Ungelesen) für die schmale
+  /// Chatliste, siehe CompactChatListTile.
+  final bool compact;
+
   const PersonChatListItem(
     this.chat, {
     required this.onTap,
     this.onLongPress,
+    this.compact = false,
     this.activeChat = false,
     this.filter,
     super.key,
@@ -62,6 +68,41 @@ class PersonChatListItem extends StatelessWidget {
     final backgroundColor = activeChat
         ? theme.colorScheme.secondaryContainer
         : null;
+
+    if (compact) {
+      final hasUnread = unread || chat.hasNewMessages;
+      return CompactChatListTile(
+        avatar: chat.person == null
+            ? Avatar(
+                mxContent: room.avatar,
+                name: chat.name,
+                size: CompactChatListTile.avatarSize,
+              )
+            : PersonAvatar(chat.person!, size: CompactChatListTile.avatarSize),
+        name: chat.name,
+        activeChat: activeChat,
+        unread: hasUnread,
+        muted: chat.isMuted,
+        nameSuffix: (chat.person?.hasBirthdayToday() ?? false)
+            ? Icon(
+                Icons.cake_outlined,
+                size: 16,
+                color: theme.colorScheme.primary,
+                semanticLabel: l10n.birthdayToday,
+              )
+            : null,
+        unreadBadge: hasUnread
+            ? _UnreadCount(
+                count: notifications,
+                highlight: chat.highlightCount > 0,
+                strong: unread,
+                muted: chat.isMuted,
+              )
+            : null,
+        onTap: onTap,
+        onLongPress: onLongPress,
+      );
+    }
 
     var body = lastEvent?.calcLocalizedPlainText(
       MatrixLocals(l10n),

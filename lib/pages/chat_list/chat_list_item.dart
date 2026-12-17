@@ -9,6 +9,7 @@ import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/active_call_indicator.dart';
+import 'package:fluffychat/pages/chat_list/compact_chat_list_tile.dart';
 import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
 import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
@@ -39,9 +40,14 @@ class ChatListItem extends StatelessWidget {
   final void Function() onTap;
   final String? filter;
 
+  /// Messenger: kompakte Zeile (nur Bild, Name, Ungelesen) für die schmale
+  /// Chatliste, siehe CompactChatListTile.
+  final bool compact;
+
   const ChatListItem(
     this.room, {
     this.activeChat = false,
+    this.compact = false,
     required this.onTap,
     this.onLongPress,
     this.onForget,
@@ -70,6 +76,30 @@ class ChatListItem extends StatelessWidget {
     final filter = this.filter;
     if (filter != null && !displayname.toLowerCase().contains(filter)) {
       return const SizedBox.shrink();
+    }
+
+    if (compact) {
+      final hasUnread = room.isUnreadOrInvited || room.hasNewMessages;
+      return FutureBuilder(
+        future: room.name.isEmpty ? room.loadHeroUsers() : null,
+        builder: (context, _) => CompactChatListTile(
+          avatar: Avatar(
+            mxContent: room.avatar,
+            name: displayname,
+            size: CompactChatListTile.avatarSize,
+            borderRadius: room.isSpace
+                ? BorderRadius.circular(AppConfig.spaceBorderRadius)
+                : null,
+          ),
+          name: displayname,
+          activeChat: activeChat,
+          unread: hasUnread,
+          muted: isMuted,
+          unreadBadge: hasUnread ? UnreadBubble(room: room) : null,
+          onTap: onTap,
+          onLongPress: this.onLongPress,
+        ),
+      );
     }
 
     final needLastEventSender =

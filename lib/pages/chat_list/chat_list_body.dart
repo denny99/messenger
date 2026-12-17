@@ -71,6 +71,9 @@ class ChatListViewBody extends StatelessWidget {
     final userSearchResult = controller.userSearchResult;
     const dummyChatCount = 4;
     final filter = controller.searchController.text.toLowerCase();
+    // Messenger: schmale Chatliste in mittleren Fenstern, nur Bild, Name und
+    // Ungelesen; die Filter als Auswahlknopf statt Chips.
+    final compact = FluffyThemes.isCompactChatList(context);
     return StreamBuilder(
       key: ValueKey(client.userID.toString()),
       stream: PersonChats.of(client).withChanges(
@@ -172,71 +175,84 @@ class ChatListViewBody extends StatelessWidget {
                   ),
                   MotionReveal(
                     child: client.rooms.isNotEmpty && !controller.isSearchMode
-                        ? Container(
-                            height: 36 + 8 + 8,
-                            padding: EdgeInsets.symmetric(vertical: 8),
-                            child: ListView(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12.0,
-                              ),
-                              shrinkWrap: true,
-                              scrollDirection: Axis.horizontal,
-                              children: [
-                                ...ActiveFilter.values
-                                    .where(
-                                      (filter) => filter != ActiveFilter.tag,
-                                    )
-                                    .map(
-                                      (filter) => Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 4.0,
-                                        ),
-                                        child: Center(
-                                          child: FilterChip(
-                                            selected:
-                                                filter ==
-                                                controller.activeFilter,
-                                            onSelected: (_) => controller
-                                                .setActiveFilter(filter, null),
-                                            label: Text(
-                                              filter.toLocalizedString(context),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ...controller.roomTags.entries.map(
-                                  (entry) => Padding(
+                        ? compact
+                              ? _CompactFilterButton(controller)
+                              : Container(
+                                  height: 36 + 8 + 8,
+                                  padding: EdgeInsets.symmetric(vertical: 8),
+                                  child: ListView(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 4.0,
+                                      horizontal: 12.0,
                                     ),
-                                    child: Center(
-                                      child: FilterChip(
-                                        selected:
-                                            entry.key == controller.activeTag,
-                                        onSelected: (_) =>
-                                            controller.setActiveFilter(
-                                              ActiveFilter.tag,
-                                              entry.key,
+                                    shrinkWrap: true,
+                                    scrollDirection: Axis.horizontal,
+                                    children: [
+                                      ...ActiveFilter.values
+                                          .where(
+                                            (filter) =>
+                                                filter != ActiveFilter.tag,
+                                          )
+                                          .map(
+                                            (filter) => Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 4.0,
+                                                  ),
+                                              child: Center(
+                                                child: FilterChip(
+                                                  selected:
+                                                      filter ==
+                                                      controller.activeFilter,
+                                                  onSelected: (_) => controller
+                                                      .setActiveFilter(
+                                                        filter,
+                                                        null,
+                                                      ),
+                                                  label: Text(
+                                                    filter.toLocalizedString(
+                                                      context,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
                                             ),
-                                        // Messenger: Archiv-Tag übersetzt.
-                                        label: Text(
-                                          roomTagLabel(
-                                            L10n.of(context),
-                                            entry.key,
+                                          ),
+                                      ...controller.roomTags.entries.map(
+                                        (entry) => Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 4.0,
+                                          ),
+                                          child: Center(
+                                            child: FilterChip(
+                                              selected:
+                                                  entry.key ==
+                                                  controller.activeTag,
+                                              onSelected: (_) =>
+                                                  controller.setActiveFilter(
+                                                    ActiveFilter.tag,
+                                                    entry.key,
+                                                  ),
+                                              // Messenger: Archiv-Tag übersetzt.
+                                              label: Text(
+                                                roomTagLabel(
+                                                  L10n.of(context),
+                                                  entry.key,
+                                                ),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
+                                      // Messenger: ohne Seitenleiste (Handy) stehen die
+                                      // Spaces als Chips am Ende der Zeile.
+                                      if (!FluffyThemes.isColumnMode(context))
+                                        ...spaceFilterChips(
+                                          context,
+                                          controller,
+                                        ),
+                                    ],
                                   ),
-                                ),
-                                // Messenger: ohne Seitenleiste (Handy) stehen die
-                                // Spaces als Chips am Ende der Zeile.
-                                if (!FluffyThemes.isColumnMode(context))
-                                  ...spaceFilterChips(context, controller),
-                              ],
-                            ),
-                          )
+                                )
                         : null,
                   ),
                   MotionReveal(
@@ -349,6 +365,7 @@ class ChatListViewBody extends StatelessWidget {
                                   room,
                                   space: space,
                                   key: Key('chat_list_item_${room.id}'),
+                                  compact: compact,
                                   filter: filter,
                                   onTap: () => controller.onChatTap(room),
                                   onLongPress: (context, [globalPosition]) =>
@@ -373,6 +390,7 @@ class ChatListViewBody extends StatelessWidget {
                                 child: PersonChatListItem(
                                   entry,
                                   key: Key('person_chat_item_${entry.key}'),
+                                  compact: compact,
                                   filter: filter,
                                   onTap: () => context.go(entry.route),
                                   // Messenger: Kontextmenü für den neuesten Raum;
@@ -405,6 +423,7 @@ class ChatListViewBody extends StatelessWidget {
                                 room,
                                 space: space,
                                 key: Key('chat_list_item_${room.id}'),
+                                compact: compact,
                                 filter: filter,
                                 onTap: () => controller.onChatTap(room),
                                 onLongPress: (context, [globalPosition]) =>
@@ -546,4 +565,79 @@ class _SearchItem extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Messenger: Filter der kompakten Chatliste als ein Knopf mit dem gewählten
+/// Filter; das Menü bietet dieselben Filter wie die Chips der breiten Liste.
+class _CompactFilterButton extends StatelessWidget {
+  final ChatListController controller;
+
+  const _CompactFilterButton(this.controller);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final activeTag = controller.activeTag;
+    final label =
+        controller.activeFilter == ActiveFilter.tag && activeTag != null
+        ? roomTagLabel(l10n, activeTag)
+        : controller.activeFilter.toLocalizedString(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: PopupMenuButton<(ActiveFilter, String?)>(
+          initialValue: (controller.activeFilter, activeTag),
+          onSelected: (value) => controller.setActiveFilter(value.$1, value.$2),
+          itemBuilder: (context) => [
+            for (final filter in ActiveFilter.values.where(
+              (filter) => filter != ActiveFilter.tag,
+            ))
+              PopupMenuItem(
+                value: (filter, null),
+                child: Text(filter.toLocalizedString(context)),
+              ),
+            for (final tag in controller.roomTags.keys)
+              PopupMenuItem(
+                value: (ActiveFilter.tag, tag),
+                child: Text(roomTagLabel(l10n, tag)),
+              ),
+          ],
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.filter_list,
+                  size: 18,
+                  color: theme.colorScheme.onSecondaryContainer,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: theme.colorScheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.arrow_drop_down,
+                  color: theme.colorScheme.onSecondaryContainer,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
