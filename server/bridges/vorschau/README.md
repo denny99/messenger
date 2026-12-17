@@ -98,6 +98,14 @@ docker compose restart synapse && docker compose up -d vorschau
 docker compose logs -f vorschau
 ```
 
+Damit die App die Karten direkt holen kann, braucht der Proxy `bridge-provision` den Eintrag
+`vorschau vorschau:29342;` in `bridges/provision/nginx.conf` (steht im Beispiel schon drin), danach
+`docker compose restart bridge-provision`. Port 29342 nicht nach außen freigeben. Prüfen:
+
+```bash
+curl -s -X POST -d '{"url":"x"}' https://<domain>/_matrix/provision/vorschau/v3/preview   # → M_MISSING_TOKEN, 401
+```
+
 **Forge-Login (`-forge-login`):** registriert den Dienst beim User Management (einmal, wird wiederverwendet) und gibt
 einen Link aus. Im Browser anmelden und zustimmen; danach springt der Browser auf
 `http://127.0.0.1:8976/callback?code=…` und zeigt einen Fehler, weil dort nichts läuft. Das ist richtig: die ganze
@@ -108,9 +116,11 @@ neu anmelden.
 `-g` setzt `as_token`, `hs_token` und `pickle_key` in der Config (nur wenn leer) und schreibt die Registrierung.
 Ein zweites `-g` ändert die Tokens nicht.
 
-**Benutzen:** den Bot `@vorschau:<domain>` in einen Raum einladen, einen Forge- oder GitHub-Link schicken. Nach ein
-bis zwei Sekunden hängt die Karte unter der Nachricht. Im Log steht je Link `Karte gesendet` oder der Grund, warum
-nicht (z. B. `HTTP 401` = Zugang falsch, `Keine Vorschau` = Forge kennt den Link nicht).
+**Benutzen:** nichts zu tun. Einen Forge- oder GitHub-Link schicken, die App holt die Karte selbst (im Log
+`Karte geliefert (App)`). Nur für Clients ohne diesen Abruf: den Bot `@vorschau:<domain>` in den Raum einladen, dann
+hängt er die Karte nach ein bis zwei Sekunden an die Nachricht (im Log `Karte gesendet`). Wenn keine Karte kommt,
+steht der Grund im Log (z. B. `HTTP 401` = Zugang falsch, `Keine Vorschau` = Forge kennt den Link nicht;
+`M_FORBIDDEN` an die App = Nutzer nicht in `allowed_inviters`).
 
 ## Entwickeln
 
@@ -129,6 +139,8 @@ cryptohelper) einen verschlüsselten Raum anlegen, `@vorschau` einladen und eine
 
 - Bearbeitete Nachrichten bekommen keine neue Karte; gelöschte Nachrichten behalten ihre Karte im Verlauf
   (die App zeigt sie nicht mehr, weil die Nachricht fehlt).
+- Die App fragt nur bei Forge-Links und GitHub-PRs, -Issues und -Commits (`isPreviewServiceUrl`); neue Anbieter
+  brauchen auch dort einen Eintrag.
 - Nach einer Pause holt der Bot höchstens Nachrichten der letzten fünf Minuten vor dem Start nach.
 - Die App zeigt jede `com.deltastone.link_preview`-Karte im Raum, egal wer sie schickt. Wer Mitglied ist, könnte also
   eine falsche Karte an fremde Nachrichten hängen.

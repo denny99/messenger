@@ -58,10 +58,11 @@ itself, installation, translations, community, bug reports about the base app) p
 - **Claude Code sessions as chats:** with the bridge [mautrix-claudecode](https://github.com/denny99/mautrix-claudecode)
   (its own repository) and its Claude Code mod, every local Claude Code session is a chat; a reply there becomes the
   next prompt. Each session stays a separate chat with a Claude Code badge.
-- **Link cards for logins-only links:** a small server-side service, `server/bridges/vorschau/`, reads the rooms it
-  is invited to (encrypted ones too), fetches Forge tickets and private GitHub pull requests, issues and commits with
-  tokens from its own server config, and attaches a card to the message. The app needs no tokens; it shows the card
-  like any other link preview.
+- **Link cards for logins-only links:** a small server-side service, `server/bridges/vorschau/`, builds cards for
+  Forge tickets and private GitHub pull requests, issues and commits with the access in its own server config (Forge
+  via OAuth). The app asks it directly with its Matrix token, through the same proxy as bridge provisioning, so no bot
+  has to be in the room and encrypted rooms work too. The app needs no tokens; it shows the card like any other link
+  preview. Optionally the service's bot attaches cards in rooms it is invited to.
 - **Less bridge noise:** no notifications for invites from bridges, bots and puppets do not count as members or
   unverified devices, bot chats only show while unread, automatic system events stay hidden, and names come without
   suffixes like "(WA)" or "(Signal)".
