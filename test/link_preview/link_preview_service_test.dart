@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/link_preview/link_preview_card.dart';
 import 'package:fluffychat/link_preview/link_preview_model.dart';
 import 'package:fluffychat/link_preview/link_preview_service.dart';
+import 'package:fluffychat/link_preview/url_patterns.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -56,6 +59,100 @@ void main() {
       await s.fetch('https://video.example.com/v/1');
       expect(requests, hasLength(2));
       expect(s.cached('https://video.example.com/v/1')?.title, 'Clip');
+    });
+
+    test('Vorschau-Dienst: Karte mit dem Matrix-Token der App', () async {
+      final homeserver = Uri.parse('https://family-price.de');
+      final sent = <http.Request>[];
+      final s = LinkPreviewService(
+        persist: false,
+        now: () => now,
+        httpClient: MockClient((request) async {
+          sent.add(request);
+          final body = jsonDecode(request.body) as Map;
+          if (body['url'] == 'https://forge.deltastone.com/settings') {
+            return http.Response('{}', 200);
+          }
+          return http.Response(
+            jsonEncode({
+              'url': body['url'],
+              'cardsV2': [
+                {
+                  'cardId': 'forge-link-preview',
+                  'card': {
+                    'header': {
+                      'title': 'OMNI-7',
+                      'subtitle': 'Karten im Messenger',
+                    },
+                  },
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      final p = await s.fetchFromPreviewService(
+        'https://forge.deltastone.com/ticket/abc',
+        homeserver: homeserver,
+        accessToken: 'tok',
+      );
+      expect(p?.title, 'OMNI-7');
+      expect(p?.url, 'https://forge.deltastone.com/ticket/abc');
+      expect(p?.source, LinkPreviewSource.googleChatCard);
+      expect(
+        sent.single.url.toString(),
+        'https://family-price.de/_matrix/provision/vorschau/v3/preview',
+      );
+      expect(sent.single.method, 'POST');
+      expect(sent.single.headers['Authorization'], 'Bearer tok');
+
+      // {} heißt: keine Karte, die App macht wie bisher weiter.
+      expect(
+        await s.fetchFromPreviewService(
+          'https://forge.deltastone.com/settings',
+          homeserver: homeserver,
+          accessToken: 'tok',
+        ),
+        isNull,
+      );
+    });
+
+    test('Vorschau-Dienst: Fehler wirft, damit die App zurückfällt', () async {
+      final s = LinkPreviewService(
+        persist: false,
+        httpClient: MockClient((_) async => http.Response('', 404)),
+      );
+      await expectLater(
+        s.fetchFromPreviewService(
+          'https://forge.deltastone.com/ticket/abc',
+          homeserver: Uri.parse('https://family-price.de'),
+          accessToken: 'tok',
+        ),
+        throwsA(isA<http.ClientException>()),
+      );
+    });
+
+    test('Nur Forge und GitHub-PRs, Issues, Commits gehen an den Dienst', () {
+      for (final url in [
+        'https://forge.deltastone.com/ticket/abc',
+        'https://forge.deltastone.com/wiki-pages/p/s',
+        'https://github.com/denny99/messenger/pull/12',
+        'https://github.com/deltastone/ds-forge/issues/5',
+        'https://github.com/denny99/messenger/commit/2349ad0',
+      ]) {
+        expect(isPreviewServiceUrl(url), isTrue, reason: url);
+      }
+      for (final url in [
+        'https://forge.deltastone.com/',
+        'http://forge.deltastone.com/ticket/abc',
+        'https://github.com/denny99/messenger',
+        'https://example.org/ticket/1',
+      ]) {
+        expect(isPreviewServiceUrl(url), isFalse, reason: url);
+      }
     });
 
     test('Login-Seite ergibt die Muster-Karte', () async {

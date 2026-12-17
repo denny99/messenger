@@ -94,6 +94,24 @@ String? soleLink(String body) {
   return m != null && m.end == url.length ? url : null;
 }
 
+/// Links, für die der Vorschau-Dienst auf dem Server Karten baut: Forge und
+/// GitHub (Pull Requests, Issues, Commits, auch aus privaten Repos). Für
+/// alles andere fragt die App ihn gar nicht erst.
+bool isPreviewServiceUrl(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.scheme != 'https') return false;
+  final host = uri.host.toLowerCase();
+  if (host == 'forge.deltastone.com') {
+    return uri.pathSegments.any((s) => s.isNotEmpty);
+  }
+  if (host == 'github.com') {
+    final seg = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    return seg.length >= 4 &&
+        const {'pull', 'issues', 'commit'}.contains(seg[2]);
+  }
+  return false;
+}
+
 /// Schlichte Karte aus der Form der URL, oder `null`.
 LinkPreview? patternPreview(String url) {
   final uri = Uri.tryParse(url);

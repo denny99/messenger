@@ -3,9 +3,19 @@
 Go, mautrix-go v0.24.2 (wie `zuhause` und `teamspeak`), Verschlüsselung über goolm (kein libolm).
 
 Manche Links zeigen ohne Anmeldung nichts: Forge (Login-Seite) und private GitHub-Repos. Google Chat, Slack und Teams
-lösen das am Server, mit einer App, die die Daten lesen darf. Der Vorschau-Dienst macht dasselbe für Matrix: Ein Bot
-liest die Nachrichten in seinen Räumen, erkennt Links nach festen Mustern, holt die Daten mit den Zugängen aus
-**seiner** Config und hängt eine Karte an die Nachricht. Die App braucht dafür keine Tokens.
+lösen das am Server, mit einer App, die die Daten lesen darf. Der Vorschau-Dienst macht dasselbe für Matrix: Er holt
+die Daten mit den Zugängen aus **seiner** Config und baut eine Karte. Die App braucht dafür keine Tokens.
+
+Zwei Wege zur Karte:
+
+- **Direkt für die App** (Standard): Für Forge- und GitHub-Links fragt die App
+  `POST /_matrix/provision/vorschau/v3/preview` mit `{"url": "…"}` und ihrem Matrix-Token, so wie sie die
+  Provisioning-API der Bridges fragt. Der Proxy `bridge-provision` reicht das an Port 29342 des Dienstes weiter
+  (`api.listen`). Der Dienst prüft das Token per `whoami` beim Homeserver (5 min gemerkt), lässt nur Nutzer aus
+  `allowed_inviters` zu und antwortet `{"url", "cardsV2"}` oder `{}`. Kein Bot im Raum, auch in verschlüsselten
+  Räumen und schon bei der ersten Nachricht. Die App merkt sich die Karte 24 h (`lib/link_preview/link_preview_service.dart`).
+- **Bot im Raum**: Wer `@vorschau` in einen Raum einlädt, bekommt die Karte als Event an der Nachricht (unten). Das
+  ist nur nötig für Clients ohne den direkten Abruf.
 
 | Anbieter | Links | Zugang |
 |---|---|---|

@@ -72,3 +72,19 @@ func TestForgeOAuthDefaults(t *testing.T) {
 		t.Fatalf("Standardwerte falsch: %+v", o)
 	}
 }
+
+func TestUserAllowed(t *testing.T) {
+	c := &Config{AllowedInviters: []string{"family-price.de", "@gast:example.org"}}
+	for user, want := range map[string]bool{
+		"@denny:family-price.de":     true,
+		"@gast:example.org":          true,
+		"@anders:example.org":        false,
+		"@x:evil-family-price.de":    false,
+		"family-price.de":            false,
+		"@x:family-price.de.evil.io": false,
+	} {
+		if got := c.UserAllowed(user); got != want {
+			t.Errorf("%s: %v", user, got)
+		}
+	}
+}

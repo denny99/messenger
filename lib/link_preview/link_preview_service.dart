@@ -2,6 +2,9 @@
 //
 // Reihenfolge je Link (siehe auch message_link_previews.dart):
 // 1. Karten aus der Nachricht (Bridge, Bot, Vorschau-Dienst) – ohne Abruf.
+// 1b. Forge und GitHub: der Vorschau-Dienst auf dem Server
+//    (`/_matrix/provision/vorschau/v3/preview`, mit dem Matrix-Token der App).
+//    Er hat die Zugänge, die das Gerät nicht hat; `{}` heißt weiter wie unten.
 // 2. Das Gerät ruft die Seite ab: oEmbed, Open Graph, Twitter, JSON-LD, HTML.
 // 3. Klappt das nicht (oder im Web wegen CORS): `/preview_url` des Homeservers.
 // 4. Sonst eine schlichte Karte aus der Form der URL (GitHub, Forge).
@@ -76,7 +79,20 @@ class LinkPreviewService {
     if (hasCachedResult(url)) return cached(url);
 
     LinkPreview? preview;
-    if (!kIsWeb) {
+    final token = client?.accessToken;
+    final homeserver = client?.homeserver;
+    if (token != null && homeserver != null && isPreviewServiceUrl(url)) {
+      try {
+        preview = await fetchFromPreviewService(
+          url,
+          homeserver: homeserver,
+          accessToken: token,
+        );
+      } catch (e) {
+        Logs().v('[LinkPreview] Vorschau-Dienst $url: $e');
+      }
+    }
+    if (preview == null && !kIsWeb) {
       try {
         preview = await fetchFromPage(url);
       } catch (e) {
@@ -199,6 +215,38 @@ class LinkPreviewService {
     );
     await done.future.timeout(timeout, onTimeout: () => sub.cancel());
     return (response.request?.url ?? uri, contentType, builder.takeBytes());
+  }
+
+  /// Fragt den Vorschau-Dienst auf dem Server nach einer Karte für [url].
+  /// `null`, wenn er keine hat (`{}`); wirft bei Netz- oder Serverfehlern.
+  @visibleForTesting
+  Future<LinkPreview?> fetchFromPreviewService(
+    String url, {
+    required Uri homeserver,
+    required String accessToken,
+  }) async {
+    final response = await _http
+        .post(
+          homeserver.replace(path: '/_matrix/provision/vorschau/v3/preview'),
+          headers: {
+            'User-Agent': userAgent,
+            'Authorization': 'Bearer $accessToken',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'url': url}),
+        )
+        .timeout(timeout);
+    if (response.statusCode != 200) {
+      throw http.ClientException(
+        'Vorschau-Dienst: HTTP ${response.statusCode}',
+        response.request?.url,
+      );
+    }
+    final json = jsonDecode(utf8.decode(response.bodyBytes));
+    if (json is! Map || json['cardsV2'] == null) return null;
+    // Die Karte gehört zu der URL, nach der gefragt wurde.
+    return previewFromCardEntry({...json.cast<String, Object?>(), 'url': url});
   }
 
   @visibleForTesting

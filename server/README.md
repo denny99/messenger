@@ -193,18 +193,20 @@ Besonderheiten:
   Chat, nie als Person. Die Dateien gehören UID 1337.
 - **Vorschau** (eigener Dienst, kein Netz; Quelltext und Einrichtung in
   [`bridges/vorschau/README.md`](bridges/vorschau/README.md)): Forge und private GitHub-Repos zeigen ohne Anmeldung
-  nichts. Der Bot `@vorschau` liest die Nachrichten der Räume, in die ihn jemand einlädt (auch verschlüsselte),
-  holt Ticket, Pull Request, Issue oder Commit mit den Zugängen aus **seiner** Config und hängt eine Karte an die
-  Nachricht (Event `com.deltastone.link_preview`). Die App braucht dafür keine Tokens. Zugänge: ein GitHub-Token
-  nur mit Lese-Rechten, für Forge ein deltastone-API-Token für den Endpoint `/api/integrations/link-preview`
-  ([Hintergrund](bridges/vorschau/docs/forge-endpoint.md)) oder ein Lese-Nutzer. Kein Provisioning, keine Datenbank in Postgres (SQLite
-  in `data/vorschau`). Die Dateien gehören UID 1337.
+  nichts. Die App fragt den Dienst für Forge- und GitHub-Links direkt (`/_matrix/provision/vorschau/v3/preview`,
+  mit ihrem Matrix-Token über den Proxy `bridge-provision`, siehe unten); er holt Ticket, Pull Request, Issue oder
+  Commit mit den Zugängen aus **seiner** Config und liefert eine Karte. Daneben hängt der Bot `@vorschau` Karten an
+  Nachrichten in Räumen, in die ihn jemand einlädt. Die App braucht dafür keine Tokens. Zugänge: ein GitHub-Token
+  nur mit Lese-Rechten, für Forge OAuth am User Management (einmal `-forge-login`) oder ein deltastone-API-Token
+  für den Endpoint `/api/integrations/link-preview` ([Hintergrund](bridges/vorschau/docs/forge-endpoint.md)) oder
+  ein Lese-Nutzer. Keine Datenbank in Postgres (SQLite in `data/vorschau`). Die Dateien gehören UID 1337.
 - **Discord** (v0.7.x) nutzt noch das alte Config-Format: Bot, Ghosts und Namen stehen unter `appservice` und `bridge` statt unter `network`.
 
 ### Provisioning von außen
 
 Bei bridgev2-Bridges (WhatsApp, Signal, Telegram, Steam, Mail, Zuhause, TeamSpeak) spricht „Netze verbinden“ nicht
-mit dem Bot, sondern mit der Provisioning-API der Bridge; über sie legt die App auch Mail-Gruppen an. Die App ruft
+mit dem Bot, sondern mit der Provisioning-API der Bridge; über sie legt die App auch Mail-Gruppen an. Über denselben
+Weg holt sie Karten beim Vorschau-Dienst (`vorschau`, Port 29342). Die App ruft
 `https://example.org/_matrix/provision/<netz>/v3/…` auf. Der Proxy `bridge-provision` (in
 `docker-compose.example.yml`, Config `bridges/provision/nginx.conf`) reicht das an die Bridge weiter:
 

@@ -132,7 +132,7 @@ services:
     image: local/vorschau:0.1.0
     restart: unless-stopped
     volumes: [./data/vorschau:/data]
-    networks: [matrix]         # braucht Synapse und Internet (Forge, GitHub), keinen offenen Port
+    networks: [matrix]         # braucht Synapse und Internet; Port 29342 nur für bridge-provision, nicht veröffentlichen
 
   hermes:                      # optional: KI-Agent für den Chat „Hermes“ der Zuhause-Bridge (hermes/README.md)
     image: nousresearch/hermes-agent:v0.23.6
