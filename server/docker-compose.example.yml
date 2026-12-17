@@ -127,6 +127,13 @@ services:
     volumes: [./data/zuhause:/data]
     networks: [matrix]         # Home Assistant muss von diesem Container aus erreichbar sein
 
+  vorschau:                    # optional: Karten für Forge- und GitHub-Links (bridges/vorschau/README.md)
+    build: ./bridges/vorschau
+    image: local/vorschau:0.1.0
+    restart: unless-stopped
+    volumes: [./data/vorschau:/data]
+    networks: [matrix]         # braucht Synapse und Internet (Forge, GitHub), keinen offenen Port
+
   hermes:                      # optional: KI-Agent für den Chat „Hermes“ der Zuhause-Bridge (hermes/README.md)
     image: nousresearch/hermes-agent:v0.23.6
     restart: unless-stopped

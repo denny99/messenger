@@ -1,0 +1,74 @@
+# Vorschau-Dienst: hängt Karten für Forge- und GitHub-Links an Nachrichten (Event
+# com.deltastone.link_preview, m.reference auf die Nachricht). Siehe README.md.
+
+homeserver:
+    # Adresse von Synapse aus dem Container (Netz matrix).
+    address: http://synapse:8008
+    # Server-Name (der Teil hinter dem Doppelpunkt in Matrix-IDs).
+    domain: family-price.de
+
+appservice:
+    id: vorschau
+    # Werden mit -g erzeugt, nicht von Hand setzen.
+    as_token: ""
+    hs_token: ""
+    # Der Bot heißt @<username>:<domain>.
+    username: vorschau
+    displayname: Vorschau
+    # mxc://-Adresse eines Bildes, leer = keines.
+    avatar: ""
+
+# Wer den Bot in Räume einladen darf: ganze Server oder einzelne Matrix-IDs.
+allowed_inviters:
+    - family-price.de
+
+# SQLite-Datei für Sync-Stand, Raumzustand und Schlüssel (verschlüsselte Räume).
+database: /data/vorschau.db
+# Schlüssel für die gespeicherten Olm/Megolm-Sitzungen. Wird mit -g erzeugt; nie ändern,
+# sonst kann der Bot alte Sitzungen nicht mehr lesen.
+pickle_key: ""
+
+# HTTP-Endpoint für die App: POST /_matrix/provision/v3/preview mit dem Matrix-Token der App.
+# Von außen über den Proxy bridge-provision (/_matrix/provision/vorschau/v3/preview).
+# Leer = :29342, "-" = aus. Zugelassen sind dieselben Nutzer wie bei allowed_inviters.
+api:
+    listen: ""
+
+# Höchstens so viele Karten je Nachricht (der Messenger zeigt 2).
+max_cards: 2
+
+# Forge (Produktion, nur lesen). Ein Zugang reicht; preview_url gewinnt.
+# Geheimnisse auch per Umgebung: VORSCHAU_FORGE_PREVIEW_TOKEN, VORSCHAU_FORGE_USERNAME,
+# VORSCHAU_FORGE_PASSWORD.
+forge:
+    base_url: https://forge.deltastone.com
+    # Hosts, deren Links Forge-Links sind. Leer = Host aus base_url.
+    hosts: []
+    # Weg 1: Forge-Endpoint, der für eine URL die fertige Karte liefert (gleiche Karte wie in
+    # Google Chat): https://forge.deltastone.com/api/integrations/link-preview. Siehe
+    # docs/forge-endpoint.md. Anmeldung per OAuth (besser, erneuert sich selbst) oder mit einem
+    # festen deltastone-API-Token in preview_token. OAuth gewinnt, wenn beides gesetzt ist.
+    preview_url: ""
+    preview_token: ""
+    oauth:
+        # User Management, z. B. https://user.deltastone.com. Leer = kein OAuth.
+        # Danach einmal: docker compose run --rm vorschau -forge-login -c /data/config.yaml
+        issuer: ""
+        # Standard Forge:read (nur lesen, nur Forge).
+        scope: ""
+        # Standard /data/forge-oauth.json (Client und Tokens; gehört UID 1337, nicht ins Backup-Repo).
+        state_file: ""
+    # Weg 2: ein deltastone-Nutzer, der nur lesen darf. Nur Ticket-Links.
+    username: ""
+    password: ""
+
+# GitHub: Pull Requests, Issues und Commits, auch aus privaten Repos.
+# Fine-grained Token mit Lesezugriff (Metadata, Contents, Issues, Pull requests).
+# Auch per Umgebung: VORSCHAU_GITHUB_TOKEN.
+github:
+    token: ""
+    # Nur Links dieser Konten/Organisationen. Leer = alles, was das Token sehen darf.
+    owners: []
+
+# debug, info, warn, error
+log_level: info

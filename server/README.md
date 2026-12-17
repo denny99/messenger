@@ -2,7 +2,8 @@
 
 Der Messenger ist ein Matrix-Client. Alles, was er aus WhatsApp, Signal, Telegram, Discord, Google Chat, Steam,
 Mail und TeamSpeak zeigt, kommt über **Bridges** auf einem eigenen Matrix-Server; dazu optional **Zuhause**
-(Home Assistant und der KI-Agent Hermes). Diese Anleitung baut den Server dafür auf:
+(Home Assistant und der KI-Agent Hermes) und der **Vorschau-Dienst** (Karten für Forge- und private GitHub-Links).
+Diese Anleitung baut den Server dafür auf:
 Synapse, Postgres, die Bridges, Push für iPhone und Android. Am Ende meldest du dich in der App an und verbindest die
 Netze unter *Einstellungen → Netze verbinden*.
 
@@ -28,6 +29,7 @@ In diesem Ordner:
 | `bridges/<bridge>/` | Eigene Images: Dockerfile plus Patch auf eine gepinnte Upstream-Version, siehe [Patches](#patches) |
 | `bridges/provision/nginx.conf` | Kleiner Proxy, über den die App die Bridges von außen erreicht, siehe [Provisioning von außen](#provisioning-von-außen) |
 | `bridges/teamspeak/`, `bridges/zuhause/` | Eigene Bridges (Go, Quelltext hier), je mit README |
+| `bridges/vorschau/` | Vorschau-Dienst (Go, Quelltext hier): Karten für Links, die nur mit Anmeldung etwas zeigen |
 | `hermes/` | Minimales Setup für den KI-Agenten Hermes (optional, für den Chat „Hermes“ der Zuhause-Bridge) |
 
 > Die Dockerfiles bauen aus den Upstream-Repos (GitHub) und wenden die Patches an. Kommentare darin nennen
@@ -146,6 +148,7 @@ Namen von Bot und Ghosts je Netz:
 | E-Mail | `@emailbot` | `@email_…` | `matrimail` (mit Patches) |
 | TeamSpeak | `@teamspeakbot` | `@teamspeak_<uid hex>` | eigene Bridge `bridges/teamspeak/` (nur Text, SSH-Query) |
 | Zuhause | `@zuhausebot` | `@zuhause_…` | eigene Bridge `bridges/zuhause/` (Home Assistant, Hermes) |
+| Vorschau | `@vorschau` | – | eigener Dienst `bridges/vorschau/` (Karten für Forge- und GitHub-Links) |
 | Claude Code | `@claudecodebot` | `@claudecode_<Sitzungs-ID>` | eigene Bridge [`mautrix-claudecode`](https://github.com/denny99/mautrix-claudecode) (eigenes Repo) |
 
 Registrierung erzeugen und bei Synapse eintragen:
@@ -188,6 +191,14 @@ Besonderheiten:
   [`claudecode-bridge`](https://github.com/denny99/claude-plugins/tree/main/plugins/claudecode-bridge), der über eine
   kleine HTTP-API mit geteiltem Token spricht; Port 29343 nur im LAN freigeben. Die App zeigt jede Sitzung als eigenen
   Chat, nie als Person. Die Dateien gehören UID 1337.
+- **Vorschau** (eigener Dienst, kein Netz; Quelltext und Einrichtung in
+  [`bridges/vorschau/README.md`](bridges/vorschau/README.md)): Forge und private GitHub-Repos zeigen ohne Anmeldung
+  nichts. Der Bot `@vorschau` liest die Nachrichten der Räume, in die ihn jemand einlädt (auch verschlüsselte),
+  holt Ticket, Pull Request, Issue oder Commit mit den Zugängen aus **seiner** Config und hängt eine Karte an die
+  Nachricht (Event `com.deltastone.link_preview`). Die App braucht dafür keine Tokens. Zugänge: ein GitHub-Token
+  nur mit Lese-Rechten, für Forge ein deltastone-API-Token für den Endpoint `/api/integrations/link-preview`
+  ([Hintergrund](bridges/vorschau/docs/forge-endpoint.md)) oder ein Lese-Nutzer. Kein Provisioning, keine Datenbank in Postgres (SQLite
+  in `data/vorschau`). Die Dateien gehören UID 1337.
 - **Discord** (v0.7.x) nutzt noch das alte Config-Format: Bot, Ghosts und Namen stehen unter `appservice` und `bridge` statt unter `network`.
 
 ### Provisioning von außen
