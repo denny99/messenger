@@ -218,20 +218,8 @@ class ChatDetailsView extends StatelessWidget {
                           padding: const EdgeInsets.all(8.0),
                           child: Center(
                             child: TextButton.icon(
-                              onPressed:
-                                  room.isDirectChat ||
-                                      !room.canChangeStateEvent(
-                                        EventTypes.RoomName,
-                                      )
-                                  ? null
-                                  : controller.setDisplaynameAction,
-                              icon:
-                                  room.isDirectChat ||
-                                      !room.canChangeStateEvent(
-                                        EventTypes.RoomName,
-                                      )
-                                  ? null
-                                  : Icon(Icons.edit_outlined, size: 16),
+                              onPressed: controller.setDisplaynameAction,
+                              icon: const Icon(Icons.edit_outlined, size: 16),
 
                               style: TextButton.styleFrom(
                                 foregroundColor: theme.colorScheme.onSurface,

@@ -104,6 +104,13 @@ void main() {
     expect(person.chats.single.name, 'Anna');
   });
 
+  test('eine Gruppe heißt nach ihrer Raum-ID', () {
+    setNames(ContactNames.empty.withName([waRoom.id], 'Web Dev'));
+    expect(waRoom.getDisplayNameWithoutBots(), 'Web Dev');
+    expect(waRoom.getNetworkDisplayName(), endsWith('Anna'));
+    expect(personOf(wa).name, 'Anna', reason: 'die Person bleibt');
+  });
+
   test('leerer Name nimmt den eigenen zurück', () {
     final names = ContactNames.empty.withName([wa, discord], 'A');
     expect(names.withName([wa, discord], '  ').names, isEmpty);

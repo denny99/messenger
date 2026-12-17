@@ -5,6 +5,8 @@
 
 import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:fluffychat/contacts/contact_names.dart';
+import 'package:fluffychat/contacts/rename_contact.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_details/chat_details_view.dart';
@@ -44,6 +46,16 @@ class ChatDetailsController extends State<ChatDetails> {
     final l10n = L10n.of(context);
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final room = Matrix.of(context).client.getRoomById(RoomId(roomId!))!;
+    // Messenger (Umbenennen): Einzelchats und Gruppen, deren Namen man nicht
+    // ändern darf (Bridges), bekommen einen eigenen Namen nur in der App.
+    if (room.isDirectChat ||
+        !room.canChangeStateEvent(EventTypes.RoomName) ||
+        ContactNames.of(room.client).names.containsKey(room.id)) {
+      if (await showRenameRoomDialog(context, room) && mounted) {
+        setState(() {});
+      }
+      return;
+    }
     final input = await showTextInputDialog(
       context: context,
       title: l10n.changeTheNameOfTheGroup,

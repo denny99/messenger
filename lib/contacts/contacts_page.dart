@@ -11,7 +11,6 @@ import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/user_dialog.dart';
 import 'package:fluffychat/widgets/empty_state.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -30,6 +29,7 @@ import 'contact_names.dart';
 import 'contact_widgets.dart';
 import 'network_reach.dart';
 import 'person_media_view.dart';
+import 'rename_contact.dart';
 import 'split_person.dart';
 import 'write_email.dart';
 
@@ -834,33 +834,14 @@ class _PersonSheet extends StatelessWidget {
   /// Messenger (Umbenennen): eigener Name nur in der App, auf allen Geräten.
   /// Ein leeres Feld bringt den ursprünglichen Namen zurück.
   Future<void> _rename(BuildContext context) async {
-    final l10n = L10n.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final client = Matrix.of(context).client;
-    final input = await showTextInputDialog(
-      context: context,
-      title: l10n.contactsRename,
-      message: l10n.contactsRenameMessage,
-      okLabel: l10n.save,
-      hintText: person.originalName,
-      initialText: person.name,
-      maxLength: 100,
-      autocorrect: false,
+    final renamed = await showRenameDialog(
+      context,
+      client: Matrix.of(context).client,
+      keys: person.keys,
+      name: person.name,
+      originalName: person.originalName,
     );
-    if (input == null) return;
-    final name = input.trim();
-    try {
-      await ContactNames.of(client)
-          .withName(person.keys, name == person.originalName ? null : name)
-          .save(client);
-    } catch (e, s) {
-      Logs().w('Eigener Name nicht gespeichert', e, s);
-      messenger.showSnackBar(SnackBar(content: Text(l10n.contactsSaveFailed)));
-      return;
-    }
-    // Nicht auf den Sync warten: Chatliste, Chat und dieses Fenster.
-    PersonChats.existing(client)?.rebuild();
-    onRenamed();
+    if (renamed) onRenamed();
   }
 
   Future<void> _split(BuildContext context) async {

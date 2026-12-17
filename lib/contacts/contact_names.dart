@@ -22,7 +22,7 @@ bool changesContacts(SyncUpdate sync) =>
 /// Sie liegen in den Account-Daten, gelten also auf allen Geräten. Schlüssel
 /// sind die von `ContactPerson.keys`; am Namen aus dem Adressbuch (`ab:…`)
 /// hängt ein Name nur, wenn die Person keinen Chat hat, sonst träfe er auch
-/// einen zweiten Eintrag gleichen Namens.
+/// einen zweiten Eintrag gleichen Namens. Eine Gruppe hat die Raum-ID.
 ///
 /// Form: `{"names": {"@whatsapp_49…:server": "Anna", …}}`. Die iPhone-
 /// Extension liest dieselbe Form (NotificationText.customNames).

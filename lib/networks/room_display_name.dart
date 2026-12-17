@@ -41,7 +41,7 @@ extension RoomDisplayNameWithoutBots on Room {
   /// wenn der Raum keinen eigenen Namen hat und der Name aus den Mitgliedern
   /// zusammengesetzt wird.
   /// Ohne die Netz-Endungen der Bridges (siehe [withoutNetworkSuffix]).
-  /// Ein Einzelchat heißt wie der selbst umbenannte Kontakt.
+  /// Selbst umbenannte Gruppen und Kontakte (Einzelchats) heißen so.
   String getDisplayNameWithoutBots([
     MatrixLocalizations i18n = const MatrixDefaultLocalizations(),
   ]) => _customName ?? getNetworkDisplayName(i18n);
@@ -54,6 +54,8 @@ extension RoomDisplayNameWithoutBots on Room {
   String? get _customName {
     final names = ContactNames.of(client).names;
     if (names.isEmpty) return null;
+    final own = names[id];
+    if (own != null) return own;
     final partner = directChatPartner(this);
     return partner == null ? null : names[partner];
   }

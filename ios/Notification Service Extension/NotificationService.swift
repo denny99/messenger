@@ -209,12 +209,12 @@ class NotificationService: UNNotificationServiceExtension {
             }
         }
 
-        // Messenger (Umbenennen): selbst vergebener Name des Gegenübers.
+        // Messenger (Umbenennen): selbst vergebener Name der Gruppe oder des
+        // Gegenübers.
         let customNames = getCustomNamesFromDatabase(database: database)
-        if let partner = customNames.isEmpty
-            ? nil : directPartner(database: database, roomId: roomId),
-            let customName = customNames[partner]
-        {
+        let partner = customNames.isEmpty
+            ? nil : directPartner(database: database, roomId: roomId)
+        if let customName = customNames[roomId] ?? partner.flatMap({ customNames[$0] }) {
             roomName = customName
             roomKnown = true
         }
