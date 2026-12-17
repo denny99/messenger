@@ -186,9 +186,14 @@ bool isChannelMessage(Event e) =>
 /// Messenger: Ob [e] den Kanal eines Personen-Chats wählt: eine Nachricht
 /// von der Person, nicht von einem selbst ([me]) und nicht vom Bot der
 /// Bridge (Fehler und Hinweise etwa des Mail-Bots sind keine Nachricht der
-/// Person und zogen den Chat sonst ins falsche Netz).
+/// Person und zogen den Chat sonst ins falsche Netz). Auch keine Mail von
+/// einer Sammeladresse (GitHub- und Forge-Benachrichtigungen im Namen der
+/// Person): Auf sie kann man nicht antworten.
 bool choosesChannel(Event e, String? me) =>
-    e.senderId != me && !isBridgeBot(e.senderId) && isChannelMessage(e);
+    e.senderId != me &&
+    !isBridgeBot(e.senderId) &&
+    !isCollectiveMailGhost(e.senderId) &&
+    isChannelMessage(e);
 
 /// Standard-Kanal eines Personen-Chats ohne geladenen Verlauf: der Raum, dessen
 /// letzte Nachricht die neueste eingehende ist ([choosesChannel]), sonst der

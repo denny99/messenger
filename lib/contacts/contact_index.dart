@@ -184,6 +184,30 @@ String? emailOfGhost(String userId) {
   return address.contains('@') ? address : null;
 }
 
+/// Ob der Ghost [userId] eine Sammeladresse der Mail-Bridge ist
+/// (GitHub-, Forge- und andere Benachrichtigungen, no-reply). matrimail
+/// bildet für Absender hinter einer Sammeladresse den Ghost aus Adresse und
+/// Name (`notifications@github.com#marvin-seith`, pkg/email/collective.go im
+/// Patch „kontakte“); Adressen ohne Namen erkennt das Muster des
+/// Local-Parts wie dort. Auf solche Mails kann man nicht antworten.
+bool isCollectiveMailGhost(String userId) {
+  final address = emailOfGhost(userId);
+  if (address == null) return false;
+  if (address.contains('#')) return true;
+  final at = address.lastIndexOf('@');
+  final local = address.substring(0, at);
+  final domain = address.substring(at + 1);
+  if (domain.startsWith('noreply.') || domain.startsWith('no-reply.')) {
+    return true;
+  }
+  return _collectiveLocalPart.hasMatch(local);
+}
+
+final _collectiveLocalPart = RegExp(
+  r'(^|[-_.+])(no-?reply|do-?not-?reply|dont-?reply|notifications?|notify|'
+  r'alerts?|mailer-daemon|bounces?)([-_.+]|$)',
+);
+
 /// Die Adressen aus dem Adressbuch, klein und ohne Doppelte, zu denen es noch
 /// keinen Mail-Chat gibt (für „E-Mail an …“ im Kanal-Menü).
 List<String> addressesWithoutEmailChat(

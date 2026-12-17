@@ -36,6 +36,35 @@ void main() {
     expect(emailOfGhost('@email_email=3akeine-adresse:x.de'), isNull);
   });
 
+  test('Sammeladressen der Mail-Bridge', () {
+    // Ghost aus Adresse und Name (GitHub im Namen von Marvin).
+    expect(
+      isCollectiveMailGhost(
+        '@email_email=3anotifications=40github.com=23marvin-seith:x.de',
+      ),
+      isTrue,
+    );
+    expect(
+      isCollectiveMailGhost('@email_email=3anoreply=40bank.de:x.de'),
+      isTrue,
+    );
+    expect(
+      isCollectiveMailGhost('@email_email=3ano-reply+abc=40shop.de:x.de'),
+      isTrue,
+    );
+    expect(
+      isCollectiveMailGhost('@email_email=3arepo=40noreply.github.com:x.de'),
+      isTrue,
+    );
+    // Normale Adressen und andere Netze nicht.
+    expect(
+      isCollectiveMailGhost('@email_email=3amarvin=40seithfamily.de:x.de'),
+      isFalse,
+    );
+    expect(isCollectiveMailGhost('@email_email=3anora=40x.de:x.de'), isFalse);
+    expect(isCollectiveMailGhost('@whatsapp_49157:x.de'), isFalse);
+  });
+
   test('Adressen ohne Mail-Chat fürs Kanal-Menü', () {
     expect(
       addressesWithoutEmailChat(
