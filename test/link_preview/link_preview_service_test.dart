@@ -161,6 +161,10 @@ void main() {
       final p = await s.fetch(url);
       expect(p?.source, LinkPreviewSource.pattern);
       expect(p?.kind, LinkPreviewKind.ticket);
+      // Die Muster-Karte ist ein Rückfall: nach einer Stunde neu versuchen.
+      expect(s.hasCachedResult(url), isTrue);
+      now = now.add(const Duration(minutes: 61));
+      expect(s.hasCachedResult(url), isFalse);
     });
 
     test(

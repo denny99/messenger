@@ -291,6 +291,14 @@ class LinkPreviewService {
       final now = _now();
       json.forEach((key, value) {
         final entry = _CacheEntry.fromJson(value);
+        // Muster-Karten für Links des Vorschau-Dienstes nach jedem Start neu
+        // holen: Sie stammen von einem Abruf ohne den Dienst (ältere Version,
+        // Dienst nicht erreichbar).
+        if (key is String &&
+            entry?.preview?.source == LinkPreviewSource.pattern &&
+            isPreviewServiceUrl(key)) {
+          return;
+        }
         if (key is String && entry != null && !entry.expired(now)) {
           _cache.putIfAbsent(key, () => entry);
         }
@@ -339,9 +347,11 @@ class _CacheEntry {
 
   _CacheEntry(this.preview, this.at);
 
+  /// Nichts gefunden oder nur die Muster-Karte (Rückfall, etwa weil der
+  /// Vorschau-Dienst nicht erreichbar war): nach einer Stunde neu versuchen.
   bool expired(DateTime now) =>
       now.difference(at) >
-      (preview == null
+      (preview == null || preview!.source == LinkPreviewSource.pattern
           ? LinkPreviewService.failureTtl
           : LinkPreviewService.ttl);
 
