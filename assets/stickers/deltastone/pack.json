@@ -86,6 +86,86 @@
       "file": "urlaub_anim.webp"
     },
     {
+      "key": "ticket_angelegt",
+      "body": "Ticket angelegt",
+      "file": "ticket_angelegt.webp"
+    },
+    {
+      "key": "in_progress",
+      "body": "Ticket in Progress",
+      "file": "in_progress.webp"
+    },
+    {
+      "key": "blockiert",
+      "body": "Ticket blockiert",
+      "file": "blockiert.webp"
+    },
+    {
+      "key": "rueckfrage",
+      "body": "Rückfrage",
+      "file": "rueckfrage.webp"
+    },
+    {
+      "key": "schau_ich_an",
+      "body": "Schau ich mir an",
+      "file": "schau_ich_an.webp"
+    },
+    {
+      "key": "pr_offen",
+      "body": "PR ist offen",
+      "file": "pr_offen.webp"
+    },
+    {
+      "key": "approved",
+      "body": "PR approved",
+      "file": "approved.webp"
+    },
+    {
+      "key": "merge_konflikt",
+      "body": "Merge-Konflikt",
+      "file": "merge_konflikt.webp"
+    },
+    {
+      "key": "bug_gefunden",
+      "body": "Bug gefunden",
+      "file": "bug_gefunden.webp"
+    },
+    {
+      "key": "bei_mir_gehts",
+      "body": "Bei mir geht’s",
+      "file": "bei_mir_gehts.webp"
+    },
+    {
+      "key": "ci_gruen",
+      "body": "CI ist grün",
+      "file": "ci_gruen.webp"
+    },
+    {
+      "key": "ci_rot",
+      "body": "CI ist rot",
+      "file": "ci_rot.webp"
+    },
+    {
+      "key": "rollback",
+      "body": "Rollback!",
+      "file": "rollback.webp"
+    },
+    {
+      "key": "daily",
+      "body": "Daily",
+      "file": "daily.webp"
+    },
+    {
+      "key": "fokuszeit",
+      "body": "Fokuszeit",
+      "file": "fokuszeit.webp"
+    },
+    {
+      "key": "mittag",
+      "body": "Mittagspause",
+      "file": "mittag.webp"
+    },
+    {
       "key": "weihnachten",
       "body": "deltastone: Frohe Weihnachten",
       "file": "weihnachten_anim.webp"

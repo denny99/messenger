@@ -414,6 +414,52 @@ S['halloween'] = (bat_d(-140, -160, 2.8) + bat_d(1170, -200, 2.2) + bat_d(1260, 
                   + text(500, 1360, 'Buh!', 320))
 
 
+# ---------------------------------------------------------------- developer everyday: tickets, PRs, CI, breaks
+BEFORE_DEV = set(S)
+GR, BL, PU = '#2E9E5B', '#2F6FDE', '#7C5CE0'
+base = lambda e='happy', m='open', dx=0, dy=0: signet() + eyes(e, dx, dy) + mouth(m)
+cap = lambda s, c=G, size=190, y=1240: text(500, y, s, size, c)
+RA = arm([(930, 560), (1100, 500), (1160, 400)], w=80)
+def card(x, y, rot, c, extra=''): return (f'<g transform="translate({x},{y}) rotate({rot})"><rect x="-210" y="-270" width="420" height="540" rx="40" fill="#fff" stroke="{G}" stroke-width="26"/>'
+    f'<rect x="-210" y="-270" width="420" height="120" rx="40" fill="{c}"/><path d="M-130,-60 L130,-60 M-130,40 L130,40 M-130,140 L30,140" stroke="#B9B9B8" stroke-width="30" stroke-linecap="round"/>{extra}</g>')
+
+S['ticket_angelegt'] = card(1170, 130, 10, BL) + arm([(930, 560), (1050, 500), (1090, 390)], w=80) + base() + f'<circle cx="1330" cy="-140" r="110" fill="{GR}" stroke="#fff" stroke-width="24"/><path d="M1330,-195 L1330,-85 M1275,-140 L1385,-140" stroke="#fff" stroke-width="36" stroke-linecap="round"/>' + cap('Ticket angelegt', size=165)
+lap = ('<path d="M110,700 L890,700 L930,1010 L70,1010 Z" fill="#8A939C"/><path d="M170,750 L830,750 L855,960 L145,960 Z" fill="#B8C0C8"/>' + CH_L.join(['<g transform="translate(400,800) scale(5)">', '</g>']) + CH_R.join(['<g transform="translate(530,800) scale(5)">', '</g>'])
+       + '<rect x="-20" y="1005" width="1040" height="56" rx="28" fill="#686867"/>')
+gear = lambda x, y, r, c: ''.join(f'<rect x="{x-r*.2}" y="{y-r*1.3}" width="{r*.4}" height="{r*.6}" rx="{r*.1}" fill="{c}" transform="rotate({a} {x} {y})"/>' for a in range(0, 360, 45)) + f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c}"/><circle cx="{x}" cy="{y}" r="{r*.42}" fill="#fff"/>'
+S['in_progress'] = gear(1190, 130, 150, BL) + gear(1350, 390, 100, L) + signet() + eyes('dot', 0, 34) + lap + cap('In Progress', y=1260)
+barrier = ('<rect x="-80" y="780" width="70" height="300" fill="#8A939C"/><rect x="1010" y="780" width="70" height="300" fill="#8A939C"/><clipPath id="b"><rect x="-240" y="730" width="1480" height="200" rx="40"/></clipPath><g clip-path="url(#b)"><rect x="-240" y="730" width="1480" height="200" fill="#fff"/>'
+           + ''.join(f'<path d="M{x},730 L{x+150},730 L{x+50},930 L{x-100},930 Z" fill="{RED}"/>' for x in range(-250, 1300, 300)) + f'</g><rect x="-240" y="730" width="1480" height="200" rx="40" fill="none" stroke="{RED}" stroke-width="22"/>')
+S['blockiert'] = signet() + sad_face() + barrier + cap('Blockiert', RED, 210, 1290)
+branch = lambda c: f'<g fill="none" stroke="{c}" stroke-width="46" stroke-linecap="round"><path d="M1130,-60 L1130,250 M1370,250 L1370,70 Q1370,-110 1250,-110"/></g><path d="M1270,-210 L1160,-110 L1270,-10 Z" fill="{c}"/>' + ''.join(f'<circle cx="{x}" cy="{y}" r="62" fill="#fff" stroke="{c}" stroke-width="40"/>' for x, y in ((1130, -110), (1130, 310), (1370, 310)))
+S['pr_offen'] = f'<rect x="990" y="-270" width="520" height="700" rx="70" fill="#fff" stroke="{GR}" stroke-width="26"/>' + branch(GR).replace('M1270,-210 L1160,-110 L1270,-10 Z', 'M1290,-190 L1205,-110 L1290,-30 Z') + arm([(930, 600), (1060, 560), (1130, 470)], w=80) + base('dot', 'open', 26, -10) + cap('PR ist offen', GR)
+stamp = f'<g transform="rotate(-10 500 860)"><rect x="-120" y="720" width="1240" height="300" rx="50" fill="#fff" stroke="{GR}" stroke-width="40"/>' + text(500, 932, 'APPROVED', 182, GR) + '</g>'
+S['approved'] = signet(0, -120) + face(0, -120, 1) + stamp
+arrows = f'<g fill="none" stroke-width="80" stroke-linecap="round"><path d="M-420,480 L-120,480" stroke="{BL}"/><path d="M1420,480 L1120,480" stroke="{PU}"/></g><path d="M-170,350 L0,480 L-170,610 Z" fill="{BL}"/><path d="M1170,350 L1000,480 L1170,610 Z" fill="{PU}"/>'
+bolt = f'<path d="M540,-380 L350,-70 L480,-70 L420,190 L670,-160 L530,-160 L620,-380 Z" fill="{GOLD}" stroke="#fff" stroke-width="20" stroke-linejoin="round"/>'
+S['merge_konflikt'] = arrows + signet() + eyes('panic') + mouth('o') + bolt + cap('Merge-Konflikt', RED, 180)
+pipe = lambda cs: f'<path d="M0,1080 L1000,1080" stroke="{G}" stroke-width="34"/>' + ''.join(f'<circle cx="{x}" cy="1080" r="95" fill="{c}" stroke="#fff" stroke-width="22"/><path d="{("M%d,1080 l30,32 l58,-64"%(x-42)) if c==GR else ("M%d,1045 l70,70 m0,-70 l-70,70"%(x-35))}" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>' for x, c in zip((0, 333, 667, 1000), cs))
+S['ci_gruen'] = arm([(70, 560), (-130, 380), (-170, 220)], w=80) + arm([(930, 560), (1130, 380), (1170, 220)], w=80) + base() + pipe([GR]*4) + cap('CI ist grün', GR, 200, 1390)
+S['ci_rot'] = signet() + sad_face() + pipe([GR, GR, RED, RED]) + cap('CI ist rot', RED, 200, 1390)
+bug = ('<g transform="translate(1110,760) rotate(-14)">' + f'<path d="M-120,-70 L-230,-130 M-130,20 L-250,20 M-110,100 L-220,180 M120,-70 L230,-130 M130,20 L250,20 M110,100 L220,180 M-50,-170 L-100,-260 M50,-170 L100,-260" stroke="{INK}" stroke-width="28" stroke-linecap="round"/>'
+       f'<circle cx="0" cy="-130" r="84" fill="{INK}"/><ellipse cx="0" cy="40" rx="150" ry="180" fill="{RED}"/><path d="M0,-135 L0,220" stroke="{INK}" stroke-width="20"/>' + ''.join(f'<circle cx="{x}" cy="{y}" r="28" fill="{INK}"/>' for x, y in ((-75,-30),(75,-30),(-80,80),(80,80))) + '<circle cx="-32" cy="-150" r="20" fill="#fff"/><circle cx="32" cy="-150" r="20" fill="#fff"/></g>')
+S['bug_gefunden'] = signet() + eyes('dot', 30, 34) + mouth('o') + bug + cap('Bug gefunden', RED, 185, 1290)
+shrug = arm([(70, 600), (-130, 640), (-230, 470)], w=80) + arm([(930, 600), (1130, 640), (1230, 470)], w=80)
+S['bei_mir_gehts'] = shrug + base('dot', 'smile', 0, -34) + cap('Bei mir geht’s', size=185)
+S['rollback'] = (f'<path d="M1180,760 A640,640 0 1,0 -100,740" fill="none" stroke="{BL}" stroke-width="80" stroke-linecap="round"/><path d="M-290,700 L90,700 L-110,930 Z" fill="{BL}"/>' + signet(80, 90, .84) + face(80, 90, .84, 'panic', 'flat') + cap('Rollback!', BL, 220))
+bub = lambda x, y, w, c, f=1: f'<rect x="{x}" y="{y}" width="{w}" height="230" rx="100" fill="{c}"/><path d="M{x+w*(.3 if f>0 else .7)},{y+200} l{-60*f},120 l{150*f},-110 Z" fill="{c}"/>' + ''.join(f'<circle cx="{x+w/2+d}" cy="{y+115}" r="28" fill="#fff"/>' for d in (-90, 0, 90))
+S['daily'] = bub(-330, -110, 440, BL, 1) + bub(890, -110, 440, GR, -1) + signet(220, -60, .56) + face(220, -60, .56) + signet(-330, 250, .56) + face(-330, 250, .56, 'dot', 'open') + signet(770, 250, .56) + face(770, 250, .56, 'dot', 'smile') + cap('Daily', size=270, y=1060)
+hp = f'<path d="M40,330 Q20,-190 500,-200 Q980,-190 960,330" fill="none" stroke="{INK}" stroke-width="70" stroke-linecap="round"/><rect x="-70" y="250" width="180" height="330" rx="80" fill="{PU}"/><rect x="890" y="250" width="180" height="330" rx="80" fill="{PU}"/>'
+S['fokuszeit'] = signet() + eyes('closed') + mouth('smile') + hp + ''.join(f'<g transform="translate({x},{y})"><ellipse cx="0" cy="0" rx="46" ry="36" fill="{PU}"/><path d="M40,0 L40,-170 L110,-130" fill="none" stroke="{PU}" stroke-width="24" stroke-linecap="round"/></g>' for x, y in ((1200, 60), (-260, 100))) + cap('Fokuszeit', PU, 210)
+pizza = f'<g transform="translate(1180,300) rotate(14)"><path d="M-220,-210 Q0,-320 220,-210 L0,300 Z" fill="{GOLD}"/><path d="M-230,-190 Q0,-310 230,-190" fill="none" stroke="#C98B55" stroke-width="80" stroke-linecap="round"/><circle cx="-70" cy="-90" r="46" fill="{RED}"/><circle cx="80" cy="-70" r="46" fill="{RED}"/><circle cx="5" cy="70" r="42" fill="{RED}"/></g>'
+S['mittag'] = pizza + arm([(930, 620), (1080, 640), (1150, 540)], w=80) + base('happy', 'open') + cap('Mittagspause', size=185)
+S['rueckfrage'] = text(1180, 180, '?', 560, BL, rot=12) + text(-190, 100, '?', 340, L, rot=-14) + arm([(930, 620), (1060, 760), (800, 800)], w=80) + base('dot', 'flat', 24, -34) + cap('Rückfrage', BL, 210)
+S['schau_ich_an'] = (signet() + ''.join(f'<circle cx="{x}" cy="230" r="170" fill="#fff" stroke="{INK}" stroke-width="44"/><circle cx="{x+30}" cy="250" r="70" fill="{INK}"/><circle cx="{x+56}" cy="222" r="22" fill="#fff"/>' for x in (264, 736)) + f'<path d="M434,220 L566,220" stroke="{INK}" stroke-width="44"/>' + mouth('smile') + cap('Schau ich mir an', size=165))
+
+for k in set(S) - BEFORE_DEV:   # wider props, so a larger canvas
+    S[k] = (S[k], '-560 -620 2200 2200')
+
+
 if __name__ == '__main__':
     for k, v in S.items():
         inner, vb = v if isinstance(v, tuple) else (v, '-420 -420 1860 1920')
