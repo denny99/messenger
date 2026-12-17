@@ -227,6 +227,49 @@ void main() {
       expect(p.buttons.single.label, 'In Forge öffnen');
     });
 
+    test('Google-Chat-Karte: Symbole der Zeilen', () {
+      final p = previewFromCardEntry({
+        'url': 'https://forge.deltastone.com/ticket/1',
+        'cardsV2': [
+          {
+            'cardId': 'c',
+            'card': {
+              'header': {'title': 'GKFA-63'},
+              'sections': [
+                {
+                  'widgets': [
+                    {
+                      'decoratedText': {
+                        'topLabel': 'Status',
+                        'text': 'Offen',
+                        'startIcon': {'knownIcon': 'BOOKMARK'},
+                      },
+                    },
+                    {
+                      'decoratedText': {
+                        'topLabel': 'Umgebung',
+                        'text': 'prod',
+                        'startIcon': {
+                          'materialIcon': {'name': 'dns'},
+                        },
+                      },
+                    },
+                    {
+                      'decoratedText': {'topLabel': 'Ohne', 'text': 'x'},
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      })!;
+      expect(p.fields.map((f) => f.icon), ['BOOKMARK', 'dns', null]);
+      // Das Symbol übersteht den Cache.
+      final back = LinkPreview.fromJson(p.toJson())!;
+      expect(back.fields.first.icon, 'BOOKMARK');
+    });
+
     test('Adaptive Card mit FactSet und Action.OpenUrl', () {
       final p = previewFromCardEntry({
         'url': 'https://example.com/x',

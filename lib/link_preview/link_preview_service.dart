@@ -295,8 +295,8 @@ class LinkPreviewService {
         // holen: Sie stammen von einem Abruf ohne den Dienst (ältere Version,
         // Dienst nicht erreichbar).
         if (key is String &&
-            entry?.preview?.source == LinkPreviewSource.pattern &&
-            isPreviewServiceUrl(key)) {
+            isPreviewServiceUrl(key) &&
+            _staleServiceEntry(entry?.preview)) {
           return;
         }
         if (key is String && entry != null && !entry.expired(now)) {
@@ -306,6 +306,16 @@ class LinkPreviewService {
     } catch (e) {
       Logs().w('[LinkPreview] Cache unlesbar', e);
     }
+  }
+
+  /// Muster-Karten und Karten des Dienstes ohne Zeilen-Symbole (ältere
+  /// App-Version, die die Symbole noch nicht las).
+  static bool _staleServiceEntry(LinkPreview? p) {
+    if (p == null) return false;
+    if (p.source == LinkPreviewSource.pattern) return true;
+    return p.source == LinkPreviewSource.googleChatCard &&
+        p.fields.isNotEmpty &&
+        p.fields.every((f) => f.icon == null);
   }
 
   void _scheduleSave() {

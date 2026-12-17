@@ -15,6 +15,7 @@ import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'card_icons.dart';
 import 'link_preview_model.dart';
 
 extension LinkPreviewFieldKindLabel on LinkPreviewFieldKind {
@@ -129,6 +130,12 @@ class LinkPreviewCard extends StatelessWidget {
       if (kindLabel != null && preview.title != null) kindLabel,
     ].join(' · ');
 
+    // Felder, die nur den Titel wiederholen (Forge: „Ticket GKFA-63“ unter dem
+    // Titel GKFA-63), fallen weg.
+    final fields = [
+      for (final f in preview.fields)
+        if (f.value != title) f,
+    ];
     final large = preview.largeImage ? _image(null, null, BoxFit.cover) : null;
     final small = preview.largeImage
         ? null
@@ -212,14 +219,21 @@ class LinkPreviewCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (preview.fields.isNotEmpty)
+                if (fields.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                    child: _Fields(
-                      fields: preview.fields,
-                      textColor: textColor,
-                      labelColor: muted,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                    child: fields.any((f) => f.icon != null)
+                        ? _FieldRows(
+                            fields: fields,
+                            textColor: textColor,
+                            labelColor: muted,
+                            allowRemoteImages: allowRemoteImages,
+                          )
+                        : _Fields(
+                            fields: fields,
+                            textColor: textColor,
+                            labelColor: muted,
+                          ),
                   ),
                 if (large != null)
                   ConstrainedBox(
@@ -235,13 +249,14 @@ class LinkPreviewCard extends StatelessWidget {
                       spacing: 4,
                       children: [
                         for (final b in preview.buttons)
-                          TextButton(
+                          TextButton.icon(
                             style: TextButton.styleFrom(
                               foregroundColor: accentColor,
                               visualDensity: VisualDensity.compact,
                             ),
                             onPressed: () => _open(context, b.url),
-                            child: Text(b.label),
+                            icon: const Icon(Icons.open_in_new, size: 16),
+                            label: Text(b.label),
                           ),
                       ],
                     ),
@@ -295,6 +310,84 @@ class _Fields extends StatelessWidget {
                   style: valueStyle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Felder als Zeilen wie in Google Chat (`decoratedText`): Symbol links,
+/// darüber klein die Bezeichnung, darunter der Wert.
+class _FieldRows extends StatelessWidget {
+  final List<LinkPreviewField> fields;
+  final Color textColor;
+  final Color labelColor;
+  final bool allowRemoteImages;
+
+  const _FieldRows({
+    required this.fields,
+    required this.textColor,
+    required this.labelColor,
+    required this.allowRemoteImages,
+  });
+
+  static const double iconSize = 20;
+
+  Widget _icon(String? name) {
+    if (name == null) return const SizedBox(width: iconSize);
+    // Unbekannte Namen und http-URLs ohne Erlaubnis: neutrales Symbol.
+    final named = Icon(cardIcon(name), size: iconSize, color: labelColor);
+    if (!name.startsWith('http') || !allowRemoteImages) return named;
+    return Image.network(
+      name,
+      width: iconSize,
+      height: iconSize,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => named,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final theme = Theme.of(context);
+    final labelStyle = theme.textTheme.labelSmall?.copyWith(color: labelColor);
+    final valueStyle = theme.textTheme.bodyMedium?.copyWith(color: textColor);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, f) in fields.indexed)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _icon(f.icon),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (f.label != null || f.kind != null)
+                        Text(
+                          f.label ?? f.kind!.label(l10n),
+                          style: labelStyle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      Text(
+                        f.value,
+                        style: valueStyle,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

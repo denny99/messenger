@@ -103,6 +103,15 @@ List<LinkPreview> contentCards(Map<String, Object?> content) {
 // Google Chat Cards v2
 // https://developers.google.com/workspace/chat/api/reference/rest/v1/cards
 
+/// `startIcon` eines `decoratedText`: `materialIcon.name`, `knownIcon` oder
+/// `iconUrl`.
+String? _icon(Object? icon) {
+  if (icon is! Map) return null;
+  final material = icon['materialIcon'];
+  if (material is Map) return _s(material['name']);
+  return _s(icon['knownIcon']) ?? _s(icon['iconUrl']);
+}
+
 String? _openLink(Object? onClick) {
   if (onClick is! Map) return null;
   final open = onClick['openLink'];
@@ -153,9 +162,12 @@ LinkPreview? previewFromGoogleChatCards(Object? cards, {required String url}) {
         final label = stripMarkup(_s(decorated['topLabel']));
         final bottom = stripMarkup(_s(decorated['bottomLabel']));
         final value = [?text, ?bottom].join(' · ');
+        final icon = _icon(decorated['startIcon'] ?? decorated['icon']);
         if (value.isNotEmpty) {
-          if (label != null) {
-            fields.add(LinkPreviewField(label: label, value: value));
+          if (label != null || icon != null) {
+            fields.add(
+              LinkPreviewField(label: label, value: value, icon: icon),
+            );
           } else {
             paragraphs.add(value);
           }

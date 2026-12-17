@@ -59,12 +59,23 @@ class LinkPreviewField {
   final LinkPreviewFieldKind? kind;
   final String value;
 
-  const LinkPreviewField({this.label, this.kind, required this.value});
+  /// Symbol vor der Zeile, wie es die Karte nennt: ein Material-Symbol
+  /// (`bookmark`), ein `knownIcon` von Google Chat (`BOOKMARK`) oder eine
+  /// http(s)-URL. Das Widget löst es auf.
+  final String? icon;
+
+  const LinkPreviewField({
+    this.label,
+    this.kind,
+    required this.value,
+    this.icon,
+  });
 
   Map<String, Object?> toJson() => {
     if (label != null) 'label': label,
     if (kind != null) 'kind': kind!.name,
     'value': value,
+    if (icon != null) 'icon': icon,
   };
 
   static LinkPreviewField? fromJson(Object? json) {
@@ -75,6 +86,7 @@ class LinkPreviewField {
       label: json['label'] as String?,
       kind: LinkPreviewFieldKind.values.asNameMap()[json['kind']],
       value: value,
+      icon: json['icon'] as String?,
     );
   }
 }
