@@ -3563,5 +3563,19 @@
     "mailSignatureMessage": "Steht unter jeder Mail, die du aus diesem Postfach schickst. Leer lassen für keine.",
     "mailSignatureSaved": "Signatur gespeichert",
     "mailSignatureUnsupported": "Die Mail-Bridge kann noch keine Signaturen",
-    "messageForwarded": "Weitergeleitet"
+    "messageForwarded": "Weitergeleitet",
+    "chatEffectsSection": "Effekte",
+    "chatEffectTriggers": "Ausgelöst von: {triggers}",
+    "sendEffectNameBirthday": "Geburtstag",
+    "sendEffectNameNewYear": "Neujahr",
+    "sendEffectNameChristmas": "Weihnachten",
+    "sendEffectNameEaster": "Ostern",
+    "sendEffectNameLove": "Liebe",
+    "sendEffectNameCongrats": "Glückwunsch",
+    "sendEffectNameThanks": "Danke",
+    "sendEffectNameGoodLuck": "Viel Glück",
+    "sendEffectNameGetWell": "Gute Besserung",
+    "sendEffectNameCheers": "Prost",
+    "sendEffectNameHalloween": "Halloween",
+    "sendEffectNameLasers": "Laser"
 }

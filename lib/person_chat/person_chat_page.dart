@@ -1683,7 +1683,7 @@ class _PersonChatPageState extends State<PersonChatPage>
     final event = liveInsertedEvent(timeline, index);
     if (event == null) return;
     final effect = sendEffectOf(event, SendEffectMatcher.of(L10n.of(context)));
-    if (effect == null) return;
+    if (effect == null || !sendEffectOn(effect)) return;
     _effects.play(effect, keys: [event.eventId, event.transactionId]);
   }
 
@@ -1702,7 +1702,7 @@ class _PersonChatPageState extends State<PersonChatPage>
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = L10n.of(context);
-    if (AppSettings.chatEffects.value) _effects.play(SendEffect.birthday);
+    if (sendEffectOn(SendEffect.birthday)) _effects.play(SendEffect.birthday);
     unawaited(_scrollToBottom());
     try {
       await sendSticker(context, room, sticker);

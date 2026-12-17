@@ -6764,5 +6764,66 @@
     "messageForwarded": "Forwarded",
     "@messageForwarded": {
         "description": "Small italic header above a message that was forwarded (replaces the WhatsApp bridge's '↷ Forwarded')"
+    },
+    "chatEffectsSection": "Effects",
+    "@chatEffectsSection": {
+        "description": "Heading of the chat effects section in the chat settings"
+    },
+    "chatEffectTriggers": "Triggered by: {triggers}",
+    "@chatEffectTriggers": {
+        "description": "Subtitle of a chat effect in the settings: the phrases and emojis that start it",
+        "placeholders": {
+            "triggers": {
+                "type": "String"
+            }
+        }
+    },
+    "sendEffectNameBirthday": "Birthday",
+    "@sendEffectNameBirthday": {
+        "description": "Name of the birthday chat effect"
+    },
+    "sendEffectNameNewYear": "New Year",
+    "@sendEffectNameNewYear": {
+        "description": "Name of the new year chat effect"
+    },
+    "sendEffectNameChristmas": "Christmas",
+    "@sendEffectNameChristmas": {
+        "description": "Name of the Christmas chat effect"
+    },
+    "sendEffectNameEaster": "Easter",
+    "@sendEffectNameEaster": {
+        "description": "Name of the Easter chat effect"
+    },
+    "sendEffectNameLove": "Love",
+    "@sendEffectNameLove": {
+        "description": "Name of the love chat effect"
+    },
+    "sendEffectNameCongrats": "Congratulations",
+    "@sendEffectNameCongrats": {
+        "description": "Name of the congratulations chat effect"
+    },
+    "sendEffectNameThanks": "Thanks",
+    "@sendEffectNameThanks": {
+        "description": "Name of the thanks chat effect"
+    },
+    "sendEffectNameGoodLuck": "Good luck",
+    "@sendEffectNameGoodLuck": {
+        "description": "Name of the good luck chat effect"
+    },
+    "sendEffectNameGetWell": "Get well",
+    "@sendEffectNameGetWell": {
+        "description": "Name of the get well chat effect"
+    },
+    "sendEffectNameCheers": "Cheers",
+    "@sendEffectNameCheers": {
+        "description": "Name of the cheers (toast) chat effect"
+    },
+    "sendEffectNameHalloween": "Halloween",
+    "@sendEffectNameHalloween": {
+        "description": "Name of the Halloween chat effect"
+    },
+    "sendEffectNameLasers": "Lasers",
+    "@sendEffectNameLasers": {
+        "description": "Name of the lasers chat effect"
     }
 }

@@ -7,6 +7,7 @@
 // (`sendEffectTriggers…`, Wendungen mit `|` getrennt), dazu Emojis, die in
 // jeder Sprache gelten. Gezeichnet wird in send_effect_overlay.dart.
 
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/l10n/l10n_en.dart';
 import 'package:flutter/foundation.dart';
@@ -52,6 +53,29 @@ String sendEffectPhrases(L10n l10n, SendEffect effect) => switch (effect) {
   SendEffect.halloween => l10n.sendEffectTriggersHalloween,
   SendEffect.lasers => l10n.sendEffectTriggersLasers,
 };
+
+/// Der Name von [effect] für die Einstellungen.
+String sendEffectName(L10n l10n, SendEffect effect) => switch (effect) {
+  SendEffect.birthday => l10n.sendEffectNameBirthday,
+  SendEffect.newYear => l10n.sendEffectNameNewYear,
+  SendEffect.christmas => l10n.sendEffectNameChristmas,
+  SendEffect.easter => l10n.sendEffectNameEaster,
+  SendEffect.love => l10n.sendEffectNameLove,
+  SendEffect.congrats => l10n.sendEffectNameCongrats,
+  SendEffect.thanks => l10n.sendEffectNameThanks,
+  SendEffect.goodLuck => l10n.sendEffectNameGoodLuck,
+  SendEffect.getWell => l10n.sendEffectNameGetWell,
+  SendEffect.cheers => l10n.sendEffectNameCheers,
+  SendEffect.halloween => l10n.sendEffectNameHalloween,
+  SendEffect.lasers => l10n.sendEffectNameLasers,
+};
+
+/// Ob [effect] beim Senden und Empfangen spielt: alle Effekte an und dieser
+/// nicht einzeln aus (Einstellungen → Chat → Effekte). „Effekt abspielen“
+/// im Nachrichtenmenü fragt das nicht, das ist ein ausdrücklicher Wunsch.
+bool sendEffectOn(SendEffect effect) =>
+    AppSettings.chatEffects.value &&
+    !AppSettings.chatEffectsOff.value.contains(effect.name);
 
 /// Findet den Anlass eines Texts. Eine Wendung zählt nur als ganzes Wort
 /// (kein Buchstabe, keine Ziffer davor oder dahinter), Groß- und

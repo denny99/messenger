@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/networks/network_accounts.dart';
+import 'package:fluffychat/person_chat/send_effects.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/toast.dart';
@@ -21,6 +22,15 @@ class SettingsChat extends StatefulWidget {
 
 class SettingsChatController extends State<SettingsChat> {
   void updateState() => setState(() {});
+
+  /// Messenger (Effekte): spielt die Vorschau im Abschnitt „Effekte“.
+  final effects = SendEffectController();
+
+  @override
+  void dispose() {
+    effects.dispose();
+    super.dispose();
+  }
 
   /// Messenger (Mail): ob die Mail-Bridge gelesene Mails in den Papierkorb
   /// des Postfachs legt (sonst nur als gelesen markiert). Null, solange

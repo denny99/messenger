@@ -110,6 +110,9 @@ enum AppSettings<T> {
   // Messenger: kurze Effekte über dem Chat bei Nachrichten wie „Alles Gute“
   // (lib/person_chat/send_effects.dart).
   chatEffects<bool>('chat.omnigram.chat_effects', true),
+  // Messenger: einzeln ausgeschaltete Effekte, je Eintrag der Name eines
+  // `SendEffect` (Einstellungen → Chat → Effekte).
+  chatEffectsOff<List<String>>('chat.omnigram.chat_effects_off', []),
   // Messenger: „Alles Gute wünschen“ für heute ausgeblendet, je Eintrag
   // `<yyyy-mm-dd>|<Person>` (lib/person_chat/birthday_suggestion.dart).
   birthdaySuggestionDismissed<List<String>>(
