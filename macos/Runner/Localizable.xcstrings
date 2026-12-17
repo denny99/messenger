@@ -63,6 +63,28 @@
           }
         }
       }
+    },
+    "Open window" : {
+      "comment" : "Menu bar icon: show the window",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fenster öffnen"
+          }
+        }
+      }
+    },
+    "Quit" : {
+      "comment" : "Menu bar icon: quit the app",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beenden"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

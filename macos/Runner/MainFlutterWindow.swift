@@ -29,9 +29,9 @@ class MainFlutterWindow: NSWindow {
     super.awakeFromNib()
   }
 
-  /// Messenger: Schließen blendet die App nur aus, sonst kämen keine
-  /// Mitteilungen mehr. Dock, Cmd-Tab und Mitteilungen holen sie zurück, Cmd-Q
-  /// beendet sie. Im Vollbild lässt sich eine App nicht ausblenden: dort
+  /// Messenger: Schließen (roter Knopf, Cmd-W) blendet die App nur aus, sonst
+  /// kämen keine Mitteilungen mehr. Dock, Symbol in der Menüleiste, Cmd-Tab und
+  /// Mitteilungen holen sie zurück, Cmd-Q beendet sie. Im Vollbild lässt sich eine App nicht ausblenden: dort
   /// verlässt der erste Klick nur das Vollbild.
   @objc func windowShouldClose(_ sender: NSWindow) -> Bool {
     if styleMask.contains(.fullScreen) {
@@ -234,13 +234,16 @@ final class SharedItems: NSObject, FlutterAppLifecycleDelegate {
   }
 }
 
-/// Menü am Dock-Symbol (lib/utils/app_icon_menu.dart): „Alles als gelesen
-/// markieren“ und die ungelesenen Chats. Die App schickt die Liste nach jedem
+/// Menü am Dock-Symbol und am Symbol in der Menüleiste
+/// (lib/utils/app_icon_menu.dart): „Alles als gelesen markieren“ und die
+/// ungelesenen Chats; in der Menüleiste dazu „Fenster öffnen“ und „Beenden“
+/// wie im Tray unter Linux (linux/runner/tray_icon.cc). Das Symbol dort zeigt
+/// die Zahl der ungelesenen Chats. Die App schickt die Liste nach jedem
 /// Sync, dazu die festen Texte in ihrer Sprache (`labels`); bis dahin gelten
 /// die Texte aus Runner/Localizable.xcstrings in der Sprache des Systems.
 /// Eine Auswahl geht als `read_all` oder `room:<id>` zurück und bringt
 /// die App nach vorn.
-final class AppIconMenu: NSObject {
+final class AppIconMenu: NSObject, NSMenuDelegate {
   static let shared = AppIconMenu()
   private static let maxRooms = 15
   private var channel: FlutterMethodChannel?
@@ -248,6 +251,7 @@ final class AppIconMenu: NSObject {
   private var labels: [String: String] = [:]
   private var pending: String?
   private var ready = false
+  private var statusItem: NSStatusItem?
 
   func register(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
@@ -263,6 +267,7 @@ final class AppIconMenu: NSObject {
           guard let id = item["id"] as? String else { return nil }
           return (id, item["title"] as? String ?? id, item["count"] as? Int ?? 1)
         }
+        self.updateStatusItem()
         result(nil)
       case "takePending":
         self.ready = true
@@ -273,11 +278,74 @@ final class AppIconMenu: NSObject {
       }
     }
     self.channel = channel
+    installStatusItem()
   }
 
   func dockMenu() -> NSMenu {
     let menu = NSMenu()
     menu.autoenablesItems = false
+    addRoomItems(to: menu)
+    return menu
+  }
+
+  /// Symbol in der Menüleiste. Das Menü baut menuNeedsUpdate bei jedem Öffnen
+  /// neu, damit es die Chats vom letzten Sync zeigt.
+  private func installStatusItem() {
+    guard statusItem == nil else { return }
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    if let button = item.button {
+      // Logo als Template (Assets.xcassets/StatusBarIcon, aus
+      // assets/logo/vector/logo_statusbar.svg): macOS färbt es passend zur
+      // Menüleiste.
+      let image = NSImage(named: "StatusBarIcon")
+      image?.isTemplate = true
+      image?.size = NSSize(width: 18, height: 18)
+      image?.accessibilityDescription = "Omnigram"
+      button.image = image
+      button.imagePosition = .imageLeading
+    }
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    menu.delegate = self
+    item.menu = menu
+    statusItem = item
+    updateStatusItem()
+  }
+
+  private func updateStatusItem() {
+    statusItem?.button?.title = rooms.isEmpty ? "" : " \(rooms.count)"
+  }
+
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    menu.removeAllItems()
+    let open = NSMenuItem(
+      title: labels["openWindow"]
+        ?? String(localized: "Open window", comment: "Menu bar icon: show the window"),
+      action: #selector(openWindow), keyEquivalent: "")
+    open.target = self
+    menu.addItem(open)
+    menu.addItem(.separator())
+    addRoomItems(to: menu)
+    menu.addItem(.separator())
+    let quit = NSMenuItem(
+      title: labels["quit"]
+        ?? String(localized: "Quit", comment: "Menu bar icon: quit the app"),
+      action: #selector(quit), keyEquivalent: "")
+    quit.target = self
+    menu.addItem(quit)
+  }
+
+  @objc private func openWindow() { showWindow() }
+
+  @objc private func quit() { NSApp.terminate(nil) }
+
+  private func showWindow() {
+    NSApp.unhide(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    NSApp.windows.first { $0 is MainFlutterWindow }?.makeKeyAndOrderFront(nil)
+  }
+
+  private func addRoomItems(to menu: NSMenu) {
     let readAll = NSMenuItem(
       title: labels["readAll"]
         ?? String(localized: "Mark all as read", comment: "Dock menu item"),
@@ -286,7 +354,7 @@ final class AppIconMenu: NSObject {
     readAll.target = self
     readAll.isEnabled = !rooms.isEmpty
     menu.addItem(readAll)
-    if rooms.isEmpty { return menu }
+    if rooms.isEmpty { return }
     menu.addItem(.separator())
     let header = NSMenuItem(
       title: labels["unread"] ?? String(localized: "Unread", comment: "Dock menu header"),
@@ -314,7 +382,6 @@ final class AppIconMenu: NSObject {
       more.indentationLevel = 1
       menu.addItem(more)
     }
-    return menu
   }
 
   @objc private func readAll() { send("read_all", activate: false) }
@@ -325,10 +392,7 @@ final class AppIconMenu: NSObject {
   }
 
   private func send(_ action: String, activate: Bool) {
-    if activate {
-      NSApp.activate(ignoringOtherApps: true)
-      NSApp.windows.first { $0 is MainFlutterWindow }?.makeKeyAndOrderFront(nil)
-    }
+    if activate { showWindow() }
     if ready {
       channel?.invokeMethod("action", arguments: action)
     } else {

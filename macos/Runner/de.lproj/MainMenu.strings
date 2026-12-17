@@ -195,3 +195,6 @@
 
 /* Class = "NSMenuItem"; title = "Show Substitutions"; ObjectID = "z6F-FW-3nz"; */
 "z6F-FW-3nz.title" = "Ersetzungen einblenden";
+
+/* Class = "NSMenuItem"; title = "Close"; ObjectID = "Msg-Cl-w01"; */
+"Msg-Cl-w01.title" = "Schließen";

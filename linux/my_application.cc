@@ -35,6 +35,17 @@ static gboolean my_application_window_delete_event(GtkWidget* widget,
   return TRUE;
 }
 
+// Messenger: Strg+W schließt das Fenster wie der Knopf in der Titelleiste
+// (Cmd-W am Mac), mit Tray-Symbol also nur ausblenden.
+static gboolean my_application_close_accel(GtkAccelGroup* group,
+                                           GObject* acceleratable,
+                                           guint keyval,
+                                           GdkModifierType modifier,
+                                           gpointer user_data) {
+  gtk_window_close(GTK_WINDOW(acceleratable));
+  return TRUE;
+}
+
 // Messenger: legt das Fenster beim ersten activate/open an (vorher war das
 // activate selbst; mit einer einzigen Instanz kommt activate öfter).
 static void my_application_create_window(MyApplication* self) {
@@ -44,6 +55,13 @@ static void my_application_create_window(MyApplication* self) {
   self->window = window;
   g_signal_connect(window, "delete-event",
                    G_CALLBACK(my_application_window_delete_event), self);
+  GtkAccelGroup* accels = gtk_accel_group_new();
+  gtk_accel_group_connect(accels, GDK_KEY_w, GDK_CONTROL_MASK,
+                          (GtkAccelFlags)0,
+                          g_cclosure_new(G_CALLBACK(my_application_close_accel),
+                                         nullptr, nullptr));
+  gtk_window_add_accel_group(window, accels);
+  g_object_unref(accels);
 
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu

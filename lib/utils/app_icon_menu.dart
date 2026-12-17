@@ -23,11 +23,11 @@ class AppIconMenuRoom {
   };
 }
 
-/// Messenger: Menü am App-Symbol, Rechtsklick aufs Dock-Symbol am Mac,
-/// langes Drücken aufs App-Symbol am iPhone und das Tray-Symbol unter Linux.
-/// Es bietet „Alles als gelesen markieren“ und die ungelesenen Chats; unter
-/// Linux dazu „Fenster öffnen“ und „Beenden“, denn Schließen blendet das
-/// Fenster dort nur aus.
+/// Messenger: Menü am App-Symbol, Rechtsklick aufs Dock-Symbol und das Symbol
+/// in der Menüleiste am Mac, langes Drücken aufs App-Symbol am iPhone und das
+/// Tray-Symbol unter Linux. Es bietet „Alles als gelesen markieren“ und die
+/// ungelesenen Chats; in Menüleiste und Tray dazu „Fenster öffnen“ und
+/// „Beenden“, denn Schließen blendet das Fenster dort nur aus.
 ///
 /// Die App schickt die Liste nach jedem Sync an die native Seite
 /// (macos/Runner/MainFlutterWindow.swift und ios/Runner/AppDelegate.swift,
@@ -101,7 +101,8 @@ abstract final class AppIconMenu {
 /// Was `setItems` an die native Seite schickt: die Chats (`rooms`, je mit
 /// `subtitle` für die Schnellaktion am iPhone) und die festen Einträge
 /// (`labels`); `more` nur, wenn das Dock-Menü nicht alle Chats zeigt.
-/// `openWindow` und `quit` braucht nur das Tray-Menü unter Linux.
+/// `openWindow` und `quit` brauchen nur die Menüleiste am Mac und das Tray unter
+/// Linux.
 @visibleForTesting
 Map<String, Object> menuArguments(
   L10n l10n,
