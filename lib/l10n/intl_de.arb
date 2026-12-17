@@ -3595,5 +3595,11 @@
     "linkPreviewKindRepository": "Repository",
     "linkPreviewKindTicket": "Ticket",
     "linkPreviewKindWiki": "Wiki-Seite",
-    "linkPreviewKindRelease": "Release"
+    "linkPreviewKindRelease": "Release",
+    "copyImage": "Bild kopieren",
+    "copySticker": "Sticker kopieren",
+    "copyVideo": "Video kopieren",
+    "copyAudio": "Audio kopieren",
+    "copyFile": "Datei kopieren",
+    "copyMediaFailed": "Kopieren in die Zwischenablage hat nicht geklappt"
 }

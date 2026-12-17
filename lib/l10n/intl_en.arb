@@ -6897,5 +6897,29 @@
     "linkPreviewKindRelease": "Release",
     "@linkPreviewKindRelease": {
         "description": "Kind of a linked page on a preview card"
+    },
+    "copyImage": "Copy image",
+    "@copyImage": {
+        "description": "Message menu: copies the attachment itself to the clipboard"
+    },
+    "copySticker": "Copy sticker",
+    "@copySticker": {
+        "description": "Message menu: copies the attachment itself to the clipboard"
+    },
+    "copyVideo": "Copy video",
+    "@copyVideo": {
+        "description": "Message menu: copies the attachment itself to the clipboard"
+    },
+    "copyAudio": "Copy audio",
+    "@copyAudio": {
+        "description": "Message menu: copies the attachment itself to the clipboard"
+    },
+    "copyFile": "Copy file",
+    "@copyFile": {
+        "description": "Message menu: copies the attachment itself to the clipboard"
+    },
+    "copyMediaFailed": "Could not copy to the clipboard",
+    "@copyMediaFailed": {
+        "description": "Error hint after copying an image or file of a message failed"
     }
 }

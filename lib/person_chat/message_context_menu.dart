@@ -6,6 +6,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/emoji_picker_dialog.dart';
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
+import 'package:fluffychat/utils/copy_media.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/widgets/motion.dart';
 import 'package:flutter/rendering.dart';
@@ -123,6 +124,10 @@ List<MessageMenuEntry> messageMenuEntries({
   required VoidCallback onReply,
   VoidCallback? onReplyInThread,
   required VoidCallback onCopy,
+  required VoidCallback onCopyMedia,
+
+  /// Medium ohne Beschriftung: „Bild kopieren“ ersetzt „Kopieren“.
+  bool mediaOnly = false,
   required VoidCallback onForward,
   required VoidCallback onClaude,
   required VoidCallback onEdit,
@@ -153,12 +158,21 @@ List<MessageMenuEntry> messageMenuEntries({
       onReplyInThread != null &&
       event.relationshipType != RelationshipTypes.thread)
     MessageMenuEntry(Icons.forum_outlined, l10n.replyInThread, onReplyInThread),
-  if (actions.copy)
+  if (actions.copy && !(actions.copyMedia && mediaOnly))
     MessageMenuEntry(
       Icons.copy_outlined,
       l10n.copy,
       onCopy,
       shortcut: shortcutLabelOf(l10n, ChatShortcut.copyHovered),
+    ),
+  if (actions.copyMedia)
+    MessageMenuEntry(
+      Icons.file_copy_outlined,
+      copyMediaLabel(l10n, event.messageType),
+      onCopyMedia,
+      shortcut: mediaOnly
+          ? shortcutLabelOf(l10n, ChatShortcut.copyHovered)
+          : null,
     ),
   if (actions.forward)
     MessageMenuEntry(
@@ -263,6 +277,8 @@ Future<void> openMessageMenu(
               ? null
               : () => onReplyInThread(event),
           onCopy: () => copyMessages(context, [event], timelineOf),
+          onCopyMedia: () => event.copyMedia(context),
+          mediaOnly: copiesMediaOnly(event, timeline),
           onForward: () => forwardMessages(context, [event], timelineOf),
           onClaude: () => sendToClaude(context, event, timeline),
           onEdit: () => onEdit(event),

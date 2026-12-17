@@ -183,6 +183,29 @@ void main() {
       expect(a.edit, isFalse);
     });
 
+    test('Medium kopieren: nur einzelne, nicht gelöschte Medien', () {
+      SelectionActions of(List<Event> events) =>
+          SelectionActions.of(events, myUserId: me);
+      final image = event(msgtype: MessageTypes.Image);
+      expect(of([image]).copyMedia, isTrue);
+      expect(of([event()]).copyMedia, isFalse);
+      expect(of([image, event()]).copyMedia, isFalse);
+      expect(
+        of([event(msgtype: MessageTypes.Image, redacted: true)]).copyMedia,
+        isFalse,
+      );
+    });
+
+    test('copiesMediaOnly: ohne Beschriftung das Medium, sonst Text', () {
+      final image = event(msgtype: MessageTypes.Image, body: 'a.png');
+      expect(copiesMediaOnly(image, null), isTrue);
+      image.content['filename'] = 'a.png';
+      expect(copiesMediaOnly(image, null), isTrue);
+      image.content['body'] = 'Urlaub!';
+      expect(copiesMediaOnly(image, null), isFalse);
+      expect(copiesMediaOnly(event(), null), isFalse);
+    });
+
     test('Anheften nur mit Recht, angeheftet wird zu Lösen', () {
       final r = room('!pin:x');
       final e = event(inRoom: r);

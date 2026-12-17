@@ -272,6 +272,7 @@ void main() {
       actions: const SelectionActions(copy: true, info: true, delete: true),
       onReply: noop,
       onCopy: noop,
+      onCopyMedia: noop,
       onForward: noop,
       onClaude: noop,
       onEdit: noop,
@@ -284,5 +285,50 @@ void main() {
       onSendAgain: noop,
     ).map((e) => e.label);
     expect(labels, ['Kopieren', 'An Claude', 'Info', 'Auswählen', 'Löschen']);
+  });
+
+  test('Bild: „Bild kopieren“, „Kopieren“ nur mit Beschriftung', () {
+    final event = Event(
+      type: EventTypes.Message,
+      content: {'msgtype': MessageTypes.Image, 'body': 'a.png'},
+      eventId: EventId('\$img'),
+      senderId: UserId(other),
+      originServerTs: DateTime(2026),
+      room: room,
+    );
+    void noop() {}
+    List<String> labels({required bool mediaOnly}) => [
+      for (final e in messageMenuEntries(
+        l10n: L10nDe(),
+        event: event,
+        actions: const SelectionActions(copy: true, copyMedia: true),
+        onReply: noop,
+        onCopy: noop,
+        onCopyMedia: noop,
+        mediaOnly: mediaOnly,
+        onForward: noop,
+        onClaude: noop,
+        onEdit: noop,
+        onPin: noop,
+        onSave: noop,
+        onInfo: noop,
+        onSelect: noop,
+        onReport: noop,
+        onDelete: noop,
+        onSendAgain: noop,
+      ))
+        e.label,
+    ];
+    expect(labels(mediaOnly: true), [
+      'Bild kopieren',
+      'An Claude',
+      'Auswählen',
+    ]);
+    expect(labels(mediaOnly: false), [
+      'Kopieren',
+      'Bild kopieren',
+      'An Claude',
+      'Auswählen',
+    ]);
   });
 }

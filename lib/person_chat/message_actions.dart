@@ -4,6 +4,9 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/confirm_delete.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/person_chat/share_target_sheet.dart';
+import 'package:fluffychat/utils/copy_media.dart';
+import 'package:fluffychat/utils/file_description.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/plain_text_body.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -66,6 +69,9 @@ class SelectionActions {
   final bool reply;
   final bool edit;
   final bool copy;
+
+  /// Das Bild oder die Datei selbst lässt sich kopieren.
+  final bool copyMedia;
   final bool delete;
   final bool forward;
   final bool pin;
@@ -82,6 +88,7 @@ class SelectionActions {
     this.reply = false,
     this.edit = false,
     this.copy = false,
+    this.copyMedia = false,
     this.delete = false,
     this.forward = false,
     this.pin = false,
@@ -112,6 +119,10 @@ class SelectionActions {
           single.room.canSendDefaultMessages,
       edit: single != null && canEditMessage(single, myUserId),
       copy: events.any((e) => !e.redacted),
+      copyMedia:
+          single != null &&
+          !single.redacted &&
+          canCopyMedia(single.messageType),
       // Gesendetes wird zurückgezogen, Ungesendetes (auch Fehlgeschlagenes)
       // verworfen, wie redactEventsAction und deleteErrorEventsAction.
       delete: events.every(
@@ -215,12 +226,26 @@ Future<void> sendToClaude(
   }
 }
 
-/// Kopiert die Auswahl in die Zwischenablage (vgl. copyEventsAction).
+/// Ob „Kopieren“ bei [event] das Medium selbst meint: eine Datei ohne
+/// Beschriftung hat keinen Text, der sich zu kopieren lohnt.
+bool copiesMediaOnly(Event event, Timeline? timeline) =>
+    !event.redacted &&
+    canCopyMedia(event.messageType) &&
+    (timeline == null ? event : event.getDisplayEvent(timeline))
+            .fileDescription ==
+        null;
+
+/// Kopiert die Auswahl in die Zwischenablage (vgl. copyEventsAction), ein
+/// einzelnes Medium ohne Beschriftung als Bild oder Datei.
 Future<void> copyMessages(
   BuildContext context,
   List<Event> events,
   Timeline? Function(String roomId) timelineOf,
 ) async {
+  final single = events.length == 1 ? events.single : null;
+  if (single != null && copiesMediaOnly(single, timelineOf(single.room.id))) {
+    return single.copyMedia(context);
+  }
   final l10n = L10n.of(context);
   final text = buildCopyText([
     for (final e in events.where((e) => !e.redacted))

@@ -4,8 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:async/async.dart' as async;
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/copy_media.dart';
 import 'package:fluffychat/utils/size_string.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/toast.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -33,6 +36,27 @@ extension LocalizedBody on Event {
     if (!context.mounted) return;
 
     matrixFile.result?.save(context);
+  }
+
+  /// Messenger (Medium kopieren): lädt die Datei und legt sie in die
+  /// Zwischenablage.
+  Future<void> copyMedia(BuildContext context) async {
+    final l10n = L10n.of(context);
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    // Den Fehler beim Laden zeigt schon der Dialog.
+    final file = (await _getFile(context)).result;
+    if (file == null) return;
+    try {
+      await copyMediaToClipboard(file);
+    } catch (e, s) {
+      Logs().w('Medium nicht kopiert', e, s);
+      scaffoldMessenger.showToast(l10n.copyMediaFailed, error: true);
+      return;
+    }
+    scaffoldMessenger.showToast(
+      l10n.copiedToClipboard,
+      icon: Icons.check_rounded,
+    );
   }
 
   Future<void> shareFile(BuildContext context) async {
