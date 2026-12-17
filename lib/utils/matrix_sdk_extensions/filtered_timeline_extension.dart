@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/link_preview/card_formats.dart';
 import 'package:fluffychat/networks/system_noise.dart';
 import 'package:fluffychat/person_chat/deleted_chats.dart';
 import 'package:matrix/matrix.dart';
@@ -41,6 +42,9 @@ extension IsStateExtension on Event {
       !isSystemNoise &&
       // Messenger: technische Hinweise der Mail-Bridge
       !isHiddenBridgeNotice &&
+      // Messenger: Link-Karten zu einer Nachricht (lib/link_preview/), die
+      // zeigt die Nachricht selbst.
+      type != linkPreviewEventType &&
       // Messenger: Verlauf von vor „Chat leeren“ (deleted_chats.dart)
       !isCleared &&
       // event types to hide: redaction and reaction events

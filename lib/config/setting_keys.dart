@@ -113,6 +113,11 @@ enum AppSettings<T> {
   // Messenger: einzeln ausgeschaltete Effekte, je Eintrag der Name eines
   // `SendEffect` (Einstellungen → Chat → Effekte).
   chatEffectsOff<List<String>>('chat.omnigram.chat_effects_off', []),
+  // Messenger: Karten unter Links in Nachrichten (lib/link_preview/).
+  linkPreviews<bool>('chat.omnigram.link_previews', true),
+  // Messenger: Links aus verschlüsselten Chats auch abrufen. Aus wie bei
+  // Element, sonst erfährt die Seite (und der Homeserver), was im Chat steht.
+  linkPreviewsEncrypted<bool>('chat.omnigram.link_previews_encrypted', false),
   // Messenger: „Alles Gute wünschen“ für heute ausgeblendet, je Eintrag
   // `<yyyy-mm-dd>|<Person>` (lib/person_chat/birthday_suggestion.dart).
   birthdaySuggestionDismissed<List<String>>(

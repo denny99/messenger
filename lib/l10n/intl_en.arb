@@ -6825,5 +6825,77 @@
     "sendEffectNameLasers": "Lasers",
     "@sendEffectNameLasers": {
         "description": "Name of the lasers chat effect"
+    },
+    "linkPreviews": "Link previews",
+    "@linkPreviews": {
+        "description": "Settings switch: show cards below links in messages"
+    },
+    "linkPreviewsDescription": "Show a card with title, description and image below links",
+    "@linkPreviewsDescription": {
+        "description": "Subtitle of the link preview setting"
+    },
+    "linkPreviewsEncrypted": "Also in encrypted chats",
+    "@linkPreviewsEncrypted": {
+        "description": "Settings switch: load link previews in encrypted chats"
+    },
+    "linkPreviewsEncryptedDescription": "The website and your homeserver learn which links you received",
+    "@linkPreviewsEncryptedDescription": {
+        "description": "Privacy hint for loading link previews in encrypted chats"
+    },
+    "linkPreviewFieldAuthor": "Author",
+    "@linkPreviewFieldAuthor": {
+        "description": "Field label on a link preview card"
+    },
+    "linkPreviewFieldPublished": "Published",
+    "@linkPreviewFieldPublished": {
+        "description": "Field label on a link preview card"
+    },
+    "linkPreviewFieldPrice": "Price",
+    "@linkPreviewFieldPrice": {
+        "description": "Field label on a link preview card"
+    },
+    "linkPreviewFieldRating": "Rating",
+    "@linkPreviewFieldRating": {
+        "description": "Field label on a link preview card"
+    },
+    "linkPreviewFieldStartDate": "Starts",
+    "@linkPreviewFieldStartDate": {
+        "description": "Field label on a link preview card (event start)"
+    },
+    "linkPreviewFieldLocation": "Location",
+    "@linkPreviewFieldLocation": {
+        "description": "Field label on a link preview card"
+    },
+    "linkPreviewFieldDuration": "Duration",
+    "@linkPreviewFieldDuration": {
+        "description": "Field label on a link preview card"
+    },
+    "linkPreviewKindPullRequest": "Pull request",
+    "@linkPreviewKindPullRequest": {
+        "description": "Kind of a linked page on a preview card"
+    },
+    "linkPreviewKindIssue": "Issue",
+    "@linkPreviewKindIssue": {
+        "description": "Kind of a linked page on a preview card"
+    },
+    "linkPreviewKindCommit": "Commit",
+    "@linkPreviewKindCommit": {
+        "description": "Kind of a linked page on a preview card"
+    },
+    "linkPreviewKindRepository": "Repository",
+    "@linkPreviewKindRepository": {
+        "description": "Kind of a linked page on a preview card"
+    },
+    "linkPreviewKindTicket": "Ticket",
+    "@linkPreviewKindTicket": {
+        "description": "Kind of a linked page on a preview card"
+    },
+    "linkPreviewKindWiki": "Wiki page",
+    "@linkPreviewKindWiki": {
+        "description": "Kind of a linked page on a preview card"
+    },
+    "linkPreviewKindRelease": "Release",
+    "@linkPreviewKindRelease": {
+        "description": "Kind of a linked page on a preview card"
     }
 }

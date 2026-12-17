@@ -7,6 +7,7 @@ import 'dart:math';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/link_preview/message_link_previews.dart';
 import 'package:fluffychat/pages/chat/events/poll.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
@@ -256,26 +257,44 @@ class MessageContent extends StatelessWidget {
             final bigEmotes =
                 !event.isRichMessage && bigEmojis.contains(event.body);
 
+            final message = HtmlMessage(
+              html: html,
+              textColor: textColor,
+              room: event.room,
+              fontSize: AppConfig.messageFontSize * (bigEmotes ? 5 : 1),
+              linkStyle: TextStyle(
+                color: linkColor,
+                fontSize: AppConfig.messageFontSize,
+                decoration: TextDecoration.underline,
+                decorationColor: linkColor,
+              ),
+              onOpen: (url) => UrlLauncher(context, url.url).launchUrl(),
+              eventId: event.eventId,
+              checkboxCheckedEvents: event.aggregatedEvents(
+                timeline,
+                EventCheckboxRoomExtension.relationshipType,
+              ),
+            );
+            // Messenger: Karten unter Links (lib/link_preview/), nicht bei
+            // Hinweisen (Bridge-Bots schicken dort Anmelde-Links).
+            final withPreviews = event.messageType == MessageTypes.Notice
+                ? message
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      message,
+                      MessageLinkPreviews(
+                        event: event,
+                        timeline: timeline,
+                        textColor: textColor,
+                        accentColor: linkColor,
+                      ),
+                    ],
+                  );
             return Padding(
               padding: EdgeInsets.fromLTRB(16, forwarded ? 2 : 8, 16, 8),
-              child: HtmlMessage(
-                html: html,
-                textColor: textColor,
-                room: event.room,
-                fontSize: AppConfig.messageFontSize * (bigEmotes ? 5 : 1),
-                linkStyle: TextStyle(
-                  color: linkColor,
-                  fontSize: AppConfig.messageFontSize,
-                  decoration: TextDecoration.underline,
-                  decorationColor: linkColor,
-                ),
-                onOpen: (url) => UrlLauncher(context, url.url).launchUrl(),
-                eventId: event.eventId,
-                checkboxCheckedEvents: event.aggregatedEvents(
-                  timeline,
-                  EventCheckboxRoomExtension.relationshipType,
-                ),
-              ),
+              child: withPreviews,
             );
         }
       case PollEventContent.startType:

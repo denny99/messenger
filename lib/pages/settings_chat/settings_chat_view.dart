@@ -78,6 +78,25 @@ class SettingsChatView extends StatelessWidget {
                     title: L10n.of(context).showThumbnailsInTimeline,
                     setting: AppSettings.showThumbnailsInTimeline,
                   ),
+                  // Messenger: Link-Karten (lib/link_preview/); der Schalter
+                  // für verschlüsselte Chats klappt mit dem Hauptschalter auf.
+                  SettingsSwitchListTile.adaptive(
+                    title: L10n.of(context).linkPreviews,
+                    subtitle: L10n.of(context).linkPreviewsDescription,
+                    setting: AppSettings.linkPreviews,
+                    onChanged: (_) => controller.updateState(),
+                  ),
+                  MotionReveal(
+                    child: !AppSettings.linkPreviews.value
+                        ? null
+                        : SettingsSwitchListTile.adaptive(
+                            title: L10n.of(context).linkPreviewsEncrypted,
+                            subtitle: L10n.of(
+                              context,
+                            ).linkPreviewsEncryptedDescription,
+                            setting: AppSettings.linkPreviewsEncrypted,
+                          ),
+                  ),
                   SettingsSwitchListTile.adaptive(
                     title: L10n.of(context).doubleTapToReact,
                     subtitle: L10n.of(context).doubleTapToReactDescription,
