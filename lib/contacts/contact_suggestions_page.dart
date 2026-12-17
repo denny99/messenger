@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import 'contact_book.dart';
 import 'contact_index.dart';
 import 'contact_merges.dart';
+import 'contact_names.dart';
 import 'contact_widgets.dart';
 
 /// Vorschläge zum Zusammenführen: Personen mit gleichem Namen, die die App
@@ -56,7 +57,9 @@ class _ContactSuggestionsPageState extends State<ContactSuggestionsPage> {
     final l10n = L10n.of(context);
     setState(() => _saving = true);
     try {
-      await change(ContactMerges.of(_client)).save(_client);
+      final merges = change(ContactMerges.of(_client));
+      await merges.save(_client);
+      await ContactNames.of(_client).spreadOver(merges.groups).save(_client);
     } catch (e, s) {
       Logs().w('Zusammenführung nicht gespeichert', e, s);
       messenger.showSnackBar(SnackBar(content: Text(l10n.contactsSaveFailed)));

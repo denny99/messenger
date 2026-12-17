@@ -6,6 +6,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_widgets.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/seasons/season_calendar.dart';
 import 'package:fluffychat/seasons/season_look.dart';
 import 'package:fluffychat/seasons/season_scene_view.dart';
@@ -97,7 +98,7 @@ class _TypingRow extends StatelessWidget {
                     Avatar(
                       size: avatarSize,
                       mxContent: first.$1.avatarUrl,
-                      name: first.$1.calcDisplayname(),
+                      name: first.$1.calcCleanDisplayname(),
                     ),
                   if (typing.length > 1)
                     Padding(
@@ -108,7 +109,7 @@ class _TypingRow extends StatelessWidget {
                             ? typing.last.$1.avatarUrl
                             : null,
                         name: typing.length == 2
-                            ? typing.last.$1.calcDisplayname()
+                            ? typing.last.$1.calcCleanDisplayname()
                             : '+${typing.length - 1}',
                       ),
                     ),

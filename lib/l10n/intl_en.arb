@@ -5362,6 +5362,27 @@
     "@contactsUpdateInAddressBookHint": {
         "description": "Person card: subtitle of 'Update in address book'"
     },
+    "contactsRename": "Rename",
+    "@contactsRename": {
+        "description": "Person card: action and dialog title, own name for a contact inside the app"
+    },
+    "contactsRenameHint": "Only in this app, not in your address book",
+    "@contactsRenameHint": {
+        "description": "Person card: subtitle of 'Rename'"
+    },
+    "contactsRenameMessage": "Only you see this name. Leave it empty to restore the original one.",
+    "@contactsRenameMessage": {
+        "description": "Rename dialog: explanation"
+    },
+    "contactsOriginalName": "Originally {name}",
+    "@contactsOriginalName": {
+        "description": "Person card: original name below the own one",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
     "contactsMergeWithOther": "Merge with another contact",
     "@contactsMergeWithOther": {
         "description": "Person card action"

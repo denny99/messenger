@@ -1,3 +1,5 @@
+import 'package:fluffychat/contacts/contact_index.dart';
+import 'package:fluffychat/contacts/contact_names.dart';
 import 'package:fluffychat/networks/teamspeak_join_button.dart';
 import 'package:matrix/matrix.dart';
 
@@ -39,9 +41,22 @@ extension RoomDisplayNameWithoutBots on Room {
   /// wenn der Raum keinen eigenen Namen hat und der Name aus den Mitgliedern
   /// zusammengesetzt wird.
   /// Ohne die Netz-Endungen der Bridges (siehe [withoutNetworkSuffix]).
+  /// Ein Einzelchat heißt wie der selbst umbenannte Kontakt.
   String getDisplayNameWithoutBots([
     MatrixLocalizations i18n = const MatrixDefaultLocalizations(),
+  ]) => _customName ?? getNetworkDisplayName(i18n);
+
+  /// Wie [getDisplayNameWithoutBots], aber ohne eigene Namen.
+  String getNetworkDisplayName([
+    MatrixLocalizations i18n = const MatrixDefaultLocalizations(),
   ]) => withoutNetworkSuffix(_displayNameWithoutBots(i18n));
+
+  String? get _customName {
+    final names = ContactNames.of(client).names;
+    if (names.isEmpty) return null;
+    final partner = directChatPartner(this);
+    return partner == null ? null : names[partner];
+  }
 
   String _displayNameWithoutBots(MatrixLocalizations i18n) {
     final heroes = summary.mHeroes;
@@ -99,8 +114,12 @@ final _networkSuffix = RegExp(
 String withoutNetworkSuffix(String text) => text.replaceAll(_networkSuffix, '');
 
 extension UserDisplayNameWithoutNetwork on User {
-  /// [User.calcDisplayname] ohne Netz-Endung.
-  String calcCleanDisplayname() => withoutNetworkSuffix(calcDisplayname());
+  /// Der selbst vergebene Name, sonst [User.calcDisplayname] ohne Netz-Endung.
+  String calcCleanDisplayname({
+    MatrixLocalizations i18n = const MatrixDefaultLocalizations(),
+  }) =>
+      ContactNames.of(room.client).names[id] ??
+      withoutNetworkSuffix(calcDisplayname(i18n: i18n));
 }
 
 /// Ob jemand anderes als man selbst (und kein Bot einer Bridge) [event]

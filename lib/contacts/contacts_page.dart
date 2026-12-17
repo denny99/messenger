@@ -11,6 +11,7 @@ import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/user_dialog.dart';
 import 'package:fluffychat/widgets/empty_state.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -25,6 +26,7 @@ import 'address_book_writeback.dart';
 import 'contact_book.dart';
 import 'contact_index.dart';
 import 'contact_merges.dart';
+import 'contact_names.dart';
 import 'contact_widgets.dart';
 import 'network_reach.dart';
 import 'person_media_view.dart';
@@ -104,12 +106,7 @@ class _ContactsPageState extends State<ContactsPage> {
     SteamFriends.changed.addListener(_onSteam);
     unawaited(SteamFriends.refresh(_client));
     _syncSub = _client.onSync.stream
-        .where(
-          (s) =>
-              s.hasRoomUpdate ||
-              (s.accountData?.any((e) => e.type == contactsAccountDataType) ??
-                  false),
-        )
+        .where((s) => s.hasRoomUpdate || changesContacts(s))
         .rateLimit(const Duration(seconds: 2))
         .listen((_) {
           setState(_rebuild);
@@ -175,6 +172,12 @@ class _ContactsPageState extends State<ContactsPage> {
       _unnamed,
     );
     unawaited(NetworkReach.scan(_client, _index.people));
+  }
+
+  void _onRenamed() {
+    if (!mounted) return;
+    setState(_rebuild);
+    _sheetTick.value++;
   }
 
   void _onSteam() {
@@ -498,6 +501,7 @@ class _ContactsPageState extends State<ContactsPage> {
           _freshPerson(person),
           people: _index.people,
           canWrite: _canWrite,
+          onRenamed: _onRenamed,
           loadingBook: _loadingBook,
         ),
       ),
@@ -586,12 +590,7 @@ class _PersonCardHostState extends State<_PersonCardHost> {
   void initState() {
     super.initState();
     _syncSub = widget.client.onSync.stream
-        .where(
-          (s) =>
-              s.hasRoomUpdate ||
-              (s.accountData?.any((e) => e.type == contactsAccountDataType) ??
-                  false),
-        )
+        .where((s) => s.hasRoomUpdate || changesContacts(s))
         .rateLimit(const Duration(seconds: 2))
         .listen((_) => _rebuild());
     NetworkReach.changed.addListener(_onChange);
@@ -636,8 +635,12 @@ class _PersonCardHostState extends State<_PersonCardHost> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _PersonSheet(_person, people: _index.people, canWrite: widget.canWrite);
+  Widget build(BuildContext context) => _PersonSheet(
+    _person,
+    people: _index.people,
+    canWrite: widget.canWrite,
+    onRenamed: _rebuild,
+  );
 }
 
 /// Die Pills über der Kontaktliste: nach Netz (Chat da oder von der Bridge
@@ -772,10 +775,14 @@ class _PersonSheet extends StatelessWidget {
   final bool canWrite;
   final bool loadingBook;
 
+  /// Baut den Index des Aufrufers neu, das Fenster bleibt offen.
+  final VoidCallback onRenamed;
+
   const _PersonSheet(
     this.person, {
     required this.people,
     required this.canWrite,
+    required this.onRenamed,
     this.loadingBook = false,
   });
 
@@ -807,6 +814,12 @@ class _PersonSheet extends StatelessWidget {
           .withoutRejectedBetween(person.keys, other.keys)
           .withGroup({...person.keys, ...other.keys})
           .save(client);
+      await ContactNames.of(client)
+          .withName({
+            ...person.keys,
+            ...other.keys,
+          }, person.customName ?? other.customName)
+          .save(client);
     } catch (e, s) {
       Logs().w('Zusammenführung nicht gespeichert', e, s);
       messenger.showSnackBar(SnackBar(content: Text(l10n.contactsSaveFailed)));
@@ -816,6 +829,38 @@ class _PersonSheet extends StatelessWidget {
       SnackBar(content: Text(l10n.contactsMerged(person.name, other.name))),
     );
     navigator.pop(_SheetResult.merged);
+  }
+
+  /// Messenger (Umbenennen): eigener Name nur in der App, auf allen Geräten.
+  /// Ein leeres Feld bringt den ursprünglichen Namen zurück.
+  Future<void> _rename(BuildContext context) async {
+    final l10n = L10n.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final client = Matrix.of(context).client;
+    final input = await showTextInputDialog(
+      context: context,
+      title: l10n.contactsRename,
+      message: l10n.contactsRenameMessage,
+      okLabel: l10n.save,
+      hintText: person.originalName,
+      initialText: person.name,
+      maxLength: 100,
+      autocorrect: false,
+    );
+    if (input == null) return;
+    final name = input.trim();
+    try {
+      await ContactNames.of(client)
+          .withName(person.keys, name == person.originalName ? null : name)
+          .save(client);
+    } catch (e, s) {
+      Logs().w('Eigener Name nicht gespeichert', e, s);
+      messenger.showSnackBar(SnackBar(content: Text(l10n.contactsSaveFailed)));
+      return;
+    }
+    // Nicht auf den Sync warten: Chatliste, Chat und dieses Fenster.
+    PersonChats.existing(client)?.rebuild();
+    onRenamed();
   }
 
   Future<void> _split(BuildContext context) async {
@@ -994,6 +1039,17 @@ class _PersonSheet extends StatelessWidget {
               style: theme.textTheme.headlineSmall,
             ),
           ),
+          if (person.customName != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                l10n.contactsOriginalName(person.originalName),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -1187,6 +1243,13 @@ class _PersonSheet extends StatelessWidget {
                 onTap: () => _writeBack(context),
               ),
             ],
+          ),
+          ListTile(
+            leading: _roundIcon(context, Icons.edit_outlined),
+            title: Text(l10n.contactsRename),
+            subtitle: Text(l10n.contactsRenameHint),
+            trailing: const Icon(Icons.chevron_right_outlined),
+            onTap: () => _rename(context),
           ),
           ListTile(
             leading: _roundIcon(context, Icons.call_merge_outlined),

@@ -6,6 +6,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/contacts/contact_book.dart';
 import 'package:fluffychat/contacts/contact_index.dart';
 import 'package:fluffychat/contacts/contact_merges.dart';
+import 'package:fluffychat/contacts/contact_names.dart';
 import 'package:fluffychat/contacts/steam_friends.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/person_chat/deleted_chats.dart';
@@ -509,10 +510,9 @@ class PersonChats {
           (s) =>
               s.hasRoomUpdate ||
               // Messenger (Chat leeren): auch geleert auf einem anderen Gerät.
+              changesContacts(s) ||
               (s.accountData?.any(
-                    (e) =>
-                        e.type == contactsAccountDataType ||
-                        e.type == deletedChatsAccountDataType,
+                    (e) => e.type == deletedChatsAccountDataType,
                   ) ??
                   false),
         )

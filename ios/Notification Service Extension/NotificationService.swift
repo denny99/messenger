@@ -209,6 +209,16 @@ class NotificationService: UNNotificationServiceExtension {
             }
         }
 
+        // Messenger (Umbenennen): selbst vergebener Name des Gegenübers.
+        let customNames = getCustomNamesFromDatabase(database: database)
+        if let partner = customNames.isEmpty
+            ? nil : directPartner(database: database, roomId: roomId),
+            let customName = customNames[partner]
+        {
+            roomName = customName
+            roomKnown = true
+        }
+
         if let roomName = roomName {
             bestAttemptContent.title = roomName
             bestAttemptContent.userInfo["room_name"] = roomName
@@ -235,6 +245,7 @@ class NotificationService: UNNotificationServiceExtension {
             roomAvatarUrl: roomAvatarUrl,
             hasAvatar: hasAvatar,
             pushRules: pushRules,
+            customNames: customNames,
             containerPath: containerPath
         )
         enrichTask = Task { [weak self] in
@@ -332,6 +343,7 @@ class NotificationService: UNNotificationServiceExtension {
         let hasAvatar: Bool
         /// Inhalt von `m.push_rules` aus der Datenbank (für MentionCheck).
         let pushRules: [String: Any]?
+        let customNames: [String: String]
         /// Ordner der App Group (Bild-Cache der App).
         let containerPath: URL
     }
@@ -393,7 +405,8 @@ class NotificationService: UNNotificationServiceExtension {
                 senderAvatar = senderAvatar ?? (profile?["avatar_url"] as? String)
             }
         }
-        let senderDisplayName = senderName ?? Self.localpart(sender)
+        let senderDisplayName =
+            context.customNames[sender] ?? senderName ?? Self.localpart(sender)
 
         // Messenger (Upstream-PR #3160): unverschlüsselte Events hat der
         // Server selbst nach den Regeln bewertet; die Weck-Regel passt nur auf
@@ -763,6 +776,26 @@ class NotificationService: UNNotificationServiceExtension {
             )
         else { return nil }
         return try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+    }
+
+    /// Messenger (Umbenennen): selbst vergebene Namen je Matrix-ID.
+    func getCustomNamesFromDatabase(database: SqlCipherDatabase) -> [String: String] {
+        guard let json = try? database.scalar(
+            query: "SELECT v FROM box_account_data WHERE k=?",
+            args: [NotificationText.customNamesType]
+        ) else { return [:] }
+        return NotificationText.customNames(json: json)
+    }
+
+    /// Das Gegenüber eines Einzelchats laut `m.direct`.
+    func directPartner(database: SqlCipherDatabase, roomId: String) -> String? {
+        guard let json = try? database.scalar(
+                query: "SELECT v FROM box_account_data WHERE k=?", args: ["m.direct"]
+            ),
+            let direct = try? JSONSerialization.jsonObject(with: Data(json.utf8))
+                as? [String: Any]
+        else { return nil }
+        return direct.first { ($0.value as? [String])?.contains(roomId) == true }?.key
     }
 
     /// true/false, wenn `m.direct` in der Datenbank steht; nil sonst.

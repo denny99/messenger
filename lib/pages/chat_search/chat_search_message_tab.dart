@@ -66,7 +66,7 @@ class ChatSearchMessageTab extends StatelessWidget {
           }
           final event = events[i];
           final sender = event.senderFromMemoryOrFallback;
-          final displayname = sender.calcDisplayname(
+          final displayname = sender.calcCleanDisplayname(
             i18n: MatrixLocals(L10n.of(context)),
           );
           return _MessageSearchResultListTile(

@@ -14,6 +14,14 @@ final class NotificationTextTests: XCTestCase {
         )
     }
 
+    func testCustomNames() {
+        XCTAssertEqual(
+            NotificationText.customNames(json: #"{"names":{"@a:x":" Anna ","@b:x":"","@c:x":1}}"#),
+            ["@a:x": "Anna"]
+        )
+        XCTAssertEqual(NotificationText.customNames(json: "kaputt"), [:])
+    }
+
     func testTextInGroupHasSenderPrefix() {
         XCTAssertEqual(body(["msgtype": "m.text", "body": "Hallo"]), "Marvin: Hallo")
     }

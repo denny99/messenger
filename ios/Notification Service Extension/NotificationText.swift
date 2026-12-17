@@ -79,6 +79,16 @@ enum NotificationText {
     }
 
     /// Text einer Einladung (unverschlüsseltes m.room.member).
+    /// Account-Daten mit den selbst vergebenen Namen, wie
+    /// lib/contacts/contact_names.dart: `{"names": {"@…": "Anna"}}`.
+    static let customNamesType = "com.deltastone.contact_names"
+
+    static func customNames(json: String) -> [String: String] {
+        let content = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        guard let names = content?["names"] as? [String: Any] else { return [:] }
+        return names.compactMapValues { nonEmpty($0 as? String) }
+    }
+
     static func inviteBody(inviterName: String) -> String {
         String(localized: "\(inviterName) wants to chat", comment: "Notification: invitation")
     }

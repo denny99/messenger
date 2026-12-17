@@ -178,6 +178,7 @@ Future<void> _tryPushHelper(
     } else {
       // Make sure client is fully loaded and synced before dismiss notifications:
       await client.roomsLoading;
+      await client.accountDataLoading;
       await client
           .oneShotSync()
           .timeout(const Duration(seconds: 8))
@@ -257,7 +258,7 @@ Future<void> _tryPushHelper(
 
   final id = '${client.clientName}_${notification.roomId}'.hashCode;
 
-  final senderName = event.senderFromMemoryOrFallback.calcDisplayname();
+  final senderName = event.senderFromMemoryOrFallback.calcCleanDisplayname();
   // Show notification
 
   final newMessage = Message(

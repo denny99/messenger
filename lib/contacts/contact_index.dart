@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 
 import 'contact_book.dart';
 import 'contact_merges.dart';
+import 'contact_names.dart';
 
 /// Die Netze, aus denen Chats kommen. Die Bridges auf dem eigenen Server
 /// legen für jede Person einen „Ghost“ an, dessen Matrix-ID mit dem Netz
@@ -317,7 +318,7 @@ class ContactChat {
     if (network.isSessionNetwork) return null;
     final user = room.getState(EventTypes.RoomMember, partner)?.asUser(room);
     final name = stripNetworkSuffix(
-      user?.displayName ?? room.getDisplayNameWithoutBots(),
+      user?.displayName ?? room.getNetworkDisplayName(),
     );
     return ContactChat(
       network: network,
@@ -346,15 +347,29 @@ class PendingContact {
 }
 
 class ContactPerson {
-  final String name;
+  /// Der Name aus dem Adressbuch oder dem Netz.
+  final String originalName;
+
+  /// Messenger (Umbenennen): der selbst vergebene Name, siehe [ContactNames].
+  String? get customName => _customName;
+  String? _customName;
+
+  String get name => _customName ?? originalName;
+
   final ContactBookEntry? entry;
   final List<ContactPhone> phones;
   final List<ContactChat> chats = [];
   final List<PendingContact> pending = [];
-  final String sortKey;
+  String get sortKey => _sortKey;
+  String _sortKey;
 
-  ContactPerson._(this.name, this.entry, this.phones)
-    : sortKey = contactSortKey(name);
+  ContactPerson._(this.originalName, this.entry, this.phones)
+    : _sortKey = contactSortKey(originalName);
+
+  void _rename(String? name) {
+    _customName = name;
+    _sortKey = contactSortKey(this.name);
+  }
 
   /// [unnamed] ist der Name für einen Eintrag ohne Namen, Nummer und
   /// Adresse (in der Sprache der App, vom Aufrufer mit Context).
@@ -429,7 +444,12 @@ class ContactPerson {
 
   bool matches(String query) {
     if (query.isEmpty) return true;
-    if (sortKey.contains(contactSortKey(query))) return true;
+    final key = contactSortKey(query);
+    if (sortKey.contains(key)) return true;
+    // Umbenannte findet man auch unter dem ursprünglichen Namen.
+    if (_customName != null && contactSortKey(originalName).contains(key)) {
+      return true;
+    }
     final digits = query.replaceAll(RegExp(r'\D'), '');
     if (digits.length >= 3) {
       return phones.any(
@@ -678,6 +698,12 @@ ContactIndex buildContactIndex(
     );
     person.pending.add(contact);
   });
+  final names = ContactNames.of(client);
+  if (names.names.isNotEmpty) {
+    for (final person in persons.values) {
+      person._rename(names.nameOf(person.keys));
+    }
+  }
 
   final people = persons.values.toList()
     ..sort((a, b) => a.sortKey.compareTo(b.sortKey));
@@ -797,8 +823,8 @@ ContactAddition addressBookAddition(ContactPerson person) {
   // Heißt die Person nur wie ihre Nummer (WhatsApp ohne Namen, Chats über
   // die anonyme LID ohne Nummer im Konto), wird die Nummer zur Telefonnummer
   // und der Kontakt bleibt ohne Namen; das Adressbuch zeigt dann die Nummer.
-  final nameDigits = _phoneLikeName.hasMatch(person.name.trim())
-      ? normalizePhone(person.name)
+  final nameDigits = _phoneLikeName.hasMatch(person.originalName.trim())
+      ? normalizePhone(person.originalName)
       : null;
   if (nameDigits != null) {
     if (!phones.contains('+$nameDigits') &&
@@ -819,15 +845,15 @@ ContactAddition addressBookAddition(ContactPerson person) {
     }
   }
   final parts = person.name.trim().split(RegExp(r'\s+'));
+  // Nur die Nummer als Name, auch kein eigener: der Kontakt bleibt ohne.
+  final nameless = nameDigits != null && person.customName == null;
   return ContactAddition(
-    givenName: nameDigits != null && entry == null
+    givenName: nameless && entry == null
         ? ''
         : entry != null || parts.length < 2
         ? person.name
         : parts.sublist(0, parts.length - 1).join(' '),
-    familyName: nameDigits != null || entry != null || parts.length < 2
-        ? ''
-        : parts.last,
+    familyName: nameless || entry != null || parts.length < 2 ? '' : parts.last,
     phones: phones,
     socialProfiles: profiles,
     urls: urls,

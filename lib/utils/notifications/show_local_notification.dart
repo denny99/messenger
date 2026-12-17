@@ -81,7 +81,7 @@ Future<void> showLocalNotification(
   if (!event.room.isDirectChat) {
     final sender =
         await event.fetchSenderUser() ?? event.senderFromMemoryOrFallback;
-    body = l10n.senderMessage(sender.calcDisplayname(), body);
+    body = l10n.senderMessage(sender.calcCleanDisplayname(), body);
   }
   final avatarUrl = event.room.avatar;
 

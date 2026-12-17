@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 
 import 'contact_index.dart';
 import 'contact_merges.dart';
+import 'contact_names.dart';
 import 'contact_widgets.dart';
 
 /// Ob sich an [person] etwas trennen lässt: sie besteht aus mehr als einem
@@ -45,6 +46,12 @@ Future<bool> showSplitPersonSheet(
     await ContactMerges.of(
       client,
     ).withSplit(part.key, person.keys).save(client);
+    // Ein eigener Name bleibt bei der Person, der gelöste Teil heißt wieder
+    // wie im Netz oder Adressbuch.
+    await ContactNames.of(client)
+        .withName([part.key], null)
+        .withName(person.keys.difference({part.key}), person.customName)
+        .save(client);
   } catch (e, s) {
     Logs().w('Trennung nicht gespeichert', e, s);
     messenger.showSnackBar(SnackBar(content: Text(l10n.contactsSaveFailed)));
