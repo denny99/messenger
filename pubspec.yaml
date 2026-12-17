@@ -180,3 +180,10 @@ flutter_launcher_icons:
 # 2. Always link an (upstream?) issue
 # 3. Explain how and when this can be removed (overrides must be temporarily)
 dependency_overrides:
+  # Messenger: 2.0.1 auf pub.dev braucht für Mac und iPhone CocoaPods, dieser Commit baut mit SwiftPM.
+  # https://github.com/media-kit/media-kit/issues/1473; weg, sobald eine Version mit SwiftPM erschienen ist.
+  media_kit_video:
+    git:
+      url: https://github.com/media-kit/media-kit.git
+      ref: aebb65e9305ff81031b5fdfc1617528309f2715c
+      path: media_kit_video
