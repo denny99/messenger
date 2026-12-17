@@ -6,8 +6,8 @@
 // 3. `com.beeper.linkpreviews` / `m.url_previews` im Inhalt (Bridges),
 // 4. Abruf über LinkPreviewService (Gerät, dann Homeserver, dann Muster).
 //
-// Datenschutz: In verschlüsselten Chats ruft die App nichts ab, solange
-// `AppSettings.linkPreviewsEncrypted` aus ist. Karten aus 1–3 und die
+// Datenschutz: In verschlüsselten Chats ruft die App nichts ab, wenn
+// `AppSettings.linkPreviewsEncrypted` aus ist (Standard: an). Karten aus 1–3 und die
 // Muster-Karten ohne Netz erscheinen trotzdem, nur ohne fremde Bilder.
 
 import 'package:fluffychat/config/setting_keys.dart';

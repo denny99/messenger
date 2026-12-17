@@ -115,9 +115,10 @@ enum AppSettings<T> {
   chatEffectsOff<List<String>>('chat.omnigram.chat_effects_off', []),
   // Messenger: Karten unter Links in Nachrichten (lib/link_preview/).
   linkPreviews<bool>('chat.omnigram.link_previews', true),
-  // Messenger: Links aus verschlüsselten Chats auch abrufen. Aus wie bei
-  // Element, sonst erfährt die Seite (und der Homeserver), was im Chat steht.
-  linkPreviewsEncrypted<bool>('chat.omnigram.link_previews_encrypted', false),
+  // Messenger: Links aus verschlüsselten Chats auch abrufen. An, weil fast
+  // jeder Chat verschlüsselt ist (Bridges); wer nicht will, dass Seite und
+  // Homeserver die Links sehen, schaltet es aus.
+  linkPreviewsEncrypted<bool>('chat.omnigram.link_previews_encrypted', true),
   // Messenger: „Alles Gute wünschen“ für heute ausgeblendet, je Eintrag
   // `<yyyy-mm-dd>|<Person>` (lib/person_chat/birthday_suggestion.dart).
   birthdaySuggestionDismissed<List<String>>(
