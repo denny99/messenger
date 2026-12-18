@@ -501,37 +501,84 @@ class NewGroupView extends StatelessWidget {
 }
 
 /// Messenger (Space): die eigenen Chats, je Person einer wie in der
-/// Chatliste, zum Einsortieren in den neuen Space.
-class _SpaceChatList extends StatelessWidget {
+/// Chatliste, zum Einsortieren in den neuen Space. Die Netze stehen als
+/// Logos und lassen sich wie bei den Kontakten mit Pills filtern.
+class _SpaceChatList extends StatefulWidget {
   final NewGroupController controller;
   final String filter;
 
   const _SpaceChatList(this.controller, this.filter);
 
   @override
+  State<_SpaceChatList> createState() => _SpaceChatListState();
+}
+
+class _SpaceChatListState extends State<_SpaceChatList> {
+  ChatNetwork? _network;
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final filter = widget.filter;
     final client = Matrix.of(context).client;
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
     return ValueListenableBuilder(
       // Neu zeichnen, sobald der Index der Personen fertig ist.
       valueListenable: PersonChats.of(client).index,
       builder: (context, _, _) {
-        final chats = [
+        final matching = [
           for (final chat in controller.spaceChats)
             if (filter.isEmpty || chat.name.toLowerCase().contains(filter))
               chat,
         ];
+        // Pills nur für Netze, in denen es unter den Treffern einen Chat gibt
+        // (das gewählte bleibt, damit man es wieder abwählen kann).
+        final networks = [
+          for (final n in ChatNetwork.values)
+            if (n == _network || matching.any((c) => c.networks.contains(n))) n,
+        ];
+        final network = _network;
+        final chats = network == null
+            ? matching
+            : matching.where((c) => c.networks.contains(network)).toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (networks.length > 1 || network != null)
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final n in networks)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Center(
+                          child: FilterChip(
+                            selected: n == network,
+                            showCheckmark: false,
+                            avatar: NetworkLogo(n),
+                            label: Text(n.displayName(l10n)),
+                            onSelected: (_) => setState(
+                              () => _network = n == network ? null : n,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Text(
                 controller.selectedChats.isEmpty
-                    ? L10n.of(context).newGroupSpaceChatsTitle
-                    : L10n.of(
-                        context,
-                      ).newGroupChatsSelected(controller.selectedChats.length),
-                style: Theme.of(context).textTheme.labelLarge,
+                    ? l10n.newGroupSpaceChatsTitle
+                    : l10n.newGroupChatsSelected(
+                        controller.selectedChats.length,
+                      ),
+                style: theme.textTheme.labelLarge,
               ),
             ),
             for (final chat in chats)
@@ -547,12 +594,12 @@ class _SpaceChatList extends StatelessWidget {
                       )
                     : PersonAvatar(chat.person!),
                 title: Text(chat.name, maxLines: 1, overflow: .ellipsis),
-                subtitle: Text(
-                  chat.networks
-                      .map((n) => n.displayName(L10n.of(context)))
-                      .join(' · '),
-                  maxLines: 1,
-                  overflow: .ellipsis,
+                subtitle: Align(
+                  alignment: Alignment.centerLeft,
+                  child: NetworkLogoStack(
+                    networks: chat.networks,
+                    ringColor: theme.colorScheme.surface,
+                  ),
                 ),
                 value: controller.selectedChats.contains(chat.key),
                 onChanged: controller.loading

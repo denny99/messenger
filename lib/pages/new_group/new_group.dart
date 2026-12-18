@@ -404,6 +404,7 @@ class NewGroupController extends State<NewGroup> {
       for (final chat in spaceChats)
         if (selectedChats.contains(chat.key)) chat,
     ];
+    final via = [client.userID!.domain!];
     final spaceId = await client.createRoom(
       preset: publicGroup
           ? sdk.CreateRoomPreset.publicChat
@@ -421,23 +422,21 @@ class NewGroupController extends State<NewGroup> {
             type: sdk.EventTypes.RoomAvatar,
             content: {'url': avatarUrl.toString()},
           ),
+        // Messenger: die gewählten Chats einsortieren, bei einer Person alle
+        // ihre Räume. Nur das Kind im Space, kein m.space.parent im Chat: in
+        // Bridge-Räumen fehlt dafür oft das Recht, und der Ordner ist privat.
+        // Gleich beim Anlegen mitgeben: Einzeln geschrieben, begrenzt der
+        // Server nach etwa zehn Ereignissen (M_LIMIT_EXCEEDED).
+        for (final chat in chats)
+          for (final room in chat.rooms)
+            sdk.StateEvent(
+              type: sdk.EventTypes.SpaceChild,
+              stateKey: room.id,
+              content: {'via': via},
+            ),
       ],
     );
     await _addToSpace(spaceId);
-    // Messenger: die gewählten Chats einsortieren, bei einer Person alle
-    // ihre Räume. Nur das Kind im Space, kein m.space.parent im Chat: in
-    // Bridge-Räumen fehlt dafür oft das Recht, und der Ordner ist privat.
-    final via = [client.userID!.domain!];
-    for (final chat in chats) {
-      for (final room in chat.rooms) {
-        await client.setRoomStateWithKey(
-          RoomId(spaceId),
-          sdk.EventTypes.SpaceChild,
-          room.id,
-          {'via': via},
-        );
-      }
-    }
     if (!mounted) return;
     if (widget.spaceId != null) {
       context.go('/rooms?spaceId=${widget.spaceId}');

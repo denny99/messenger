@@ -12,6 +12,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat_list/space_list_item.dart';
+import 'package:fluffychat/person_chat/person_chats.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/read_marker_extension.dart';
 import 'package:fluffychat/utils/position_from_build_context.dart';
@@ -98,6 +99,39 @@ class _SpaceViewState extends State<SpaceView> {
     super.dispose();
   }
 
+  /// Die Kinder von [spaceId] wie in der Chatliste: Alle Chats einer Person
+  /// (auch zusammengeführte, etwa WhatsApp und Signal) sind ein Eintrag, mit
+  /// dem Namen der Person.
+  List<SpaceRoomsChunk$2> _collapsedChildren(String spaceId) {
+    final children = _spaceState[spaceId]?.children;
+    if (children == null) return const [];
+    final client = Matrix.of(context).client;
+    final byRoomId = PersonChats.of(client).index.value.byRoomId;
+    final seen = <String>{};
+    return [
+      for (final child in children)
+        if (child.roomType == 'm.space' || byRoomId[child.roomId] == null)
+          child
+        else if (seen.add(byRoomId[child.roomId]!.key))
+          SpaceRoomsChunk$2(
+            avatarUrl: child.avatarUrl,
+            canonicalAlias: child.canonicalAlias,
+            guestCanJoin: child.guestCanJoin,
+            joinRule: child.joinRule,
+            name: byRoomId[child.roomId]!.name,
+            numJoinedMembers: child.numJoinedMembers,
+            roomId: child.roomId,
+            roomType: child.roomType,
+            topic: child.topic,
+            worldReadable: child.worldReadable,
+            allowedRoomIds: child.allowedRoomIds,
+            encryption: child.encryption,
+            roomVersion: child.roomVersion,
+            childrenState: child.childrenState,
+          ),
+    ];
+  }
+
   List<TreeSliverNode<SpaceRoomsChunk$2?>> _buildTree(
     String spaceId, [
     Set<String> ancestors = const {},
@@ -107,7 +141,7 @@ class _SpaceViewState extends State<SpaceView> {
     // Space hierarchies may contain cycles:
     final path = {...ancestors, spaceId};
     return [
-      ...?_spaceState[spaceId]?.children
+      ..._collapsedChildren(spaceId)
           .where((child) => !path.contains(child.roomId))
           .where(
             (child) => (child.name ?? child.canonicalAlias ?? '')

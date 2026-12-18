@@ -583,6 +583,11 @@ Future<bool> _runHidden(
 /// Befehl einsortiert hat: Ein neuer Bot-Chat beginnt mit einer Begrüßung,
 /// die sonst als Antwort durchginge. Verschlüsselte Antworten werden
 /// entschlüsselt, auch wenn ihr Schlüssel erst etwas später kommt.
+/// Räume mit dem Bot, in die der Server die Befehle der App abgelehnt hat
+/// (`M_FORBIDDEN`, etwa weil man dort zu wenig Rechte hat). Sie zählen nicht
+/// mehr als Befehlschat; die App nimmt einen anderen oder legt einen an.
+final Set<String> _forbiddenBotRooms = {};
+
 Future<String> bridgeCommandReply(
   Client client,
   String botLocalpart,
@@ -622,11 +627,27 @@ Future<String> bridgeCommandReply(
         consider(event);
       });
   try {
-    final eventId = await room.sendTextEvent(
-      command,
-      parseMarkdown: false,
-      parseCommands: false,
-    );
+    final String? eventId;
+    try {
+      eventId = await room.sendTextEvent(
+        command,
+        parseMarkdown: false,
+        parseCommands: false,
+      );
+    } on MatrixException catch (e) {
+      if (e.error != MatrixError.M_FORBIDDEN ||
+          !_forbiddenBotRooms.add(room.id)) {
+        rethrow;
+      }
+      Logs().w('Bot-Chat ${room.id} nimmt keine Befehle an: ${e.errorMessage}');
+      await sub.cancel();
+      return await bridgeCommandReply(
+        client,
+        botLocalpart,
+        command,
+        timeout: timeout,
+      );
+    }
     if (eventId == null) throw BridgeBotException(botId);
     final own = await client.getOneRoomEvent(room.id, EventId(eventId));
     commandAt = own.originServerTs;
@@ -727,6 +748,7 @@ Future<void> _leaveDeadBotChats(Client client, String botId) async {
 /// zuerst: Verlassene Chats (auch wenn m.direct noch auf sie zeigt) zählen
 /// nicht.
 List<Room> bridgeBotChats(Client client, String botId) {
+  // Räume, in die der Server Befehle abgelehnt hat ([_forbiddenBotRooms]).
   bool botJoined(Room r) {
     final membership = r
         .getState(EventTypes.RoomMember, botId)
@@ -742,6 +764,10 @@ List<Room> bridgeBotChats(Client client, String botId) {
         (r) =>
             r.membership == Membership.join &&
             !r.isSpace &&
+            // Ein Raum, in den man nichts schreiben darf (M_FORBIDDEN,
+            // user_level < send_level), nimmt keine Befehle an.
+            r.canSendDefaultMessages &&
+            !_forbiddenBotRooms.contains(r.id) &&
             !r.states.containsKey('m.bridge') &&
             !r.states.containsKey('uk.half-shot.bridge') &&
             (r.summary.mJoinedMemberCount ?? 0) <= 2 &&
