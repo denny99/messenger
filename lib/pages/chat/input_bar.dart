@@ -12,6 +12,7 @@ import 'package:fluffychat/networks/room_display_name.dart';
 import 'package:fluffychat/pages/chat/attachments/pending_attachments.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/stickers/default_sticker_packs.dart';
+import 'package:fluffychat/utils/emoticon_formatter.dart';
 import 'package:fluffychat/utils/markdown_context_builder.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -608,6 +609,7 @@ class InputBar extends StatelessWidget {
             textInputAction: textInputAction,
             autofocus: autofocus!,
             inputFormatters: [
+              const EmoticonFormatter(),
               LengthLimitingTextInputFormatter((maxPDUSize / 3).floor()),
             ],
             onSubmitted: (text) {
